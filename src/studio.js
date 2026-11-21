@@ -879,13 +879,19 @@ $("#run-qa").onclick = () => action(async () => {
     if (!qaPreviewId) qaPreviewId = currentPreview.sessionId;
     if (qaPreviewId !== currentPreview.sessionId) throw new Error("结构候选只能使用当前启动的预览运行 QA");
   }
-  const report = await api("POST", "/candidates/" + encodeURIComponent(currentCandidate.id) + "/qa", {
+  const result = await api("POST", "/runs/" + encodeURIComponent(runId) + "/agent", {
+    phase: "qa",
+    candidateId: currentCandidate.id,
     qaPreviewId,
     routes: currentRun?.pagePlan?.routes.map((route) => route.route) || ["/"],
     locales: currentRun?.inputSnapshot?.locale || ["en"],
   });
+  const report = result.qualityReport;
+  if (!report) throw new Error("QA Agent did not return a quality report");
   currentCandidate.quality = { passed: report.passed, reportHash: report.reportHash, candidateHash: report.candidateHash };
+  await showRun();
   renderDelivery({ candidate: currentCandidate, preview: currentPreview, qa: report, previewType: requiresPayloadBuild ? "payload-preview" : "local-structural-preview" });
+  return result.status === "qa_passed" ? "QA Agent 检查通过，候选可进入独立 Review" : "QA Agent 检查未通过，候选已停在修复阶段";
 });
 $("#qa-preview-id").addEventListener("input", () => renderDelivery());
 
