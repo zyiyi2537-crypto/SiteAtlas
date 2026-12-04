@@ -1331,7 +1331,7 @@ flaky 检查在同一环境最多重跑 2 次，并同时展示全部结果；�
 
 接下来的项目按“先贯通一条客户可见的创建闭环，再扩大到生产与维护”推进。自然语言建站是当前产品主线；`cms-agent-platform-plan.md` 提供维护模式和共享工程内核的设计，不要求首轮同时交付 GitHub Issue 自动修复、PostHog、自托管整套监控或自动 PR。
 
-当前代码进度按 **PRD Draft 1.3** 推进；候选级 Payload worktree 绑定和构建门禁已实现。Studio 的设计入口支持隔离只读 iframe、页面/视口切换、不可变设计版本历史和相对父版本的字段差异摘要；客户可以提交受控自然语言反馈（标题、描述、按钮文案、主色、全站留白），服务端只把可识别表达转换成白名单 `CanvasPatch`，不识别的要求停在澄清，旧版本不能继续反馈或生成候选。Studio 的 QA 路径现区分结构预览与真实 Payload 预览：配置管理员创建带 `Internal=true` 且带 `sitepilot.preview=true` 标签的专用 Docker 网络后，L2-only `POST /candidates/:id/payload-preview/start` 会在只读、资源受限容器中启动当前候选，探测 Payload 身份端点后生成短期 opaque preview ID 并由 Playwright 校验候选 hash；`DELETE /candidates/:id/payload-preview` 可停止 lease。Agent API 另提供 `phase=qa`，由 QA 子 Agent 调用只读质量适配器并保存候选绑定的 `QualityReport`，之后才能进入独立 Review。仍保留手工登记 loopback runner 的兼容接口。预览接口不提供公网 URL、不允许发布和写入。真实 Docker 构建、依赖缓存和持久化客户预览服务仍需继续验收，不能把接口存在记成生产交付已完成。
+当前代码进度按 **PRD Draft 1.3** 推进；候选级 Payload worktree 绑定和构建门禁已实现。Studio 的设计入口支持隔离只读 iframe、页面/视口切换、不可变设计版本历史和相对父版本的字段差异摘要；客户可以提交受控自然语言反馈（标题、描述、按钮文案、主色、全站留白），服务端只把可识别表达转换成白名单 `CanvasPatch`，不识别的要求停在澄清，旧版本不能继续反馈或生成候选。Studio 的 QA 路径现区分结构预览与真实 Payload 预览：配置管理员创建带 `Internal=true` 且带 `sitepilot.preview=true` 标签的专用 Docker 网络后，L2-only `POST /candidates/:id/payload-preview/start` 会在只读、资源受限容器中启动当前候选，探测 Payload 身份端点后生成短期 opaque preview ID 并由 Playwright 校验候选 hash；`DELETE /candidates/:id/payload-preview` 可停止 lease。Agent API 另提供 `phase=qa`，由 QA 子 Agent 调用只读质量适配器并保存候选绑定的 `QualityReport`，之后才能进入独立 Review。仍保留手工登记 loopback runner 的兼容接口。预览接口不提供公网 URL、不允许发布和写入。候选级 Docker 构建现要求与固定 Payload commit、锁文件 hash 和 pnpm 版本匹配的只读预热缓存，并执行离线依赖安装和两步构建；真实 Docker 构建、Payload 预览、QA、独立 Review 和持久化客户预览服务仍需继续验收，不能把接口存在记成生产交付已完成。
 
 | 能力 | 当前经仓库/CI 记录的状态 | 本次迭代判断 |
 |---|---|---|

@@ -15,10 +15,12 @@ import { verifyPayloadCandidateBinding } from "./payload-binding.js";
 const execFile = promisify(nodeExecFile);
 
 export class PayloadBuildPipeline {
-  constructor({ sourceRoot, worktreeRoot, image, runner = execFile, previewNetwork = null, previewFetch = globalThis.fetch } = {}) {
+  constructor({ sourceRoot, worktreeRoot, image, pnpmStoreRoot = null, runner = execFile, previewNetwork = null, previewFetch = globalThis.fetch } = {}) {
     if (![sourceRoot, worktreeRoot].every((value) => typeof value === "string" && path.isAbsolute(value))) throw new PolicyError("Payload source and worktree roots must be absolute", "CONFIG_REQUIRED");
     this.sourceRoot = path.resolve(sourceRoot);
     this.worktreeRoot = path.resolve(worktreeRoot);
+    if (pnpmStoreRoot !== null && (typeof pnpmStoreRoot !== "string" || !path.isAbsolute(pnpmStoreRoot))) throw new PolicyError("Payload pnpm store root must be absolute", "CONFIG_REQUIRED");
+    this.pnpmStoreRoot = pnpmStoreRoot ? path.resolve(pnpmStoreRoot) : null;
     this.runner = runner;
     this.image = image;
     this.previewNetwork = previewNetwork;
@@ -40,7 +42,7 @@ export class PayloadBuildPipeline {
   async build({ candidateId, candidateHash, worktree, grant } = {}) {
     if (grant?.level !== "L2") throw new PolicyError("Payload build requires L2", "POLICY_DENIED");
     if (!worktree || worktree.baseCommit !== lock.commit || typeof worktree.repositoryPathRef !== "string") throw new PolicyError("Build requires a pinned Payload worktree", "STALE_REVISION");
-    const sandbox = new DockerSandboxRunner({ image: this.image, runner: this.runner });
+    const runtimeSandbox = new DockerSandboxRunner({ image: this.image, runner: this.runner });
     const root = path.resolve(this.worktreeRoot);
     const projectRoot = path.resolve(root, worktree.repositoryPathRef);
     const [actualRoot, actualProject] = await Promise.all([fs.realpath(root), fs.realpath(projectRoot)]);
@@ -57,7 +59,7 @@ export class PayloadBuildPipeline {
     if (!actualLock.startsWith(`${actualProject}${path.sep}`)) throw new PolicyError("Payload lockfile escapes worktree root", "POLICY_DENIED");
     let runtime;
     try {
-      runtime = await sandbox.run("node", ["--version"], { cwd: actualProject, timeout: 10_000, maxBuffer: 1024 });
+      runtime = await runtimeSandbox.run("node", ["--version"], { cwd: actualProject, timeout: 10_000, maxBuffer: 1024 });
     } catch (error) {
       if (error.code === "ENOENT") throw new PolicyError("Docker sandbox is not installed", "SANDBOX_REQUIRED");
       throw error;
@@ -66,7 +68,7 @@ export class PayloadBuildPipeline {
     if (!version || Number(version[1]) < 24 || Number(version[1]) === 24 && Number(version[2]) < 15) throw new PolicyError("Payload template requires Node 24.15+ in sandbox", "SANDBOX_REQUIRED");
     let pnpm;
     try {
-      pnpm = await sandbox.run("pnpm", ["--version"], { cwd: actualProject, timeout: 10_000, maxBuffer: 1024 });
+      pnpm = await runtimeSandbox.run("pnpm", ["--version"], { cwd: actualProject, timeout: 10_000, maxBuffer: 1024 });
     } catch (error) {
       if (error.code === "ENOENT" || /executable file not found|not found/i.test(error.stderr || error.message || "")) {
         throw new PolicyError("Payload sandbox image must include pnpm; corepack alone is insufficient offline", "SANDBOX_REQUIRED");
@@ -74,11 +76,35 @@ export class PayloadBuildPipeline {
       throw error;
     }
     if (!/^\d+\.\d+\.\d+/.test(String(pnpm.stdout || "").trim())) throw new PolicyError("Payload sandbox pnpm version could not be verified", "SANDBOX_REQUIRED");
+    if (!this.pnpmStoreRoot) throw new PolicyError("Payload build requires a prepopulated pnpm store mounted read-only", "SANDBOX_REQUIRED");
+    let pnpmStore;
+    try {
+      pnpmStore = await fs.realpath(this.pnpmStoreRoot);
+      if (!(await fs.stat(pnpmStore)).isDirectory()) throw new Error("not a directory");
+    } catch {
+      throw new PolicyError("Configured Payload pnpm store is missing or not a directory", "SANDBOX_REQUIRED");
+    }
+    const packageManifest = JSON.parse(await fs.readFile(path.join(actualProject, "package.json"), "utf8"));
+    const packageManagerVersion = /^pnpm@(\d+\.\d+\.\d+)(?:\+.*)?$/.exec(String(packageManifest.packageManager || ""))?.[1];
+    if (!packageManagerVersion || String(pnpm.stdout || "").trim() !== packageManagerVersion) throw new PolicyError("Payload sandbox pnpm version must match the pinned workspace packageManager", "SANDBOX_REQUIRED");
     const lockHash = crypto.createHash("sha256").update(await fs.readFile(lockPath)).digest("hex");
-    const installer = new LockedDependencyInstaller({ worktreeRoot: root, sandbox, approvedWorkspaceFilters: ["website..."] });
-    const install = await installer.install({ worktreePath: worktree.repositoryPathRef, packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml", sha256: lockHash }, workspaceFilter: "website...", grant });
-    const executor = new BuildExecutor({ worktreeRoot: root, sandbox, approvedScripts: { "website-build": { command: "pnpm", args: ["--filter", "website", "build"] } } });
-    const build = await executor.run({ candidateId, worktreePath: worktree.repositoryPathRef, commit: lock.commit, approvedScriptIds: ["website-build"], grant, timeoutMs: 15 * 60 * 1000 });
+    let cacheManifest;
+    try {
+      cacheManifest = JSON.parse(await fs.readFile(path.join(pnpmStore, ".sitepilot-payload-store.json"), "utf8"));
+    } catch {
+      throw new PolicyError("Payload pnpm store has no valid SitePilot cache manifest", "SANDBOX_REQUIRED");
+    }
+    if (cacheManifest.schemaVersion !== "sitepilot-pnpm-store-v1" || cacheManifest.sourceCommit !== lock.commit || cacheManifest.lockHash !== lockHash || cacheManifest.pnpmVersion !== packageManagerVersion) {
+      throw new PolicyError("Payload pnpm store does not match the pinned source, lockfile and pnpm version", "STALE_REVISION");
+    }
+    const sandbox = new DockerSandboxRunner({ image: this.image, runner: this.runner, readOnlyMounts: [{ hostPath: pnpmStore, containerPath: "/pnpm/store" }] });
+    const installer = new LockedDependencyInstaller({ worktreeRoot: root, sandbox, approvedWorkspaceFilters: ["website...", "."] });
+    const install = await installer.install({ worktreePath: worktree.repositoryPathRef, packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml", sha256: lockHash }, workspaceFilters: ["website...", "."], grant });
+    const executor = new BuildExecutor({ worktreeRoot: root, sandbox, approvedScripts: {
+      "website-dependency-build": { command: "pnpm", args: ["--store-dir", "/pnpm/store", "-r", "--filter", "website^...", "--if-present", "run", "build:swc"] },
+      "website-build": { command: "pnpm", args: ["--store-dir", "/pnpm/store", "--filter", "website", "build"] },
+    } });
+    const build = await executor.run({ candidateId, worktreePath: worktree.repositoryPathRef, commit: lock.commit, approvedScriptIds: ["website-dependency-build", "website-build"], grant, timeoutMs: 15 * 60 * 1000 });
     return Object.freeze({ candidateId, candidateHash: candidateHash || null, sourceCommit: lock.commit, lockHash, install, build, buildState: "sandbox_build_passed" });
   }
 

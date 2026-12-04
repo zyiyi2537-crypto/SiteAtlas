@@ -3,6 +3,7 @@ set -euo pipefail
 
 runtime_root="${SITEPILOT_RUNTIME_ROOT:-/home/yingyu/agent/SitePilot-runtime}"
 source_root="${SITEPILOT_PAYLOAD_SOURCE_ROOT:-$runtime_root/payload-source}"
+store_root="${SITEPILOT_PNPM_STORE_ROOT:-$runtime_root/pnpm-store}"
 network_name="${SITEPILOT_PAYLOAD_PREVIEW_NETWORK:-sitepilot-preview}"
 image="${SITEPILOT_SANDBOX_IMAGE:-}"
 lock_file="$(dirname "$0")/../sources/payload-website.lock.json"
@@ -16,6 +17,8 @@ test -d "$source_root/.git" || fail "pinned Payload git source is missing: $sour
 expected_commit="$(node --input-type=module -e 'import fs from "node:fs"; console.log(JSON.parse(fs.readFileSync(process.argv[1], "utf8")).commit)' "$lock_file")"
 actual_commit="$(git -C "$source_root" rev-parse HEAD 2>/dev/null || true)"
 test "$actual_commit" = "$expected_commit" || fail "Payload source HEAD must be $expected_commit (got ${actual_commit:-missing})"
+test -d "$store_root" || fail "prewarmed pnpm store is missing: $store_root; run ops/prepare-payload-pnpm-store.sh first"
+test -f "$store_root/.sitepilot-payload-store.json" || fail "SitePilot pnpm store manifest is missing; run ops/prepare-payload-pnpm-store.sh first"
 
 test -n "$image" || fail "SITEPILOT_SANDBOX_IMAGE must be a reviewed digest-pinned Node 24.15+ image with pnpm"
 [[ "$image" =~ @sha256:[0-9a-fA-F]{64}$ ]] || fail "SITEPILOT_SANDBOX_IMAGE must end in @sha256:<64 hex chars>"
@@ -29,5 +32,5 @@ else
 fi
 
 mkdir -p "${SITEPILOT_WORKTREE_ROOT:-$runtime_root/worktrees}"
-printf 'Payload preview prerequisites are configured.\n'
-printf 'source=%s\ncommit=%s\nnetwork=%s\n' "$source_root" "$expected_commit" "$network_name"
+printf 'Payload build and preview prerequisites are configured.\n'
+printf 'source=%s\ncommit=%s\npnpm_store=%s\nnetwork=%s\n' "$source_root" "$expected_commit" "$store_root" "$network_name"

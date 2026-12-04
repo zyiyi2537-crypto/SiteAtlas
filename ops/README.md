@@ -30,8 +30,17 @@ Leave all three `CODEATLAS_*` values empty when starting only the control plane;
 
 Docker is not installed in the current local development environment, so the Compose image and runtime have not been exercised here. The existing `ops/install.sh` and systemd deployment remain available for hosts that do not use Compose; populate both registry/evidence paths in the environment file before using that route.
 
-### Payload preview prerequisites
+### Payload build cache and preview prerequisites
 
-Run `ops/configure-payload-preview.sh` as the administrator who owns the Payload source and Docker daemon. It verifies the exact commit in `sources/payload-website.lock.json`, requires a digest-pinned Node 24.15+ image with pnpm, and creates or validates a dedicated Docker network named by `SITEPILOT_PAYLOAD_PREVIEW_NETWORK`. The network must be `Internal=true` and carry the label `sitepilot.preview=true`.
+Payload candidate builds run in a network-disabled container. Prepare the pnpm store once as the non-root SitePilot runtime user, using the fixed Payload checkout and the same digest-pinned sandbox image that SitePilot will use.
+
+    export SITEPILOT_PAYLOAD_SOURCE_ROOT=/opt/sitepilot-runtime/payload-source
+    export SITEPILOT_PNPM_STORE_ROOT=/opt/sitepilot-runtime/pnpm-store
+    export SITEPILOT_SANDBOX_IMAGE='registry.example/sitepilot-payload@sha256:<reviewed-digest>'
+    bash ops/prepare-payload-pnpm-store.sh
+
+The image must contain Node 24.15 or newer and the exact pnpm version declared in the Payload workspace packageManager field. The preparation container mounts source read-only, disables lifecycle scripts, and writes packages only into the dedicated cache. It records the fixed Payload commit, lockfile hash, and pnpm version; candidate builds reject a missing or mismatched manifest and mount the store read-only. Repeat cache preparation only after reviewing a new Payload source lock or image.
+
+After preparing the cache, run `ops/configure-payload-preview.sh` as the administrator who owns the Payload source and Docker daemon. It verifies the exact commit in `sources/payload-website.lock.json`, requires the digest-pinned sandbox image and cache, and creates or validates a dedicated Docker network named by `SITEPILOT_PAYLOAD_PREVIEW_NETWORK`. The network must be `Internal=true` and carry the label `sitepilot.preview=true`.
 
 The script intentionally stops when the Docker socket, fixed Payload source, or reviewed image is missing. It never substitutes a mutable image tag, a host network, or an unpinned source checkout.

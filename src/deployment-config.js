@@ -22,5 +22,11 @@ export function validateDeploymentConfig(env = process.env) {
   const payload = [env.PAYLOAD_SANDBOX_URL, env.PAYLOAD_SANDBOX_TOKEN];
   if (payload.some(Boolean) && payload.some((value) => !value)) throw new PolicyError("Payload sandbox URL and token must be configured together", "CONFIG_REQUIRED");
   if (env.PAYLOAD_SANDBOX_URL && new URL(env.PAYLOAD_SANDBOX_URL).protocol !== "https:") throw new PolicyError("Payload sandbox must use HTTPS", "POLICY_DENIED");
-  return Object.freeze({ valid: true, codeAtlasConfigured: codeAtlas.every(Boolean), payloadSandboxConfigured: payload.every(Boolean), persistentStoresConfigured: true, stateBackend: env.SITEPILOT_DB_FILE ? "sqlite" : "json" });
+  const payloadBuild = [env.SITEPILOT_PAYLOAD_SOURCE_ROOT, env.SITEPILOT_SANDBOX_IMAGE, env.SITEPILOT_PNPM_STORE_ROOT];
+  if (payloadBuild.some(Boolean) && payloadBuild.some((value) => !value)) throw new PolicyError("Payload source, sandbox image and pnpm store must be configured together", "CONFIG_REQUIRED");
+  for (const name of ["SITEPILOT_PAYLOAD_SOURCE_ROOT", "SITEPILOT_PNPM_STORE_ROOT"]) {
+    if (env[name] && !path.isAbsolute(env[name])) throw new PolicyError(`${name} must be an absolute path`, "CONFIG_REQUIRED");
+  }
+  if (env.SITEPILOT_SANDBOX_IMAGE && !/@sha256:[0-9a-f]{64}$/i.test(env.SITEPILOT_SANDBOX_IMAGE)) throw new PolicyError("SITEPILOT_SANDBOX_IMAGE must be pinned by sha256 digest", "SANDBOX_REQUIRED");
+  return Object.freeze({ valid: true, codeAtlasConfigured: codeAtlas.every(Boolean), payloadSandboxConfigured: payload.every(Boolean), payloadBuildConfigured: payloadBuild.every(Boolean), persistentStoresConfigured: true, stateBackend: env.SITEPILOT_DB_FILE ? "sqlite" : "json" });
 }

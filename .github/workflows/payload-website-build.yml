@@ -9,12 +9,17 @@ on:
       - src/server.js
       - src/core.js
       - src/payload-adapter.js
+      - src/build-executor.js
+      - src/payload-build.js
+      - src/deployment-config.js
       - src/payload-template.js
       - src/design-content.js
       - src/grapes-patch.js
       - package.json
       - sources/payload-website.lock.json
       - test/core.test.js
+      - test/security.test.js
+      - ops/**
 
 permissions:
   contents: read
@@ -43,6 +48,14 @@ jobs:
           node-version: "24.15.0"
       - name: Install SitePilot API runtime dependencies
         run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Run SitePilot checks and tests
+        run: |
+          npm run check
+          bash -n ops/prepare-payload-pnpm-store.sh
+          bash -n ops/configure-payload-preview.sh
+          for test_file in test/*.test.js; do
+            node --test "$test_file"
+          done
       - name: Read fixed source lock
         id: source
         run: |

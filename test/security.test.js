@@ -829,6 +829,19 @@ test("Docker sandbox command has enforced network, filesystem and user isolation
   assert.ok(invocation.args.includes("--memory"));
 });
 
+test("Docker sandbox mounts the configured pnpm store read-only", async () => {
+  let invocation;
+  const sandbox = new DockerSandboxRunner({
+    image: "node@sha256:" + "a".repeat(64),
+    readOnlyMounts: [{ hostPath: "/var/lib/sitepilot/pnpm-store", containerPath: "/pnpm/store" }],
+    runner: async (command, args) => { invocation = { command, args }; return { stdout: "ok" }; },
+  });
+  await sandbox.run("pnpm", ["--version"], { cwd: "/tmp/sitepilot-worktree-fixture", timeout: 1000, maxBuffer: 1024 });
+  const mountIndex = invocation.args.indexOf("--mount", invocation.args.indexOf("--mount") + 1);
+  assert.equal(invocation.args[mountIndex + 1], "type=bind,src=/var/lib/sitepilot/pnpm-store,dst=/pnpm/store,readonly");
+  assert.ok(invocation.args.includes("npm_config_store_dir=/pnpm/store"));
+});
+
 test("API refuses configuration with weak or shared credentials", async () => {
   const server = createServer(new SitePilotStore(), { apiToken: "short", reviewerToken: "short", reviewerId: "reviewer-1" });
   assert.equal((await request(server, "POST", "/projects", "short", { goal: "x" })).status, 503);
@@ -844,6 +857,9 @@ test("deployment config requires durable paths and paired HTTPS integrations", (
   };
   assert.equal(validateDeploymentConfig(config).codeAtlasConfigured, true);
   assert.equal(validateDeploymentConfig(config).stateBackend, "json");
+  const payloadBuild = { ...config, SITEPILOT_PAYLOAD_SOURCE_ROOT: "/opt/sitepilot-runtime/payload-source", SITEPILOT_SANDBOX_IMAGE: "node@sha256:" + "a".repeat(64), SITEPILOT_PNPM_STORE_ROOT: "/opt/sitepilot-runtime/pnpm-store" };
+  assert.equal(validateDeploymentConfig(payloadBuild).payloadBuildConfigured, true);
+  assert.throws(() => validateDeploymentConfig({ ...payloadBuild, SITEPILOT_PNPM_STORE_ROOT: undefined }), /Payload source, sandbox image and pnpm store/);
   assert.throws(() => validateDeploymentConfig({ ...config, SITEPILOT_REVIEW_TOKEN: config.SITEPILOT_API_TOKEN }), /distinct/);
   assert.throws(() => validateDeploymentConfig({ ...config, CODEATLAS_MCP_URL: "http://atcode.asia/mcp" }), /HTTPS/);
   assert.throws(() => validateDeploymentConfig({ ...config, SITEPILOT_REGISTRY_FILE: undefined }), /SITEPILOT_REGISTRY_FILE/);

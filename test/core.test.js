@@ -380,7 +380,7 @@ test("dependency and build adapters fail closed on unapproved execution", async 
   await fs.mkdir("/tmp/sitepilot-build-test/p/r/w", { recursive: true });
   await fs.writeFile("/tmp/sitepilot-build-test/p/r/w/pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
   const dockerCalls = [];
-  const sandbox = new DockerSandboxRunner({ image: `node@sha256:${"a".repeat(64)}`, runner: async (_command, args) => { dockerCalls.push(args); return { stdout: "ok", stderr: "" }; } });
+  const sandbox = new DockerSandboxRunner({ image: `node@sha256:${"a".repeat(64)}`, readOnlyMounts: [{ hostPath: "/tmp/sitepilot-pnpm-store", containerPath: "/pnpm/store" }], runner: async (_command, args) => { dockerCalls.push(args); return { stdout: "ok", stderr: "" }; } });
   const installer = new LockedDependencyInstaller({ worktreeRoot: "/tmp/sitepilot-build-test", sandbox, approvedWorkspaceFilters: ["website..."] });
   await assert.rejects(() => installer.install({ worktreePath: "p/r/w", packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml" } }), /requires an L2 grant/);
   await assert.rejects(() => installer.install({ worktreePath: "p/r/w", packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml" }, workspaceFilter: "everything", grant: { level: "L2" } }), /not approved/);
@@ -895,6 +895,55 @@ test("Payload build pipeline reports missing Docker without host fallback", asyn
     throw Object.assign(new Error("spawn docker ENOENT"), { code: "ENOENT" });
   } });
   await assert.rejects(() => pipeline.build({ candidateId: "candidate", worktree: { baseCommit: PINNED_SOURCES.payloadWebsite.commit, repositoryPathRef: "project/run/worktree" }, grant: { level: "L2" } }), (error) => error.code === "SANDBOX_REQUIRED");
+  await fs.rm(root, { recursive: true });
+});
+
+test("Payload build verifies the pinned pnpm cache and performs offline workspace build steps", async () => {
+  const root = await fs.mkdtemp("/tmp/sitepilot-payload-cache-");
+  const source = path.join(root, "source");
+  const worktrees = path.join(root, "worktrees");
+  const store = path.join(root, "pnpm-store");
+  const project = path.join(worktrees, "project", "run", "worktree");
+  await fs.mkdir(source, { recursive: true });
+  await fs.mkdir(project, { recursive: true });
+  await fs.mkdir(store, { recursive: true });
+  const lockContent = "lockfileVersion: '9.0'\n";
+  await fs.writeFile(path.join(project, "pnpm-lock.yaml"), lockContent);
+  await fs.writeFile(path.join(project, "package.json"), JSON.stringify({ packageManager: "pnpm@9.15.4" }));
+  const lockHash = crypto.createHash("sha256").update(lockContent).digest("hex");
+  await fs.writeFile(path.join(store, ".sitepilot-payload-store.json"), JSON.stringify({
+    schemaVersion: "sitepilot-pnpm-store-v1",
+    sourceCommit: PINNED_SOURCES.payloadWebsite.commit,
+    lockHash,
+    pnpmVersion: "9.15.4",
+  }));
+  const dockerCalls = [];
+  const image = "node@sha256:" + "a".repeat(64);
+  const runner = async (command, args) => {
+    if (command === "git" && args.includes("rev-parse")) return { stdout: PINNED_SOURCES.payloadWebsite.commit + "\n" };
+    if (command === "git") return { stdout: "worktree " + project + "\nHEAD " + PINNED_SOURCES.payloadWebsite.commit + "\n" };
+    dockerCalls.push(args);
+    const dockerCommand = args[args.indexOf(image) + 1];
+    if (dockerCommand === "node") return { stdout: "v24.15.0\n" };
+    if (dockerCommand === "pnpm" && args.includes("--version")) return { stdout: "9.15.4\n" };
+    return { stdout: "ok\n" };
+  };
+  const pipeline = new PayloadBuildPipeline({ sourceRoot: source, worktreeRoot: worktrees, image, pnpmStoreRoot: store, runner });
+  const report = await pipeline.build({
+    candidateId: "candidate",
+    worktree: { baseCommit: PINNED_SOURCES.payloadWebsite.commit, repositoryPathRef: "project/run/worktree" },
+    grant: { level: "L2" },
+  });
+  assert.equal(report.buildState, "sandbox_build_passed");
+  assert.deepEqual(report.install.workspaceFilters, ["website...", "."]);
+  assert.deepEqual(report.build.scripts.map((script) => script.scriptId), ["website-dependency-build", "website-build"]);
+  assert.equal(dockerCalls.length, 5);
+  for (const args of dockerCalls.slice(2)) {
+    assert.ok(args.includes("--network") && args[args.indexOf("--network") + 1] === "none");
+    assert.ok(args.some((argument) => argument === "type=bind,src=" + store + ",dst=/pnpm/store,readonly"));
+  }
+  assert.ok(dockerCalls[2].includes("--offline"));
+  assert.ok(dockerCalls[2].includes("--ignore-scripts"));
   await fs.rm(root, { recursive: true });
 });
 

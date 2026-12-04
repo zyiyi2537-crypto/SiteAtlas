@@ -26,8 +26,20 @@ async function safeRoot(root, worktreePath) {
   return actualWorktree;
 }
 
+function normalizeReadOnlyMounts(readOnlyMounts) {
+  if (readOnlyMounts === undefined) return [];
+  if (!Array.isArray(readOnlyMounts)) throw new PolicyError("Sandbox read-only mounts must be an array", "POLICY_DENIED");
+  return readOnlyMounts.map((mount) => {
+    if (!mount || typeof mount !== "object" || typeof mount.hostPath !== "string" || !path.isAbsolute(mount.hostPath) || typeof mount.containerPath !== "string" || !path.isAbsolute(mount.containerPath)) {
+      throw new PolicyError("Sandbox read-only mounts require absolute host and container paths", "POLICY_DENIED");
+    }
+    if (mount.containerPath === "/workspace" || mount.containerPath.startsWith("/workspace/")) throw new PolicyError("Sandbox read-only mounts cannot shadow the worktree", "POLICY_DENIED");
+    return Object.freeze({ hostPath: path.resolve(mount.hostPath), containerPath: path.posix.normalize(mount.containerPath) });
+  });
+}
+
 export class DockerSandboxRunner {
-  constructor({ image, runner = execFile, memory = "768m", cpus = "1", pids = 128 } = {}) {
+  constructor({ image, runner = execFile, memory = "768m", cpus = "1", pids = 128, readOnlyMounts = [] } = {}) {
     if (typeof image !== "string" || !/@sha256:[0-9a-f]{64}$/i.test(image) || !IMAGE_DIGEST.test(image.slice(image.lastIndexOf("@") + 1))) {
       throw new PolicyError("Sandbox image must be pinned by sha256 digest", "SANDBOX_REQUIRED");
     }
@@ -36,6 +48,7 @@ export class DockerSandboxRunner {
     this.memory = memory;
     this.cpus = cpus;
     this.pids = pids;
+    this.readOnlyMounts = normalizeReadOnlyMounts(readOnlyMounts);
   }
 
   async run(command, args, options) {
@@ -48,8 +61,11 @@ export class DockerSandboxRunner {
       "--memory", this.memory, "--cpus", this.cpus,
       "--user", `${uid}:${gid}`, "--workdir", "/workspace",
       "--mount", `type=bind,src=${options.cwd},dst=/workspace`,
+      ...this.readOnlyMounts.flatMap(({ hostPath, containerPath }) => ["--mount", `type=bind,src=${hostPath},dst=${containerPath},readonly`]),
       "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m",
-      "--env", "HOME=/tmp", "--env", "CI=1", this.image, command, ...args,
+      "--env", "HOME=/tmp", "--env", "CI=1",
+      ...(this.readOnlyMounts.some(({ containerPath }) => containerPath === "/pnpm/store") ? ["--env", "npm_config_store_dir=/pnpm/store"] : []),
+      this.image, command, ...args,
     ];
     return this.runner("docker", dockerArgs, {
       timeout: options.timeout,
@@ -68,7 +84,7 @@ export class LockedDependencyInstaller {
     this.approvedWorkspaceFilters = new Set(approvedWorkspaceFilters);
   }
 
-  async install({ worktreePath, packageManager, lockHash, workspaceFilter, registryAllowlist = [], grant } = {}) {
+  async install({ worktreePath, packageManager, lockHash, workspaceFilter, workspaceFilters, registryAllowlist = [], grant } = {}) {
     if (grant?.level !== "L2") throw new PolicyError("install_locked_dependencies requires an L2 grant", "POLICY_DENIED");
     const root = await safeRoot(this.worktreeRoot, worktreePath);
     if (!LOCKFILES.has(String(lockHash?.file || ""))) throw new PolicyError("A supported lockfile is required", "LOCKFILE_REQUIRED");
@@ -78,13 +94,17 @@ export class LockedDependencyInstaller {
     const lockContent = await fs.readFile(lockPath);
     const actualHash = crypto.createHash("sha256").update(lockContent).digest("hex");
     if (lockHash.sha256 && lockHash.sha256 !== actualHash) throw new PolicyError("Lockfile hash does not match worktree", "STALE_REVISION");
-    if (workspaceFilter && !this.approvedWorkspaceFilters.has(workspaceFilter)) throw new PolicyError("Workspace filter is not approved", "POLICY_DENIED");
-    if (workspaceFilter && packageManager !== "pnpm") throw new PolicyError("Workspace filters require pnpm", "POLICY_DENIED");
-    const pnpmArgs = ["install", ...(workspaceFilter ? ["--filter", workspaceFilter] : []), "--frozen-lockfile", "--offline", "--ignore-scripts"];
+    const filters = workspaceFilters ?? (workspaceFilter ? [workspaceFilter] : []);
+    if (!Array.isArray(filters) || filters.some((filter) => typeof filter !== "string" || !this.approvedWorkspaceFilters.has(filter))) throw new PolicyError("Workspace filter is not approved", "POLICY_DENIED");
+    if (filters.length && packageManager !== "pnpm") throw new PolicyError("Workspace filters require pnpm", "POLICY_DENIED");
+    const pnpmArgs = ["install", ...filters.flatMap((filter) => ["--filter", filter]), "--frozen-lockfile", "--offline", "--ignore-scripts", "--store-dir", "/pnpm/store"];
     const command = packageManager === "pnpm" ? ["pnpm", pnpmArgs] : packageManager === "npm" ? ["npm", ["ci", "--offline", "--ignore-scripts"]] : packageManager === "yarn" ? ["yarn", ["install", "--immutable", "--immutable-cache", "--mode=skip-builds"]] : null;
     if (!command) throw new PolicyError("Package manager is not approved", "POLICY_DENIED");
+    if (packageManager === "pnpm" && !this.sandbox.readOnlyMounts.some(({ containerPath }) => containerPath === "/pnpm/store")) {
+      throw new PolicyError("Offline pnpm install requires a prepopulated read-only /pnpm/store mount", "SANDBOX_REQUIRED");
+    }
     const result = await this.sandbox.run(command[0], command[1], { cwd: root, timeout: 15 * 60 * 1000, maxBuffer: 32 * 1024 * 1024 });
-    return { lockfile: lockHash.file, lockfileHash: actualHash, packageManager, registryAllowlist, output: result.stdout || "" };
+    return { lockfile: lockHash.file, lockfileHash: actualHash, packageManager, workspaceFilters: filters, registryAllowlist, output: result.stdout || "" };
   }
 }
 
