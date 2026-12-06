@@ -106,9 +106,14 @@ export class PayloadBuildPipeline {
     const sandbox = new DockerSandboxRunner({ image: this.image, runner: this.runner, writableMounts: [{ hostPath: pnpmStore, containerPath: "/pnpm/store" }] });
     const installer = new LockedDependencyInstaller({ worktreeRoot: root, sandbox, approvedWorkspaceFilters: ["website...", "."] });
     const install = await installer.install({ worktreePath: worktree.repositoryPathRef, packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml", sha256: lockHash }, workspaceFilters: ["website...", "."], grant });
+    // The build scripts must not pass --store-dir: pnpm 11 rejects it for
+    // `run` ("Unknown option: 'store-dir'", CI run #11). The store dir still
+    // reaches every pnpm invocation in this sandbox through the
+    // npm_config_store_dir env DockerSandboxRunner sets whenever /pnpm/store
+    // is mounted.
     const executor = new BuildExecutor({ worktreeRoot: root, sandbox, approvedScripts: {
-      "website-dependency-build": { command: "pnpm", args: ["--store-dir", "/pnpm/store", "-r", "--filter", "website^...", "--if-present", "run", "build:swc"] },
-      "website-build": { command: "pnpm", args: ["--store-dir", "/pnpm/store", "--filter", "website", "build"] },
+      "website-dependency-build": { command: "pnpm", args: ["-r", "--filter", "website^...", "--if-present", "run", "build:swc"] },
+      "website-build": { command: "pnpm", args: ["--filter", "website", "build"] },
     } });
     const build = await executor.run({ candidateId, worktreePath: worktree.repositoryPathRef, commit: lock.commit, approvedScriptIds: ["website-dependency-build", "website-build"], grant, timeoutMs: 15 * 60 * 1000 });
     return Object.freeze({ candidateId, candidateHash: candidateHash || null, sourceCommit: lock.commit, lockHash, install, build, buildState: "sandbox_build_passed" });

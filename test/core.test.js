@@ -950,6 +950,12 @@ test("Payload build verifies the pinned pnpm cache and performs offline workspac
   }
   assert.ok(dockerCalls[2].includes("--offline"));
   assert.ok(dockerCalls[2].includes("--ignore-scripts"));
+  assert.ok(dockerCalls[2].includes("--store-dir"));
+  assert.ok(dockerCalls[2].includes("--trust-lockfile"));
+  // Build steps run through `pnpm run`, which rejects --store-dir on pnpm 11;
+  // the store dir reaches them via the sandbox's npm_config_store_dir env.
+  assert.ok(!dockerCalls[3].includes("--store-dir"));
+  assert.ok(!dockerCalls[4].includes("--store-dir"));
   await fs.rm(root, { recursive: true });
 });
 
