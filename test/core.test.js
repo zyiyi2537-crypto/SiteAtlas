@@ -386,6 +386,7 @@ test("dependency and build adapters fail closed on unapproved execution", async 
   await assert.rejects(() => installer.install({ worktreePath: "p/r/w", packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml" }, workspaceFilter: "everything", grant: { level: "L2" } }), /not approved/);
   await installer.install({ worktreePath: "p/r/w", packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml" }, workspaceFilter: "website...", grant: { level: "L2" } });
   assert.ok(dockerCalls[0].some((arg, index) => arg === "--filter" && dockerCalls[0][index + 1] === "website..."));
+  assert.ok(dockerCalls[0].includes("--trust-lockfile"));
   assert.throws(() => new BuildExecutor({ worktreeRoot: "/tmp/sitepilot-build-test" }), /Docker sandbox runner/);
   const executor = new BuildExecutor({ worktreeRoot: "/tmp/sitepilot-build-test", approvedScripts: { test: { command: "pnpm", args: ["test"] } }, sandbox });
   await assert.rejects(() => executor.run({ candidateId: "candidate_1", worktreePath: "p/r/w", commit, approvedScriptIds: ["shell"], grant: { level: "L2" } }), /not approved/);

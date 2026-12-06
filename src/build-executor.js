@@ -151,7 +151,22 @@ export class LockedDependencyInstaller {
     const filters = workspaceFilters ?? (workspaceFilter ? [workspaceFilter] : []);
     if (!Array.isArray(filters) || filters.some((filter) => typeof filter !== "string" || !this.approvedWorkspaceFilters.has(filter))) throw new PolicyError("Workspace filter is not approved", "POLICY_DENIED");
     if (filters.length && packageManager !== "pnpm") throw new PolicyError("Workspace filters require pnpm", "POLICY_DENIED");
-    const pnpmArgs = ["install", ...filters.flatMap((filter) => ["--filter", filter]), "--frozen-lockfile", "--offline", "--ignore-scripts", "--store-dir", "/pnpm/store"];
+    // --trust-lockfile: pnpm 11 re-verifies a frozen lockfile against its
+    // supply-chain policies (minimumReleaseAge publish times, trust evidence)
+    // on every install. That verification needs online registry lookups —
+    // packuments and the attestations endpoint — whenever its skip record
+    // (lockfile-verified.jsonl in the pnpm cache dir) does not match, and the
+    // record is keyed to the lockfile's file identity (path + inode + mtime),
+    // so a fresh worktree never matches the warm-up source's record. Inside
+    // the --network none sandbox the lookups retry until they exhaust and the
+    // install dies (CI run #10: hundreds of EAI_AGAIN GET warnings). The flag
+    // is pnpm's own escape for "CI runs against an already-verified
+    // lockfile": this installer has just verified the worktree lockfile's
+    // sha256 against the caller-pinned hash above, the lockfile stays
+    // --frozen-lockfile, and the store was populated online by the warm-up
+    // step, where the full policy verification did run. Local checks that
+    // need no network (integrity, tarball URL binding) are unaffected.
+    const pnpmArgs = ["install", ...filters.flatMap((filter) => ["--filter", filter]), "--frozen-lockfile", "--offline", "--ignore-scripts", "--store-dir", "/pnpm/store", "--trust-lockfile"];
     const command = packageManager === "pnpm" ? ["pnpm", pnpmArgs] : packageManager === "npm" ? ["npm", ["ci", "--offline", "--ignore-scripts"]] : packageManager === "yarn" ? ["yarn", ["install", "--immutable", "--immutable-cache", "--mode=skip-builds"]] : null;
     if (!command) throw new PolicyError("Package manager is not approved", "POLICY_DENIED");
     if (packageManager === "pnpm" && ![...this.sandbox.readOnlyMounts, ...this.sandbox.writableMounts].some(({ containerPath }) => containerPath === "/pnpm/store")) {
