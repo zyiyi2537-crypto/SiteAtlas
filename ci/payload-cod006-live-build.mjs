@@ -95,8 +95,16 @@ function readConfiguration() {
 }
 
 async function requestJson(url, { token, method = "GET", body } = {}) {
+  // A real candidate build runs a sandbox pnpm install plus a full Next.js
+  // website build and legitimately takes several minutes before the server
+  // sends response headers. Node's fetch aborts after 5 minutes waiting for
+  // headers by default (undici headersTimeout), which surfaced in CI run #8
+  // as `TypeError: fetch failed` mid-build with the server still alive and
+  // the build orphaned. Give API calls a 30-minute window instead; this
+  // changes no assertion, it only lets a long build return its real verdict.
   const response = await fetch(url, {
     method,
+    signal: AbortSignal.timeout(30 * 60 * 1000),
     headers: {
       ...(token ? { authorization: `Bearer ${token}` } : {}),
       ...(body === undefined ? {} : { "content-type": "application/json" }),
