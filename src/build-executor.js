@@ -7,6 +7,7 @@ import { promisify } from "node:util";
 import { PolicyError } from "./core.js";
 
 const execFile = promisify(nodeExecFile);
+const SANDBOX_OUTPUT_TAIL_CHARS = 4000;
 const SHA = /^[0-9a-f]{40}$/i;
 const LOCKFILES = new Set(["pnpm-lock.yaml", "package-lock.json", "yarn.lock", "bun.lockb"]);
 const IMAGE_DIGEST = /^sha256:[0-9a-f]{64}$/i;
@@ -24,6 +25,32 @@ async function safeRoot(root, worktreePath) {
   const [actualRoot, actualWorktree] = await Promise.all([fs.realpath(resolvedRoot), fs.realpath(resolved)]);
   if (!actualWorktree.startsWith(`${actualRoot}${path.sep}`)) throw new PolicyError("Worktree resolves outside configured root", "POLICY_DENIED");
   return actualWorktree;
+}
+
+function sandboxOutputTail(value) {
+  if (typeof value !== "string" || !value) return "";
+  return value.length > SANDBOX_OUTPUT_TAIL_CHARS ? value.slice(-SANDBOX_OUTPUT_TAIL_CHARS) : value;
+}
+
+// child_process.execFile puts the container's stdout on error.stdout and only
+// the command plus stderr in error.message. Container tools (pnpm, node)
+// report their real failure on stdout, so a bare execFile error discards the
+// only diagnosis. Enrich the error in place: the message gains the stdout
+// tail, and the tails are attached as fields so callers can persist them.
+function enrichSandboxError(error) {
+  const stdoutTail = sandboxOutputTail(error?.stdout);
+  const stderrTail = sandboxOutputTail(error?.stderr);
+  const enriched = new Error(
+    stdoutTail
+      ? `${error?.message || "Sandbox command failed"}\n--- sandbox stdout (last ${SANDBOX_OUTPUT_TAIL_CHARS} chars) ---\n${stdoutTail}`
+      : (error?.message || "Sandbox command failed"),
+  );
+  if (error?.code !== undefined) enriched.code = error.code;
+  if (error?.stdout !== undefined) enriched.stdout = error.stdout;
+  if (error?.stderr !== undefined) enriched.stderr = error.stderr;
+  enriched.stdoutTail = stdoutTail;
+  enriched.stderrTail = stderrTail;
+  return enriched;
 }
 
 function normalizeReadOnlyMounts(readOnlyMounts) {
@@ -67,18 +94,22 @@ export class DockerSandboxRunner {
       ...(this.readOnlyMounts.some(({ containerPath }) => containerPath === "/pnpm/store") ? ["--env", "npm_config_store_dir=/pnpm/store"] : []),
       this.image, command, ...args,
     ];
-    return this.runner("docker", dockerArgs, {
-      timeout: options.timeout,
-      maxBuffer: options.maxBuffer,
-      // The docker CLI is a host tool, invoked exactly like the warm-up script
-      // invokes it (normal HOME, normal PATH). Pointing HOME at a nonexistent
-      // directory is an untested deviation from that proven invocation: the
-      // CLI resolves its config and credential helpers relative to HOME, and a
-      // missing home is the one host-environment difference between this call
-      // and the warm-up probes that succeed in CI. Keep the fallback so a
-      // process launched without HOME still has a defined value.
-      env: { PATH: process.env.PATH || "", HOME: process.env.HOME || "/nonexistent" },
-    });
+    try {
+      return await this.runner("docker", dockerArgs, {
+        timeout: options.timeout,
+        maxBuffer: options.maxBuffer,
+        // The docker CLI is a host tool, invoked exactly like the warm-up script
+        // invokes it (normal HOME, normal PATH). Pointing HOME at a nonexistent
+        // directory is an untested deviation from that proven invocation: the
+        // CLI resolves its config and credential helpers relative to HOME, and a
+        // missing home is the one host-environment difference between this call
+        // and the warm-up probes that succeed in CI. Keep the fallback so a
+        // process launched without HOME still has a defined value.
+        env: { PATH: process.env.PATH || "", HOME: process.env.HOME || "/nonexistent" },
+      });
+    } catch (error) {
+      throw enrichSandboxError(error);
+    }
   }
 }
 

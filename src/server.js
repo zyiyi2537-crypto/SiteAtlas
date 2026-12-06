@@ -972,7 +972,14 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           store.persist?.();
           return send(res, 201, { candidate, build: receipt });
         } catch (error) {
-          store.recordCandidateBuild(candidate.id, { commit: payloadWorktree.baseCommit, lockHash: candidateLockHash, buildResult: { passed: false, code: error.code || "BUILD_FAILED", reason: error.message } });
+          // The sandbox runner enriches exec failures with the container's
+          // stdout/stderr tails; persist them with the build record so the
+          // failure diagnosis survives the request (the API response and the
+          // CI annotations read the record, not the process log).
+          const failedBuildResult = { passed: false, code: error.code || "BUILD_FAILED", reason: error.message };
+          if (typeof error.stdoutTail === "string" && error.stdoutTail) failedBuildResult.stdoutTail = error.stdoutTail;
+          if (typeof error.stderrTail === "string" && error.stderrTail) failedBuildResult.stderrTail = error.stderrTail;
+          store.recordCandidateBuild(candidate.id, { commit: payloadWorktree.baseCommit, lockHash: candidateLockHash, buildResult: failedBuildResult });
           store.event(run.id, "payload.candidate.build.failed", { candidateId: candidate.id, candidateHash: candidate.candidateHash, code: error.code || "BUILD_FAILED", reason: error.message });
           store.persist?.();
           throw error;
