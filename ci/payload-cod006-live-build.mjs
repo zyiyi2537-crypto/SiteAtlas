@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
+import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 
 import lock from "../sources/payload-website.lock.json" with { type: "json" };
@@ -94,14 +96,19 @@ function readConfiguration() {
   return { paths, auth, port: Number(portText) };
 }
 
-async function requestJson(url, { token, method = "GET", body } = {}) {
+async function requestJson(url, { token, method = "GET", body, longRunning = false } = {}) {
   // A real candidate build runs a sandbox pnpm install plus a full Next.js
   // website build and legitimately takes several minutes before the server
-  // sends response headers. Node's fetch aborts after 5 minutes waiting for
-  // headers by default (undici headersTimeout), which surfaced in CI run #8
-  // as `TypeError: fetch failed` mid-build with the server still alive and
-  // the build orphaned. Give API calls a 30-minute window instead; this
-  // changes no assertion, it only lets a long build return its real verdict.
+  // sends response headers. Node's fetch (undici) aborts after 5 minutes
+  // waiting for headers by default (headersTimeout), and AbortSignal.timeout
+  // does NOT override that internal timer: fix #7's 30-minute signal still
+  // died in CI run #9 with the same `TypeError: fetch failed`, at the same
+  // stage and with the same 15m14s step duration as run #8. Long-running
+  // build calls therefore go through node:http, which has no built-in
+  // headers timeout; a 30-minute socket guard keeps a hung server from
+  // stalling CI forever. This changes no assertion, it only lets a long
+  // build return its real verdict.
+  if (longRunning) return requestJsonViaHttp(url, { token, method, body });
   const response = await fetch(url, {
     method,
     signal: AbortSignal.timeout(30 * 60 * 1000),
@@ -116,6 +123,38 @@ async function requestJson(url, { token, method = "GET", body } = {}) {
   try { parsed = text ? JSON.parse(text) : null; }
   catch { parsed = { raw: text.slice(0, 4000) }; }
   return { status: response.status, body: parsed, headers: response.headers };
+}
+
+// Same { status, body, headers } shape as requestJson, but over node:http /
+// node:https with no headers timeout, for calls whose server legitimately
+// takes minutes before responding (candidate Payload builds).
+async function requestJsonViaHttp(url, { token, method = "GET", body } = {}) {
+  const payload = body === undefined ? null : JSON.stringify(body);
+  const transport = url.protocol === "https:" ? https : http;
+  return new Promise((resolve, reject) => {
+    const request = transport.request(url, {
+      method,
+      headers: {
+        ...(token ? { authorization: `Bearer ${token}` } : {}),
+        ...(payload === null ? {} : { "content-type": "application/json", "content-length": Buffer.byteLength(payload) }),
+      },
+    }, (response) => {
+      const chunks = [];
+      response.on("data", (chunk) => chunks.push(chunk));
+      response.on("end", () => {
+        const text = Buffer.concat(chunks).toString("utf8");
+        let parsed;
+        try { parsed = text ? JSON.parse(text) : null; }
+        catch { parsed = { raw: text.slice(0, 4000) }; }
+        resolve({ status: response.statusCode, body: parsed, headers: response.headers });
+      });
+      response.on("error", reject);
+    });
+    request.setTimeout(30 * 60 * 1000, () => request.destroy(new Error("COD-006 long request timed out after 30 minutes")));
+    request.on("error", reject);
+    if (payload !== null) request.write(payload);
+    request.end();
+  });
 }
 
 function requireStatus(name, response, status) {
@@ -395,6 +434,7 @@ async function run() {
     method: "POST",
     token: auth.l2Token,
     body: { grantId: buildGrantA.id },
+    longRunning: true,
   });
   if (buildResponseA.status !== 201) tailBuildOutputs(buildResponseA.body, "candidate A build response");
   requireStatus("POST /candidates/A/payload-build succeeds", buildResponseA, 201);
@@ -455,6 +495,7 @@ async function run() {
     method: "POST",
     token: auth.l2Token,
     body: { grantId: buildGrantB.id },
+    longRunning: true,
   });
   if (buildResponseB.status === 201) {
     tailBuildOutputs(buildResponseB.body, "candidate B unexpected success response");
