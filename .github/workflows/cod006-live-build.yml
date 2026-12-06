@@ -100,13 +100,41 @@ jobs:
         env:
           SITEPILOT_PAYLOAD_SOURCE_ROOT: /payload-source
           SITEPILOT_PNPM_STORE_ROOT: /.runtime/pnpm-store
-        run: bash ops/prepare-payload-pnpm-store.sh
+        run: |
+          set +e
+          bash ops/prepare-payload-pnpm-store.sh 2>&1 | tee /tmp/warm-store.log
+          status=${PIPESTATUS[0]}
+          {
+            echo '## Warm the pinned pnpm store - output tail'
+            echo '```text'
+            tail -n 120 /tmp/warm-store.log
+            echo '```'
+            echo "warm_store_exit_code=$status"
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - name: Run live COD-006 failed-build and preview acceptance
         env:
           SITEPILOT_PAYLOAD_SOURCE_ROOT: /payload-source
           SITEPILOT_WORKTREE_ROOT: /.runtime/worktrees
           SITEPILOT_PNPM_STORE_ROOT: /.runtime/pnpm-store
-        run: node ci/payload-cod006-live-build.mjs
+        run: |
+          set +e
+          node ci/payload-cod006-live-build.mjs 2>&1 | tee /tmp/cod006-live.log
+          status=${PIPESTATUS[0]}
+          {
+            echo '## COD-006 live acceptance - output tail'
+            echo '```text'
+            tail -n 160 /tmp/cod006-live.log
+            echo '```'
+            echo "acceptance_exit_code=$status"
+            if [ -f ci-results/cod006-live-build.json ]; then
+              echo '## COD-006 live acceptance - result JSON'
+              echo '```json'
+              cat ci-results/cod006-live-build.json
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          exit "$status"
       - name: Upload COD-006 build evidence
         if: always()
         uses: actions/upload-artifact@v4
