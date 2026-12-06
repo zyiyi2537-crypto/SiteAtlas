@@ -111,6 +111,18 @@ jobs:
             echo '```'
             echo "warm_store_exit_code=$status"
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            COD006_LOG=/tmp/warm-store.log COD006_STATUS="$status" COD006_TITLE="Warm the pinned pnpm store" node --input-type=module -e '
+              import fs from "node:fs";
+              const log = process.env.COD006_LOG;
+              const raw = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "(log file missing)";
+              const lines = raw.split(/\r?\n/).map((l) => l.slice(0, 400));
+              const key = lines.filter((l) => /\[FAIL\]|Failed at stage|Error:|error:/i.test(l)).slice(-10);
+              const picked = [...new Set([...key, ...lines.slice(-15)])].join("\n").replaceAll("::", ": :");
+              const esc = (s) => s.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+              console.log(`::error title=${process.env.COD006_TITLE} failed (exit ${process.env.COD006_STATUS})::${esc(picked)}`);
+            '
+          fi
           exit "$status"
       - name: Run live COD-006 failed-build and preview acceptance
         env:
@@ -134,12 +146,27 @@ jobs:
               echo '```'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ne 0 ]; then
+            COD006_LOG=/tmp/cod006-live.log COD006_STATUS="$status" COD006_TITLE="COD-006 live acceptance" node --input-type=module -e '
+              import fs from "node:fs";
+              const log = process.env.COD006_LOG;
+              const raw = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "(log file missing)";
+              const lines = raw.split(/\r?\n/).map((l) => l.slice(0, 400));
+              const key = lines.filter((l) => /\[FAIL\]|Failed at stage|Error:|error:/i.test(l)).slice(-10);
+              const picked = [...new Set([...key, ...lines.slice(-15)])].join("\n").replaceAll("::", ": :");
+              const esc = (s) => s.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+              console.log(`::error title=${process.env.COD006_TITLE} failed (exit ${process.env.COD006_STATUS})::${esc(picked)}`);
+            '
+          fi
           exit "$status"
       - name: Upload COD-006 build evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: cod006-live-build-${{ github.run_id }}
-          path: ci-results/cod006-live-build.json
+          path: |
+            ci-results/cod006-live-build.json
+            /tmp/cod006-live.log
+            /tmp/warm-store.log
           if-no-files-found: warn
           retention-days: 7
