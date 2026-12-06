@@ -829,17 +829,33 @@ test("Docker sandbox command has enforced network, filesystem and user isolation
   assert.ok(invocation.args.includes("--memory"));
 });
 
-test("Docker sandbox mounts the configured pnpm store read-only", async () => {
+test("Docker sandbox mounts the configured pnpm store writable", async () => {
   let invocation;
   const sandbox = new DockerSandboxRunner({
     image: "node@sha256:" + "a".repeat(64),
-    readOnlyMounts: [{ hostPath: "/var/lib/sitepilot/pnpm-store", containerPath: "/pnpm/store" }],
+    writableMounts: [{ hostPath: "/var/lib/sitepilot/pnpm-store", containerPath: "/pnpm/store" }],
     runner: async (command, args) => { invocation = { command, args }; return { stdout: "ok" }; },
   });
   await sandbox.run("pnpm", ["--version"], { cwd: "/tmp/sitepilot-worktree-fixture", timeout: 1000, maxBuffer: 1024 });
   const mountIndex = invocation.args.indexOf("--mount", invocation.args.indexOf("--mount") + 1);
-  assert.equal(invocation.args[mountIndex + 1], "type=bind,src=/var/lib/sitepilot/pnpm-store,dst=/pnpm/store,readonly");
+  // pnpm 11 opens its SQLite store index read-write on every install, so a
+  // read-only store bind kills the offline install with [ERR_SQLITE_ERROR].
+  assert.equal(invocation.args[mountIndex + 1], "type=bind,src=/var/lib/sitepilot/pnpm-store,dst=/pnpm/store");
   assert.ok(invocation.args.includes("npm_config_store_dir=/pnpm/store"));
+  // The rootfs and the worktree bind stay read-only even so.
+  assert.ok(invocation.args.includes("--read-only"));
+});
+
+test("Docker sandbox keeps read-only mounts read-only", async () => {
+  let invocation;
+  const sandbox = new DockerSandboxRunner({
+    image: "node@sha256:" + "a".repeat(64),
+    readOnlyMounts: [{ hostPath: "/var/lib/sitepilot/shared", containerPath: "/shared" }],
+    runner: async (command, args) => { invocation = { command, args }; return { stdout: "ok" }; },
+  });
+  await sandbox.run("node", ["--version"], { cwd: "/tmp/sitepilot-worktree-fixture", timeout: 1000, maxBuffer: 1024 });
+  const mountIndex = invocation.args.indexOf("--mount", invocation.args.indexOf("--mount") + 1);
+  assert.equal(invocation.args[mountIndex + 1], "type=bind,src=/var/lib/sitepilot/shared,dst=/shared,readonly");
 });
 
 test("API refuses configuration with weak or shared credentials", async () => {

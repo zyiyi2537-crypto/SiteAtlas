@@ -380,7 +380,7 @@ test("dependency and build adapters fail closed on unapproved execution", async 
   await fs.mkdir("/tmp/sitepilot-build-test/p/r/w", { recursive: true });
   await fs.writeFile("/tmp/sitepilot-build-test/p/r/w/pnpm-lock.yaml", "lockfileVersion: '9.0'\n");
   const dockerCalls = [];
-  const sandbox = new DockerSandboxRunner({ image: `node@sha256:${"a".repeat(64)}`, readOnlyMounts: [{ hostPath: "/tmp/sitepilot-pnpm-store", containerPath: "/pnpm/store" }], runner: async (_command, args) => { dockerCalls.push(args); return { stdout: "ok", stderr: "" }; } });
+  const sandbox = new DockerSandboxRunner({ image: `node@sha256:${"a".repeat(64)}`, writableMounts: [{ hostPath: "/tmp/sitepilot-pnpm-store", containerPath: "/pnpm/store" }], runner: async (_command, args) => { dockerCalls.push(args); return { stdout: "ok", stderr: "" }; } });
   const installer = new LockedDependencyInstaller({ worktreeRoot: "/tmp/sitepilot-build-test", sandbox, approvedWorkspaceFilters: ["website..."] });
   await assert.rejects(() => installer.install({ worktreePath: "p/r/w", packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml" } }), /requires an L2 grant/);
   await assert.rejects(() => installer.install({ worktreePath: "p/r/w", packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml" }, workspaceFilter: "everything", grant: { level: "L2" } }), /not approved/);
@@ -940,7 +940,12 @@ test("Payload build verifies the pinned pnpm cache and performs offline workspac
   assert.equal(dockerCalls.length, 5);
   for (const args of dockerCalls.slice(2)) {
     assert.ok(args.includes("--network") && args[args.indexOf("--network") + 1] === "none");
-    assert.ok(args.some((argument) => argument === "type=bind,src=" + store + ",dst=/pnpm/store,readonly"));
+    // The pnpm store mount is writable: pnpm 11 opens its SQLite store index
+    // read-write on every install, so a read-only bind kills the offline
+    // install with [ERR_SQLITE_ERROR]. The rootfs stays read-only.
+    assert.ok(args.some((argument) => argument === "type=bind,src=" + store + ",dst=/pnpm/store"));
+    assert.ok(!args.some((argument) => argument === "type=bind,src=" + store + ",dst=/pnpm/store,readonly"));
+    assert.ok(args.includes("--read-only"));
   }
   assert.ok(dockerCalls[2].includes("--offline"));
   assert.ok(dockerCalls[2].includes("--ignore-scripts"));

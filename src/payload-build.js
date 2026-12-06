@@ -76,7 +76,7 @@ export class PayloadBuildPipeline {
       throw error;
     }
     if (!/^\d+\.\d+\.\d+/.test(String(pnpm.stdout || "").trim())) throw new PolicyError("Payload sandbox pnpm version could not be verified", "SANDBOX_REQUIRED");
-    if (!this.pnpmStoreRoot) throw new PolicyError("Payload build requires a prepopulated pnpm store mounted read-only", "SANDBOX_REQUIRED");
+    if (!this.pnpmStoreRoot) throw new PolicyError("Payload build requires a prepopulated pnpm store mounted into the sandbox", "SANDBOX_REQUIRED");
     let pnpmStore;
     try {
       pnpmStore = await fs.realpath(this.pnpmStoreRoot);
@@ -97,7 +97,13 @@ export class PayloadBuildPipeline {
     if (cacheManifest.schemaVersion !== "sitepilot-pnpm-store-v1" || cacheManifest.sourceCommit !== lock.commit || cacheManifest.lockHash !== lockHash || cacheManifest.pnpmVersion !== packageManagerVersion) {
       throw new PolicyError("Payload pnpm store does not match the pinned source, lockfile and pnpm version", "STALE_REVISION");
     }
-    const sandbox = new DockerSandboxRunner({ image: this.image, runner: this.runner, readOnlyMounts: [{ hostPath: pnpmStore, containerPath: "/pnpm/store" }] });
+    // The store mount must be writable: pnpm 11 opens its SQLite store index
+    // (v11/index.db) read-write on every install, so a read-only bind kills
+    // `pnpm install --offline` with [ERR_SQLITE_ERROR] (CI run #7, reproduced
+    // locally with the pinned pnpm 11.9.0). The install itself stays offline
+    // and frozen, and the container keeps --network none, a read-only rootfs
+    // and no-new-privileges; only the content-addressed store is writable.
+    const sandbox = new DockerSandboxRunner({ image: this.image, runner: this.runner, writableMounts: [{ hostPath: pnpmStore, containerPath: "/pnpm/store" }] });
     const installer = new LockedDependencyInstaller({ worktreeRoot: root, sandbox, approvedWorkspaceFilters: ["website...", "."] });
     const install = await installer.install({ worktreePath: worktree.repositoryPathRef, packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml", sha256: lockHash }, workspaceFilters: ["website...", "."], grant });
     const executor = new BuildExecutor({ worktreeRoot: root, sandbox, approvedScripts: {

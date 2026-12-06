@@ -53,20 +53,34 @@ function enrichSandboxError(error) {
   return enriched;
 }
 
-function normalizeReadOnlyMounts(readOnlyMounts) {
-  if (readOnlyMounts === undefined) return [];
-  if (!Array.isArray(readOnlyMounts)) throw new PolicyError("Sandbox read-only mounts must be an array", "POLICY_DENIED");
-  return readOnlyMounts.map((mount) => {
+function normalizeMounts(mounts, label) {
+  if (mounts === undefined) return [];
+  if (!Array.isArray(mounts)) throw new PolicyError(`Sandbox ${label} mounts must be an array`, "POLICY_DENIED");
+  return mounts.map((mount) => {
     if (!mount || typeof mount !== "object" || typeof mount.hostPath !== "string" || !path.isAbsolute(mount.hostPath) || typeof mount.containerPath !== "string" || !path.isAbsolute(mount.containerPath)) {
-      throw new PolicyError("Sandbox read-only mounts require absolute host and container paths", "POLICY_DENIED");
+      throw new PolicyError(`Sandbox ${label} mounts require absolute host and container paths`, "POLICY_DENIED");
     }
-    if (mount.containerPath === "/workspace" || mount.containerPath.startsWith("/workspace/")) throw new PolicyError("Sandbox read-only mounts cannot shadow the worktree", "POLICY_DENIED");
+    if (mount.containerPath === "/workspace" || mount.containerPath.startsWith("/workspace/")) throw new PolicyError(`Sandbox ${label} mounts cannot shadow the worktree`, "POLICY_DENIED");
     return Object.freeze({ hostPath: path.resolve(mount.hostPath), containerPath: path.posix.normalize(mount.containerPath) });
   });
 }
 
+function normalizeReadOnlyMounts(readOnlyMounts) {
+  return normalizeMounts(readOnlyMounts, "read-only");
+}
+
 export class DockerSandboxRunner {
-  constructor({ image, runner = execFile, memory = "768m", cpus = "1", pids = 128, readOnlyMounts = [] } = {}) {
+  // Writable mounts are for host paths the sandboxed tool must write into
+  // even though the build is offline and frozen: pnpm 11 keeps its store
+  // index in a SQLite database (v11/index.db) and opens it read-write on
+  // every install, so a read-only /pnpm/store bind makes `pnpm install
+  // --offline` die with [ERR_SQLITE_ERROR] before resolving anything
+  // (CI run #7; reproduced locally with the pinned pnpm 11.9.0 and store).
+  // The store stays safe to share: packages are content-addressed and
+  // verified against the frozen lockfile, install cannot fetch anything new,
+  // and the container still runs with no network, a read-only rootfs,
+  // no-new-privileges and all capabilities dropped.
+  constructor({ image, runner = execFile, memory = "768m", cpus = "1", pids = 128, readOnlyMounts = [], writableMounts = [] } = {}) {
     if (typeof image !== "string" || !/@sha256:[0-9a-f]{64}$/i.test(image) || !IMAGE_DIGEST.test(image.slice(image.lastIndexOf("@") + 1))) {
       throw new PolicyError("Sandbox image must be pinned by sha256 digest", "SANDBOX_REQUIRED");
     }
@@ -76,6 +90,7 @@ export class DockerSandboxRunner {
     this.cpus = cpus;
     this.pids = pids;
     this.readOnlyMounts = normalizeReadOnlyMounts(readOnlyMounts);
+    this.writableMounts = normalizeMounts(writableMounts, "writable");
   }
 
   async run(command, args, options) {
@@ -89,9 +104,10 @@ export class DockerSandboxRunner {
       "--user", `${uid}:${gid}`, "--workdir", "/workspace",
       "--mount", `type=bind,src=${options.cwd},dst=/workspace`,
       ...this.readOnlyMounts.flatMap(({ hostPath, containerPath }) => ["--mount", `type=bind,src=${hostPath},dst=${containerPath},readonly`]),
+      ...this.writableMounts.flatMap(({ hostPath, containerPath }) => ["--mount", `type=bind,src=${hostPath},dst=${containerPath}`]),
       "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m",
       "--env", "HOME=/tmp", "--env", "CI=1",
-      ...(this.readOnlyMounts.some(({ containerPath }) => containerPath === "/pnpm/store") ? ["--env", "npm_config_store_dir=/pnpm/store"] : []),
+      ...([...this.readOnlyMounts, ...this.writableMounts].some(({ containerPath }) => containerPath === "/pnpm/store") ? ["--env", "npm_config_store_dir=/pnpm/store"] : []),
       this.image, command, ...args,
     ];
     try {
@@ -138,8 +154,8 @@ export class LockedDependencyInstaller {
     const pnpmArgs = ["install", ...filters.flatMap((filter) => ["--filter", filter]), "--frozen-lockfile", "--offline", "--ignore-scripts", "--store-dir", "/pnpm/store"];
     const command = packageManager === "pnpm" ? ["pnpm", pnpmArgs] : packageManager === "npm" ? ["npm", ["ci", "--offline", "--ignore-scripts"]] : packageManager === "yarn" ? ["yarn", ["install", "--immutable", "--immutable-cache", "--mode=skip-builds"]] : null;
     if (!command) throw new PolicyError("Package manager is not approved", "POLICY_DENIED");
-    if (packageManager === "pnpm" && !this.sandbox.readOnlyMounts.some(({ containerPath }) => containerPath === "/pnpm/store")) {
-      throw new PolicyError("Offline pnpm install requires a prepopulated read-only /pnpm/store mount", "SANDBOX_REQUIRED");
+    if (packageManager === "pnpm" && ![...this.sandbox.readOnlyMounts, ...this.sandbox.writableMounts].some(({ containerPath }) => containerPath === "/pnpm/store")) {
+      throw new PolicyError("Offline pnpm install requires a prepopulated /pnpm/store mount", "SANDBOX_REQUIRED");
     }
     const result = await this.sandbox.run(command[0], command[1], { cwd: root, timeout: 15 * 60 * 1000, maxBuffer: 32 * 1024 * 1024 });
     return { lockfile: lockHash.file, lockfileHash: actualHash, packageManager, workspaceFilters: filters, registryAllowlist, output: result.stdout || "" };
