@@ -978,7 +978,7 @@ test("Payload build verifies the pinned pnpm cache and performs offline workspac
   assert.ok(websiteBuildRun.some((argument) => argument === "type=bind,src=" + store + ",dst=/pnpm/store"));
   assert.deepEqual(dockerCalls[8], ["rm", "-f", proxyName]);
   assert.deepEqual(dockerCalls[9], ["network", "rm", egressNetwork]);
-  assert.deepEqual(report.buildRecipe, { tsconfigBaseUrl: "absent", typescriptLink: "absent" });
+  assert.deepEqual(report.buildRecipe, { tsconfigBaseUrl: "absent", nextConfigAlias: "absent", typescriptLink: "absent" });
   await fs.rm(root, { recursive: true });
 });
 

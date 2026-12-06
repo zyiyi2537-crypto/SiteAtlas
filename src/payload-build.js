@@ -16,9 +16,16 @@ const execFile = promisify(nodeExecFile);
 
 // Build-recipe adjustments the pinned website template needs inside the
 // candidate worktree, adopted from the template's own CI workflow
-// (.github/workflows/payload-website-build.yml in the pinned source):
+// (.github/workflows/payload-website-build.yml in the pinned source),
+// which applies exactly these edits to the same pinned commit:
 //  - tsconfig baseUrl "." so the template's "@/*" path alias resolves
 //    under the filtered workspace install;
+//  - a webpack resolve.alias for "@" and "@payload-config" injected into
+//    next.config.ts ahead of its extensionAlias block (the pinned
+//    template ships neither the alias nor the baseUrl — without the
+//    alias, webpack compile fails with "Can't resolve '@/...'", CI run
+//    #13; a local experiment tree that already carried the alias masked
+//    this until the run);
 //  - a templates/website/node_modules/typescript link to the workspace
 //    root's typescript when the filtered install did not create one
 //    (Next's necessary-dependencies probe looks there; the workspace
@@ -27,8 +34,8 @@ const execFile = promisify(nodeExecFile);
 // touch the pinned source. Missing files (a non-template worktree) are
 // reported in the outcome instead of throwing, so unit-level pipelines
 // with fixture worktrees keep their existing behavior.
-async function applyWebsiteBuildRecipe(actualProject) {
-  const outcome = { tsconfigBaseUrl: "absent", typescriptLink: "absent" };
+export async function applyWebsiteBuildRecipe(actualProject) {
+  const outcome = { tsconfigBaseUrl: "absent", nextConfigAlias: "absent", typescriptLink: "absent" };
   const websiteRoot = path.join(actualProject, "templates", "website");
   const tsconfigPath = path.join(websiteRoot, "tsconfig.json");
   try {
@@ -41,6 +48,20 @@ async function applyWebsiteBuildRecipe(actualProject) {
       outcome.tsconfigBaseUrl = "set";
     }
   } catch { /* no template tsconfig in this worktree */ }
+  const nextConfigPath = path.join(websiteRoot, "next.config.ts");
+  try {
+    const source = await fs.readFile(nextConfigPath, "utf8");
+    if (source.includes('"@": path.resolve(dirname, "src")')) {
+      outcome.nextConfigAlias = "present";
+    } else {
+      const marker = "webpackConfig.resolve.extensionAlias = {";
+      if (source.includes(marker)) {
+        const aliasLine = 'webpackConfig.resolve.alias = { ...(webpackConfig.resolve.alias || {}), "@": path.resolve(dirname, "src"), "@payload-config": path.resolve(dirname, "src/payload.config.ts") };';
+        await fs.writeFile(nextConfigPath, source.replace(marker, `${aliasLine}\n    ${marker}`));
+        outcome.nextConfigAlias = "set";
+      }
+    }
+  } catch { /* no template next.config.ts in this worktree */ }
   const linkPath = path.join(websiteRoot, "node_modules", "typescript");
   const rootTypescript = path.join(actualProject, "node_modules", "typescript");
   try {

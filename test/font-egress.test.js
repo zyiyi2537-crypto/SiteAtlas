@@ -5,6 +5,7 @@ import test from "node:test";
 
 import { createFontProxy, FONT_EGRESS_HOSTS } from "../ci/font-proxy.mjs";
 import { BuildExecutor, DockerSandboxRunner } from "../src/build-executor.js";
+import { applyWebsiteBuildRecipe } from "../src/payload-build.js";
 
 // Unit tests for the COD-006 fix #11 font-egress policy (user decision
 // 2026-12-06, option A): the build sandbox may reach only
@@ -124,6 +125,36 @@ test("build executor reports font-allowlist-only when a script uses font egress"
   assert.equal(report.network, "font-allowlist-only");
   assert.deepEqual(seen, ["none", "font-egress"]);
   assert.deepEqual(report.scripts.map((script) => script.network), ["none", "font-egress"]);
+});
+
+test("website build recipe applies the pinned template's tsconfig and webpack alias surgery", async (t) => {
+  const root = await fs.mkdtemp("/tmp/sitepilot-build-recipe-");
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const website = `${root}/templates/website`;
+  await fs.mkdir(`${website}/node_modules`, { recursive: true });
+  await fs.mkdir(`${root}/node_modules/typescript`, { recursive: true });
+  // The pinned template at the lock commit ships neither baseUrl nor the
+  // webpack "@" alias (CI run #13 root cause).
+  await fs.writeFile(`${website}/tsconfig.json`, JSON.stringify({ compilerOptions: { paths: { "@/*": ["./src/*"] } } }));
+  await fs.writeFile(`${website}/next.config.ts`, [
+    "import path from 'path'",
+    "const nextConfig = { webpack: (webpackConfig) => {",
+    "    webpackConfig.resolve.extensionAlias = { '.js': ['.ts', '.js'] }",
+    "    return webpackConfig } }",
+    "export default nextConfig",
+    "",
+  ].join("\n"));
+  const first = await applyWebsiteBuildRecipe(root);
+  assert.deepEqual(first, { tsconfigBaseUrl: "set", nextConfigAlias: "set", typescriptLink: "created" });
+  const tsconfig = JSON.parse(await fs.readFile(`${website}/tsconfig.json`, "utf8"));
+  assert.equal(tsconfig.compilerOptions.baseUrl, ".");
+  const nextConfig = await fs.readFile(`${website}/next.config.ts`, "utf8");
+  assert.ok(nextConfig.includes('"@": path.resolve(dirname, "src")'));
+  assert.ok(nextConfig.indexOf('"@": path.resolve(dirname, "src")') < nextConfig.indexOf("extensionAlias"));
+  assert.equal((await fs.lstat(`${website}/node_modules/typescript`)).isSymbolicLink(), true);
+  // Idempotent: a second pass reports everything already present.
+  const second = await applyWebsiteBuildRecipe(root);
+  assert.deepEqual(second, { tsconfigBaseUrl: "present", nextConfigAlias: "present", typescriptLink: "present" });
 });
 
 test("build executor rejects scripts declaring an unapproved network mode", async (t) => {
