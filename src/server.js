@@ -714,7 +714,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
         const candidate = store.candidates.get(candidatePreviewMatch[1]);
         if (!candidate) return send(res, 404, { code: "RESOURCE_NOT_FOUND" });
         const run = store.runs.get(candidate.runId);
-        if (!run || latestCandidate(run)?.id !== candidate.id) return send(res, 409, { code: "STALE_CANDIDATE" });
+        if (!run || (latestCandidate(run)?.id !== candidate.id && run.stablePreviewCandidateId !== candidate.id)) return send(res, 409, { code: "STALE_CANDIDATE" });
         if (!candidateMatchesCurrentDesign(run, candidate)) return send(res, 409, { code: "STALE_DESIGN_REVISION" });
         if (!candidate.build?.passed) return send(res, 422, { code: "BUILD_GATE_REQUIRED" });
         const workspace = candidate.codeArtifact?.workspace;
@@ -729,7 +729,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
         await validateGeneratedCandidate({ worktreeRoot: expectedWorkspace, expectedDesignHash: expectedDesignHash || undefined });
         const preview = new LocalPreviewServer({ plan: manifest });
         const address = await preview.listen();
-        if (latestCandidate(run)?.id !== candidate.id || !candidateMatchesCurrentDesign(run, candidate)) {
+        if ((latestCandidate(run)?.id !== candidate.id && run.stablePreviewCandidateId !== candidate.id) || !candidateMatchesCurrentDesign(run, candidate)) {
           await preview.close();
           return send(res, 409, { code: "STALE_DESIGN_REVISION" });
         }
