@@ -935,10 +935,18 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
         const input = await readJson(req);
         const resource = path.resolve(payloadBuild.worktreeRoot, payloadWorktree.repositoryPathRef);
         grants.consume(input.grantId, { projectId: run.projectId, runId: run.id, tool: "build_payload_candidate", resource, planHash: candidate.candidateHash });
+        let candidateLockHash = null;
+        try {
+          const lockFile = await fs.realpath(path.join(resource, "pnpm-lock.yaml"));
+          const actualResource = await fs.realpath(resource);
+          if (!lockFile.startsWith(`${actualResource}${path.sep}`)) throw new PolicyError("Lockfile escapes candidate worktree", "POLICY_DENIED");
+          candidateLockHash = crypto.createHash("sha256").update(await fs.readFile(lockFile)).digest("hex");
+        } catch (error) { if (error.code !== "ENOENT") throw error; }
         try {
           const report = typeof payloadBuild.buildCandidate === "function"
             ? await payloadBuild.buildCandidate({ candidateId: candidate.id, candidateHash: candidate.candidateHash, candidate, run, worktree: payloadWorktree, grant: { level: "L2" } })
             : await payloadBuild.build({ candidateId: candidate.id, candidateHash: candidate.candidateHash, candidate, run, worktree: payloadWorktree, grant: { level: "L2" } });
+          candidateLockHash = report?.lockHash || candidateLockHash;
           const passed = report?.passed === true || report?.build?.passed === true;
           if (report?.candidateId !== candidate.id || report?.candidateHash !== candidate.candidateHash || report?.sourceCommit !== payloadWorktree.baseCommit) {
             throw new PolicyError("Payload build report is not bound to the current candidate and pinned source", "STALE_REVISION");
@@ -958,11 +966,13 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             builtAt: new Date().toISOString(),
           });
           candidate.payloadBuild = receipt;
+          store.recordCandidateBuild(candidate.id, { commit: report.sourceCommit, lockHash: report.lockHash, buildResult: { ...receipt, buildState: "sandbox_build_passed" } });
           run.checkpoint = "payload_build_passed";
           store.event(run.id, "payload.candidate.built", { candidateId: candidate.id, candidateHash: candidate.candidateHash, reportHash: receipt.reportHash, sourceCommit: receipt.sourceCommit });
           store.persist?.();
           return send(res, 201, { candidate, build: receipt });
         } catch (error) {
+          store.recordCandidateBuild(candidate.id, { commit: payloadWorktree.baseCommit, lockHash: candidateLockHash, buildResult: { passed: false, code: error.code || "BUILD_FAILED", reason: error.message } });
           store.event(run.id, "payload.candidate.build.failed", { candidateId: candidate.id, candidateHash: candidate.candidateHash, code: error.code || "BUILD_FAILED", reason: error.message });
           store.persist?.();
           throw error;
@@ -1612,8 +1622,9 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
       }
       return send(res, 404, { code: "RESOURCE_NOT_FOUND" });
     } catch (error) {
-      const status = error.code === "RESOURCE_NOT_FOUND" ? 404 : error.code === "STALE_CANDIDATE" || error.code === "STALE_DESIGN_REVISION" ? 409 : error.code === "SANDBOX_REQUIRED" || error.code === "CONFIG_REQUIRED" || error.code === "PAYLOAD_BUILD_NOT_CONFIGURED" ? 503 : error.code === "POLICY_DENIED" || error.code === "INVALID_INPUT" || error.code === "NEEDS_INPUT" || error.code === "TEMPLATE_CAPABILITY_MISSING" || error.code === "STALE_REVISION" || error.code === "SCHEMA_REJECTED" || error.code === "CMS_INVALID_RECEIPT" || error.code === "CMS_REJECTED" || error.code === "IDEMPOTENCY_CONFLICT" || error.code === "REVIEW_GATE_REQUIRED" || error.code === "BUILD_GATE_REQUIRED" || error.code === "BUILD_FAILED" || error.code?.startsWith("GRANT_") ? 422 : 400;
-      return send(res, status, { code: error.code || "INVALID_INPUT", message: error.message });
+      const errorCode = typeof error?.code === "string" ? error.code : null;
+      const status = errorCode === "RESOURCE_NOT_FOUND" ? 404 : errorCode === "STALE_CANDIDATE" || errorCode === "STALE_DESIGN_REVISION" ? 409 : errorCode === "SANDBOX_REQUIRED" || errorCode === "CONFIG_REQUIRED" || errorCode === "PAYLOAD_BUILD_NOT_CONFIGURED" ? 503 : errorCode === "POLICY_DENIED" || errorCode === "INVALID_INPUT" || errorCode === "NEEDS_INPUT" || errorCode === "TEMPLATE_CAPABILITY_MISSING" || errorCode === "STALE_REVISION" || errorCode === "SCHEMA_REJECTED" || errorCode === "CMS_INVALID_RECEIPT" || errorCode === "CMS_REJECTED" || errorCode === "IDEMPOTENCY_CONFLICT" || errorCode === "REVIEW_GATE_REQUIRED" || errorCode === "BUILD_GATE_REQUIRED" || errorCode === "BUILD_FAILED" || errorCode?.startsWith("GRANT_") ? 422 : 400;
+      return send(res, status, { code: error.code ?? "INVALID_INPUT", message: error.message });
     }
   });
   server.on("close", () => {

@@ -463,6 +463,15 @@ export class SitePilotStore {
     return revision;
   }
 
+  recordCandidateBuild(candidateId, { patchId, commit, lockHash, buildResult } = {}) {
+    const candidate = this.candidates.get(candidateId);
+    if (!candidate) throw new PolicyError("Candidate not found", "RESOURCE_NOT_FOUND");
+    candidate.buildRecord = deepFreeze(clone({ patchId: patchId || candidate.candidateHash, commit: commit || null, lockHash: lockHash || null, buildResult }));
+    const run = this.runs.get(candidate.runId);
+    if (buildResult?.passed === true && (candidate.build?.requiresPayloadBuild !== true || buildResult.buildState === "sandbox_build_passed")) run.stablePreviewCandidateId = candidate.id;
+    return candidate.buildRecord;
+  }
+
   markQuality(candidateId, quality) {
     const candidate = this.candidates.get(candidateId);
     if (!candidate) throw new PolicyError("Candidate not found", "RESOURCE_NOT_FOUND");
