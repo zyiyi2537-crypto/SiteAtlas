@@ -14,6 +14,48 @@ import { verifyPayloadCandidateBinding } from "./payload-binding.js";
 
 const execFile = promisify(nodeExecFile);
 
+// Build-recipe adjustments the pinned website template needs inside the
+// candidate worktree, adopted from the template's own CI workflow
+// (.github/workflows/payload-website-build.yml in the pinned source):
+//  - tsconfig baseUrl "." so the template's "@/*" path alias resolves
+//    under the filtered workspace install;
+//  - a templates/website/node_modules/typescript link to the workspace
+//    root's typescript when the filtered install did not create one
+//    (Next's necessary-dependencies probe looks there; the workspace
+//    catalog installs @typescript/typescript6 at the root only).
+// The worktree is disposable and candidate-bound, so these edits never
+// touch the pinned source. Missing files (a non-template worktree) are
+// reported in the outcome instead of throwing, so unit-level pipelines
+// with fixture worktrees keep their existing behavior.
+async function applyWebsiteBuildRecipe(actualProject) {
+  const outcome = { tsconfigBaseUrl: "absent", typescriptLink: "absent" };
+  const websiteRoot = path.join(actualProject, "templates", "website");
+  const tsconfigPath = path.join(websiteRoot, "tsconfig.json");
+  try {
+    const tsconfig = JSON.parse(await fs.readFile(tsconfigPath, "utf8"));
+    if (tsconfig.compilerOptions?.baseUrl) {
+      outcome.tsconfigBaseUrl = "present";
+    } else {
+      tsconfig.compilerOptions = { ...(tsconfig.compilerOptions || {}), baseUrl: "." };
+      await fs.writeFile(tsconfigPath, `${JSON.stringify(tsconfig, null, 2)}\n`);
+      outcome.tsconfigBaseUrl = "set";
+    }
+  } catch { /* no template tsconfig in this worktree */ }
+  const linkPath = path.join(websiteRoot, "node_modules", "typescript");
+  const rootTypescript = path.join(actualProject, "node_modules", "typescript");
+  try {
+    await fs.lstat(linkPath);
+    outcome.typescriptLink = "present";
+  } catch {
+    try {
+      await fs.lstat(rootTypescript);
+      await fs.symlink(path.join("..", "..", "..", "node_modules", "typescript"), linkPath, "dir");
+      outcome.typescriptLink = "created";
+    } catch { /* root typescript not installed in this worktree */ }
+  }
+  return Object.freeze(outcome);
+}
+
 export class PayloadBuildPipeline {
   constructor({ sourceRoot, worktreeRoot, image, pnpmStoreRoot = null, runner = execFile, previewNetwork = null, previewFetch = globalThis.fetch } = {}) {
     if (![sourceRoot, worktreeRoot].every((value) => typeof value === "string" && path.isAbsolute(value))) throw new PolicyError("Payload source and worktree roots must be absolute", "CONFIG_REQUIRED");
@@ -103,9 +145,13 @@ export class PayloadBuildPipeline {
     // locally with the pinned pnpm 11.9.0). The install itself stays offline
     // and frozen, and the container keeps --network none, a read-only rootfs
     // and no-new-privileges; only the content-addressed store is writable.
-    const sandbox = new DockerSandboxRunner({ image: this.image, runner: this.runner, writableMounts: [{ hostPath: pnpmStore, containerPath: "/pnpm/store" }] });
+    // Resource caps are sized for a real Next.js build (the 768m default
+    // fits the runtime probes, not a webpack compile); the caps themselves
+    // stay enforced, and every other sandbox control is unchanged.
+    const sandbox = new DockerSandboxRunner({ image: this.image, runner: this.runner, memory: "4g", cpus: "2", writableMounts: [{ hostPath: pnpmStore, containerPath: "/pnpm/store" }] });
     const installer = new LockedDependencyInstaller({ worktreeRoot: root, sandbox, approvedWorkspaceFilters: ["website...", "."] });
     const install = await installer.install({ worktreePath: worktree.repositoryPathRef, packageManager: "pnpm", lockHash: { file: "pnpm-lock.yaml", sha256: lockHash }, workspaceFilters: ["website...", "."], grant });
+    const buildRecipe = await applyWebsiteBuildRecipe(actualProject);
     // The build scripts must not pass --store-dir: pnpm 11 rejects it for
     // `run` ("Unknown option: 'store-dir'", CI run #11). The store dir still
     // reaches every pnpm invocation in this sandbox through the
@@ -113,10 +159,21 @@ export class PayloadBuildPipeline {
     // is mounted.
     const executor = new BuildExecutor({ worktreeRoot: root, sandbox, approvedScripts: {
       "website-dependency-build": { command: "pnpm", args: ["-r", "--filter", "website^...", "--if-present", "run", "build:swc"] },
-      "website-build": { command: "pnpm", args: ["--filter", "website", "build"] },
+      // COD-006 fix #11 (user decision 2026-12-06, option A): the website
+      // build is the one step with network, and only the two-host font
+      // allowlist (network: "font-egress"). Its recipe follows the pinned
+      // template's own CI workflow (payload-website-build.yml): webpack
+      // instead of Turbopack (whose root inference cannot resolve the
+      // pnpm-symlinked next package from templates/website), and the
+      // compile phase of `next build` — the phase that parses and bundles
+      // every candidate source file, so a genuinely broken candidate is
+      // rejected here; full type-checking/static generation stays with
+      // the template's own workflow, which runs it against a live
+      // database the candidate sandbox deliberately does not have.
+      "website-build": { command: "pnpm", args: ["--filter", "website", "build", "--", "--webpack", "--experimental-build-mode", "compile"], network: "font-egress" },
     } });
     const build = await executor.run({ candidateId, worktreePath: worktree.repositoryPathRef, commit: lock.commit, approvedScriptIds: ["website-dependency-build", "website-build"], grant, timeoutMs: 15 * 60 * 1000 });
-    return Object.freeze({ candidateId, candidateHash: candidateHash || null, sourceCommit: lock.commit, lockHash, install, build, buildState: "sandbox_build_passed" });
+    return Object.freeze({ candidateId, candidateHash: candidateHash || null, sourceCommit: lock.commit, lockHash, install, build, buildRecipe, buildState: "sandbox_build_passed" });
   }
 
   async startPreview({ candidateId, candidateHash, worktree, grant, ttlMs = 15 * 60 * 1000 } = {}) {

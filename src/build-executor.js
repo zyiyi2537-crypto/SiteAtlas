@@ -5,6 +5,7 @@ import { execFile as nodeExecFile } from "node:child_process";
 import { promisify } from "node:util";
 
 import { PolicyError } from "./core.js";
+import { FONT_PROXY_PATH, FONT_PROXY_PORT } from "../ci/font-proxy.mjs";
 
 const execFile = promisify(nodeExecFile);
 const SANDBOX_OUTPUT_TAIL_CHARS = 4000;
@@ -93,12 +94,40 @@ export class DockerSandboxRunner {
     this.writableMounts = normalizeMounts(writableMounts, "writable");
   }
 
+  // The docker CLI is a host tool, invoked exactly like the warm-up script
+  // invokes it (normal HOME, normal PATH). Pointing HOME at a nonexistent
+  // directory is an untested deviation from that proven invocation: the
+  // CLI resolves its config and credential helpers relative to HOME, and a
+  // missing home is the one host-environment difference between this call
+  // and the warm-up probes that succeed in CI. Keep the fallback so a
+  // process launched without HOME still has a defined value.
+  #hostCliEnv() {
+    return { PATH: process.env.PATH || "", HOME: process.env.HOME || "/nonexistent" };
+  }
+
   async run(command, args, options) {
     const uid = process.getuid?.();
     const gid = process.getgid?.();
     if (!Number.isInteger(uid) || uid === 0 || !Number.isInteger(gid)) throw new PolicyError("Sandbox runner must be launched by a non-root user", "SANDBOX_REQUIRED");
+    // Network policy (COD-006 fix #11, user decision 2026-12-06, option A):
+    // the default is unchanged — `--network none`, no egress at all. The
+    // single exception is "font-egress", used only by the website-build
+    // step: the container joins a dedicated internal Docker network whose
+    // only other member is the allowlist font proxy (see
+    // #runWithFontEgress). No other network mode exists.
+    const network = options.network ?? "none";
+    if (network !== "none" && network !== "font-egress") throw new PolicyError(`Sandbox network mode is not approved: ${network}`, "POLICY_DENIED");
+    if (network === "font-egress") return this.#runWithFontEgress(command, args, options, uid, gid);
+    try {
+      return await this.#runContainer(command, args, options, "none", null, uid, gid);
+    } catch (error) {
+      throw enrichSandboxError(error);
+    }
+  }
+
+  async #runContainer(command, args, options, networkName, proxyName, uid, gid) {
     const dockerArgs = [
-      "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+      "run", "--rm", "--network", networkName, "--read-only", "--cap-drop", "ALL",
       "--security-opt", "no-new-privileges", "--pids-limit", String(this.pids),
       "--memory", this.memory, "--cpus", this.cpus,
       "--user", `${uid}:${gid}`, "--workdir", "/workspace",
@@ -108,23 +137,58 @@ export class DockerSandboxRunner {
       "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m",
       "--env", "HOME=/tmp", "--env", "CI=1",
       ...([...this.readOnlyMounts, ...this.writableMounts].some(({ containerPath }) => containerPath === "/pnpm/store") ? ["--env", "npm_config_store_dir=/pnpm/store"] : []),
+      // Font-egress mode: the build process can only reach the proxy, and
+      // the proxy CONNECTs only to fonts.googleapis.com /
+      // fonts.gstatic.com on port 443. Next's font loader honors these
+      // standard proxy variables (https-proxy-agent).
+      ...(proxyName ? [
+        "--env", `HTTPS_PROXY=http://${proxyName}:${FONT_PROXY_PORT}`,
+        "--env", `https_proxy=http://${proxyName}:${FONT_PROXY_PORT}`,
+        "--env", `HTTP_PROXY=http://${proxyName}:${FONT_PROXY_PORT}`,
+        "--env", `http_proxy=http://${proxyName}:${FONT_PROXY_PORT}`,
+      ] : []),
       this.image, command, ...args,
     ];
+    return await this.runner("docker", dockerArgs, {
+      timeout: options.timeout,
+      maxBuffer: options.maxBuffer,
+      env: this.#hostCliEnv(),
+    });
+  }
+
+  // Font-egress topology: a per-invocation internal Docker network holds
+  // exactly two containers — the build container and the font-proxy
+  // sidecar (same pinned image, running ci/font-proxy.mjs). The sidecar is
+  // the only container also attached to the default bridge, which is its
+  // (and only its) path to the internet; the build container has no route
+  // off the internal network, so its only possible egress is a CONNECT
+  // through the proxy, which allowlists the two Google Fonts hosts. The
+  // network and sidecar are always torn down, success or failure.
+  async #runWithFontEgress(command, args, options, uid, gid) {
+    const suffix = crypto.randomBytes(6).toString("hex");
+    const networkName = `sitepilot-font-egress-${suffix}`;
+    const proxyName = `sitepilot-font-proxy-${suffix}`;
+    const control = { timeout: 30_000, maxBuffer: 1024 * 1024, env: this.#hostCliEnv() };
+    let networkCreated = false;
+    let proxyStarted = false;
     try {
-      return await this.runner("docker", dockerArgs, {
-        timeout: options.timeout,
-        maxBuffer: options.maxBuffer,
-        // The docker CLI is a host tool, invoked exactly like the warm-up script
-        // invokes it (normal HOME, normal PATH). Pointing HOME at a nonexistent
-        // directory is an untested deviation from that proven invocation: the
-        // CLI resolves its config and credential helpers relative to HOME, and a
-        // missing home is the one host-environment difference between this call
-        // and the warm-up probes that succeed in CI. Keep the fallback so a
-        // process launched without HOME still has a defined value.
-        env: { PATH: process.env.PATH || "", HOME: process.env.HOME || "/nonexistent" },
-      });
+      await this.runner("docker", ["network", "create", "--internal", "--label", "sitepilot.font-egress=true", networkName], control);
+      networkCreated = true;
+      await this.runner("docker", [
+        "run", "--detach", "--name", proxyName, "--network", networkName,
+        "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+        "--pids-limit", "32", "--memory", "128m", "--cpus", "0.5",
+        "--user", `${uid}:${gid}`, "--tmpfs", "/tmp:rw,nosuid,nodev,size=16m",
+        "--env", "HOME=/tmp", this.image, "node", FONT_PROXY_PATH,
+      ], control);
+      proxyStarted = true;
+      await this.runner("docker", ["network", "connect", "bridge", proxyName], control);
+      return await this.#runContainer(command, args, options, networkName, proxyName, uid, gid);
     } catch (error) {
       throw enrichSandboxError(error);
+    } finally {
+      if (proxyStarted) await this.runner("docker", ["rm", "-f", proxyName], control).catch(() => {});
+      if (networkCreated) await this.runner("docker", ["network", "rm", networkName], control).catch(() => {});
     }
   }
 }
@@ -197,14 +261,24 @@ export class BuildExecutor {
       const script = this.approvedScripts.get(scriptId);
       if (!script || typeof script.command !== "string" || !Array.isArray(script.args)) throw new PolicyError(`Script is not approved: ${scriptId}`, "SCRIPT_NOT_APPROVED");
       if (!/^(pnpm|npm|yarn|node)$/.test(script.command)) throw new PolicyError(`Executable is not approved: ${script.command}`, "SCRIPT_NOT_APPROVED");
+      // A script may declare network: "font-egress" (COD-006 fix #11) to
+      // run with the two-host font allowlist as its only egress; every
+      // other script runs with no network at all. No other value exists.
+      const network = script.network ?? "none";
+      if (network !== "none" && network !== "font-egress") throw new PolicyError(`Script network mode is not approved: ${scriptId}`, "POLICY_DENIED");
       const result = await this.sandbox.run(script.command, script.args, {
         cwd: root,
         timeout: Math.min(Math.max(timeoutMs, 1000), 15 * 60 * 1000),
         maxBuffer: 64 * 1024 * 1024,
+        network,
       });
-      outputs.push({ scriptId, stdout: result.stdout || "", stderr: result.stderr || "", exitCode: 0 });
+      outputs.push({ scriptId, stdout: result.stdout || "", stderr: result.stderr || "", exitCode: 0, network });
     }
     const reportHash = crypto.createHash("sha256").update(JSON.stringify({ candidateId, verifiedCommit, outputs })).digest("hex");
-    return { candidateId, commit: verifiedCommit, passed: true, scripts: outputs, reportHash, network: "disabled-by-default" };
+    // Honest posture for the whole run: "disabled" when no script used the
+    // font egress, "font-allowlist-only" when one did (that script's
+    // container could reach only fonts.googleapis.com /
+    // fonts.gstatic.com, via the allowlist proxy, for its duration).
+    return { candidateId, commit: verifiedCommit, passed: true, scripts: outputs, reportHash, network: outputs.some((output) => output.network === "font-egress") ? "font-allowlist-only" : "disabled" };
   }
 }

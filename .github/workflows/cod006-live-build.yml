@@ -7,6 +7,8 @@ on:
       - .github/workflows/cod006-live-build.yml
       - ci/payload-cod006-live-build.mjs
       - ci/payload-sandbox-image.Dockerfile
+      - ci/font-proxy.mjs
+      - ci/verify-font-egress.mjs
       - src/server.js
       - src/core.js
       - src/payload-build.js
@@ -92,6 +94,8 @@ jobs:
           digest="$(docker buildx imagetools inspect localhost:5000/sitepilot-payload:ci --format '{{.Manifest.Digest}}')"
           [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
           echo "SITEPILOT_SANDBOX_IMAGE=localhost:5000/sitepilot-payload@$digest" >> "$GITHUB_ENV"
+      - name: Verify font-egress allowlist from inside the sandbox
+        run: node ci/verify-font-egress.mjs "$SITEPILOT_SANDBOX_IMAGE"
       - name: Prepare non-root runtime directories
         run: |
           sudo install -d -m 0755 -o "$(id -u)" -g "$(id -g)" /.runtime /.runtime/pnpm-store /.runtime/worktrees

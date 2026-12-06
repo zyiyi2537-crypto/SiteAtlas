@@ -829,6 +829,68 @@ test("Docker sandbox command has enforced network, filesystem and user isolation
   assert.ok(invocation.args.includes("--memory"));
 });
 
+test("Docker sandbox font-egress mode isolates the build behind the allowlist proxy", async () => {
+  const calls = [];
+  const sandbox = new DockerSandboxRunner({
+    image: `node@sha256:${"a".repeat(64)}`,
+    runner: async (command, args) => { calls.push(args); return { stdout: "ok" }; },
+  });
+  await sandbox.run("pnpm", ["--filter", "website", "build"], { cwd: "/tmp/sitepilot-worktree-fixture", timeout: 1000, maxBuffer: 1024, network: "font-egress" });
+  assert.equal(calls.length, 6);
+  // A dedicated internal network is created for this invocation only.
+  assert.deepEqual(calls[0].slice(0, 3), ["network", "create", "--internal"]);
+  const networkName = calls[0].at(-1);
+  assert.match(networkName, /^sitepilot-font-egress-[0-9a-f]{12}$/);
+  // The proxy sidecar joins that network and runs the baked-in allowlist
+  // proxy under the same sandbox controls.
+  const proxyRun = calls[1];
+  const proxyName = proxyRun[proxyRun.indexOf("--name") + 1];
+  assert.match(proxyName, /^sitepilot-font-proxy-[0-9a-f]{12}$/);
+  assert.equal(proxyRun[proxyRun.indexOf("--network") + 1], networkName);
+  assert.ok(proxyRun.includes("/opt/sitepilot/font-proxy.mjs"));
+  assert.ok(proxyRun.includes("--cap-drop"));
+  assert.ok(proxyRun.includes("no-new-privileges"));
+  // Only the proxy is attached to the default bridge (its sole egress).
+  assert.deepEqual(calls[2], ["network", "connect", "bridge", proxyName]);
+  // The build container is on the internal network only, with the proxy as
+  // its sole network path, and keeps every other sandbox control.
+  const buildRun = calls[3];
+  assert.equal(buildRun[buildRun.indexOf("--network") + 1], networkName);
+  assert.ok(buildRun.includes(`HTTPS_PROXY=http://${proxyName}:8080`));
+  assert.ok(buildRun.includes(`https_proxy=http://${proxyName}:8080`));
+  assert.ok(buildRun.includes("--read-only"));
+  assert.ok(buildRun.includes("--cap-drop"));
+  assert.ok(buildRun.includes("no-new-privileges"));
+  // Teardown always runs.
+  assert.deepEqual(calls[4], ["rm", "-f", proxyName]);
+  assert.deepEqual(calls[5], ["network", "rm", networkName]);
+});
+
+test("Docker sandbox font-egress teardown runs when the build fails", async () => {
+  const calls = [];
+  const sandbox = new DockerSandboxRunner({
+    image: `node@sha256:${"a".repeat(64)}`,
+    runner: async (command, args) => {
+      calls.push(args);
+      if (args[0] === "run" && args.includes("--rm")) throw new Error("build failed");
+      return { stdout: "ok" };
+    },
+  });
+  await assert.rejects(() => sandbox.run("pnpm", ["build"], { cwd: "/tmp/sitepilot-worktree-fixture", timeout: 1000, maxBuffer: 1024, network: "font-egress" }), /build failed/);
+  assert.ok(calls.some((args) => args[0] === "rm" && args[1] === "-f"));
+  assert.ok(calls.some((args) => args[0] === "network" && args[1] === "rm"));
+});
+
+test("Docker sandbox rejects unapproved network modes", async () => {
+  let called = false;
+  const sandbox = new DockerSandboxRunner({
+    image: `node@sha256:${"a".repeat(64)}`,
+    runner: async () => { called = true; return { stdout: "ok" }; },
+  });
+  await assert.rejects(() => sandbox.run("node", ["--version"], { cwd: "/tmp/sitepilot-worktree-fixture", timeout: 1000, maxBuffer: 1024, network: "host" }), /not approved/);
+  assert.equal(called, false);
+});
+
 test("Docker sandbox mounts the configured pnpm store writable", async () => {
   let invocation;
   const sandbox = new DockerSandboxRunner({

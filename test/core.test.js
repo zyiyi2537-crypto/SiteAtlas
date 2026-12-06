@@ -938,8 +938,11 @@ test("Payload build verifies the pinned pnpm cache and performs offline workspac
   assert.equal(report.buildState, "sandbox_build_passed");
   assert.deepEqual(report.install.workspaceFilters, ["website...", "."]);
   assert.deepEqual(report.build.scripts.map((script) => script.scriptId), ["website-dependency-build", "website-build"]);
-  assert.equal(dockerCalls.length, 5);
-  for (const args of dockerCalls.slice(2)) {
+  // Call map: 0-1 runtime probes, 2 offline install, 3 dependency build,
+  // 4-9 the website build's font-egress segment (network create, proxy
+  // sidecar, bridge connect, build run, proxy rm, network rm).
+  assert.equal(dockerCalls.length, 10);
+  for (const args of dockerCalls.slice(2, 4)) {
     assert.ok(args.includes("--network") && args[args.indexOf("--network") + 1] === "none");
     // The pnpm store mount is writable: pnpm 11 opens its SQLite store index
     // read-write on every install, so a read-only bind kills the offline
@@ -955,7 +958,27 @@ test("Payload build verifies the pinned pnpm cache and performs offline workspac
   // Build steps run through `pnpm run`, which rejects --store-dir on pnpm 11;
   // the store dir reaches them via the sandbox's npm_config_store_dir env.
   assert.ok(!dockerCalls[3].includes("--store-dir"));
-  assert.ok(!dockerCalls[4].includes("--store-dir"));
+  // The website build (COD-006 fix #11) is the only step with network, and
+  // only the font allowlist via the proxy sidecar.
+  assert.equal(report.build.network, "font-allowlist-only");
+  assert.deepEqual(report.build.scripts.map((script) => script.network), ["none", "font-egress"]);
+  assert.deepEqual(dockerCalls[4].slice(0, 3), ["network", "create", "--internal"]);
+  const egressNetwork = dockerCalls[4].at(-1);
+  const proxyRun = dockerCalls[5];
+  const proxyName = proxyRun[proxyRun.indexOf("--name") + 1];
+  assert.equal(proxyRun[proxyRun.indexOf("--network") + 1], egressNetwork);
+  assert.ok(proxyRun.includes("/opt/sitepilot/font-proxy.mjs"));
+  assert.deepEqual(dockerCalls[6], ["network", "connect", "bridge", proxyName]);
+  const websiteBuildRun = dockerCalls[7];
+  assert.equal(websiteBuildRun[websiteBuildRun.indexOf("--network") + 1], egressNetwork);
+  assert.ok(websiteBuildRun.includes(`HTTPS_PROXY=http://${proxyName}:8080`));
+  assert.ok(websiteBuildRun.includes("--filter") && websiteBuildRun.includes("website") && websiteBuildRun.includes("build"));
+  assert.ok(websiteBuildRun.includes("--webpack") && websiteBuildRun.includes("--experimental-build-mode") && websiteBuildRun.includes("compile"));
+  assert.ok(!websiteBuildRun.includes("--store-dir"));
+  assert.ok(websiteBuildRun.some((argument) => argument === "type=bind,src=" + store + ",dst=/pnpm/store"));
+  assert.deepEqual(dockerCalls[8], ["rm", "-f", proxyName]);
+  assert.deepEqual(dockerCalls[9], ["network", "rm", egressNetwork]);
+  assert.deepEqual(report.buildRecipe, { tsconfigBaseUrl: "absent", typescriptLink: "absent" });
   await fs.rm(root, { recursive: true });
 });
 
