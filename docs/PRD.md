@@ -1,10 +1,10 @@
 # SitePilot 产品需求文档（PRD）
 
-> 文档状态：Draft 1.2
+> 文档状态：Draft 1.4
 > 产品阶段：本地开发中；本文数字均为目标，除非标记 Result
 > 目标用户：官网交付项目负责人、交付工程师、内容/质量审阅人  
 > 文档读者：项目作者、潜在协作者、Agent/RAG 岗位面试官  
-> 更新时间：2026-10-25
+> 更新时间：2026-12-06
 > 产品代号：SitePilot  
 > 数据原则：只使用公开开源代码、公开文档和虚构客户资料；严禁导入或复刻任职公司的模板、组件、CMS、客户代码、设计稿、埋点或内部文档。
 
@@ -25,6 +25,8 @@
 | 1.1 | 2026-10-25 | 增加候选级 Payload worktree 绑定、来源清单漂移检测、真实构建回执和打包硬门禁；明确未配置隔离构建时仍只能称为静态 scaffold | 项目作者 |
 | 1.2 | 2026-10-25 | 补齐 Studio 受控自然语言设计反馈、不可变版本历史与字段差异摘要；反馈服务端仅转换为白名单 CanvasPatch，不识别的要求停在澄清 | 项目作者 |
 | 1.3 | 2026-11-21 | 将 QA 作为 Pi Supervisor 的独立只读阶段接入；质量报告绑定候选 hash 和 Payload 预览，并在构建/预览门禁后才能进入独立 Review | 项目作者 |
+| 1.3 | 2026-12-05 | 确认 SMB 市场与交付/年费方向、预留 GEO 模块；校准 Pi 编排、数据库开放决策及模板尚无双语能力 | 项目作者 |
+| 1.4 | 2026-12-06 | SiteAtlas 合并决策：SitePilot、CodeAtlas、geo-monitor 合并为一个产品（定名 SiteAtlas）；§11 与 §14.1 的「CodeAtlas 独立服务 + 只读 MCP」决策被取代，§21.8 GEO 由预留改为按合并规划并入，详见 docs/SITEATLAS-MERGE.md | 项目作者 |
 
 ## 1. 一句话定义
 
@@ -115,7 +117,7 @@ Payload Website Template 的原生 `src/app/(frontend)/page.tsx`、`[slug]/page.
 
 ### 1.2 最小可演示的业务闭环
 
-虚构工业客户提出：“把已有产品资料做成中文/英文官网，支持产品筛选和询盘。”SitePilot 应完成：
+虚构工业客户提出：“把已有产品资料做成中文/英文官网，支持产品筛选和询盘。”这是目标场景，不代表当前模板已支持双语；固定 Payload 模板没有 localization 配置，须扩展 schema 与前端后才能交付中英双语。SitePilot 应完成：
 
 1. 负责人先用自然语言创建项目；Agent 返回简短需求理解、已知事实、设计建议、未知项和最多三个阻断问题。Figma 与素材资料是可选输入，不是开始条件。
 2. Agent 读取合成公司介绍、产品参数和术语表，指出缺失或冲突，不补造认证和业绩；可对非事实的视觉选择先做可调整建议。
@@ -187,6 +189,12 @@ CodeAtlas 检索到代码只代表“可评估的候选”，不代表当前网�
 
 ## 4. 目标、成功标准与非目标
 
+### 4.0 目标市场与商业定位（方向，尚未实施）
+
+目标市场为 To B 中小型企业（SMB），即低于任职公司 KGU/空谷大型企业服务门槛的企业。KGU/空谷不承接较低价位的网站项目；SitePilot 定位为补足这类需求的互补方案，不与 KGU/空谷竞争。此定位为已确认方向，不代表已开展商业运营。
+
+收费方向为每个网站收取一次性交付费，并按年收取服务费，覆盖托管、维护和少量内容修改。当前阶段不采用纯自助 SaaS 订阅；这只是方向，尚非已发布或已上线的定价。
+
 ### 4.1 MVP 目标
 
 MVP 必须跑通：
@@ -226,6 +234,8 @@ MVP 必须跑通：
 - 不把 CodeAtlas 合并进 SitePilot 仓库，也不让 Agent 直接写 CodeAtlas；两者通过版本化 REST/MCP 契约连接。
 
 ## 5. 用户、角色与权限
+
+主要服务对象是上述 To B 中小型企业；产品面向其官网交付需求，与 KGU/空谷服务大型企业的业务形成互补。该目标市场与收费方式仍处于规划方向。
 
 MVP 只保留三个角色，避免把使用者拆得过细。
 
@@ -285,9 +295,9 @@ L2 预授权由项目负责人创建，必须绑定工具、资源范围、最�
 
 ## 6. 主要使用场景
 
-### 场景 A：工业设备公司的中英双语获客站
+### 场景 A：工业设备公司的中英双语获客站（目标场景；模板能力缺口）
 
-虚构客户“澄岳流体设备（Chengyue Fluid Systems）”提供 20 个产品、6 个行业案例、中英品牌规范和旧站点快照。负责人要求首页、产品总览/详情、案例、关于、联系销售；中文为主并支持英文；重点转化为“获取技术咨询”；不得编造压力范围、认证和交付周期。
+虚构客户“澄岳流体设备（Chengyue Fluid Systems）”提供 20 个产品、6 个行业案例、中英品牌规范和旧站点快照。负责人要求首页、产品总览/详情、案例、关于、联系销售；中文为主并支持英文；重点转化为“获取技术咨询”；不得编造压力范围、认证和交付周期。当前固定模板没有 localization 配置，因此中英双语尚不可用；这是目标验收场景，需先补齐模板 schema 与前端本地化能力。
 
 SitePilot 提取产品字段后发现 5 个产品缺少认证材料，于是询问“补充证书页码，还是让认证字段保持为空”。它不会把行业常见参数当作该客户事实。确认后，Agent 选择公开模板的产品卡与联系表单，在 Payload 生成草稿并执行移动端表单回放、多语言链接检查。
 
@@ -367,7 +377,7 @@ SitePilot 提取产品字段后发现 5 个产品缺少认证材料，于是询�
 
 ### 8.3 状态机的正确位置
 
-LangGraph 或同类状态图只承担检查点、人工中断、超时重试、审批门禁、版本与审计。它不预先写死“第一步永远调用 A，第二步永远调用 B”。
+当前由 Pi Agent Core 提供 Agent loop 与工具执行生命周期；SitePilot 自身维护检查点、人工中断、重试、审批门禁、版本与审计。LangGraph 是早期方案，已被 Pi Agent Core 取代，不代表当前实现。
 
 Agent 决策依据保存为结构化字段：
 
@@ -604,6 +614,8 @@ Block Registry 记录**已验证的项目组件**，而不是唯一可写代码�
 
 ## 11. CodeAtlas MCP 集成
 
+> **状态标注（2026-12-06）：本章的「CodeAtlas 独立服务、SitePilot 通过只读 MCP 消费」定位已被 SiteAtlas 合并决策取代。** 合并后检索成为同仓内置模块，交付核心的工具边界（§10.4）不变、底层由 MCP 适配器换为内置检索客户端；本章记录的工具清单、出处要求与复用流程作为内置模块的需求基线保留。合并设计与分阶段计划见 docs/SITEATLAS-MERGE.md §4、§6；本章整章改写排入合并阶段 2。
+
 ### 11.1 定位
 
 CodeAtlas 是独立的代码与文档知识库，源码位于 [zyiyi2537-crypto/-CodeAtlas](https://github.com/zyiyi2537-crypto/-CodeAtlas)，本地开发仓库为 `/home/yingyu/agent/codeatlas`。它现有 GitHub/GitLab 仓库同步、结构化文档上传、Wiki、混合检索和只读 MCP；SitePilot 仓库位于 `/home/yingyu/agent/SitePilot`，不内嵌或复制 CodeAtlas。CodeAtlas 不生成客户事实、不修改模板，也不代替 SitePilot 做业务决策。
@@ -691,7 +703,7 @@ CodeAtlas 可以检索组件、页面、API、CMS schema、测试、配置和文
 | COD-005 | P0 | 代码复用与适配 | CodeAtlas 候选经许可、依赖、源码和资产检查后可复制/改写；SOURCES.md 记录文件级来源 |
 | COD-006 | P0 | 代码版本与回滚 | 每个候选关联 patch/commit、锁文件 hash、构建结果；失败不覆盖上一稳定预览 |
 | COD-007 | P0 | 多代理协作 | 角色结构化交接、单文件独占写 lease、QA 基于固定提交，Review 不能批准自身变更 |
-| CMS-001 | P0 | 建 Payload 沙箱草稿 | 草稿含页面、区块、locale、SEO、表单和版本 |
+| CMS-001 | P0 | 建 Payload 沙箱草稿 | 草稿含页面、区块、SEO、表单和版本；固定模板尚无 localization 配置，locale/中英双语当前不可用，属于模板能力缺口 |
 | CMS-002 | P0 | 幂等更新 | 同一 idempotency_key 不产生重复页面或表单 |
 | CMS-003 | P0 | 预览链接 | 带项目/版本/过期时间；不能指向生产域名 |
 | CMS-004 | P0 | 草稿回滚 | 创建指向已验证内容的 child DraftVersion/移动预览指针，并保留差异与审计 |
@@ -799,7 +811,7 @@ Studio Canvas 是客户创建和修改首版设计的主工作区，不是聊天
 Payload Website Template（Next.js Web Console + CMS + 预览）
         │
         ├── SitePilot API（项目、证据、权限、版本）
-        └── LangGraph Worker（动态工具循环、检查点、人审中断）
+        └── Pi Agent Core Worker（Agent loop、工具执行与生命周期事件）
                 │
                 ├── SitePilot 数据库（项目、Claim、版本、审批、运行状态）
                 ├── 本地/对象存储（源 manifest、截图、trace、报告）
@@ -811,7 +823,9 @@ Payload Website Template（Next.js Web Console + CMS + 预览）
                 └── Langfuse（可选运行追踪、数据集和成本观测）
 ~~~
 
-CodeAtlas 独立运行，使用它已有的 MySQL + Chroma 检索栈。SitePilot 不再建立第二套 pgvector 内容索引。Payload 官方 Website Template 已将 Next.js、CMS 和网站前端放在同一应用中；SitePilot 的项目状态可以与 Payload 共用 PostgreSQL 实例，但业务表与权限边界仍由 SitePilot 管理，具体数据库选择在技术设计中验证。
+CodeAtlas 独立运行，使用它已有的 MySQL + Chroma 检索栈。SitePilot 不再建立第二套 pgvector 内容索引。Payload 官方 Website Template 已将 Next.js、CMS 和网站前端放在同一应用中。SitePilot 当前实现使用 SQLite；数据库选择仍为开放决策，PostgreSQL 是可选方案，部署形态与多进程需求确定后再验证。业务表与权限边界由 SitePilot 管理。
+
+> **2026-12-06 取代标注**：本段首句的「CodeAtlas 独立运行」决策已被 SiteAtlas 合并决策取代——检索改为同仓内置模块（模块边界见 docs/SITEATLAS-MERGE.md §3），其 MySQL + Chroma 检索栈随模块保留、仍不另建第二套向量索引；本段其余关于 Payload 模板与 SitePilot 数据库的表述不变。
 
 ### 14.2 服务边界
 
@@ -899,7 +913,7 @@ EvidenceCard、ComponentEvidence、public_site_findings 都是 EvidenceRecord �
 | 浏览器执行 | [Playwright](https://github.com/microsoft/playwright)；[Page API](https://github.com/microsoft/playwright/blob/main/docs/src/api/class-page.md)；[Locator API](https://github.com/microsoft/playwright/blob/main/docs/src/api/class-locator.md) | 截图、表单回放、链接/API 检查、trace | Apache-2.0；保留许可证、版权声明及上游随附 NOTICE |
 | 性能与 SEO | [Lighthouse](https://github.com/GoogleChrome/lighthouse) | 读取报告并映射页面/元素；不复制整套 UI | Apache-2.0；保留许可证、版权声明及上游随附 NOTICE |
 | 文档与代码检索 | [CodeAtlas](https://github.com/zyiyi2537-crypto/-CodeAtlas) | 独立服务复用现有文档解析、MySQL FULLTEXT、Chroma、仓库索引和只读 MCP；SitePilot 只写业务证据映射 | 独立仓库当前没有根目录 LICENSE；作为自有服务单独部署，公开分发前明确许可 |
-| Agent 编排 | [LangGraph](https://github.com/langchain-ai/langgraph)；[examples](https://github.com/langchain-ai/langgraph/tree/main/examples)；[Postgres checkpoint](https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint-postgres) | 动态工具循环、检查点、人审中断、恢复 | 根仓库及 checkpoint-postgres 为 MIT；策略与工具注册自研 |
+| Agent 编排 | [Pi Agent Core](https://github.com/earendil-works/pi) (`@earendil-works/pi-agent-core` / `pi-ai`) | Agent loop、工具执行生命周期与事件；SitePilot 自行控制策略、检查点和授权 | MIT；Pi 不构成权限边界。LangGraph 为已被取代的早期方案 |
 | 代码执行候选 | [OpenHands](https://github.com/All-Hands-AI/OpenHands) | 评估其隔离执行、文件编辑与终端能力；仅复用满足权限/资源/许可要求的部分，不直接作为生产代理运行时 | 引入前核对固定版本许可证、依赖、内存需求和沙箱接口 |
 | 运行观测 | [Langfuse](https://github.com/langfuse/langfuse) | trace、数据集、成本与评测观测；只用开源核心 | 核心按 [MIT](https://github.com/langfuse/langfuse/blob/main/LICENSE)，ee/、web/src/ee/、worker/src/ee/ 按 [Enterprise License](https://github.com/langfuse/langfuse/blob/main/ee/LICENSE) |
 | 代码/文档证据 | [CodeAtlas](https://atcode.asia/) 服务 | Agent 只读调用代码和文档 MCP；资料导入走管理员 UI，M1 再增加受限服务接口 | 不复制其实现进 SitePilot；记录服务 commit 与索引版本 |
@@ -971,7 +985,7 @@ Payload MCP Plugin 只作为接口设计参考；MVP 的写操作仍通过 SiteP
 
 **Agent、检查点和检索**
 
-- [LangGraph examples](https://github.com/langchain-ai/langgraph/tree/main/examples) 与 [Postgres Checkpointer](https://github.com/langchain-ai/langgraph/tree/main/libs/checkpoint-postgres)
+- [Pi Agent Core](https://github.com/earendil-works/pi) 与 [Pi Agent Adoption Decision](PI-ADOPTION.md)；LangGraph 仅为已被取代的早期方案记录
 - [CodeAtlas MCP](https://github.com/zyiyi2537-crypto/-CodeAtlas/blob/main/backend/codeatlas/mcp_server.py)、[文档 REST](https://github.com/zyiyi2537-crypto/-CodeAtlas/blob/main/backend/codeatlas/api.py) 与 [项目手册](https://github.com/zyiyi2537-crypto/-CodeAtlas/blob/main/docs/project-manual.zh-CN.md)
 
 这些引用的目标是减少重复阅读和重复实现，不等于默认允许复制。依赖优先；确需复制时，先固定 commit、检查 LICENSE/NOTICE、记录修改，再进入 Block Registry。
@@ -1404,16 +1418,22 @@ CI 合成数据成功、代码模块存在或结构检查通过，均不等于�
 - 无约束群聊式代理、通用拖拽编辑器、模型微调；
 - 全自动客户沟通或替代最终人工验收。
 
+### 21.8 GEO 模块（方向；按 SiteAtlas 合并规划并入，尚未集成）
+
+GEO 指 Generative Engine Optimization，即让品牌在 AI 答案引擎中被准确引用和推荐。2026-12-06 决策更新：GEO 源码（geo-monitor，五平台品牌监测，Next.js Web + Python 服务，v1.6.0）已获得，按 SiteAtlas 合并规划并入为本产品的 GEO 模块，与网站交付组成组合服务（GEO 诊断引流 → 网站交付 → 持续监测与内容反哺），合并设计与分阶段计划见 docs/SITEATLAS-MERGE.md §5、§6。当前 SitePilot 源码尚未集成 GEO 功能，以下集成点仍为规划，不表示 GEO 检测、优化、发布或效果追踪能力已在本产品内上线。
+
+规划中的集成点包括：沿证据链校验品牌、产品与服务主张的来源和准确性；在内容流水线中组织可供答案引擎理解的结构化内容，并通过 QA 与来源审查；交付站点自动登记为监测对象（自有文章/自有域名），监测的引用数据反哺 AI 文章写作。GEO 监测依赖上游数据接口与共享积分预算、由自配 AI 判定模型核验，不是自托管爬取五平台，其产品含义见合并设计 §5.2。
+
 ## 22. 演示脚本
 
 主演示使用“澄岳流体设备”合成包，控制在 8–12 分钟。
 
-1. **定义目标**：创建中英双语获客站，设置“不得编造认证参数”、预算和公开仓库白名单。
+1. **定义目标**：创建中英双语获客站（目标场景；当前模板无 localization 配置），设置“不得编造认证参数”、预算和公开仓库白名单。
 2. **导入资料**：展示文件版本、hash、解析状态和 5 个缺少认证页码的产品。
 3. **证据而非补全**：Agent 不生成认证文案，在 Evidence Rail 展示冲突并提出两个最小问题。
 4. **选择降级路径**：负责人确认“先生成不含认证字段的草稿”。
 5. **查公开代码证据**：在 Component Lens 中通过 CodeAtlas 找 Hero、产品卡、联系表单，展示 commit、path、reference、测试、许可和 Block Registry 状态。
-6. **生成沙箱站点**：Coding Agent 从固定模板创建 worktree，适配 CodeAtlas 中已核验的组件或编写缺失代码；Content/CMS Agent 建立 Payload draft，打开中英文预览。
+6. **生成沙箱站点**：Coding Agent 从固定模板创建 worktree，适配 CodeAtlas 中已核验的组件或编写缺失代码；中英文预览须待模板 localization 能力扩展后验收。
 7. **注入失败**：移动端表单因字段 mapping 或组件实现错误而失败。
 8. **动态重规划**：QA Agent 提供可复现证据；Orchestrator 判断应修 CMS 映射还是代码，交给对应角色局部修复，只重跑受影响检查。
 9. **质量与审阅**：打开 Review Theater，查看需求覆盖、事实证据、版本差异、Lighthouse、链接与表单结果。
