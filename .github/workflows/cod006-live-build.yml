@@ -116,9 +116,10 @@ jobs:
               import fs from "node:fs";
               const log = process.env.COD006_LOG;
               const raw = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "(log file missing)";
-              const lines = raw.split(/\r?\n/).map((l) => l.slice(0, 400));
-              const key = lines.filter((l) => /\[FAIL\]|Failed at stage|Error:|error:/i.test(l)).slice(-10);
-              const picked = [...new Set([...key, ...lines.slice(-15)])].join("\n").replaceAll("::", ": :");
+              const isKey = (l) => /\[FAIL\]|Failed at stage/i.test(l) || /docker:|Error response|OCI runtime|runc|bind source|invalid mount|permission denied/i.test(l);
+              const lines = raw.split(/\r?\n/).map((l) => isKey(l) ? l.slice(0, 8000) : l.slice(0, 400));
+              const key = lines.filter(isKey).slice(-20);
+              const picked = [...new Set([...key, ...lines.slice(-15)])].join("\n").replaceAll("::", ": :").slice(0, 60000);
               const esc = (s) => s.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
               console.log(`::error title=${process.env.COD006_TITLE} failed (exit ${process.env.COD006_STATUS})::${esc(picked)}`);
             '
@@ -151,9 +152,10 @@ jobs:
               import fs from "node:fs";
               const log = process.env.COD006_LOG;
               const raw = fs.existsSync(log) ? fs.readFileSync(log, "utf8") : "(log file missing)";
-              const lines = raw.split(/\r?\n/).map((l) => l.slice(0, 400));
-              const key = lines.filter((l) => /\[FAIL\]|Failed at stage|Error:|error:/i.test(l)).slice(-10);
-              const picked = [...new Set([...key, ...lines.slice(-15)])].join("\n").replaceAll("::", ": :");
+              const isKey = (l) => /\[FAIL\]|Failed at stage/i.test(l) || /docker:|Error response|OCI runtime|runc|bind source|invalid mount|permission denied/i.test(l);
+              const lines = raw.split(/\r?\n/).map((l) => isKey(l) ? l.slice(0, 8000) : l.slice(0, 400));
+              const key = lines.filter(isKey).slice(-20);
+              const picked = [...new Set([...key, ...lines.slice(-15)])].join("\n").replaceAll("::", ": :").slice(0, 60000);
               const esc = (s) => s.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
               console.log(`::error title=${process.env.COD006_TITLE} failed (exit ${process.env.COD006_STATUS})::${esc(picked)}`);
             '

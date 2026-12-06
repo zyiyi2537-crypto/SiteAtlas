@@ -70,7 +70,14 @@ export class DockerSandboxRunner {
     return this.runner("docker", dockerArgs, {
       timeout: options.timeout,
       maxBuffer: options.maxBuffer,
-      env: { PATH: process.env.PATH || "", HOME: "/nonexistent" },
+      // The docker CLI is a host tool, invoked exactly like the warm-up script
+      // invokes it (normal HOME, normal PATH). Pointing HOME at a nonexistent
+      // directory is an untested deviation from that proven invocation: the
+      // CLI resolves its config and credential helpers relative to HOME, and a
+      // missing home is the one host-environment difference between this call
+      // and the warm-up probes that succeed in CI. Keep the fallback so a
+      // process launched without HOME still has a defined value.
+      env: { PATH: process.env.PATH || "", HOME: process.env.HOME || "/nonexistent" },
     });
   }
 }
