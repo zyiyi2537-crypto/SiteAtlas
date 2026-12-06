@@ -32,9 +32,15 @@ test "$actual_pnpm" = "$expected_pnpm" || fail "sandbox image pnpm $actual_pnpm 
 
 mkdir -p "$store_root"
 test -w "$store_root" || fail "pnpm store is not writable by the current runtime user: $store_root"
+# The Payload source bind must stay writable: `pnpm fetch` writes the virtual
+# store (node_modules/.pnpm) and node_modules/.modules.yaml into the workspace
+# even though it never runs install scripts. A readonly bind makes fetch fail
+# (Actions runs #1/#2 died here with exit 254). The write is harmless: the
+# pinned source's .gitignore excludes node_modules, so the clean-tree checks
+# before this step and in PayloadBuildPipeline.prepare() still pass.
 docker run --rm --network bridge --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 256 --memory 2g --cpus 2 \
   --user "$(id -u):$(id -g)" --workdir /workspace \
-  --mount "type=bind,src=$source_root,dst=/workspace,readonly" \
+  --mount "type=bind,src=$source_root,dst=/workspace" \
   --mount "type=bind,src=$store_root,dst=/pnpm/store" \
   --tmpfs /tmp:rw,nosuid,nodev,size=128m --env HOME=/tmp --env npm_config_store_dir=/pnpm/store \
   "$image" pnpm fetch --frozen-lockfile --ignore-scripts --store-dir /pnpm/store
