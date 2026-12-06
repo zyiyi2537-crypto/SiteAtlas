@@ -1,0 +1,117 @@
+name: COD-006 live Payload build failure and preview
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/cod006-live-build.yml
+      - ci/payload-cod006-live-build.mjs
+      - ci/payload-sandbox-image.Dockerfile
+      - src/server.js
+      - src/core.js
+      - src/payload-build.js
+      - src/build-executor.js
+      - src/payload-binding.js
+      - src/code-generator.js
+      - sources/payload-website.lock.json
+      - ops/prepare-payload-pnpm-store.sh
+      - package.json
+
+permissions:
+  contents: read
+
+jobs:
+  cod006-live-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      PAYLOAD_SECRET: ci-only-not-for-production-32-character-secret
+      DATABASE_URL: mongodb://127.0.0.1:27017/sitepilot_cod006_ci
+      NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+      CI: "1"
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+      - name: Install SitePilot API runtime dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Read fixed source lock
+        id: source
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const lock = JSON.parse(fs.readFileSync("sources/payload-website.lock.json", "utf8"));
+            if (lock.repositoryUrl !== "https://github.com/payloadcms/payload.git" || !/^[0-9a-f]{40}$/.test(lock.commit)) throw new Error("Unexpected Payload source lock");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `commit=${lock.commit}\n`);
+          '
+      - name: Sparse-fetch pinned Payload source
+        run: |
+          git init --quiet payload-source
+          git -C payload-source remote add origin https://github.com/payloadcms/payload.git
+          git -C payload-source -c protocol.version=2 fetch --quiet --no-tags --depth=1 --filter=blob:none origin "${{ steps.source.outputs.commit }}"
+          git -C payload-source sparse-checkout init --no-cone
+          git -C payload-source sparse-checkout set --no-cone -- templates/website packages LICENSE.md package.json pnpm-workspace.yaml pnpm-lock.yaml .node-version .nvmrc tsconfig.json
+          git -C payload-source checkout --quiet --detach "${{ steps.source.outputs.commit }}"
+          test "$(git -C payload-source rev-parse HEAD)" = "${{ steps.source.outputs.commit }}"
+          test -f payload-source/templates/website/package.json
+      - name: Verify fixed template manifest
+        run: |
+          node --input-type=module -e '
+            import lock from "./sources/payload-website.lock.json" with { type: "json" };
+            import { TemplateSnapshotVerifier } from "./src/template-verifier.js";
+            const result = await new TemplateSnapshotVerifier({ lock, root: `${process.cwd()}/payload-source` }).verify();
+            console.log(`Payload ${result.commit}, template manifest ${result.manifestHash}`);
+          '
+      - name: Build digest-addressable sandbox image with pinned pnpm
+        run: |
+          pnpm_version="$(node --input-type=module -e '
+            import fs from "node:fs";
+            const manifest = JSON.parse(fs.readFileSync("payload-source/package.json", "utf8"));
+            const version = /^pnpm@(\d+\.\d+\.\d+)(?:\+.*)?$/.exec(String(manifest.packageManager || ""))?.[1];
+            if (!version) throw new Error("Payload package.json must pin an exact pnpm version");
+            console.log(version);
+          ')"
+          docker run -d -p 5000:5000 --name cod006-registry registry:2
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:5000/v2/ >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          docker build --build-arg "PNPM_VERSION=$pnpm_version" -t localhost:5000/sitepilot-payload:ci -f ci/payload-sandbox-image.Dockerfile ci/
+          docker push localhost:5000/sitepilot-payload:ci
+          digest="$(docker buildx imagetools inspect localhost:5000/sitepilot-payload:ci --format '{{.Manifest.Digest}}')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "SITEPILOT_SANDBOX_IMAGE=localhost:5000/sitepilot-payload@$digest" >> "$GITHUB_ENV"
+      - name: Prepare non-root runtime directories
+        run: |
+          sudo install -d -m 0755 -o "$(id -u)" -g "$(id -g)" /.runtime /.runtime/pnpm-store /.runtime/worktrees
+          sudo ln -s "$GITHUB_WORKSPACE/payload-source" /payload-source
+      - name: Warm the pinned pnpm store
+        env:
+          SITEPILOT_PAYLOAD_SOURCE_ROOT: /payload-source
+          SITEPILOT_PNPM_STORE_ROOT: /.runtime/pnpm-store
+        run: bash ops/prepare-payload-pnpm-store.sh
+      - name: Run live COD-006 failed-build and preview acceptance
+        env:
+          SITEPILOT_PAYLOAD_SOURCE_ROOT: /payload-source
+          SITEPILOT_WORKTREE_ROOT: /.runtime/worktrees
+          SITEPILOT_PNPM_STORE_ROOT: /.runtime/pnpm-store
+        run: node ci/payload-cod006-live-build.mjs
+      - name: Upload COD-006 build evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cod006-live-build-${{ github.run_id }}
+          path: ci-results/cod006-live-build.json
+          if-no-files-found: warn
+          retention-days: 7
