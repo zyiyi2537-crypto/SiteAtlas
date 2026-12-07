@@ -50,7 +50,20 @@ test("library components are retrievable through the in-repo retrieval module an
     });
     const primary = entry.files.find((item) => item.upstreamPath === entry.source.path);
     const onDisk = fs.readFileSync(path.join(entry.entryDir, "files", primary.targetPath), "utf8");
-    assert.equal(file.content, onDisk, "indexed content must be the library's own copy");
+    // The module serves files line-joined (no trailing newline) after
+    // secret redaction; compare modulo the trailing newline — the
+    // indexed bytes must otherwise be exactly the library's own copy.
+    const served = file.content.replace(/\s+$/, "");
+    const expected = onDisk.replace(/\s+$/, "");
+    if (served !== expected) {
+      let at = 0;
+      while (at < Math.min(served.length, expected.length) && served[at] === expected[at]) at += 1;
+      assert.fail(
+        `indexed content must be the library's own copy: first divergence at char ${at}: `
+        + `actual ${JSON.stringify(served.slice(Math.max(0, at - 40), at + 40))} `
+        + `expected ${JSON.stringify(expected.slice(Math.max(0, at - 40), at + 40))}`,
+      );
+    }
   }
 
   // The retrieved entries bind through the normal planning path: library
