@@ -48,7 +48,13 @@ jobs:
       - name: Static check
         run: npm run check
       - name: Test suite (includes P-2 entity-map and P-4 config-registry tests)
-        run: node --test
+        run: |
+          set +e
+          npm test > delivery-test.log 2>&1
+          code=$?
+          grep -E "^ℹ (tests|pass|fail|cancelled|skipped)" delivery-test.log | while IFS= read -r line; do echo "::notice::delivery-core $line"; done
+          grep -E "^✖ " delivery-test.log | head -20 | while IFS= read -r line; do echo "::error::delivery-core failing: $line"; done
+          exit $code
 
   retrieval-backend:
     name: retrieval-backend (CodeAtlas pytest, MySQL service)
@@ -84,7 +90,13 @@ jobs:
         env:
           CODEATLAS_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/codeatlas_test?charset=utf8mb4
       - name: Test suite
-        run: uv run pytest -q
+        run: |
+          set +e
+          uv run pytest -q > pytest.log 2>&1
+          code=$?
+          tail -3 pytest.log | while IFS= read -r line; do echo "::notice::retrieval-backend $line"; done
+          grep -E "^(FAILED|ERROR)" pytest.log | head -20 | while IFS= read -r line; do echo "::error::retrieval-backend $line"; done
+          exit $code
         env:
           CODEATLAS_TEST_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/mysql?charset=utf8mb4
 
@@ -109,7 +121,13 @@ jobs:
           cache-dependency-path: modules/retrieval/frontend/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
       - name: Test suite
-        run: pnpm test
+        run: |
+          set +e
+          pnpm test > vitest.log 2>&1
+          code=$?
+          grep -E "Test Files|Tests " vitest.log | tail -4 | while IFS= read -r line; do echo "::notice::retrieval-frontend $line"; done
+          grep -E "FAIL " vitest.log | head -20 | while IFS= read -r line; do echo "::error::retrieval-frontend $line"; done
+          exit $code
 
   geo-node:
     name: geo-node (geo-monitor tsx --test)
@@ -127,7 +145,13 @@ jobs:
           node-version: "24"
       - run: npm ci --no-audit --no-fund
       - name: Test suite
-        run: npm test
+        run: |
+          set +e
+          npm test > geo-node-test.log 2>&1
+          code=$?
+          grep -E "^ℹ (tests|pass|fail|cancelled|skipped)" geo-node-test.log | while IFS= read -r line; do echo "::notice::geo-node $line"; done
+          grep -E "^✖ " geo-node-test.log | head -20 | while IFS= read -r line; do echo "::error::geo-node failing: $line"; done
+          exit $code
 
   geo-python:
     name: geo-python (monitor-service pytest)
@@ -149,4 +173,10 @@ jobs:
           pip install -r requirements.txt
           pip install pytest
       - name: Test suite
-        run: python -m pytest tests -q
+        run: |
+          set +e
+          python -m pytest tests -q > pytest.log 2>&1
+          code=$?
+          tail -3 pytest.log | while IFS= read -r line; do echo "::notice::geo-python $line"; done
+          grep -E "^(FAILED|ERROR)" pytest.log | head -25 | while IFS= read -r line; do echo "::error::geo-python $line"; done
+          exit $code
