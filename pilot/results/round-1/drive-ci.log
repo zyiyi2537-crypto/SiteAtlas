@@ -1,0 +1,3 @@
+STEP health: OK (47ms) {"status":"ok","service":"sitepilot"}
+STEP run-state: OK (4ms) checkpoint=design_draft_ready hasPlan=true hasDesign=true hasWorktree=false
+STEP payload-prepare: FAILED (7ms) grant prepare_payload_template HTTP 422: {"code":"INVALID_INPUT","message":"Grant requires project, run, tool, resource, plan, expiry and issuer"}

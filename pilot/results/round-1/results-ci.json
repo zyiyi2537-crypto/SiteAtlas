@@ -1,0 +1,28 @@
+{
+  "startedAt": "2026-12-07T16:00:48.507Z",
+  "round": 1,
+  "steps": [
+    {
+      "name": "health",
+      "ok": true,
+      "ms": 47,
+      "http": 200,
+      "note": "{\"status\":\"ok\",\"service\":\"sitepilot\"}"
+    },
+    {
+      "name": "run-state",
+      "ok": true,
+      "ms": 4,
+      "http": 200,
+      "note": "checkpoint=design_draft_ready hasPlan=true hasDesign=true hasWorktree=false"
+    },
+    {
+      "name": "payload-prepare",
+      "ok": false,
+      "ms": 7,
+      "error": "grant prepare_payload_template HTTP 422: {\"code\":\"INVALID_INPUT\",\"message\":\"Grant requires project, run, tool, resource, plan, expiry and issuer\"}"
+    }
+  ],
+  "runCheckpoint": "design_draft_ready",
+  "aborted": "payload-prepare failed"
+}
