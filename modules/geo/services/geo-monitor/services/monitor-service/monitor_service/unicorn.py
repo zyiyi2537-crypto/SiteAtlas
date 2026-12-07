@@ -241,7 +241,14 @@ class Upstream:
                             expired=expires.tzinfo is not None and expires<=datetime.now(timezone.utc)
                         except ValueError:expired=False
                         snapshot['video_archive_status']='expired' if has_video and expired else 'pending' if has_video else 'missing'
-                    snapshot.pop('video_url',None);snapshot.pop('video_preview_url',None);snapshot.pop('video_thumb_url',None);snapshot.pop('evidence_expires_at',None)
+                    if 'screenshot_archive_status' not in snapshot:
+                        has_screenshot=bool(snapshot.get('screenshot_url'))
+                        try:
+                            expires=datetime.fromisoformat(str(snapshot.get('evidence_expires_at') or '').replace('Z','+00:00'))
+                            expired=expires.tzinfo is not None and expires<=datetime.now(timezone.utc)
+                        except ValueError:expired=False
+                        snapshot['screenshot_archive_status']='expired' if has_screenshot and expired else 'pending' if has_screenshot else 'missing'
+                    snapshot.pop('video_url',None);snapshot.pop('video_preview_url',None);snapshot.pop('video_thumb_url',None);snapshot.pop('screenshot_url',None);snapshot.pop('evidence_expires_at',None)
             return {'data':data,'synced_at':datetime.fromtimestamp(updated,timezone.utc).isoformat() if updated else None,'archived':True,'sync':self.mirror.status(tenant,brand)}
         today = datetime.now(SHANGHAI).date()
         stored, _ = self.get(tenant, brand, "replay:" + day)
@@ -260,7 +267,14 @@ class Upstream:
                         expired=expires.tzinfo is not None and expires<=datetime.now(timezone.utc)
                     except ValueError:expired=False
                     snapshot["video_archive_status"]="expired" if has_video and expired else "pending" if has_video else "missing"
-                snapshot.pop("video_url",None);snapshot.pop("video_preview_url",None);snapshot.pop("video_thumb_url",None);snapshot.pop("evidence_expires_at",None)
+                if "screenshot_archive_status" not in snapshot:
+                    has_screenshot=bool(snapshot.get("screenshot_url"))
+                    try:
+                        expires=datetime.fromisoformat(str(snapshot.get("evidence_expires_at") or "").replace("Z","+00:00"))
+                        expired=expires.tzinfo is not None and expires<=datetime.now(timezone.utc)
+                    except ValueError:expired=False
+                    snapshot["screenshot_archive_status"]="expired" if has_screenshot and expired else "pending" if has_screenshot else "missing"
+                snapshot.pop("video_url",None);snapshot.pop("video_preview_url",None);snapshot.pop("video_thumb_url",None);snapshot.pop("screenshot_url",None);snapshot.pop("evidence_expires_at",None)
         return {"data": data, "synced_at": datetime.fromtimestamp(updated, timezone.utc).isoformat(), "archived": False}
 
     def bundle(self, tenant, brand, days, platform, topic_id, view, from_date="", to_date=""):
@@ -678,6 +692,17 @@ def build_router(data_dir: Path, user_claims, entity_map_path=None):
         if parsed.isoformat()!=day or parsed>datetime.now(SHANGHAI).date():raise HTTPException(422,"日期无效")
         media=upstream.mirror.replay_video(tenant,brand,day,snapshot_id)
         if not media:raise HTTPException(404,"本地录屏尚未归档或文件不存在")
+        path,media_type=media
+        return FileResponse(path,media_type=media_type,headers={"Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"})
+
+    @router.get("/brands/{brand_id}/replays/{day}/snapshots/{snapshot_id}/screenshot")
+    def replay_screenshot(day: str, snapshot_id: str, ctx=Depends(owned)):
+        tenant, brand = ctx
+        try: parsed=datetime.strptime(day,"%Y-%m-%d").date()
+        except ValueError: raise HTTPException(422,"日期格式错误") from None
+        if parsed.isoformat()!=day or parsed>datetime.now(SHANGHAI).date():raise HTTPException(422,"日期无效")
+        media=upstream.mirror.replay_screenshot(tenant,brand,day,snapshot_id)
+        if not media:raise HTTPException(404,"本地截图尚未归档或文件不存在")
         path,media_type=media
         return FileResponse(path,media_type=media_type,headers={"Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"})
 

@@ -23,6 +23,11 @@ TZ = timezone(timedelta(hours=8))
 HISTORY_DAYS = 180
 LEASE_SECONDS = 90
 REPLAY_VIDEO_HOSTS = {'unicorn-geo-crawls-prd.oss-cn-shanghai.aliyuncs.com'}
+# G-5: screenshots arrive as screenshot_url on the same replay payload and
+# are archived with the video pattern (same hosts, budgets and statuses);
+# the stored file extension follows the served image content type.
+REPLAY_SCREENSHOT_CONTENT_TYPES = {'image/png':'.png','image/jpeg':'.jpg','image/webp':'.webp','image/gif':'.gif'}
+REPLAY_SCREENSHOT_EXTENSIONS = tuple(REPLAY_SCREENSHOT_CONTENT_TYPES.values())
 MAX_REPLAY_VIDEO_BYTES = 256 * 1024 * 1024
 MAX_REPLAY_ARCHIVE_BYTES_PER_BRAND = 2 * 1024 * 1024 * 1024
 MIN_FREE_DISK_BYTES = 1024 * 1024 * 1024
@@ -359,6 +364,119 @@ class DataMirror:
         snapshot['video_archive_last_error']=failure
         if not previously_saved:snapshot['video_archive_status']=failure
 
+    def _archive_screenshot(self,brand,day,snapshot):
+        # G-5: the screenshot follows the video archive pattern exactly —
+        # same replay-media/<brand>/<day> directory (so it sits next to the
+        # replay video), same trusted hosts, shared per-brand byte budget
+        # and free-disk floor, same attempt throttling and status
+        # vocabulary. screenshot_url is a signed URL expiring with the
+        # video URLs; like them it is never stored, only the local file
+        # and its archive status survive.
+        snapshot_id=str(snapshot.get('snapshot_id') or '')
+        extension=snapshot.get('screenshot_archive_extension') or '.png'
+        if extension not in REPLAY_SCREENSHOT_EXTENSIONS:extension='.png'
+        media_dir=self.u.db.parent/'replay-media'/brand/day
+        media_path=media_dir/f'{snapshot_id}-screenshot{extension}'
+        previously_saved=snapshot.get('screenshot_archive_status')=='saved' and media_path.is_file()
+        url=snapshot.get('screenshot_url')
+        if not isinstance(url,str) or not url:
+            if not previously_saved:snapshot['screenshot_archive_status']='missing'
+            return
+        if not re.fullmatch(r'[0-9a-fA-F-]{36}',snapshot_id) or not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day) or not re.fullmatch(r'[0-9a-fA-F-]{36}',brand):
+            if not previously_saved:snapshot['screenshot_archive_status']='unavailable'
+            return
+        source_hash=hashlib.sha256(url.encode('utf-8')).hexdigest()
+        if snapshot.get('screenshot_archive_source_hash')==source_hash and previously_saved:
+            snapshot['screenshot_archive_status']='saved'
+            return
+        if snapshot.get('screenshot_archive_attempt_hash')==source_hash:
+            last_error=snapshot.get('screenshot_archive_last_error')
+            checked=snapshot.get('screenshot_archive_checked_at')
+            try:recent=checked and (datetime.now(timezone.utc)-datetime.fromisoformat(checked)).total_seconds()<900
+            except ValueError:recent=False
+            if last_error in ('expired','too_large','storage_limit','untrusted') or recent:
+                if not previously_saved:snapshot['screenshot_archive_status']=last_error or 'unavailable'
+                return
+        media_dir.mkdir(parents=True,exist_ok=True)
+        existing_bytes=sum(path.stat().st_size for path in (self.u.db.parent/'replay-media'/brand).rglob('*') if path.is_file())
+        available_bytes=max(0,shutil.disk_usage(media_dir).free-MIN_FREE_DISK_BYTES)
+        byte_budget=min(MAX_REPLAY_VIDEO_BYTES,MAX_REPLAY_ARCHIVE_BYTES_PER_BRAND-existing_bytes,available_bytes)
+        if byte_budget<=0:
+            snapshot['screenshot_archive_status']='storage_limit'
+            snapshot['screenshot_archive_last_error']='storage_limit'
+            snapshot['screenshot_archive_attempt_hash']=source_hash
+            snapshot['screenshot_archive_checked_at']=stamp()
+            return
+        snapshot['screenshot_archive_attempt_hash']=source_hash
+        snapshot['screenshot_archive_checked_at']=stamp()
+        failure='unavailable'
+        parsed=urlsplit(url)
+        if parsed.scheme!='https' or parsed.hostname not in REPLAY_VIDEO_HOSTS or parsed.username or parsed.password:
+            failure='untrusted'
+        else:
+            temp_path=media_dir/f'.{snapshot_id}-screenshot.{uuid4().hex}.part'
+            try:
+                with httpx.Client(timeout=httpx.Timeout(90,connect=10),follow_redirects=False) as client:
+                    with client.stream('GET',url,headers={'Accept':'image/*','Accept-Encoding':'identity'}) as response:
+                        if response.status_code in (401,403,404,410):
+                            failure='expired' if response.status_code in (401,403,410) else 'unavailable'
+                        else:
+                            response.raise_for_status()
+                            media_type=response.headers.get('content-type','').split(';',1)[0].strip().lower()
+                            if media_type not in REPLAY_SCREENSHOT_CONTENT_TYPES:
+                                failure='unavailable'
+                            else:
+                                declared=response.headers.get('content-length')
+                                if declared and int(declared)>byte_budget:
+                                    failure='storage_limit' if byte_budget<MAX_REPLAY_VIDEO_BYTES else 'too_large'
+                                else:
+                                    total=0;too_large=False
+                                    with temp_path.open('wb') as stream:
+                                        for chunk in response.iter_bytes(1024*1024):
+                                            self._renew_replay_lease()
+                                            total+=len(chunk)
+                                            if total>byte_budget:
+                                                failure='storage_limit' if byte_budget<MAX_REPLAY_VIDEO_BYTES else 'too_large';too_large=True
+                                                break
+                                            if total%(16*1024*1024)<len(chunk) and shutil.disk_usage(media_dir).free<MIN_FREE_DISK_BYTES:
+                                                failure='storage_limit';too_large=True
+                                                break
+                                            stream.write(chunk)
+                                    if not too_large:
+                                        extension=REPLAY_SCREENSHOT_CONTENT_TYPES[media_type]
+                                        final_path=media_dir/f'{snapshot_id}-screenshot{extension}'
+                                        os.replace(temp_path,final_path)
+                                        if final_path!=media_path and media_path.exists():media_path.unlink()
+                                        snapshot['screenshot_archive_status']='saved'
+                                        snapshot['screenshot_archive_source_hash']=source_hash
+                                        snapshot['screenshot_archive_extension']=extension
+                                        snapshot['screenshot_archive_content_type']=media_type
+                                        snapshot['screenshot_archive_bytes']=total
+                                        snapshot['screenshot_archived_at']=stamp()
+                                        snapshot.pop('screenshot_archive_last_error',None)
+                                        return
+            except InterruptedError:
+                raise
+            except (httpx.HTTPError,OSError,ValueError):
+                failure='unavailable'
+            finally:
+                try:temp_path.unlink(missing_ok=True)
+                except OSError:pass
+        snapshot['screenshot_archive_last_error']=failure
+        if not previously_saved:snapshot['screenshot_archive_status']=failure
+
+    def replay_screenshot(self,tenant,brand,day,snapshot_id):
+        if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day) or not re.fullmatch(r'[0-9a-fA-F-]{36}',snapshot_id):return None
+        data,_=self.u.get(tenant,brand,'replay:'+day)
+        for topic in (data or {}).get('topics',[]):
+            for snapshot in topic.get('snapshots',[]):
+                if snapshot.get('snapshot_id')!=snapshot_id or snapshot.get('screenshot_archive_status')!='saved':continue
+                extension=snapshot.get('screenshot_archive_extension')
+                if extension not in REPLAY_SCREENSHOT_EXTENSIONS:return None
+                path=self.u.db.parent/'replay-media'/brand/day/f'{snapshot_id}-screenshot{extension}'
+                return (path,snapshot.get('screenshot_archive_content_type') or 'image/png') if path.is_file() else None
+        return None
+
     def replay_video(self,tenant,brand,day,snapshot_id):
         if not re.fullmatch(r'\d{4}-\d{2}-\d{2}',day) or not re.fullmatch(r'[0-9a-fA-F-]{36}',snapshot_id):return None
         data,_=self.u.get(tenant,brand,'replay:'+day)
@@ -384,14 +502,15 @@ class DataMirror:
             for snapshot in row.get('snapshots',[]):
                 key=snapshot.get('snapshot_id') or normalize(snapshot.get('platform'))
                 previous=snapshots.get(key,{})
-                current={k:v for k,v in previous.items() if k not in ('video_url','video_preview_url','video_thumb_url')}
+                current={k:v for k,v in previous.items() if k not in ('video_url','video_preview_url','video_thumb_url','screenshot_url')}
                 current.update(snapshot)
                 self._archive_video(brand,day,current)
-                for field in ('video_url','video_preview_url','video_thumb_url'):
+                self._archive_screenshot(brand,day,current)
+                for field in ('video_url','video_preview_url','video_thumb_url','screenshot_url'):
                     current.pop(field,None);previous.pop(field,None)
                 if current.get('raw_response') or key not in snapshots:snapshots[key]=current
                 else:
-                    previous.update({k:v for k,v in current.items() if k.startswith('video_archive_') or k=='video_archived_at'})
+                    previous.update({k:v for k,v in current.items() if k.startswith('video_archive_') or k.startswith('screenshot_archive_') or k in ('video_archived_at','screenshot_archived_at')})
             topics[row['topic_id']]={**before,**row,'snapshots':list(snapshots.values())}
         self.u.put(tenant,brand,'replay:'+day,{**(old or {}),**data,'brand_id':brand,'date':day,'topics':list(topics.values())})
 

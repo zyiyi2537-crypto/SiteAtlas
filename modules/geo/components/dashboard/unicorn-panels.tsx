@@ -1778,7 +1778,7 @@ export function UnicornReplayPanel({
               <div className="mt-3 space-y-3">
                 {topic.snapshots.map((snapshot) => (
                   <ReplaySnapshotCard
-                    key={`${snapshot.snapshot_id}:${snapshot.screenshot_url || ""}`}
+                    key={`${snapshot.snapshot_id}:${snapshot.screenshot_archive_status || ""}`}
                     snapshot={snapshot}
                     sources={sources}
                     brandId={brandId!}
@@ -1807,7 +1807,10 @@ function ReplaySnapshotCard({ snapshot, sources, brandId, date }: { snapshot: US
   const videoUrl = snapshot.video_archive_status === "saved"
     ? `/api/geo-monitor/upstream/brands/${encodeURIComponent(brandId)}/replays/${encodeURIComponent(date)}/snapshots/${encodeURIComponent(snapshot.snapshot_id)}/video`
     : "";
-  const noMediaEvidence = !snapshot.screenshot_url && (snapshot.video_archive_status === "missing" || !snapshot.video_archive_status);
+  const screenshotUrl = snapshot.screenshot_archive_status === "saved"
+    ? `/api/geo-monitor/upstream/brands/${encodeURIComponent(brandId)}/replays/${encodeURIComponent(date)}/snapshots/${encodeURIComponent(snapshot.snapshot_id)}/screenshot`
+    : "";
+  const noMediaEvidence = (snapshot.screenshot_archive_status === "missing" || !snapshot.screenshot_archive_status) && (snapshot.video_archive_status === "missing" || !snapshot.video_archive_status);
   const tabs: { id: ReplayEvidenceMode; label: string }[] = [
     { id: "video", label: "录屏" },
     { id: "screenshot", label: "截图" },
@@ -1853,13 +1856,14 @@ function ReplaySnapshotCard({ snapshot, sources, brandId, date }: { snapshot: US
 
       {mode === "screenshot" && (
         <div className="mt-3">
-          {snapshot.screenshot_url && !screenshotFailed ? (
+          {screenshotUrl && !screenshotFailed ? (
             <div className="relative aspect-video w-full overflow-hidden bg-black">
-              <Image src={snapshot.screenshot_url} alt={`${snapshot.platform}检测截图`} fill unoptimized className="object-contain" onError={() => setScreenshotFailed(true)} />
+              <Image src={screenshotUrl} alt={`${snapshot.platform}检测截图`} fill unoptimized className="object-contain" onError={() => setScreenshotFailed(true)} />
             </div>
           ) : (
-            <ReplayEvidenceEmpty title={screenshotFailed ? "截图暂时无法加载" : "暂无截图"}
-              detail={screenshotFailed ? "图片链接可能已过期或平台暂不可用。" : "该平台本次没有返回截图。"} />
+            <ReplayEvidenceEmpty
+              title={noMediaEvidence ? "本次没有录屏或截图" : screenshotFailed ? "本地截图暂时无法加载" : snapshot.screenshot_archive_status === "saved" ? "本地截图暂时无法加载" : snapshot.screenshot_archive_status === "pending" ? "截图正在归档到本地" : snapshot.screenshot_archive_status === "expired" ? "上游截图链接已过期" : snapshot.screenshot_archive_status === "too_large" ? "截图超过本地归档大小限制" : snapshot.screenshot_archive_status === "storage_limit" ? "本地截图空间不足" : snapshot.screenshot_archive_status === "unavailable" ? "暂时无法归档截图" : "该平台未提供截图"}
+              detail={noMediaEvidence ? "本次没有返回媒体证据，可切换到“原文”查看回答内容。" : screenshotFailed ? "本地归档文件读取失败，请刷新后重试。" : snapshot.screenshot_archive_status === "pending" ? "同步任务正在将截图下载并保存到服务器本地。" : snapshot.screenshot_archive_status === "expired" ? "系统检测到可用截图链接后会自动下载并保存到本地。" : snapshot.screenshot_archive_status === "too_large" ? "当前截图超过单文件归档上限，暂未保存。" : snapshot.screenshot_archive_status === "storage_limit" ? "本地截图归档空间已达到上限，或服务器剩余空间不足。" : snapshot.screenshot_archive_status === "unavailable" ? "同步任务会继续检查上游截图并尝试本地归档。" : snapshot.screenshot_archive_status === "saved" ? "截图已保存在本地，但当前无法读取。" : "上游这次没有返回截图文件。"} />
           )}
         </div>
       )}

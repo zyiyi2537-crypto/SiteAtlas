@@ -60,7 +60,7 @@ export const geoMonitorSchemas = {
   empty: z.object({}).strict(),
 };
 
-type Rule = { service: "monitor" | "browser"; path: string; schema?: z.ZodType; timeout?: number; report?: boolean; download?: boolean; reportImage?: boolean; reportPreview?: boolean; replayVideo?: boolean };
+type Rule = { service: "monitor" | "browser"; path: string; schema?: z.ZodType; timeout?: number; report?: boolean; download?: boolean; reportImage?: boolean; reportPreview?: boolean; replayVideo?: boolean; replayImage?: boolean };
 class BridgeError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -140,6 +140,10 @@ export function resolveGeoMonitorRoute(method: string, parts: string[], url: URL
     if (method === 'GET' && parts.length === 8 && parts[1] === 'brands' && z.string().uuid().safeParse(parts[2]).success && parts[3] === 'replays' && /^\d{4}-\d{2}-\d{2}$/.test(parts[4]) && parts[5] === 'snapshots' && z.string().uuid().safeParse(parts[6]).success && parts[7] === 'video' && Number.isFinite(Date.parse(parts[4])) && new Date(parts[4]).toISOString().slice(0,10) === parts[4]) {
       assertQuery(url, []);
       return {service:'monitor',path:`/api/upstream/brands/${parts[2]}/replays/${parts[4]}/snapshots/${parts[6]}/video`,replayVideo:true,timeout:420_000};
+    }
+    if (method === 'GET' && parts.length === 8 && parts[1] === 'brands' && z.string().uuid().safeParse(parts[2]).success && parts[3] === 'replays' && /^\d{4}-\d{2}-\d{2}$/.test(parts[4]) && parts[5] === 'snapshots' && z.string().uuid().safeParse(parts[6]).success && parts[7] === 'screenshot' && Number.isFinite(Date.parse(parts[4])) && new Date(parts[4]).toISOString().slice(0,10) === parts[4]) {
+      assertQuery(url, []);
+      return {service:'monitor',path:`/api/upstream/brands/${parts[2]}/replays/${parts[4]}/snapshots/${parts[6]}/screenshot`,replayImage:true,timeout:120_000};
     }
     if (method === 'GET' && parts.length === 6 && parts[1] === 'brands' && z.string().uuid().safeParse(parts[2]).success && parts[3] === 'reports' && z.string().uuid().safeParse(parts[4]).success && ['image','preview'].includes(parts[5])) {
       assertQuery(url, []);
@@ -257,7 +261,7 @@ export async function handleGeoMonitorRequest(request: Request, parts: string[],
     const inputAction = path === "auth/action";
     const upstreamPath = cancel ? `${rule.path}${payload!.session_id}` : inputAction ? `${rule.path}${payload!.session_id}/action` : rule.path;
     const upstreamPayload = inputAction ? Object.fromEntries(Object.entries(payload!).filter(([key]) => key !== "session_id")) : payload;
-    const headers = new Headers({ Accept: rule.replayVideo ? (request.headers.get("accept") || "video/*") : "application/json" });
+    const headers = new Headers({ Accept: rule.replayVideo ? (request.headers.get("accept") || "video/*") : rule.replayImage ? (request.headers.get("accept") || "image/*") : "application/json" });
     if (rule.replayVideo) {
       for (const name of ["range", "if-range"]) {
         const value=request.headers.get(name);
@@ -276,7 +280,7 @@ export async function handleGeoMonitorRequest(request: Request, parts: string[],
       await response.body?.cancel();
       throw new BridgeError(502, "监测服务返回了意外重定向");
     }
-    if (rule.replayVideo) {
+    if (rule.replayVideo || rule.replayImage) {
       const mediaHeaders=new Headers({"Cache-Control":"private, max-age=3600","X-Content-Type-Options":"nosniff"});
       for (const name of ["content-type","content-length","content-range","accept-ranges","last-modified","etag"]) {
         const value=response.headers.get(name);
