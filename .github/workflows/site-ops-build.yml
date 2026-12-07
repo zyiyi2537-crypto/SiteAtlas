@@ -107,7 +107,7 @@ jobs:
           result=$?
           tail -n 40 dependency-build.log
           exit "$result"
-      - name: Build the website with the operations layer (generate mode)
+      - name: Build the website with the operations layer (compile mode)
         working-directory: payload-source
         timeout-minutes: 15
         run: |
@@ -130,7 +130,7 @@ jobs:
           test -f node_modules/typescript/package.json
           test ! -e templates/website/node_modules/typescript
           ln -s ../../../node_modules/typescript templates/website/node_modules/typescript
-          corepack pnpm --filter website exec next build --webpack --experimental-build-mode generate > build-output.log 2>&1
+          corepack pnpm --filter website exec next build --webpack --experimental-build-mode compile > build-output.log 2>&1
           result=$?
           tail -n 60 build-output.log
           if [ "$result" -ne 0 ]; then
@@ -143,6 +143,12 @@ jobs:
             '
           fi
           exit "$result"
+      - name: Generate production routes for the runnable server
+        working-directory: payload-source/templates/website
+        timeout-minutes: 10
+        run: |
+          cp "$GITHUB_WORKSPACE/ci/payload-command.mjs" sitepilot-command.mjs
+          node sitepilot-command.mjs corepack pnpm exec next build --webpack --experimental-build-mode generate
       - name: Seed the site-ops fixture (owner, home page, product)
         run: |
           cp ci/site-ops-seed.ts payload-source/templates/website/siteops-seed.ts
