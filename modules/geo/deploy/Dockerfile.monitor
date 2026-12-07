@@ -1,0 +1,8 @@
+FROM geo-monitor-monitor:latest
+WORKDIR /srv
+RUN pip install --no-cache-dir "httpx>=0.27,<1"
+COPY services/geo-monitor/tools/ /srv/tools/
+COPY services/geo-monitor/services/telemetry-service/app/ /srv/services/telemetry-service/app/
+COPY services/geo-monitor/services/monitor-service/monitor_service/ /srv/monitor_service/
+COPY services/geo-monitor/services/monitor-service/static/ /srv/static/
+CMD ["uvicorn", "monitor_service.main:app", "--host", "0.0.0.0", "--port", "8080"]

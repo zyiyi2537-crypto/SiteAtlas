@@ -1,0 +1,70 @@
+services:
+  web:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.web
+    restart: unless-stopped
+    ports:
+      - "3010:3000"
+    environment:
+      GEO_MONITOR_URL: http://monitor:8080
+      GEO_BROWSER_URL: http://browser:8091
+      GEO_MONITOR_PUBLIC_ORIGIN: http://192.168.31.34:3010
+      GEO_MONITOR_JWT_SECRET: ${MONITOR_JWT_SECRET:?required}
+      GEO_MONITOR_ADMIN_TOKEN: ${MONITOR_ADMIN_TOKEN:?required}
+      GEO_MONITOR_ACCESS_MODE: open
+      GEO_MONITOR_ACCESS_TOKEN: ${GEO_MONITOR_ACCESS_TOKEN:-}
+    depends_on:
+      - monitor
+      - browser
+  monitor:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.monitor
+    restart: unless-stopped
+    environment:
+      MONITOR_JWT_SECRET: ${MONITOR_JWT_SECRET:?required}
+      MONITOR_ADMIN_TOKEN: ${MONITOR_ADMIN_TOKEN:?required}
+      MONITOR_LOCAL_ACCESS: "0"
+      MONITOR_BROWSER_URL: http://browser:8091
+      MONITOR_DATA_DIR: /srv/data
+      MONITOR_REPORTS_DIR: /srv/reports
+      GEO_API_DEEPSEEK_KEY: ${GEO_API_DEEPSEEK_KEY:-}
+      GEO_API_DEEPSEEK_MODEL: ${GEO_API_DEEPSEEK_MODEL:-}
+      GEO_API_DOUBAO_KEY: ${GEO_API_DOUBAO_KEY:-}
+      GEO_API_DOUBAO_MODEL: ${GEO_API_DOUBAO_MODEL:-}
+      GEO_API_YUANBAO_KEY: ${GEO_API_YUANBAO_KEY:-}
+      GEO_API_YUANBAO_MODEL: ${GEO_API_YUANBAO_MODEL:-}
+      GEO_API_WENXIN_KEY: ${GEO_API_WENXIN_KEY:-}
+      GEO_API_WENXIN_MODEL: ${GEO_API_WENXIN_MODEL:-}
+      GEO_API_QWEN_KEY: ${GEO_API_QWEN_KEY:-}
+      GEO_API_QWEN_MODEL: ${GEO_API_QWEN_MODEL:-}
+      UNICORN_GEO_API_KEY: ${UNICORN_GEO_API_KEY:-}
+      UNICORN_GEO_WORKSPACE: ${UNICORN_GEO_WORKSPACE:-}
+      GEO_COLLECTION_DEEPSEEK: ${GEO_COLLECTION_DEEPSEEK:-browser}
+      GEO_COLLECTION_DOUBAO: ${GEO_COLLECTION_DOUBAO:-browser}
+      GEO_COLLECTION_YUANBAO: ${GEO_COLLECTION_YUANBAO:-browser}
+      GEO_COLLECTION_WENXIN: ${GEO_COLLECTION_WENXIN:-browser}
+      GEO_COLLECTION_QWEN: ${GEO_COLLECTION_QWEN:-browser}
+    volumes:
+      - monitor-data:/srv/data
+      - monitor-reports:/srv/reports
+  browser:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.browser
+    restart: unless-stopped
+    shm_size: 1gb
+    environment:
+      MONITOR_ADMIN_TOKEN: ${MONITOR_ADMIN_TOKEN:?required}
+      MONITOR_REMOTE_AUTH: "1"
+      ENGINE_LIST: deepseek,doubao,yuanbao,wenxin,qwen
+      MAX_CONCURRENT_QUERIES: "1"
+      PLAYWRIGHT_HEADLESS: "1"
+      SNAPSHOT_DIR: /app/data/snapshots
+    volumes:
+      - browser-data:/app/data
+volumes:
+  monitor-data:
+  monitor-reports:
+  browser-data:

@@ -1,0 +1,14 @@
+.git
+node_modules
+.next
+.env
+.env.*
+!.env.example
+**/.venv
+**/__pycache__
+**/*.pyc
+services/geo-monitor/runtime
+services/geo-monitor/reports
+services/geo-monitor/services/*/data
+*.log
+*.tsbuildinfo
