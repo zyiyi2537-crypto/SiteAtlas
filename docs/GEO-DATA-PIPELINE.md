@@ -1,5 +1,6 @@
 # SiteAtlas GEO 数据管道设计：继承 geo-monitor 的镜像与同步，落到 SiteAtlas
 
+> **已被取代（2026-12-07）**：本文档内容已由《SiteAtlas 产品需求文档 v2.0》（`docs/PRD-SITEATLAS.md`，2026-12-07 用户批准）吸收并取代；本文件保留为设计历史，不再作为现行规格。
 > 文档状态：设计稿 v0.2（2026-12-06，集成版——先读 geo-monitor 实现、再回写设计，取代 v0.1 的凭空设计稿）
 > 决策来源：产品负责人 2026-12-06 决定——GEO 模块上游定为**独角兽GEO OpenAPI**，数据流按「把所有数据全部拿到本地之后，再在本地进行分析」设计；同日补充指示：geo-monitor 源码里这些功能已经实现，设计必须以现有实现为据，不从白纸开始。本决定落实 [SITEATLAS-MERGE.md](SITEATLAS-MERGE.md) §7 待决策第 2 项，本文档是合并设计 §5（GEO 模块）的数据地基。
 > 上游契约来源：独角兽GEO 文档中心《OpenAPI 快速开始》（https://geo-docs.yueyuezi.com/open-api/quick-start ，2026-12-02 更新版，2026-12-06 查阅）。

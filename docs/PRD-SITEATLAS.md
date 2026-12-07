@@ -1,8 +1,8 @@
-# SiteAtlas 产品需求文档 v2.0（草案）
+# SiteAtlas 产品需求文档 v2.0（已批准）
 
-> 文档状态：**草案，待用户批准**。批准后，本文件成为 SiteAtlas 的单一产品规格（single spec）。
-> 日期：2026-12-06
-> 取代关系：本文件整合 `docs/PRD.md`（Draft 1.4，SitePilot）、`docs/SITEATLAS-MERGE.md`（合并设计）与 `docs/GEO-DATA-PIPELINE.md`（GEO 数据管线设计）三份文档，并吸收 CodeAtlas 与 geo-monitor 两个源仓库的**实际代码**事实。批准后，上述三份文档保留为设计历史，不再作为现行规格；`docs/TRACEABILITY.md` 继续作为交付核心 41 条需求的验证台账。
+> 文档状态：**已批准（2026-12-07，用户批准）**。本文件是 SiteAtlas 的单一产品规格（single spec）。
+> 日期：2026-12-06 初版；2026-12-07 批准生效
+> 取代关系：本文件整合 `docs/PRD.md`（Draft 1.4，SitePilot）、`docs/SITEATLAS-MERGE.md`（合并设计）与 `docs/GEO-DATA-PIPELINE.md`（GEO 数据管线设计）三份文档，并吸收 CodeAtlas 与 geo-monitor 两个源仓库的**实际代码**事实。自批准起，上述三份文档保留为设计历史，不再作为现行规格；`docs/TRACEABILITY.md` 继续作为交付核心 41 条需求的验证台账。
 > 证据规则：本文件中每条标为「已实现」或「待整合（源仓库已实现）」的需求，都注明仓库与文件证据，且均经本次编写时实际阅读代码确认。没有代码证据的能力一律标为「待建」或「目标态」，不冒充现状。
 > 状态标签图例（每条功能需求在标题后以 `[状态：…]` 标注）：
 > - **已实现**：已在 SitePilot 主仓库实现并按 TRACEABILITY 台账验证（交付核心专用）。
