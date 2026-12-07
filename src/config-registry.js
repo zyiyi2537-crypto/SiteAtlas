@@ -73,7 +73,9 @@ export const CONFIG_REGISTRY = Object.freeze([
   // --- GEO module (geo-monitor, modules/geo) ---
   entry("geo", "UNICORN_GEO_API_KEY", { secret: true, delivery: "vault-ref", group: "platform-upstream", purpose: "独角兽GEO OpenAPI key (X-API-Key)" }),
   entry("geo", "UNICORN_GEO_WORKSPACE", { group: "platform-upstream", purpose: "独角兽GEO workspace id (X-Active-Workspace)" }),
-  entry("geo", "UNICORN_OWNER_TENANT", { group: "platform-upstream", purpose: "Operator tenant the upstream layer is locked to until P-2 mapping lands (Phase 3)" }),
+  entry("geo", "UNICORN_GEO_ENV_ONLY", { group: "platform-upstream", purpose: "P-4 integrated mode (Phase 3): when 1, the GEO service reads upstream credentials only from env and never reads or writes the plaintext unicorn-settings.json file" }),
+  entry("geo", "SITEATLAS_ENTITY_MAP_FILE", { group: "platform-upstream", purpose: "Path to the platform entity-map SQLite store (P-2); the GEO service reads it read-only to map JWT tenant_id (organization id) to linked GEO brands (Phase 3)" }),
+  entry("geo", "UNICORN_OWNER_TENANT", { group: "platform-upstream", purpose: "Operator tenant that owns the upstream account; other tenants enter only through the P-2 entity map (Phase 3)" }),
   entry("geo", "GEO_AI_API_KEY", { secret: true, delivery: "vault-ref", group: "judge-model", purpose: "Judge model API key — operator asset, shared by all brands (P-4 decision 2)" }),
   entry("geo", "GEO_AI_BASE_URL", { group: "judge-model", purpose: "Judge model base URL" }),
   entry("geo", "GEO_AI_MODEL", { group: "judge-model", purpose: "Judge model name" }),
