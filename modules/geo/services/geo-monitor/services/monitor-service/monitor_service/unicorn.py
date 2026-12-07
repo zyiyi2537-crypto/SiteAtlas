@@ -1,7 +1,9 @@
 """Unicorn OpenAPI adapter. Fixed host, server-only key, isolated durable read cache.
 
-This module is single-operator only. Other JWT tenants fail closed instead of
-implicitly sharing the operator's upstream brands. No instantaneous crawl API is
+Tenancy: the operator tenant owns the upstream account. Other JWT tenants
+fail closed unless the Phase 3 P-2 entity map links their tenant_id (the
+customer organization id) to specific GEO brands, in which case they see
+only those brands (see build_router). No instantaneous crawl API is
 assumed; sync only reads already collected data. Mutations are never retried.
 """
 from __future__ import annotations
@@ -51,6 +53,11 @@ class Upstream:
     def __init__(self, data_dir: Path):
         self.owner = os.environ.get("UNICORN_OWNER_TENANT", "tracker-local")
         self.settings_file = data_dir / "unicorn-settings.json"
+        # Phase 3 P-2 seam: optional callable(tenant) -> set of visible
+        # upstream brand ids (None = unrestricted). Installed by
+        # build_router when an entity map is configured; the default
+        # keeps the legacy single-operator behavior.
+        self.brand_filter = None
         self._settings_lock = threading.RLock()
         self._sources_lock = threading.RLock()
         self.reload_config()
@@ -61,11 +68,18 @@ class Upstream:
 
     def reload_config(self):
         with self._settings_lock:
-            try:
-                stored = json.loads(self.settings_file.read_text(encoding="utf-8"))
-                if not isinstance(stored, dict): stored = {}
-            except (OSError, ValueError):
-                stored = {}
+            # P-4 integrated mode (UNICORN_GEO_ENV_ONLY=1): credentials are
+            # managed by the platform credential store and injected as env
+            # values; the plaintext settings file is never read, so a stale
+            # or planted file cannot shadow the managed credential.
+            env_only = os.environ.get("UNICORN_GEO_ENV_ONLY", "") == "1"
+            stored = {}
+            if not env_only:
+                try:
+                    stored = json.loads(self.settings_file.read_text(encoding="utf-8"))
+                    if not isinstance(stored, dict): stored = {}
+                except (OSError, ValueError):
+                    stored = {}
             stored_key = str(stored.get("api_key") or "").strip()
             if stored_key:
                 self.key = stored_key
@@ -78,6 +92,8 @@ class Upstream:
             self.scope = hashlib.sha256((self.key + ":" + self.workspace).encode()).hexdigest()
 
     def save_credentials(self, api_key: str, workspace_id: str):
+        if os.environ.get("UNICORN_GEO_ENV_ONLY", "") == "1":
+            raise HTTPException(409, "集成模式下上游凭据由平台凭据存储统一管理，本地设置写入已禁用")
         with self._settings_lock:
             self.settings_file.parent.mkdir(parents=True, exist_ok=True)
             temp = self.settings_file.with_suffix(".tmp")
@@ -172,7 +188,17 @@ class Upstream:
 
     def brands(self, tenant):
         if getattr(self,'mirror',None):
-            return self.mirror.read(tenant,'','brands',[])
+            rows = self.mirror.read(tenant,'','brands',[])
+            allowed = self.brand_filter(tenant) if self.brand_filter else None
+            if allowed is not None:
+                if not rows and tenant != self.owner:
+                    # The brand catalog is account-level data. Until this
+                    # tenant's namespace copy is replicated by the mirror
+                    # worker, fall back to the operator's mirrored copy;
+                    # analytics data stays keyed by the requesting tenant.
+                    rows = self.mirror.read(self.owner,'','brands',[])
+                rows = [row for row in rows if row.get('id') in allowed]
+            return rows
         value, _ = self.cached(tenant, "", "/brands")
         if not isinstance(value, list): raise HTTPException(502, "品牌列表格式异常")
         return value
@@ -377,6 +403,24 @@ class MetaInput(Strict):
     question_groups: list[str] = Field(default_factory=list, max_length=200)
 
 
+class ArticleFactsInput(Strict):
+    description: str = Field(default="", max_length=2000)
+    products: list[str] = Field(default_factory=list, max_length=20)
+    points: list[str] = Field(default_factory=list, max_length=20)
+
+    @field_validator("products", "points")
+    @classmethod
+    def bounded_items(cls, values):
+        if any(len(v) > 200 for v in values): raise ValueError("资料条目过长")
+        return values
+
+
+class ArticleDraftInput(Strict):
+    platforms: list[Literal["zhihu", "xiaohongshu", "wechat", "baijiahao", "website"]] = Field(min_length=1, max_length=5)
+    days: int = Field(default=30, ge=7, le=180)
+    facts: ArticleFactsInput | None = None
+
+
 class ReportInput(Strict):
     title: str = Field(min_length=1, max_length=200)
     days: int = Field(ge=1, le=180)
@@ -397,16 +441,32 @@ class UpstreamSettingsInput(Strict):
     workspace_id: str = Field(default="", max_length=36, pattern=r"^(?:|\d{8}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89aAbB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$")
 
 
-def build_router(data_dir: Path, user_claims):
+def build_router(data_dir: Path, user_claims, entity_map_path=None):
     upstream = Upstream(data_dir)
     from .data_mirror import DataMirror
     upstream.mirror = DataMirror(upstream)
     router = APIRouter(prefix="/api/upstream")
 
+    # Phase 3 (P-1 decision 3 / P-2): the JWT bridge tenant maps to a
+    # customer organization. tenant_id IS the entity-map organization id,
+    # and an organization sees exactly the brands its geo_brand links
+    # name. With no entity map configured — or no organization row for
+    # the tenant — the legacy behavior is unchanged: non-operator
+    # tenants fail closed.
+    from .tenant_mapping import EntityMapResolver
+    map_path = entity_map_path if entity_map_path is not None else os.environ.get("SITEATLAS_ENTITY_MAP_FILE", "")
+    resolver = EntityMapResolver(map_path) if map_path else None
+    if resolver is not None:
+        def brand_filter(tenant):
+            if tenant == upstream.owner: return None
+            return set(resolver.brands_for_org(tenant))
+        upstream.brand_filter = brand_filter
+
     def identity(request: __import__('starlette.requests', fromlist=['Request']).Request):
         tenant = user_claims(request)["tenant_id"]
-        if tenant != upstream.owner: raise HTTPException(403, "当前接入仅授权运营工作区，尚未开通第三方租户映射")
-        return tenant
+        if tenant == upstream.owner: return tenant
+        if resolver is not None and resolver.organization(tenant) is not None: return tenant
+        raise HTTPException(403, "当前接入仅授权运营工作区，尚未开通第三方租户映射")
 
     def owned(brand_id: __import__('uuid').UUID, tenant=Depends(identity)):
         brand = str(brand_id)
@@ -699,6 +759,25 @@ def build_router(data_dir: Path, user_claims):
         row, _ = upstream.get(tenant, brand, "report:" + str(report_id))
         if row is None: raise HTTPException(404, "报告不存在")
         return {"data": row}
+
+    @router.post("/brands/{brand_id}/article-drafts", status_code=201)
+    def create_article_drafts(payload: ArticleDraftInput, ctx=Depends(owned)):
+        # G-18: drafts are generated from mirrored data + customer
+        # material only, adapted per publishing platform. Publishing
+        # stays with the customer; nothing is submitted anywhere.
+        from .article_generation import generate_drafts
+        tenant, brand = ctx
+        record = next((row for row in upstream.brands(tenant) if row.get("id") == brand), {})
+        facts = {"name": record.get("name", ""), "website": record.get("website", ""), "description": record.get("description", "")}
+        if payload.facts:
+            facts.update({k: v for k, v in payload.facts.model_dump().items() if v})
+        return {"data": generate_drafts(upstream, tenant, brand, payload.platforms, payload.days, facts)}
+
+    @router.get("/brands/{brand_id}/article-drafts")
+    def article_drafts(ctx=Depends(owned)):
+        from .article_generation import list_drafts
+        tenant, brand = ctx
+        return {"data": list_drafts(upstream, tenant, brand)}
 
     state_lock = upstream._sources_lock
 

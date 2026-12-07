@@ -356,9 +356,11 @@ class DataMirror:
             try:self.archive_replay(tenant,brand,day)
             except HTTPException as exc:errors.append(str(exc.detail))
         history=copy.deepcopy(existing or {})
+        fresh_trend=[]
         for key,path in [('trend','trend'),('ranks','rank-positions')]:
             rows=self.u.request('GET',f'/brands/{brand}/{path}',params=query)
             if not isinstance(rows,list):raise HTTPException(502,'历史统计格式异常')
+            if key=='trend':fresh_trend=rows
             # Replace only the overlapped days, retain all earlier confirmed days.
             if key=='ranks':
                 # Removed topics disappear even from historical queries. Fresh
@@ -382,6 +384,8 @@ class DataMirror:
         for name in set(previous)-fresh:previous[name]['daily_trend']=[r for r in previous[name].get('daily_trend',[]) if r.get('date','')<start.isoformat()]
         history['competitors']=list(previous.values());history['from']=((existing or {}).get('from') or query['from']);history['to']=query['to']
         self.u.put(tenant,brand,'mirror:history',history)
+        try:self._record_sync_cost(tenant,brand,start,today,initial,fresh_trend)
+        except Exception:pass
         # Persist each complete page-set atomically. Incomplete pages never replace prior data.
         try:
             checkpoint,_=self.u.get(tenant,brand,'mirror:mentions-range')
@@ -424,6 +428,42 @@ class DataMirror:
                     self.u.put(tenant,brand,'mirror:sentiment:'+day,row)
                 except HTTPException as exc:errors.append(str(exc.detail))
         return errors
+
+    def _record_sync_cost(self,tenant,brand,start,today,initial,fresh_rows):
+        # G-2 / P-5 cost surfacing: attribute the collection cost of the
+        # data this pass fetched, in native points only. Reads are free
+        # upstream; points are charged at collection time per
+        # question x platform at the catalog base price (evidence
+        # surcharges excluded — the mirror cannot see per-topic evidence
+        # settings in aggregate rows). Prices come from the mirrored
+        # catalog, never invented and never converted to currency: the
+        # yen basis is an open product decision (PRD ch. 10).
+        catalog,_=self.u.get(tenant,'','mirror:platforms')
+        prices={}
+        for row in (catalog or {}).get('platforms',[]) if isinstance(catalog,dict) else []:
+            points=row.get('points')
+            if number(points):
+                prices[normalize(row.get('platform',''))]=points
+                prices[row.get('platform','')]=points
+        snapshots={};points_total=0.0;priced=0;unpriced=0
+        for row in fresh_rows:
+            count=row.get('snapshot_count')
+            if not number(count) or count<=0:continue
+            platform=normalize(row.get('platform',''))
+            snapshots[platform]=snapshots.get(platform,0)+count
+            price=prices.get(platform)
+            if price is None:unpriced+=count
+            else:points_total+=count*price;priced+=count
+        record={'synced_at':stamp(),'brand':brand,'window':{'from':start.isoformat(),'to':today.isoformat()},'initial':bool(initial),
+                'snapshots_by_platform':snapshots,'points':round(points_total,4) if priced else None,'unit':'points',
+                'basis':'platform_catalog_base_price' if priced else 'catalog_unavailable','unpriced_snapshots':unpriced}
+        self.u.put(tenant,brand,'mirror:sync-cost',record)
+        history,_=self.u.get(tenant,brand,'mirror:sync-costs')
+        self.u.put(tenant,brand,'mirror:sync-costs',([record]+[r for r in history or [] if r.get('synced_at')!=record['synced_at']])[:50])
+
+    def sync_cost(self,tenant,brand):
+        record,_=self.u.get(tenant,brand,'mirror:sync-cost')
+        return record
 
     def run_once(self):
         # Pin key, workspace and storage scope together before selecting work.
@@ -533,7 +573,7 @@ class DataMirror:
         errors={}
         if not history:errors['sync']='首次数据同步中，已归档回答可先查看；历史统计尚未完成'
         if status.get('error'):errors['sync']=status['error']
-        result={'filter':{'from':start,'to':end,'platform':platform,'topic_id':topic_id},'errors':errors,'synced_at':status.get('synced_at'),'sync':status,'data_source':'server_database',
+        result={'filter':{'from':start,'to':end,'platform':platform,'topic_id':topic_id},'errors':errors,'synced_at':status.get('synced_at'),'sync':status,'sync_cost':self.sync_cost(tenant,brand),'data_source':'server_database',
                 'scope_note':'核心数据优先使用服务器归档回答；历史统计使用已同步的日分区。未采集不计为未提及；部分历史接口返回Top-N榜单，竞品可能不完整。'}
         if view in ('dashboard','visibility'):result['trend']=sorted(trend,key=lambda r:(r['date'],r.get('platform','')))
         if view=='visibility':
