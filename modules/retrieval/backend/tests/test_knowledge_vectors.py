@@ -5,6 +5,7 @@ from pathlib import Path
 from codeatlas.embeddings import EmbeddingClient
 from codeatlas.knowledge_search import KnowledgeSearch
 from codeatlas.models import DEFAULT_SPACE_ID, WikiPage
+from codeatlas.ranking import SCORE_LABEL
 from codeatlas.settings import Settings
 from codeatlas.vector_store import KnowledgeVectorChunk, VectorStore
 
@@ -367,3 +368,36 @@ def test_document_lexical_scores_cannot_starve_the_wiki_lexical_lane(
 
     assert any(item["id"] == "wiki-first" for item in results)
     assert next(item for item in results if item["id"] == "wiki-first")["source_rank"] == 1
+
+
+def test_knowledge_scores_are_labeled_ranking_signals(tmp_path: Path, monkeypatch) -> None:
+    # R-12: knowledge-path results present their raw RRF sum as "score";
+    # it must carry the ranking-signal label so no surface can mistake
+    # it for a confidence or evidence-strength value.
+    settings = vector_settings(tmp_path)
+    search = KnowledgeSearch(FakeEngine(), settings)
+    monkeypatch.setattr(
+        search,
+        "_lexical_candidates",
+        lambda *_args, **_kwargs: [
+            {
+                "id": "wiki-1",
+                "source_type": "wiki",
+                "source_id": "wiki-1",
+                "collection_id": "",
+                "title": "Operations",
+                "section": "Backup",
+                "page": None,
+                "content": "Back up MySQL and Chroma every night.",
+                "lexical_score": 1.0,
+                "lexical_rank": 1,
+            }
+        ],
+    )
+    monkeypatch.setattr(search.vector_store, "search_knowledge", lambda *_args, **_kwargs: [])
+
+    results = search.search("backup", source_types=["wiki"])
+
+    assert results
+    assert results[0]["score"] > 0
+    assert results[0]["score_label"] == SCORE_LABEL

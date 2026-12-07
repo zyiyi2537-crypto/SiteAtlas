@@ -5,6 +5,14 @@ from collections import Counter
 
 RRF_K = 60
 MAX_RESULTS_PER_FILE = 2
+# R-12: every presented retrieval "score" is a ranking signal derived
+# from RRF ranks — never a confidence, probability or evidence strength.
+# Presentation surfaces attach this label wherever a score is shown;
+# the per-path raw scales differ (code results compress the rank score,
+# knowledge results carry the raw RRF sum), so cross-path presentation
+# must go through rerank_across_source_types (rank-normalized score +
+# source_score/source_rank) instead of comparing raw scores.
+SCORE_LABEL = "排序分（排名信号）"
 _SEGMENT_RE = re.compile(r"[A-Za-z_$][A-Za-z0-9_$./:-]*|\d+(?:\.\d+)?|[\u4e00-\u9fff]+")
 _CAMEL_BOUNDARY_RE = re.compile(r"(?<=[a-z0-9])(?=[A-Z])")
 
@@ -72,6 +80,7 @@ def fuse_and_rerank(
             continue
         selected.append(metadata | {
             "score": round(item["rank_score"] / (1 + item["rank_score"]), 4),
+            "score_label": SCORE_LABEL,
             "vector_score": round(float(item.get("vector_score", 0)), 4),
             "lexical_score": round(float(item.get("lexical_score", 0)), 4),
             "retrieval": "hybrid" if len(item["sources"]) > 1 else next(iter(item["sources"])),
@@ -102,6 +111,7 @@ def rerank_across_source_types(results: list[dict], limit: int) -> list[dict]:
                     "source_score": float(item.get("score", 0)),
                     "source_rank": rank,
                     "score": 1.0 / (RRF_K + rank),
+                    "score_label": SCORE_LABEL,
                 }
             )
     for source_type in sorted(grouped):
@@ -119,6 +129,7 @@ def rerank_across_source_types(results: list[dict], limit: int) -> list[dict]:
                     "source_score": float(item.get("score", 0)),
                     "source_rank": rank,
                     "score": 1.0 / (RRF_K + rank),
+                    "score_label": SCORE_LABEL,
                 }
             )
     return sorted(

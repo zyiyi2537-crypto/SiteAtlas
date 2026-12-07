@@ -109,6 +109,16 @@ def walk(node, accepted: set[str]) -> Iterable:
 def line_windows(lines: list[str], start_line: int, end_line: int, max_chars: int = 3200):
     cursor = start_line - 1
     while cursor < end_line:
+        # R-4 guardrail: a single line longer than the whole window budget
+        # (e.g. a minified one-line file) is hard-split into budget-sized
+        # slices, each its own window on that same line — it must never
+        # become one oversized chunk.
+        if len(lines[cursor]) + 1 > max_chars:
+            line = lines[cursor]
+            for offset in range(0, len(line), max_chars):
+                yield cursor + 1, cursor + 1, line[offset : offset + max_chars]
+            cursor += 1
+            continue
         size = 0
         finish = cursor
         while finish < end_line and finish - cursor < 80:
@@ -122,6 +132,30 @@ def line_windows(lines: list[str], start_line: int, end_line: int, max_chars: in
         if finish >= end_line:
             break
         cursor = max(cursor + 1, finish - min(10, (finish - cursor) // 5))
+
+
+MAX_CHUNK_CHARS = 3200
+
+
+def _header_length_bound(
+    repository_id: str, relative: str, language: str, symbol: str, range_end: int
+) -> int:
+    """Upper bound on the metadata header chunk_file prepends to a chunk.
+
+    R-4: the header is part of the chunk, so its length is reserved from
+    the window budget up front instead of being appended after splitting.
+    The bound pads the two variable-width fields to their maxima: the
+    part suffix ("#part-" plus a part number — a source file is capped at
+    1 MB by R-1, so the window count, and with it the part number, stays
+    below 10**7; ten digits of allowance is safely above that) and the
+    line numbers (padded to the range end's digit count).
+    """
+    digits = len(str(range_end))
+    header = (
+        f"Repository: {repository_id}\nFile: {relative}\nLanguage: {language}\n"
+        f"Symbol: {symbol}#part-{'9' * 10}\nLines: {'9' * digits}-{'9' * digits}\n\n"
+    )
+    return len(header)
 
 
 def chunk_ranges(text: str, language: str) -> list[tuple[str, int, int]]:
@@ -157,8 +191,15 @@ def chunk_file(
     for symbol, range_start, range_end in chunk_ranges(text, language):
         range_start = max(1, min(range_start, len(lines)))
         range_end = max(range_start, min(range_end, len(lines)))
+        # R-4: reserve the metadata header inside the length budget so a
+        # finished chunk (header + body) can never exceed MAX_CHUNK_CHARS.
+        window_budget = max(
+            1,
+            MAX_CHUNK_CHARS
+            - _header_length_bound(repository_id, relative, language, symbol, range_end),
+        )
         for part, (start, end, body) in enumerate(
-            line_windows(lines, range_start, range_end), start=1
+            line_windows(lines, range_start, range_end, max_chars=window_budget), start=1
         ):
             normalized = body.strip()
             if len(normalized) < 20:

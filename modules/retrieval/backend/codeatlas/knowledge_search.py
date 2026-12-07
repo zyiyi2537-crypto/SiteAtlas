@@ -11,7 +11,7 @@ from .authorization import AuthorizationScope
 from .documents import StructuredBlock, split_structured_blocks
 from .embeddings import EmbeddingClient, EmbeddingUnavailableError
 from .models import Document, DocumentChunkRecord, EmbeddingProfile, WikiPage
-from .ranking import RRF_K
+from .ranking import RRF_K, SCORE_LABEL
 from .settings import Settings
 from .vector_store import KnowledgeVectorChunk, VectorStore
 
@@ -514,6 +514,9 @@ class KnowledgeSearch:
                 else "vector" if vector_score else "lexical"
             )
             item["score"] = float(item["rrf_score"])
+            # R-12: the raw RRF sum is a ranking signal on this path's
+            # own scale — label it, never present it as confidence.
+            item["score_label"] = SCORE_LABEL
             if degraded:
                 item["degraded"] = True
                 item["degradation_reason"] = "embedding_unavailable"
