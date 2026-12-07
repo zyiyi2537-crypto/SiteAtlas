@@ -25,6 +25,7 @@ on:
       - package.json
       - src/**
       - test/**
+      - test-e2e/**
       - ci/**
       - modules/**
 
@@ -152,6 +153,61 @@ jobs:
           grep -E "^ℹ (tests|pass|fail|cancelled|skipped)" geo-node-test.log | while IFS= read -r line; do echo "::notice::geo-node $line"; done
           grep -E "^✖ " geo-node-test.log | head -20 | while IFS= read -r line; do echo "::error::geo-node failing: $line"; done
           exit $code
+
+  retrieval-e2e:
+    name: retrieval-e2e (Phase 2 internal retrieval path)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: codeatlas_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      E2E_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/mysql?charset=utf8mb4
+      E2E_DATA_DIR: ${{ runner.temp }}/siteatlas-e2e-data
+      E2E_SEED_JSON: ${{ runner.temp }}/siteatlas-e2e-seed.json
+      CODEATLAS_MCP_TOKEN: siteatlas-e2e-internal-token
+      CODEATLAS_EMBEDDING_DIMENSION: "128"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Install delivery-core dependencies (cod006 recipe)
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Build the retrieval module environment (provides .venv/bin/codeatlas-mcp)
+        working-directory: modules/retrieval/backend
+        run: uv sync --frozen --extra dev
+      - name: Seed the fixture repository through the module's own indexing path
+        working-directory: modules/retrieval/backend
+        run: uv run python ../../test-e2e/seed_retrieval.py
+      - name: Delivery-core e2e against the in-repo module (stdio tool boundary)
+        run: |
+          set +e
+          node --test test-e2e/retrieval-internal.test.js > e2e.log 2>&1
+          code=$?
+          grep -E "^ℹ (tests|pass|fail)" e2e.log | while IFS= read -r line; do echo "::notice::retrieval-e2e $line"; done
+          grep -E "^✖ " e2e.log | head -20 | while IFS= read -r line; do echo "::error::retrieval-e2e failing: $line"; done
+          exit $code
+        env:
+          CODEATLAS_ENV: test
+          CODEATLAS_DATA_DIR: ${{ runner.temp }}/siteatlas-e2e-data
+          CODEATLAS_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/codeatlas_e2e?charset=utf8mb4
 
   geo-python:
     name: geo-python (monitor-service pytest)
