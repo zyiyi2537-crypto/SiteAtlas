@@ -11,9 +11,14 @@ read-only source. The copy is verbatim except for the exclusions below;
 - Contents: Python FastAPI backend (`backend/`), Vue console (`frontend/`),
   plus the source repo's `deploy/`, `design/`, `docs/`, `fixtures/` and
   top-level READMEs / DELIVERY_SUMMARY.md.
-- Excluded from the move: `blog/` (Astro blog — merge design §4.5 keeps it
-  out of product scope), `.git/`, `.github/` (module CI is superseded by
+- Excluded from the move: `.git/`, `.github/` (module CI is superseded by
   the unified repo's workflows), caches and build artifacts.
+- `blog/` (Astro blog) was initially excluded per merge design §4.5 (out
+  of product scope), then included verbatim as a move-scope correction:
+  the frontend suite's `mobileLayout.test.ts` reads
+  `blog/src/layouts/BaseLayout.astro`, so the suite cannot pass without
+  it. It remains out of product scope — present as source material the
+  tests depend on, not as a product surface.
 - Runtime shape (unchanged): Python service; MySQL 8 + Chroma stay the
   module's own stores (PRD P-3 — databases are not merged).
 - Tests: `backend/tests` (pytest) and `frontend` vitest, run by the
