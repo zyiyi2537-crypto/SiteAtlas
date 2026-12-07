@@ -136,7 +136,6 @@ def main() -> None:
     generation = IndexGeneration(
         repository_id=REPOSITORY_ID, commit=FIXTURE_COMMIT, status="active"
     )
-    repository.active_generation_id = generation.id
 
     chunks = []
     for relative in FIXTURE_FILES:
@@ -174,8 +173,16 @@ def main() -> None:
     with Session(engine) as session:
         session.add(user)
         session.commit()
+        # Commit in FK dependency order (repository → generation →
+        # activation back-reference), mirroring how the indexing flow
+        # itself persists state; a single flush trips over the
+        # repository ↔ generation FK cycle.
         session.add(repository)
+        session.commit()
         session.add(generation)
+        session.commit()
+        repository.active_generation_id = generation.id
+        session.add(repository)
         session.commit()
         session.add_all([
             CodeChunkRecord(
