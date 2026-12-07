@@ -1,0 +1,27 @@
+# LANFENG pilot site — server-side compose stack.
+# The site binds ONLY to localhost (127.0.0.1:3310); nginx on the host
+# reverse-proxies public traffic to it (see nginx-lanfeng.conf).
+services:
+  site:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: lanfeng-site:pilot
+    container_name: lanfeng-site
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:3310:3000"
+    environment:
+      PAYLOAD_SECRET: ${PAYLOAD_SECRET:?PAYLOAD_SECRET must be set (deploy.sh generates .env)}
+      DATABASE_URL: mongodb://mongo:27017/lanfeng
+      NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:-http://127.0.0.1:3310}
+    depends_on:
+      - mongo
+  mongo:
+    image: mongo:7
+    container_name: lanfeng-mongo
+    restart: unless-stopped
+    volumes:
+      - lanfeng-mongo-data:/data/db
+volumes:
+  lanfeng-mongo-data:
