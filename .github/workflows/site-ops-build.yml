@@ -1,0 +1,202 @@
+name: Site ops layer binding proof
+
+# PRD-SITEATLAS §7.4 / O-12 exit evidence: the operations layer is
+# bound into the pinned Payload website template, the site builds
+# and runs with it inside, and the full operations chain works over
+# real HTTP — task submit -> agent run (scripted model seam) ->
+# drafts are NOT live -> owner confirmation -> live; missing facts
+# end in needs_material with nothing invented; a rejected task never
+# goes live; the P-6 audit chain is complete. Recipes mirror
+# .github/workflows/component-library-build.yml (sparse fetch,
+# template surgery) and payload-website-build.yml (seed, server,
+# authenticated smoke).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/site-ops-build.yml
+      - ci/site-ops-candidate.mjs
+      - ci/site-ops-seed.ts
+      - ci/site-ops-e2e.mjs
+      - ci/payload-command.mjs
+      - site-ops/**
+      - src/site-ops-policy.js
+      - src/site-ops-agent.js
+      - src/site-ops-binding.js
+      - src/core.js
+      - test/site-ops.test.js
+      - sources/payload-website.lock.json
+      - package.json
+
+permissions:
+  contents: read
+
+jobs:
+  site-ops-build:
+    name: site-ops-build (O-12 layer bound into the pinned website, HTTP e2e)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PAYLOAD_SECRET: ci-payload-secret-not-for-production
+      DATABASE_URL: mongodb://127.0.0.1:27017/payload-website
+      NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+      CI: "1"
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+      - name: Install SitePilot runtime dependencies (cod006 recipe)
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Static check and site-ops unit tests
+        run: |
+          npm run check
+          node --test test/site-ops.test.js
+      - name: Read fixed source lock
+        id: source
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const lock = JSON.parse(fs.readFileSync("sources/payload-website.lock.json", "utf8"));
+            if (lock.repositoryUrl !== "https://github.com/payloadcms/payload.git" || !/^[0-9a-f]{40}$/.test(lock.commit)) throw new Error("Unexpected Payload source lock");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `commit=${lock.commit}\n`);
+          '
+      - name: Sparse-fetch pinned Payload source
+        run: |
+          git init --quiet payload-source
+          git -C payload-source remote add origin https://github.com/payloadcms/payload.git
+          git -C payload-source -c protocol.version=2 fetch --quiet --no-tags --depth=1 --filter=blob:none origin "${{ steps.source.outputs.commit }}"
+          git -C payload-source sparse-checkout init --no-cone
+          git -C payload-source sparse-checkout set --no-cone -- templates/website packages LICENSE.md package.json pnpm-workspace.yaml pnpm-lock.yaml .node-version .nvmrc tsconfig.json
+          git -C payload-source checkout --quiet --detach "${{ steps.source.outputs.commit }}"
+          test "$(git -C payload-source rev-parse HEAD)" = "${{ steps.source.outputs.commit }}"
+          test -f payload-source/templates/website/package.json
+      - name: Verify fixed template manifest
+        run: |
+          node --input-type=module -e '
+            import lock from "./sources/payload-website.lock.json" with { type: "json" };
+            import { TemplateSnapshotVerifier } from "./src/template-verifier.js";
+            const result = await new TemplateSnapshotVerifier({ lock, root: `${process.cwd()}/payload-source` }).verify();
+            console.log(`Payload ${result.commit}, template manifest ${result.manifestHash}`);
+          '
+      - name: Bind the site operations layer into the website tree
+        run: |
+          node ci/site-ops-candidate.mjs --payload-root payload-source --report "$GITHUB_WORKSPACE/siteops-binding-report.json"
+          cat payload-source/templates/website/src/generated/siteops-binding.json
+      - name: Install website workspace dependencies (binding added the Pi runtime deps)
+        working-directory: payload-source
+        run: |
+          corepack enable
+          corepack pnpm --version
+          corepack pnpm install --filter website... --filter . --no-frozen-lockfile --ignore-scripts
+      - name: Build website workspace runtime dependencies
+        working-directory: payload-source
+        run: |
+          set +e
+          corepack pnpm -r --filter 'website^...' --if-present run build:swc > dependency-build.log 2>&1
+          result=$?
+          tail -n 40 dependency-build.log
+          exit "$result"
+      - name: Build the website with the operations layer (generate mode)
+        working-directory: payload-source
+        timeout-minutes: 15
+        run: |
+          set +e
+          test -f templates/website/src/providers/HeaderTheme/index.tsx
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const file = "templates/website/tsconfig.json";
+            const config = JSON.parse(fs.readFileSync(file, "utf8"));
+            if (config.compilerOptions?.paths?.["@/*"]?.[0] !== "./src/*") throw new Error("Unexpected Website path alias");
+            config.compilerOptions.baseUrl = ".";
+            fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+            const nextConfig = "templates/website/next.config.ts";
+            let source = fs.readFileSync(nextConfig, "utf8");
+            const marker = "webpackConfig.resolve.extensionAlias = {";
+            if (!source.includes(marker)) throw new Error("Unexpected Website webpack config");
+            source = source.replace(marker, `webpackConfig.resolve.alias = { ...(webpackConfig.resolve.alias || {}), "@": path.resolve(dirname, "src"), "@payload-config": path.resolve(dirname, "src/payload.config.ts") };\n    ${marker}`);
+            fs.writeFileSync(nextConfig, source);
+          '
+          test -f node_modules/typescript/package.json
+          test ! -e templates/website/node_modules/typescript
+          ln -s ../../../node_modules/typescript templates/website/node_modules/typescript
+          corepack pnpm --filter website exec next build --webpack --experimental-build-mode generate > build-output.log 2>&1
+          result=$?
+          tail -n 60 build-output.log
+          if [ "$result" -ne 0 ]; then
+            node --input-type=module -e '
+              import fs from "node:fs";
+              const log = fs.readFileSync("build-output.log", "utf8").replace(/\x1b\[[0-9;]*m/g, "");
+              const excerpt = log.split("\n").slice(-100).join("\n").slice(-12000);
+              const escaped = excerpt.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+              console.log(`::error title=Site ops website build::${escaped}`);
+            '
+          fi
+          exit "$result"
+      - name: Seed the site-ops fixture (owner, home page, product)
+        run: |
+          cp ci/site-ops-seed.ts payload-source/templates/website/siteops-seed.ts
+          cp ci/payload-command.mjs payload-source/templates/website/sitepilot-command.mjs
+          password=$(openssl rand -hex 24)
+          echo "::add-mask::$password"
+          echo "SITEPILOT_CI_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo '{"responses":[]}' > "$GITHUB_WORKSPACE/siteops-script.json"
+          echo "SITEOPS_SCRIPT_FILE=$GITHUB_WORKSPACE/siteops-script.json" >> "$GITHUB_ENV"
+      - name: Run the fixture seed against the bound site code
+        working-directory: payload-source/templates/website
+        run: node sitepilot-command.mjs corepack pnpm exec tsx siteops-seed.ts
+      - name: Start the website and run the site-ops HTTP e2e
+        working-directory: payload-source/templates/website
+        timeout-minutes: 12
+        env:
+          SITEOPS_MODEL_MODE: scripted
+        run: |
+          corepack pnpm exec next start --hostname 127.0.0.1 > siteops-server.log 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in $(seq 1 60); do
+            if curl --silent --fail http://127.0.0.1:3000/api/users/me > /dev/null; then
+              ready=1
+              break
+            fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then
+              tail -n 80 siteops-server.log
+              exit 1
+            fi
+            sleep 2
+          done
+          if [ "$ready" -ne 1 ]; then
+            tail -n 80 siteops-server.log
+            exit 1
+          fi
+          set +e
+          node "$GITHUB_WORKSPACE/ci/site-ops-e2e.mjs"
+          result=$?
+          if [ "$result" -ne 0 ]; then
+            echo "--- website server log ---"
+            tail -n 160 siteops-server.log || true
+          fi
+          exit "$result"
+      - name: Upload site-ops evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: siteops-acceptance-${{ github.run_id }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            siteops-binding-report.json
+            ci-results/siteops-e2e-receipt.json
+            payload-source/templates/website/siteops-seed-receipt.json
+            payload-source/templates/website/siteops-server.log
