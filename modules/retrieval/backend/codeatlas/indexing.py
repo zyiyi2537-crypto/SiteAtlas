@@ -159,14 +159,34 @@ class IndexCoordinator:
             store = VectorStore(
                 embedding_settings, namespace=generation_vector_namespace
             )
-            store.add_generation(
+            # R-6: add_generation isolates per-chunk embedding failures
+            # instead of failing the whole generation. Only chunks that
+            # actually embedded are activated; the failure list is stored
+            # on the job below. A legacy/replacement add_generation that
+            # returns None (older test doubles) means "no failures
+            # reported" and activates everything, as before.
+            embedding_result = store.add_generation(
                 chunks,
                 EmbeddingClient(embedding_settings),
                 space_id=space_id,
             )
+            if embedding_result is None:
+                embedded_chunks = chunks
+                embedding_failures: list = []
+            else:
+                embedded_ids = set(embedding_result.embedded_ids)
+                embedded_chunks = [
+                    chunk for chunk in chunks if chunk.id in embedded_ids
+                ]
+                embedding_failures = list(embedding_result.failures)
+            if not embedded_chunks:
+                raise ValueError(
+                    "embedding failed for every chunk in this generation "
+                    f"({len(embedding_failures)} of {len(chunks)} chunks isolated)"
+                )
             self._progress(job_id, 80, "Activating search index")
             self._activate_generation(
-                repository_id, space_id, generation_id, commit, str(root), chunks
+                repository_id, space_id, generation_id, commit, str(root), embedded_chunks
             )
 
             with Session(self.engine) as session:
@@ -178,17 +198,34 @@ class IndexCoordinator:
                     raise ValueError("index state disappeared before activation")
                 previous_generation_id = repository.active_generation_id
                 active_generation.status = "active"
-                active_generation.chunk_count = len(chunks)
+                active_generation.chunk_count = len(embedded_chunks)
                 active_generation.activated_at = now()
                 repository.active_generation_id = generation_id
                 repository.status = "ready"
                 repository.local_path = str(root)
                 repository.last_commit = commit
-                repository.chunk_count = len(chunks)
+                repository.chunk_count = len(embedded_chunks)
                 repository.last_indexed_at = now()
                 job.status = "succeeded"
                 job.progress = 100
-                job.message = "Index is active"
+                # R-6: the per-chunk failure list is part of the task
+                # result (embedding_failures in serialize_job).
+                job.embedding_failures_json = json.dumps([
+                    {
+                        "chunk_id": failure.chunk_id,
+                        "path": failure.path,
+                        "reason": failure.reason,
+                    }
+                    for failure in embedding_failures
+                ])
+                job.message = (
+                    "Index is active"
+                    if not embedding_failures
+                    else (
+                        f"Index is active; {len(embedding_failures)} chunk(s) "
+                        "failed embedding and were isolated"
+                    )
+                )
                 job.finished_at = now()
                 if previous_generation_id:
                     previous = session.get(IndexGeneration, previous_generation_id)

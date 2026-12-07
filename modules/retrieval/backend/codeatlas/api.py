@@ -3586,6 +3586,8 @@ def serialize_job(job: IndexJob) -> dict:
     return {
         "id": job.id, "repository_id": job.repository_id, "status": job.status,
         "progress": job.progress, "message": job.message, "error": job.error,
+        # R-6: chunks isolated during embedding, visible in the task result.
+        "embedding_failures": json.loads(job.embedding_failures_json or "[]"),
         "commit": job.commit, "created_at": job.created_at,
         "started_at": job.started_at, "finished_at": job.finished_at,
     }

@@ -400,6 +400,11 @@ class IndexJob(SQLModel, table=True):
     progress: int = Field(default=0)
     message: str = Field(default="", max_length=500)
     error: str = Field(default="", max_length=2000)
+    # R-6: JSON list of chunks isolated during embedding
+    # ([{chunk_id, path, reason}]); "[]" when every chunk embedded.
+    embedding_failures_json: str = Field(
+        default="[]", sa_column=Column(Text, nullable=False)
+    )
     commit: str = Field(default="", max_length=64)
     generation_id: str = Field(default="", max_length=64)
     created_by: str = Field(foreign_key="user.id", max_length=32)

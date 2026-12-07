@@ -28,6 +28,38 @@ class KnowledgeVectorChunk:
     metadata: dict[str, str | int | float | bool]
 
 
+@dataclass(frozen=True)
+class ChunkEmbeddingFailure:
+    """One chunk that could not be embedded during generation ingestion (R-6)."""
+
+    chunk_id: str
+    path: str
+    reason: str
+
+
+@dataclass(frozen=True)
+class GenerationEmbeddingResult:
+    """Outcome of add_generation: what landed in the vector store, and the
+    per-chunk failure list the indexing task surfaces in its result (R-6)."""
+
+    embedded_ids: tuple[str, ...]
+    failures: tuple[ChunkEmbeddingFailure, ...]
+
+
+# Fallback per-input limit when an embedder carries no settings value;
+# Settings.embedding_max_input_chars is the configured source (R-6).
+DEFAULT_EMBEDDING_MAX_INPUT_CHARS = 8192
+
+
+def _embedding_input_limit(embedder: EmbeddingClient) -> int:
+    value = getattr(
+        getattr(embedder, "settings", None),
+        "embedding_max_input_chars",
+        DEFAULT_EMBEDDING_MAX_INPUT_CHARS,
+    )
+    return max(256, int(value))
+
+
 def _safe_namespace(value: str) -> str:
     normalized = re.sub(r"[^a-zA-Z0-9_-]+", "-", value).strip("-").lower()
     return (normalized[:36] or "default") + "-" + hashlib.sha256(value.encode()).hexdigest()[:8]
@@ -132,29 +164,75 @@ class VectorStore:
         embedder: EmbeddingClient,
         batch_size: int = 32,
         space_id: str = DEFAULT_SPACE_ID,
+    ) -> GenerationEmbeddingResult:
+        """Embed one generation with per-chunk failure isolation (R-6).
+
+        A chunk longer than the provider input limit is isolated before
+        any provider call. If a batch is rejected, its chunks are retried
+        one by one so a single rejected chunk can no longer fail the
+        batch — or the whole indexing task with it. Every failure is
+        returned in the result for the caller to surface.
+        """
+        limit = _embedding_input_limit(embedder)
+        failures: list[ChunkEmbeddingFailure] = []
+        pending: list[CodeChunk] = []
+        for chunk in chunks:
+            if len(chunk.content) > limit:
+                failures.append(ChunkEmbeddingFailure(
+                    chunk_id=chunk.id,
+                    path=chunk.path,
+                    reason=(
+                        f"chunk content of {len(chunk.content)} characters exceeds "
+                        f"the embedding input limit of {limit} characters"
+                    ),
+                ))
+            else:
+                pending.append(chunk)
+        embedded: list[str] = []
+        for offset in range(0, len(pending), batch_size):
+            batch = pending[offset : offset + batch_size]
+            try:
+                self._upsert_code_batch(batch, embedder, space_id)
+                embedded.extend(chunk.id for chunk in batch)
+            except Exception:
+                for chunk in batch:
+                    try:
+                        self._upsert_code_batch([chunk], embedder, space_id)
+                        embedded.append(chunk.id)
+                    except Exception as exc:
+                        failures.append(ChunkEmbeddingFailure(
+                            chunk_id=chunk.id,
+                            path=chunk.path,
+                            reason=str(exc)[:500] or exc.__class__.__name__,
+                        ))
+        return GenerationEmbeddingResult(tuple(embedded), tuple(failures))
+
+    def _upsert_code_batch(
+        self,
+        batch: list[CodeChunk],
+        embedder: EmbeddingClient,
+        space_id: str,
     ) -> None:
-        for offset in range(0, len(chunks), batch_size):
-            batch = chunks[offset : offset + batch_size]
-            documents = [chunk.content for chunk in batch]
-            self.collection.upsert(
-                ids=[chunk.id for chunk in batch],
-                documents=documents,
-                embeddings=cast(Any, embedder.embed(documents)),
-                metadatas=[{
-                    "source_type": "code",
-                    "source_id": chunk.repository_id,
-                    "collection_id": "",
-                    "space_id": space_id,
-                    "repo": chunk.repository_id,
-                    "generation_id": chunk.generation_id,
-                    "commit": chunk.commit,
-                    "path": chunk.path,
-                    "language": chunk.language,
-                    "symbol": chunk.symbol,
-                    "start_line": chunk.start_line,
-                    "end_line": chunk.end_line,
-                } for chunk in batch],
-            )
+        documents = [chunk.content for chunk in batch]
+        self.collection.upsert(
+            ids=[chunk.id for chunk in batch],
+            documents=documents,
+            embeddings=cast(Any, embedder.embed(documents)),
+            metadatas=[{
+                "source_type": "code",
+                "source_id": chunk.repository_id,
+                "collection_id": "",
+                "space_id": space_id,
+                "repo": chunk.repository_id,
+                "generation_id": chunk.generation_id,
+                "commit": chunk.commit,
+                "path": chunk.path,
+                "language": chunk.language,
+                "symbol": chunk.symbol,
+                "start_line": chunk.start_line,
+                "end_line": chunk.end_line,
+            } for chunk in batch],
+        )
 
     def add_knowledge(
         self,

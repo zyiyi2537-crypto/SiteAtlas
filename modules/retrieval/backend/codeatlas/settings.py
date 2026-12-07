@@ -33,6 +33,9 @@ class Settings:
     max_repository_mb: int
     max_source_files: int
     git_timeout_seconds: int
+    # R-6: per-input character limit enforced before a chunk is sent to
+    # the embedding provider; longer chunks are isolated, not embedded.
+    embedding_max_input_chars: int = 8192
 
     @classmethod
     def load(cls) -> Settings:
@@ -91,6 +94,9 @@ class Settings:
             max_source_files=max(100, int(os.getenv("CODEATLAS_MAX_SOURCE_FILES", "20000"))),
             git_timeout_seconds=max(
                 30, min(int(os.getenv("CODEATLAS_GIT_TIMEOUT_SECONDS", "180")), 900)
+            ),
+            embedding_max_input_chars=max(
+                256, int(os.getenv("CODEATLAS_EMBEDDING_MAX_INPUT_CHARS", "8192"))
             ),
         )
 
