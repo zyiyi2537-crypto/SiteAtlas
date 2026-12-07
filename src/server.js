@@ -60,9 +60,13 @@ function modelConfigFromInput(input = {}) {
   const model = typeof input.model === "string" ? input.model.trim() : "";
   const apiKey = typeof input.apiKey === "string" ? input.apiKey.trim() : "";
   const apiMode = typeof input.apiMode === "string" ? input.apiMode.trim() : "chat_completions";
+  const apiKeyHeader = input.apiKeyHeader === undefined || input.apiKeyHeader === null || input.apiKeyHeader === "" ? null : input.apiKeyHeader;
+  const timeoutMs = input.timeoutMs === undefined || input.timeoutMs === null ? null : input.timeoutMs;
   if (!baseUrl || baseUrl.length > 500 || !model || model.length > 200 || !apiKey || apiKey.length > 8192) throw new PolicyError("Model URL, model name and API key are required", "INVALID_INPUT");
   if (!["chat_completions", "codex_responses"].includes(apiMode)) throw new PolicyError("Unsupported model API mode", "INVALID_INPUT");
-  return { baseUrl, model, apiKey, apiMode };
+  if (apiKeyHeader !== null && (typeof apiKeyHeader !== "string" || !/^[A-Za-z0-9-]+$/.test(apiKeyHeader))) throw new PolicyError("Invalid model API key header", "INVALID_INPUT");
+  if (timeoutMs !== null && (!Number.isFinite(timeoutMs) || timeoutMs < 1000 || timeoutMs > 900000)) throw new PolicyError("Invalid model timeout", "INVALID_INPUT");
+  return { baseUrl, model, apiKey, apiMode, apiKeyHeader, timeoutMs };
 }
 
 function contentModelHash(model = {}) {
@@ -140,7 +144,7 @@ function normalizeRepairPatch(input, { candidate, source, reviewDecision, expect
 export function createServer(store = new SitePilotStore(), auth = {}, evidence = new EvidenceStore(), registry = new BlockRegistry(), codeAtlas = null, payload = null, quality = null, generation = null, grants = new GrantStore(), payloadBuild = null, intake = null, modelAdapterFactory = createOpenAICompatibleIntakeAdapter, agentModelRuntimeFactory = createPiModelRuntime, agentToolJournal = null) {
   intake = intake || createIntakeAdapterFromEnvironment();
   const environmentIntake = intake;
-  const environmentModelConfig = environmentIntake ? { baseUrl: environmentIntake.endpoint || null, model: environmentIntake.modelVersion || null, apiMode: environmentIntake.apiMode || "chat_completions", source: "server" } : null;
+  const environmentModelConfig = environmentIntake ? { baseUrl: environmentIntake.endpoint || null, model: environmentIntake.modelVersion || null, apiMode: environmentIntake.apiMode || "chat_completions", apiKeyHeader: environmentIntake.apiKeyHeader ?? null, timeoutMs: environmentIntake.timeoutMs ?? null, source: "server" } : null;
   let activeIntake = environmentIntake;
   let activeModelConfig = environmentModelConfig;
   let activeModelSecret = process.env.SITEPILOT_MODEL_API_KEY || null;
@@ -348,7 +352,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
         }
         const config = modelConfigFromInput(input);
         activeIntake = modelAdapterFactory(config);
-        activeModelConfig = { baseUrl: config.baseUrl, model: config.model, apiMode: config.apiMode, source: "studio-memory" };
+        activeModelConfig = { baseUrl: config.baseUrl, model: config.model, apiMode: config.apiMode, apiKeyHeader: config.apiKeyHeader, timeoutMs: config.timeoutMs, source: "studio-memory" };
         activeModelSecret = config.apiKey;
         return send(res, 200, { configured: true, model: config.model, baseUrl: config.baseUrl, apiMode: config.apiMode, keyConfigured: true, persisted: false });
       }

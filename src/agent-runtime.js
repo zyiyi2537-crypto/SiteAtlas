@@ -28,9 +28,10 @@ function parseJsonArtifact(text) {
   }
 }
 
-export function createPiModelRuntime({ baseUrl, model, apiKey, apiMode = "chat_completions", timeoutMs = 60000 } = {}) {
+export function createPiModelRuntime({ baseUrl, model, apiKey, apiMode = "chat_completions", apiKeyHeader, timeoutMs = 60000 } = {}) {
   if (!baseUrl || !model || !apiKey) throw new PolicyError("Pi model URL, model and key are required", "CONFIG_REQUIRED");
   if (!["chat_completions", "codex_responses"].includes(apiMode)) throw new PolicyError("Unsupported Pi model API mode", "INVALID_INPUT");
+  if (apiKeyHeader !== undefined && apiKeyHeader !== null && apiKeyHeader !== "" && (typeof apiKeyHeader !== "string" || !/^[A-Za-z0-9-]+$/.test(apiKeyHeader))) throw new PolicyError("Invalid model API key header", "INVALID_INPUT");
   const providerId = "sitepilot-provider";
   const api = apiMode === "codex_responses" ? "openai-responses" : "openai-completions";
   const provider = createProvider({
@@ -54,6 +55,7 @@ export function createPiModelRuntime({ baseUrl, model, apiKey, apiMode = "chat_c
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
       contextWindow: 128000,
       maxTokens: 8192,
+      ...(apiKeyHeader ? { headers: { [apiKeyHeader]: apiKey } } : {}),
     }],
     api: api === "openai-responses" ? openAIResponsesApi() : openAICompletionsApi(),
   });

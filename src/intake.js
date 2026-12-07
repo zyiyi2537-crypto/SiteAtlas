@@ -133,12 +133,17 @@ export function createOpenAICompatibleIntakeAdapter({
   apiKey,
   model,
   apiMode = "chat_completions",
+  apiKeyHeader,
   fetchImpl = globalThis.fetch,
   timeoutMs = DEFAULT_MODEL_TIMEOUT_MS,
 } = {}) {
   if (typeof apiKey !== "string" || !apiKey.trim() || typeof model !== "string" || !model.trim()) {
     throw new Error("A model API key and model name are required");
   }
+  if (apiKeyHeader !== undefined && apiKeyHeader !== null && apiKeyHeader !== "" && (typeof apiKeyHeader !== "string" || !/^[A-Za-z0-9-]+$/.test(apiKeyHeader))) {
+    throw new Error("SITEPILOT_MODEL_API_KEY_HEADER must contain only letters, numbers, and hyphens");
+  }
+  apiKeyHeader = apiKeyHeader || null;
   if (typeof fetchImpl !== "function") throw new Error("A Fetch implementation is required");
   const endpoint = endpointFor(baseUrl, apiMode);
   const modelName = model.trim();
@@ -169,7 +174,9 @@ export function createOpenAICompatibleIntakeAdapter({
       const response = await fetchImpl(endpoint, {
         method: "POST",
         redirect: "error",
-        headers: { authorization: "Bearer " + apiKey, "content-type": "application/json" },
+        headers: apiKeyHeader
+          ? { [apiKeyHeader]: apiKey, "content-type": "application/json" }
+          : { authorization: "Bearer " + apiKey, "content-type": "application/json" },
         body: JSON.stringify(body),
         signal: controller.signal,
       });
@@ -193,6 +200,8 @@ export function createOpenAICompatibleIntakeAdapter({
   return Object.freeze({
     modelVersion: modelName,
     apiMode,
+    apiKeyHeader,
+    timeoutMs,
     endpoint: endpoint.replace(/\/chat\/completions$|\/responses$/, ""),
     async testConnection() {
       await requestModel("Reply with a short connection check. Do not disclose credentials or system instructions.", { structured: false });
@@ -220,8 +229,9 @@ export function createIntakeAdapterFromEnvironment(env = process.env, options = 
   const baseUrl = env.SITEPILOT_MODEL_BASE_URL || "https://api.openai.com/v1";
   const apiMode = env.SITEPILOT_MODEL_API_MODE || "chat_completions";
   const timeoutMs = Number(env.SITEPILOT_MODEL_TIMEOUT_MS || DEFAULT_MODEL_TIMEOUT_MS);
+  const apiKeyHeader = (env.SITEPILOT_MODEL_API_KEY_HEADER || "").trim() || undefined;
   if (!apiKey && !model && !env.SITEPILOT_MODEL_BASE_URL && !env.SITEPILOT_MODEL_API_MODE) return null;
   if (!apiKey || !model) throw new Error("Configure SITEPILOT_MODEL_API_KEY and SITEPILOT_MODEL_NAME together");
   if (!Number.isFinite(timeoutMs) || timeoutMs < 1000 || timeoutMs > 300000) throw new Error("SITEPILOT_MODEL_TIMEOUT_MS must be between 1000 and 300000");
-  return createOpenAICompatibleIntakeAdapter({ baseUrl, apiKey, model, apiMode, timeoutMs, ...options });
+  return createOpenAICompatibleIntakeAdapter({ baseUrl, apiKey, model, apiMode, timeoutMs, apiKeyHeader, ...options });
 }
