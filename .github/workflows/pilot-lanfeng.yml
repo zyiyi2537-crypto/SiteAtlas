@@ -173,13 +173,14 @@ jobs:
           conn.commit()
           "
           export CODEATLAS_MCP_TOKEN="$(jq -r .mcpToken pilot/state/driver-env.json)"
-          modules/retrieval/backend/.venv/bin/python pilot/seed_pilot.py
+          set -o pipefail
+          modules/retrieval/backend/.venv/bin/python pilot/seed_pilot.py 2>&1 | tee /tmp/seed.log
       - name: CI prep (round detection + round-2 bind)
         env:
           PILOT_DB_FILE: ${{ runner.temp }}/pilot-run/sitepilot.db
           SITEPILOT_WORKTREE_ROOT: /pilot-worktrees
           PILOT_OUT_DIR: ${{ runner.temp }}/pilot-out
-        run: node pilot/drive-ci-prep.mjs
+        run: node pilot/drive-ci-prep.mjs 2>&1 | tee /tmp/prep.log
       - name: Install Chromium for QA
         working-directory: payload-source/templates/website
         run: |
@@ -253,6 +254,9 @@ jobs:
           cp -r "$RUNNER_TEMP/qa-artifacts" "pilot/results/round-$round/qa-artifacts" 2>/dev/null || true
           cp /tmp/pilot-server.log "pilot/results/round-$round/" 2>/dev/null || true
           cp /tmp/drive-ci.log "pilot/results/round-$round/" 2>/dev/null || true
+          cp /tmp/seed.log "pilot/results/round-$round/" 2>/dev/null || true
+          cp /tmp/prep.log "pilot/results/round-$round/" 2>/dev/null || true
+          cp /tmp/embedding-server.log "pilot/results/round-$round/" 2>/dev/null || true
           git config user.name "Koda"
           git config user.email "koda@atcode.asia"
           git add pilot/state pilot/results
