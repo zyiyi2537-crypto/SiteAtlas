@@ -148,7 +148,6 @@ def build_mcp(
     settings: Settings,
     engine,
     retriever: CodeRetriever,
-    default_identity: McpIdentity | None = None,
     identity_resolver: Callable[[], McpIdentity | None] | None = None,
     knowledge_search: KnowledgeSearch | None = None,
 ):
@@ -169,11 +168,14 @@ def build_mcp(
     )
 
     def identity(required_scope: str) -> McpIdentity:
+        # R-13: no silent fallback identity. An identity must come from
+        # the transport (token middleware context) or the explicit
+        # resolver the entry point injected; if neither yields one, the
+        # tool call is denied — an unknown actor must not retrieve
+        # anything (pairs with R-8, authorization before recall).
         value = CURRENT_MCP_IDENTITY.get()
         if value is None and identity_resolver is not None:
             value = identity_resolver()
-        if value is None:
-            value = default_identity
         if value is None or required_scope not in value.scopes:
             raise PermissionError(f"MCP token requires the {required_scope} scope")
         return value
@@ -204,7 +206,13 @@ def build_mcp(
         query: str, repository: str | None = None,
         language: str | None = None, top_k: int = 5,
     ) -> list[dict]:
-        """Search code using vector and MySQL FULLTEXT retrieval with local reranking."""
+        """Search code using vector and MySQL FULLTEXT retrieval with local reranking.
+
+        Result "score" is a ranking signal only （排序分） — a rank-derived
+        ordering value, never a confidence, probability or evidence
+        strength (R-12). Evidence sufficiency is decided by the cited
+        repository/commit/path/lines, not by the score.
+        """
         current = identity("search")
         if repository and repository not in current.repository_ids:
             raise PermissionError("repository is outside this token scope")
@@ -259,7 +267,11 @@ def build_mcp(
 
     @mcp.tool(annotations=OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS)
     def search_documents(query: str, collection: str | None = None) -> list[dict]:
-        """Search accessible uploaded project documents and return cited sections."""
+        """Search accessible uploaded project documents and return cited sections.
+
+        Result "score" is a ranking signal only （排序分）, not a
+        confidence or evidence-strength measure (R-12).
+        """
         current = identity("read")
         if collection and collection not in current.collection_ids:
             raise PermissionError("collection is outside this token scope")
@@ -271,7 +283,11 @@ def build_mcp(
 
     @mcp.tool(annotations=OPEN_WORLD_READ_ONLY_TOOL_ANNOTATIONS)
     def search_wiki(query: str) -> list[dict]:
-        """Search published source-tracked Wiki pages without loading whole pages."""
+        """Search published source-tracked Wiki pages without loading whole pages.
+
+        Result "score" is a ranking signal only （排序分）, not a
+        confidence or evidence-strength measure (R-12).
+        """
         current = identity("read")
         return knowledge_search.search_wiki(query, current.authorization_scope())
 
@@ -321,7 +337,14 @@ def build_mcp(
         collection: str | None = None,
         top_k: int = 10,
     ) -> list[dict]:
-        """Search code, structured documents and Wiki pages in one cited result set."""
+        """Search code, structured documents and Wiki pages in one cited result set.
+
+        The unified "score" is a rank-normalized ranking signal only
+        （排序分）; each result also carries its per-source raw score as
+        "source_score" and its rank within its source type as
+        "source_rank". Scores are never confidence or evidence strength
+        (R-12).
+        """
         current = identity("search")
         wanted = source_types or ["code", "document", "wiki"]
         if any(source_type in {"document", "wiki"} for source_type in wanted):

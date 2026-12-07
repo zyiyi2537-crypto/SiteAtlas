@@ -766,7 +766,7 @@ def test_mcp_tools_are_declared_read_only(monkeypatch) -> None:
         settings,
         object(),
         Retriever(),
-        default_identity=McpIdentity(
+        identity_resolver=lambda: McpIdentity(
             scopes=frozenset({"status", "search", "read"}),
             repository_ids=(),
         ),
@@ -847,7 +847,7 @@ def test_mcp_search_only_scope_cannot_read_documents_or_global_counts(monkeypatc
         )(),
         object(),
         Retriever(),
-        default_identity=McpIdentity(
+        identity_resolver=lambda: McpIdentity(
             scopes=frozenset({"status", "search"}),
             repository_ids=("repo-1",),
             space_ids=("space-1",),

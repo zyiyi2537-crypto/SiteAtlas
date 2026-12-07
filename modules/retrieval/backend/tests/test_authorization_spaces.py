@@ -348,7 +348,7 @@ def test_company_conventions_require_confirmed_status_and_repository_access(
         )(),
         application.state.engine,
         Retriever(),
-        default_identity=McpIdentity(
+        identity_resolver=lambda: McpIdentity(
             scopes=frozenset({"read"}),
             repository_ids=scope.repository_ids,
             space_ids=scope.space_ids,
