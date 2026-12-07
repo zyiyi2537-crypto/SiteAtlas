@@ -1,6 +1,24 @@
+import { spawn } from "node:child_process";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { PolicyError } from "./core.js";
+
+// Phase 2 (PRD-SITEATLAS R-0/D-I1): the retrieval module is an in-repo,
+// co-deployed component — modules/retrieval — not an external service.
+// The core reaches it by spawning the module's own MCP stdio entry point
+// (the `codeatlas-mcp` console script) as a child process and speaking
+// the MCP tool contract (R-11) over stdio. There is no retrieval URL
+// anywhere in the product configuration anymore.
+export const RETRIEVAL_BACKEND_DIR = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "..",
+  "modules",
+  "retrieval",
+  "backend",
+);
 
 const FULL_SHA = /^[0-9a-f]{40}$/i;
 
@@ -43,15 +61,30 @@ function unwrapToolResult(result) {
   } catch { return text; }
 }
 
-export class JsonRpcMcpTransport {
-  constructor({ url, token, fetchImpl = globalThis.fetch }) {
-    if (!url || !token || typeof fetchImpl !== "function") throw new PolicyError("CodeAtlas MCP URL and token are required", "CONFIG_REQUIRED");
-    this.url = url;
-    this.token = token;
-    this.fetch = fetchImpl;
+export class RetrievalStdioTransport {
+  // Internal transport to the in-repo retrieval module: spawns the
+  // module's MCP stdio entry point as a co-deployed child process and
+  // exchanges newline-delimited JSON-RPC with it. The child resolves the
+  // service credential in its environment (CODEATLAS_MCP_TOKEN) to a
+  // token identity on its side; no credential crosses the wire here.
+  // Fail-closed throughout: a child that cannot start, exits, speaks
+  // garbage, or times out fails the call — there is no fallback path.
+  constructor({ command, args = [], cwd, env = {}, spawnImpl = spawn, requestTimeoutMs = 120000 } = {}) {
+    if (!command || typeof command !== "string") throw new PolicyError("Retrieval module command is required", "CONFIG_REQUIRED");
+    if (typeof spawnImpl !== "function") throw new PolicyError("Retrieval transport requires a spawn implementation", "CONFIG_REQUIRED");
+    this.command = command;
+    this.args = args;
+    this.cwd = cwd;
+    this.env = env;
+    this.spawnImpl = spawnImpl;
+    this.requestTimeoutMs = requestTimeoutMs;
     this.requestId = 0;
     this.initialized = false;
-    this.sessionId = null;
+    this.child = null;
+    this.startError = null;
+    this.pending = new Map();
+    this.stdoutBuffer = "";
+    this.stderrTail = "";
   }
 
   async callTool(name, arguments_) {
@@ -64,42 +97,126 @@ export class JsonRpcMcpTransport {
     const response = await this.request("initialize", {
       protocolVersion: "2025-03-26",
       capabilities: {},
-      clientInfo: { name: "sitepilot", version: "0.1.0" },
+      clientInfo: { name: "siteatlas", version: "0.1.0" },
     });
-    if (!response?.protocolVersion) throw new Error("CodeAtlas MCP initialize returned no protocol version");
-    await this.notify("notifications/initialized", {});
+    if (!response?.protocolVersion) throw new Error("Retrieval module initialize returned no protocol version");
+    this.notify("notifications/initialized", {});
     this.initialized = true;
   }
 
-  async notify(method, params) {
-    await this.send({ jsonrpc: "2.0", method, params });
+  notify(method, params) {
+    this.write({ jsonrpc: "2.0", method, params });
   }
 
   async request(method, params) {
-    const result = await this.send({ jsonrpc: "2.0", id: ++this.requestId, method, params });
-    if (result?.error) throw new Error(result.error.message || `CodeAtlas MCP error: ${method}`);
-    return unwrapToolResult(result?.result ?? result);
+    const child = this.ensureChild();
+    const id = ++this.requestId;
+    const result = new Promise((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this.pending.delete(id);
+        this.fail(new Error(`Retrieval module request timed out: ${method}`));
+        reject(new Error(`Retrieval module request timed out: ${method}`));
+      }, this.requestTimeoutMs);
+      this.pending.set(id, { resolve, reject, timer });
+    });
+    try {
+      this.write({ jsonrpc: "2.0", id, method, params });
+    } catch (error) {
+      const entry = this.pending.get(id);
+      if (entry) { clearTimeout(entry.timer); this.pending.delete(id); }
+      throw error;
+    }
+    const message = await result;
+    if (message?.error) throw new Error(message.error.message || `Retrieval module error: ${method}`);
+    return unwrapToolResult(message?.result ?? message);
   }
 
-  async send(payload) {
-    const headers = {
-      accept: "application/json, text/event-stream",
-      "content-type": "application/json",
-      authorization: `Bearer ${this.token}`,
-    };
-    if (this.sessionId) headers["mcp-session-id"] = this.sessionId;
-    const response = await this.fetch(this.url, { method: "POST", headers, body: JSON.stringify(payload) });
-    if (!response.ok) throw new Error(`CodeAtlas MCP HTTP ${response.status}`);
-    const session = response.headers.get?.("mcp-session-id");
-    if (session) this.sessionId = session;
-    const text = await response.text();
-    if (!text) return {};
-    if (response.headers.get?.("content-type")?.includes("text/event-stream")) {
-      const data = text.split(/\r?\n/).filter((line) => line.startsWith("data:")).map((line) => line.slice(5).trim()).join("\n");
-      if (!data) throw new Error("CodeAtlas MCP SSE response contained no data event");
-      return JSON.parse(data);
+  ensureChild() {
+    if (this.startError) throw this.startError;
+    if (this.child) return this.child;
+    let child;
+    try {
+      child = this.spawnImpl(this.command, this.args, {
+        cwd: this.cwd,
+        env: this.env,
+        stdio: ["pipe", "pipe", "pipe"],
+      });
+    } catch (error) {
+      this.startError = new Error(`Retrieval module failed to start (${this.command}): ${error.message}`);
+      throw this.startError;
     }
-    return JSON.parse(text);
+    this.child = child;
+    child.stdout.setEncoding("utf8");
+    child.stdout.on("data", (chunk) => this.onStdout(chunk));
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => { this.stderrTail = (this.stderrTail + chunk).slice(-8192); });
+    child.on("error", (error) => this.fail(new Error(`Retrieval module process error: ${error.message}`)));
+    child.on("exit", (code, signal) => {
+      if (this.child) this.fail(new Error(`Retrieval module exited (code ${code}, signal ${signal})${this.stderrTail ? `: ${this.stderrTail.trim().split("\n").at(-1)}` : ""}`));
+    });
+    return child;
+  }
+
+  write(payload) {
+    const child = this.ensureChild();
+    if (!child.stdin.writable) throw new Error("Retrieval module stdin is not writable");
+    child.stdin.write(`${JSON.stringify(payload)}\n`);
+  }
+
+  onStdout(chunk) {
+    this.stdoutBuffer += chunk;
+    let newline;
+    while ((newline = this.stdoutBuffer.indexOf("\n")) >= 0) {
+      const line = this.stdoutBuffer.slice(0, newline).trim();
+      this.stdoutBuffer = this.stdoutBuffer.slice(newline + 1);
+      if (line) this.onMessage(line);
+    }
+  }
+
+  onMessage(line) {
+    let message;
+    try {
+      message = JSON.parse(line);
+    } catch {
+      this.fail(new Error("Retrieval module sent a non-JSON line on stdout"));
+      return;
+    }
+    if (message.id !== undefined && this.pending.has(message.id)) {
+      const entry = this.pending.get(message.id);
+      this.pending.delete(message.id);
+      clearTimeout(entry.timer);
+      entry.resolve(message);
+      return;
+    }
+    if (message.method && message.id !== undefined) {
+      // Server-initiated request (e.g. ping): answer with an empty result.
+      try { this.write({ jsonrpc: "2.0", id: message.id, result: {} }); } catch { /* child already failing */ }
+    }
+    // Notifications and unmatched messages carry no caller: ignore.
+  }
+
+  fail(error) {
+    if (this.startError) error = this.startError;
+    else this.startError = error;
+    const child = this.child;
+    this.child = null;
+    for (const entry of this.pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(error);
+    }
+    this.pending.clear();
+    if (child) { try { child.kill("SIGTERM"); } catch { /* already gone */ } }
+  }
+
+  close() {
+    const child = this.child;
+    this.child = null;
+    for (const entry of this.pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error("Retrieval transport closed"));
+    }
+    this.pending.clear();
+    if (child) { try { child.kill("SIGTERM"); } catch { /* already gone */ } }
   }
 }
 
@@ -205,13 +322,28 @@ export class FixtureCodeAtlasTransport {
   }
 }
 
-export function createCodeAtlasAdapterFromEnvironment({ repositories = [], licenseReferences = {} } = {}) {
+export function createRetrievalAdapterFromEnvironment({ repositories = [], licenseReferences = {} } = {}) {
+  // Explicit internal wiring (R-0): the retrieval module ships in this
+  // repository at modules/retrieval/backend; its stdio entry point is the
+  // module venv's `codeatlas-mcp` script. Both the directory and the
+  // command can be overridden by deployment configuration, but there is
+  // deliberately no default beyond the in-repo layout and no remote
+  // endpoint option. CODEATLAS_MCP_TOKEN is the internal service
+  // credential the module resolves to a token identity (R-11/R-13).
+  const token = process.env.CODEATLAS_MCP_TOKEN;
+  if (!token) throw new PolicyError("CODEATLAS_MCP_TOKEN (internal retrieval service credential) is required", "CONFIG_REQUIRED");
+  const backendDir = process.env.SITEATLAS_RETRIEVAL_DIR || RETRIEVAL_BACKEND_DIR;
+  const command = process.env.SITEATLAS_RETRIEVAL_COMMAND || path.join(backendDir, ".venv", "bin", "codeatlas-mcp");
+  if (!fs.existsSync(command)) {
+    throw new PolicyError(`Retrieval module entry point not found at ${command}; build the module environment (uv sync in modules/retrieval/backend) or set SITEATLAS_RETRIEVAL_COMMAND`, "CONFIG_REQUIRED");
+  }
   return new CodeAtlasMcpAdapter({
     repositories: repositories.length ? repositories : (process.env.CODEATLAS_REPOSITORIES || "").split(",").map((value) => value.trim()).filter(Boolean),
     licenseReferences,
-    transport: new JsonRpcMcpTransport({
-      url: process.env.CODEATLAS_MCP_URL,
-      token: process.env.CODEATLAS_MCP_TOKEN,
+    transport: new RetrievalStdioTransport({
+      command,
+      cwd: backendDir,
+      env: { ...process.env, CODEATLAS_MCP_TOKEN: token },
     }),
   });
 }

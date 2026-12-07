@@ -49,7 +49,10 @@ export const CONFIG_REGISTRY = Object.freeze([
   entry("delivery", "SITEPILOT_SANDBOX_IMAGE", { purpose: "Candidate build sandbox image" }),
   entry("delivery", "PAYLOAD_SECRET", { secret: true, purpose: "Payload CMS secret for candidate sites" }),
   entry("delivery", "PREVIEW_SECRET", { secret: true, purpose: "Preview link signing secret" }),
-  entry("delivery", "CODEATLAS_MCP_TOKEN", { secret: true, purpose: "Legacy external CodeAtlas MCP token; retired with the MCP transport in Phase 2" }),
+  entry("delivery", "CODEATLAS_MCP_TOKEN", { secret: true, purpose: "Internal service credential for the co-deployed retrieval module (stdio tool boundary, Phase 2 R-0)" }),
+  entry("delivery", "CODEATLAS_REPOSITORIES", { purpose: "Repository allowlist for retrieval evidence (internal wiring, Phase 2 R-0)" }),
+  entry("delivery", "SITEATLAS_RETRIEVAL_DIR", { purpose: "Retrieval module backend directory (internal wiring; defaults to in-repo modules/retrieval/backend)" }),
+  entry("delivery", "SITEATLAS_RETRIEVAL_COMMAND", { purpose: "Retrieval module stdio entry point executable (internal wiring; defaults to the module venv's codeatlas-mcp)" }),
 
   // --- Retrieval module (CodeAtlas backend, modules/retrieval) ---
   entry("retrieval", "CODEATLAS_ENV", { purpose: "Runtime environment name" }),
@@ -64,7 +67,8 @@ export const CONFIG_REGISTRY = Object.freeze([
   entry("retrieval", "CODEATLAS_LLM_BASE_URL", { purpose: "Chat/LLM provider base URL" }),
   entry("retrieval", "CODEATLAS_LLM_MODEL", { purpose: "Chat/LLM model name" }),
   entry("retrieval", "CODEATLAS_LLM_API_KEY", { secret: true, delivery: "vault-ref", purpose: "Chat/LLM provider API key" }),
-  entry("retrieval", "CODEATLAS_MCP_TOKEN", { secret: true, purpose: "External read-only MCP token (external MCP fate is PRD ch.10 open decision 4)" }),
+  entry("retrieval", "CODEATLAS_MCP_TOKEN", { secret: true, purpose: "Service credential the retrieval module's stdio entry resolves to a token identity (internal tool boundary, R-11/R-13)" }),
+  entry("retrieval", "CODEATLAS_EMBEDDING_MAX_INPUT_CHARS", { purpose: "Per-input character limit enforced before embedding; longer chunks are isolated (R-6)" }),
 
   // --- GEO module (geo-monitor, modules/geo) ---
   entry("geo", "UNICORN_GEO_API_KEY", { secret: true, delivery: "vault-ref", group: "platform-upstream", purpose: "独角兽GEO OpenAPI key (X-API-Key)" }),

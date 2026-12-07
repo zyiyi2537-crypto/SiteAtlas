@@ -925,21 +925,26 @@ test("API refuses configuration with weak or shared credentials", async () => {
   assert.equal((await request(server, "POST", "/projects", "short", { goal: "x" })).status, 503);
 });
 
-test("deployment config requires durable paths and paired HTTPS integrations", () => {
+test("deployment config requires durable paths and paired integrations", () => {
   const config = {
     SITEPILOT_API_TOKEN: "a".repeat(32), SITEPILOT_REVIEW_TOKEN: "b".repeat(32), SITEPILOT_L2_TOKEN: "c".repeat(32), SITEPILOT_REVIEWER_ID: "reviewer",
     SITEPILOT_STATE_FILE: "/var/lib/sitepilot/state.json", SITEPILOT_REGISTRY_FILE: "/var/lib/sitepilot/registry.json",
     SITEPILOT_EVIDENCE_FILE: "/var/lib/sitepilot/evidence.json", SITEPILOT_WORKTREE_ROOT: "/var/lib/sitepilot-worktrees",
-    SITEPILOT_QUARANTINE_ROOT: "/var/lib/sitepilot-quarantine", CODEATLAS_MCP_URL: "https://atcode.asia/mcp",
+    SITEPILOT_QUARANTINE_ROOT: "/var/lib/sitepilot-quarantine",
     CODEATLAS_MCP_TOKEN: "secret", CODEATLAS_REPOSITORIES: "payload",
   };
-  assert.equal(validateDeploymentConfig(config).codeAtlasConfigured, true);
+  assert.equal(validateDeploymentConfig(config).retrievalConfigured, true);
   assert.equal(validateDeploymentConfig(config).stateBackend, "json");
   const payloadBuild = { ...config, SITEPILOT_PAYLOAD_SOURCE_ROOT: "/opt/sitepilot-runtime/payload-source", SITEPILOT_SANDBOX_IMAGE: "node@sha256:" + "a".repeat(64), SITEPILOT_PNPM_STORE_ROOT: "/opt/sitepilot-runtime/pnpm-store" };
   assert.equal(validateDeploymentConfig(payloadBuild).payloadBuildConfigured, true);
   assert.throws(() => validateDeploymentConfig({ ...payloadBuild, SITEPILOT_PNPM_STORE_ROOT: undefined }), /Payload source, sandbox image and pnpm store/);
   assert.throws(() => validateDeploymentConfig({ ...config, SITEPILOT_REVIEW_TOKEN: config.SITEPILOT_API_TOKEN }), /distinct/);
-  assert.throws(() => validateDeploymentConfig({ ...config, CODEATLAS_MCP_URL: "http://atcode.asia/mcp" }), /HTTPS/);
+  // Phase 2 (R-0): retrieval wiring is the internal credential +
+  // allowlist pair — half of the pair is a configuration error, and
+  // there is no retrieval URL left to validate.
+  assert.throws(() => validateDeploymentConfig({ ...config, CODEATLAS_REPOSITORIES: undefined }), /configured together/);
+  assert.throws(() => validateDeploymentConfig({ ...config, CODEATLAS_MCP_TOKEN: undefined }), /configured together/);
+  assert.equal(validateDeploymentConfig({ ...config, CODEATLAS_MCP_TOKEN: undefined, CODEATLAS_REPOSITORIES: undefined }).retrievalConfigured, false);
   assert.throws(() => validateDeploymentConfig({ ...config, SITEPILOT_REGISTRY_FILE: undefined }), /SITEPILOT_REGISTRY_FILE/);
   const sqlite = { ...config, SITEPILOT_DB_FILE: "/var/lib/sitepilot/sitepilot.sqlite", SITEPILOT_STATE_FILE: undefined, SITEPILOT_REGISTRY_FILE: undefined, SITEPILOT_EVIDENCE_FILE: undefined };
   assert.equal(validateDeploymentConfig(sqlite).stateBackend, "sqlite");

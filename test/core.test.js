@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 import path from "node:path";
 import { SitePilotStore, WorktreePolicy, PolicyError, assertTool, normalizeDesignTokens, planStrategy } from "../src/core.js";
-import { CodeAtlasMcpAdapter, FixtureCodeAtlasTransport, JsonRpcMcpTransport } from "../src/codeatlas.js";
+import { CodeAtlasMcpAdapter, FixtureCodeAtlasTransport } from "../src/codeatlas.js";
 import { PinnedSourceFetcher } from "../src/source-fetcher.js";
 import { SourcePackageInspector } from "../src/source-inspector.js";
 import { ProjectWorktreeManager } from "../src/worktree.js";
@@ -294,24 +294,23 @@ test("CodeAtlas adapter rejects an empty repository allowlist", async () => {
   await assert.rejects(() => adapter.search({ query: "hero", repository: "unlisted", expectedCommit: "a".repeat(40) }), /outside the allowlist/);
 });
 
-test("CodeAtlas MCP transport handles event-first SSE and session header", async () => {
-  const calls = [];
-  const fetchImpl = async (_url, options) => {
-    calls.push(options);
-    const payload = JSON.parse(options.body);
-    const result = payload.method === "initialize"
-      ? { protocolVersion: "2025-03-26" }
-      : payload.method === "tools/call" ? { structuredContent: { result: [] }, content: [{ type: "text", text: "[]" }] } : undefined;
-    return {
-      ok: true,
-      headers: { get: (name) => name === "content-type" ? "text/event-stream" : name === "mcp-session-id" ? "session-1" : null },
-      text: async () => result === undefined ? "" : `event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: payload.id, result })}\n\n`,
-    };
-  };
-  const transport = new JsonRpcMcpTransport({ url: "https://example.com/mcp", token: "test", fetchImpl });
-  assert.deepEqual(await transport.callTool("list_repositories", {}), []);
-  assert.equal(calls[1].headers["mcp-session-id"], "session-1");
-  assert.equal(calls[2].headers["mcp-session-id"], "session-1");
+test("CodeAtlas adapter never presents retrieval scores as evidence (R-12)", async () => {
+  const commit = "a".repeat(40);
+  const adapter = new CodeAtlasMcpAdapter({
+    repositories: ["repo"],
+    transport: new FixtureCodeAtlasTransport({
+      // The module's raw tool results carry ranking scores; the core's
+      // evidence objects must not — sufficiency is decided by the pinned
+      // repository/commit/path citation, never by a score (R-12).
+      search_code: () => [{ repo: "repo", commit, path: "src/Hero.tsx", start_line: 4, end_line: 18, score: 0.99, score_label: "排序分（排名信号）" }],
+    }),
+  });
+  const [evidence] = await adapter.search({ query: "hero", repository: "repo", expectedCommit: commit });
+  assert.equal("score" in evidence, false);
+  assert.equal("score_label" in evidence, false);
+  assert.equal("confidence" in evidence, false);
+  assert.equal(evidence.commit, commit);
+  assert.equal(evidence.path, "src/Hero.tsx");
 });
 
 test("pinned source fetcher fails closed before any Git action", async () => {
