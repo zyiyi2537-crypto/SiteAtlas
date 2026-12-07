@@ -173,8 +173,6 @@ jobs:
           --health-retries=5
     env:
       E2E_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/mysql?charset=utf8mb4
-      E2E_DATA_DIR: ${{ runner.temp }}/siteatlas-e2e-data
-      E2E_SEED_JSON: ${{ runner.temp }}/siteatlas-e2e-seed.json
       CODEATLAS_MCP_TOKEN: siteatlas-e2e-internal-token
       CODEATLAS_EMBEDDING_DIMENSION: "128"
     steps:
@@ -196,6 +194,9 @@ jobs:
       - name: Seed the fixture repository through the module's own indexing path
         working-directory: modules/retrieval/backend
         run: uv run python ../../test-e2e/seed_retrieval.py
+        env:
+          E2E_DATA_DIR: ${{ runner.temp }}/siteatlas-e2e-data
+          E2E_SEED_JSON: ${{ runner.temp }}/siteatlas-e2e-seed.json
       - name: Delivery-core e2e against the in-repo module (stdio tool boundary)
         run: |
           set +e
@@ -208,6 +209,7 @@ jobs:
           CODEATLAS_ENV: test
           CODEATLAS_DATA_DIR: ${{ runner.temp }}/siteatlas-e2e-data
           CODEATLAS_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/codeatlas_e2e?charset=utf8mb4
+          E2E_SEED_JSON: ${{ runner.temp }}/siteatlas-e2e-seed.json
 
   geo-python:
     name: geo-python (monitor-service pytest)
