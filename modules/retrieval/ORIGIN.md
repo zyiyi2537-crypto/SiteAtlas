@@ -11,8 +11,14 @@ read-only source. The copy is verbatim except for the exclusions below;
 - Contents: Python FastAPI backend (`backend/`), Vue console (`frontend/`),
   plus the source repo's `deploy/`, `design/`, `docs/`, `fixtures/` and
   top-level READMEs / DELIVERY_SUMMARY.md.
-- Excluded from the move: `.git/`, `.github/` (module CI is superseded by
-  the unified repo's workflows), caches and build artifacts.
+- Excluded from the move: `.git/`, caches and build artifacts, and most
+  of `.github/` (module CI is superseded by the unified repo's
+  workflows). Exception: `.github/workflows/ci.yml` is included verbatim
+  because `backend/tests/test_deploy_https.py` reads it and asserts the
+  module's CI holds no production deployment path and pins every action
+  by full SHA. It is inert at this location (GitHub only runs workflows
+  from the repo root) — it serves as the test's fixture, exactly as in
+  the source repo.
 - `blog/` (Astro blog) was initially excluded per merge design §4.5 (out
   of product scope), then included verbatim as a move-scope correction:
   the frontend suite's `mobileLayout.test.ts` reads
