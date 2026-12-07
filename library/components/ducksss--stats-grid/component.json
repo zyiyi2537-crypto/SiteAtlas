@@ -1,0 +1,102 @@
+{
+  "id": "ducksss--stats-grid",
+  "name": "StatsGrid",
+  "kind": "stats",
+  "purpose": "数据指标块：标题加 2–8 个关键数字（数值+标签），适合业绩、规模与资质数字展示。",
+  "styles": [
+    "business-steady",
+    "traditional",
+    "tech"
+  ],
+  "source": {
+    "repository": "Ducksss/payload-components",
+    "commit": "fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+    "path": "payload-components/source/blocks/StatsGrid/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "eyebrow",
+      "type": "text",
+      "required": false,
+      "description": "标题上方小标签",
+      "range": "短文本，可空"
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "required": true,
+      "description": "区块标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "标题下说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "metrics",
+      "type": "array",
+      "required": true,
+      "description": "指标条目（value 数值文本 / label 标签）",
+      "range": "2..8 条"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/StatsGrid/config.ts",
+      "upstreamPath": "payload-components/source/blocks/StatsGrid/config.ts",
+      "sha256": "fc81c9a659d6377903360c34702cd03578565c0fbd53f766c08b8f2a69846217",
+      "bytes": 1081
+    },
+    {
+      "targetPath": "src/blocks/shared/statsFields.ts",
+      "upstreamPath": "payload-components/source/blocks/shared/statsFields.ts",
+      "sha256": "12fe62e42ffc82be427e5ab1fea4c58f117c0e66416b4092078a70ad12139d7f",
+      "bytes": 1707
+    },
+    {
+      "targetPath": "src/components/ui/badge.tsx",
+      "upstreamPath": "src/components/ui/badge.tsx",
+      "sha256": "bd0568bac021310b84aed687a3bcf967904c88f7fc6900908c6628b90e90bda3",
+      "bytes": 1108
+    },
+    {
+      "targetPath": "src/blocks/StatsGrid/Component.tsx",
+      "upstreamPath": "payload-components/source/blocks/StatsGrid/Component.tsx",
+      "sha256": "b5f50d150d0d1c5b32ccd145cb8d24721a13e900eeaed3928ed3c92c04db1746",
+      "bytes": 2408
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: statsGrid），经 Pages layout 字段与 RenderBlocks 注册后渲染；config 依赖同批入库的共享字段文件 src/blocks/shared/statsFields.ts（已随条目收录）；模板自带 @/fields/linkGroup、@/components/Link、@/components/Media、@/utilities/ui 与本块的引用一致。",
+    "dependencies": [
+      "payload",
+      "@/components/ui/badge（随条目收录）",
+      "@/blocks/shared/statsFields.ts（随条目收录）"
+    ],
+    "registration": {
+      "slug": "statsGrid",
+      "configExport": "StatsGrid",
+      "componentExport": "StatsGridBlock",
+      "blockDir": "StatsGrid"
+    }
+  },
+  "adaptations": [
+    "Component.tsx：上游以生成的 @/payload-types 类型（StatsGridBlock）定义 Props；入库改为本地 Props 类型，字段形状与 config.ts 逐项一致——目标工程的 payload-types 由其自身 schema 生成、不含本块类型。",
+    "未随附上游站点主题的自定义 Tailwind 令牌（rounded-frame、tracking-eyebrow/display/title 等）；在官网模板主题下这些类名不生成样式、优雅降级，shadcn 语义色令牌（border、bg-card、text-muted-foreground 等）两边一致。",
+    "随附同仓的 shadcn Badge 组件（src/components/ui/badge.tsx，上游站点源码）作为支撑文件：官网模板的 ui 目录不含 badge，块的 eyebrow 标签依赖它。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 的仓库 LICENSE 原文核实为 MIT；块为原生 Payload block（config.ts + Component.tsx），适配仅限生成类型本地化（见 adaptations）；编译验证由 component-library-build 工作流在固定官网模板工程内完成（注册进 Pages/RenderBlocks 后整站构建）。"
+  },
+  "preview": "preview.md"
+}

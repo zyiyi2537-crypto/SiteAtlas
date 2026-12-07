@@ -1,0 +1,74 @@
+{
+  "id": "payload-website--code",
+  "name": "Code",
+  "kind": "code",
+  "purpose": "代码展示块：带语法高亮与复制按钮的代码片段，面向技术型客户的内容页。",
+  "styles": [
+    "tech"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/website/src/blocks/Code/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "language",
+      "type": "select",
+      "required": false,
+      "description": "代码语言（高亮语法）",
+      "range": "模板 languageOptions 枚举"
+    },
+    {
+      "name": "code",
+      "type": "code",
+      "required": true,
+      "description": "代码正文",
+      "range": "多行文本"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/Code/Component.client.tsx",
+      "upstreamPath": "templates/website/src/blocks/Code/Component.client.tsx",
+      "sha256": "b3b3c2d15544a3a445203c4ebe833abcb82c5bc48e5fee7011d860cca4e8fcb9",
+      "bytes": 1042
+    },
+    {
+      "targetPath": "src/blocks/Code/Component.tsx",
+      "upstreamPath": "templates/website/src/blocks/Code/Component.tsx",
+      "sha256": "7510844455ddafb96a36bdf2132bf0dd751452c8833c117b3335a75affbcd803",
+      "bytes": 442
+    },
+    {
+      "targetPath": "src/blocks/Code/CopyButton.tsx",
+      "upstreamPath": "templates/website/src/blocks/Code/CopyButton.tsx",
+      "sha256": "49926f7ef8f50160136fb3ef7b3bf184b1cb10ca196a8ea76868b8fa250b3431",
+      "bytes": 765
+    },
+    {
+      "targetPath": "src/blocks/Code/config.ts",
+      "upstreamPath": "templates/website/src/blocks/Code/config.ts",
+      "sha256": "e4f9c31ff82d67752dca96cb9032f4c9000377f27cd60e902ada910f885651d3",
+      "bytes": 581
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "可嵌于富文本编辑器的内嵌块，模板原生支持（含 client 复制按钮）。",
+    "dependencies": [
+      "模板共享组件（RichText/Media/Link 等）与 utilities，属模板基线的一部分"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "种子组件即固定模板本体的一部分，随 payload-website-build 工作流的模板构建被编译验证；许可证以仓库 LICENSE.md 与 templates/website/package.json 双重核实为 MIT。"
+  },
+  "preview": "preview.md"
+}

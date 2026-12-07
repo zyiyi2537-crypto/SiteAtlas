@@ -1,0 +1,71 @@
+{
+  "id": "payload-website--hero-low-impact",
+  "name": "LowImpactHero",
+  "kind": "hero",
+  "purpose": "低冲击首屏：仅标题富文本（可带链接组）的简洁页眉，适合内容页/传统行业站点内页。",
+  "styles": [
+    "minimal",
+    "traditional",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/website/src/heros/LowImpact/index.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "hero.type",
+      "type": "select",
+      "required": true,
+      "description": "首屏类型",
+      "range": "lowImpact"
+    },
+    {
+      "name": "hero.richText",
+      "type": "richText",
+      "required": false,
+      "description": "页眉标题与正文",
+      "range": "富文本"
+    },
+    {
+      "name": "hero.links",
+      "type": "array",
+      "required": false,
+      "description": "页眉链接组",
+      "range": "0..n 条"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/heros/LowImpact/index.tsx",
+      "upstreamPath": "templates/website/src/heros/LowImpact/index.tsx",
+      "sha256": "4c5b9de712acd2a7f4a9a0a77ba1505ca40c1a348ae0de907f70fb2692c44174",
+      "bytes": 615
+    },
+    {
+      "targetPath": "src/heros/config.ts",
+      "upstreamPath": "templates/website/src/heros/config.ts",
+      "sha256": "31e7e5f022a0c1e6e9349c51b61c07a4b78280f40a42921420d8d6b3d2e20885",
+      "bytes": 1468
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Pages/Posts 的 hero 组字段（heros/config.ts 共享配置，已收录）+ RenderHero 按 type 分发渲染。",
+    "dependencies": [
+      "模板共享组件（RichText/Media/Link 等）与 utilities，属模板基线的一部分"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "种子组件即固定模板本体的一部分，随 payload-website-build 工作流的模板构建被编译验证；许可证以仓库 LICENSE.md 与 templates/website/package.json 双重核实为 MIT。"
+  },
+  "preview": "preview.md"
+}

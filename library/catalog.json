@@ -1,0 +1,253 @@
+{
+  "version": "component-library-v1",
+  "updatedAt": "2026-12-07",
+  "licenseAllowlist": [
+    "MIT",
+    "MIT-0",
+    "Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "0BSD"
+  ],
+  "styleTaxonomy": [
+    {
+      "id": "business-steady",
+      "label": "商务稳重",
+      "description": "企业官网主流风格：信息密度适中、版式规整、色彩克制，适合 B2B 与专业服务类中小企业。"
+    },
+    {
+      "id": "tech",
+      "label": "科技感",
+      "description": "深色/渐变/代码与数据元素突出，适合科技、软件、AI 类客户。"
+    },
+    {
+      "id": "minimal",
+      "label": "极简",
+      "description": "大留白、少色彩、排版驱动，适合设计、咨询、内容型客户。"
+    },
+    {
+      "id": "retail-lively",
+      "label": "活泼零售",
+      "description": "色彩明快、商品网格与促销元素突出，适合零售、餐饮、消费品牌。"
+    },
+    {
+      "id": "traditional",
+      "label": "传统行业",
+      "description": "稳重保守、信息直白、联系方式突出，适合制造、工程、本地服务等传统行业。"
+    }
+  ],
+  "entries": [
+    {
+      "id": "payload-website--archive-block",
+      "name": "ArchiveBlock",
+      "kind": "archive",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--banner",
+      "name": "Banner",
+      "kind": "banner",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--call-to-action",
+      "name": "CallToAction",
+      "kind": "cta",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--code",
+      "name": "Code",
+      "kind": "code",
+      "styles": [
+        "tech"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--content",
+      "name": "Content",
+      "kind": "content",
+      "styles": [
+        "business-steady",
+        "minimal",
+        "traditional"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--form",
+      "name": "FormBlock",
+      "kind": "contact-form",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--media-block",
+      "name": "MediaBlock",
+      "kind": "media",
+      "styles": [
+        "business-steady",
+        "minimal",
+        "retail-lively"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--related-posts",
+      "name": "RelatedPosts",
+      "kind": "related-posts",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--hero-high-impact",
+      "name": "HighImpactHero",
+      "kind": "hero",
+      "styles": [
+        "business-steady",
+        "tech"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--hero-medium-impact",
+      "name": "MediumImpactHero",
+      "kind": "hero",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--hero-low-impact",
+      "name": "LowImpactHero",
+      "kind": "hero",
+      "styles": [
+        "minimal",
+        "traditional",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--header",
+      "name": "SiteHeader",
+      "kind": "site-chrome",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-website--footer",
+      "name": "SiteFooter",
+      "kind": "site-chrome",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-ecommerce--carousel",
+      "name": "CarouselBlock",
+      "kind": "product-carousel",
+      "styles": [
+        "retail-lively"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "payload-ecommerce--three-item-grid",
+      "name": "ThreeItemGridBlock",
+      "kind": "product-grid",
+      "styles": [
+        "retail-lively"
+      ],
+      "license": "MIT",
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157"
+    },
+    {
+      "id": "ducksss--faq-grid",
+      "name": "FaqGrid",
+      "kind": "faq",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "Ducksss/payload-components@fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba"
+    },
+    {
+      "id": "ducksss--stats-grid",
+      "name": "StatsGrid",
+      "kind": "stats",
+      "styles": [
+        "business-steady",
+        "traditional",
+        "tech"
+      ],
+      "license": "MIT",
+      "source": "Ducksss/payload-components@fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba"
+    },
+    {
+      "id": "ducksss--testimonials-grid",
+      "name": "TestimonialsGrid",
+      "kind": "testimonials",
+      "styles": [
+        "business-steady",
+        "retail-lively"
+      ],
+      "license": "MIT",
+      "source": "Ducksss/payload-components@fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba"
+    },
+    {
+      "id": "ducksss--logo-cloud-grid",
+      "name": "LogoCloudGrid",
+      "kind": "logo-cloud",
+      "styles": [
+        "business-steady",
+        "traditional",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "Ducksss/payload-components@fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba"
+    }
+  ]
+}

@@ -1,0 +1,80 @@
+{
+  "id": "ducksss--logo-cloud-grid",
+  "name": "LogoCloudGrid",
+  "kind": "logo-cloud",
+  "purpose": "客户/伙伴 Logo 墙块：标题加 Logo 网格（可带链接），适合合作伙伴与服务客户展示。",
+  "styles": [
+    "business-steady",
+    "traditional",
+    "minimal"
+  ],
+  "source": {
+    "repository": "Ducksss/payload-components",
+    "commit": "fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+    "path": "payload-components/source/blocks/LogoCloudGrid/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "Logo 墙标题",
+      "range": "短文本"
+    },
+    {
+      "name": "logos",
+      "type": "array",
+      "required": true,
+      "description": "Logo 条目（logo 图片 / name 名称 / href 链接）",
+      "range": "2..12 条"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/LogoCloudGrid/config.ts",
+      "upstreamPath": "payload-components/source/blocks/LogoCloudGrid/config.ts",
+      "sha256": "b905d31fb16098b27cf298c53c2bcf4f22c331b8823aebaf01b953ad1e0bbc4c",
+      "bytes": 719
+    },
+    {
+      "targetPath": "src/blocks/shared/logoCloudFields.ts",
+      "upstreamPath": "payload-components/source/blocks/shared/logoCloudFields.ts",
+      "sha256": "79fb0722b0566a082952b526f5f64d80247e21d7529fc9775b6fc4d966a1c14f",
+      "bytes": 1634
+    },
+    {
+      "targetPath": "src/blocks/LogoCloudGrid/Component.tsx",
+      "upstreamPath": "payload-components/source/blocks/LogoCloudGrid/Component.tsx",
+      "sha256": "55187b9c541bcdeceb2ec994a736dcaec7ffdd3d11cac79d971f4c2e5a72cb4b",
+      "bytes": 2083
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: logoCloudGrid），经 Pages layout 字段与 RenderBlocks 注册后渲染；config 依赖同批入库的共享字段文件 src/blocks/shared/logoCloudFields.ts（已随条目收录）；模板自带 @/fields/linkGroup、@/components/Link、@/components/Media、@/utilities/ui 与本块的引用一致。",
+    "dependencies": [
+      "payload",
+      "@/components/ui/badge（随条目收录）"
+    ],
+    "registration": {
+      "slug": "logoCloudGrid",
+      "configExport": "LogoCloudGrid",
+      "componentExport": "LogoCloudGridBlock",
+      "blockDir": "LogoCloudGrid"
+    }
+  },
+  "adaptations": [
+    "Component.tsx：上游以生成的 @/payload-types 类型（LogoCloudGridBlock）定义 Props；入库改为本地 Props 类型，字段形状与 config.ts 逐项一致——目标工程的 payload-types 由其自身 schema 生成、不含本块类型；媒体字段类型改用官网模板 payload-types 既有的 Media 类型。",
+    "未随附上游站点主题的自定义 Tailwind 令牌（rounded-frame、tracking-eyebrow/display/title 等）；在官网模板主题下这些类名不生成样式、优雅降级，shadcn 语义色令牌（border、bg-card、text-muted-foreground 等）两边一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 的仓库 LICENSE 原文核实为 MIT；块为原生 Payload block（config.ts + Component.tsx），适配仅限生成类型本地化（见 adaptations）；编译验证由 component-library-build 工作流在固定官网模板工程内完成（注册进 Pages/RenderBlocks 后整站构建）。"
+  },
+  "preview": "preview.md"
+}

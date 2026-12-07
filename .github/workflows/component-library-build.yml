@@ -1,0 +1,161 @@
+name: Component library binding proof
+
+# PRD-SITEATLAS §4.4 / §9 component-library milestone exit evidence: a
+# candidate page generated binding ONLY reviewed library components builds
+# successfully with the pinned Payload website template's own toolchain, and
+# the binding report lists every bound component with its library entry id
+# and license. Recipes mirror .github/workflows/payload-website-build.yml
+# (sparse fetch of the pinned template, frozen pnpm install, tsconfig /
+# webpack alias surgery, next build --webpack --experimental-build-mode
+# compile).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/component-library-build.yml
+      - ci/component-library-candidate.mjs
+      - library/**
+      - src/component-library.js
+      - src/component-planner.js
+      - src/page-composer.js
+      - src/code-generator.js
+      - src/payload-binding.js
+      - src/registry.js
+      - sources/payload-website.lock.json
+
+permissions:
+  contents: read
+
+jobs:
+  component-library-build:
+    name: component-library-build (library-bound candidate, Payload website build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      PAYLOAD_SECRET: ci-payload-secret-not-for-production
+      DATABASE_URL: mongodb://127.0.0.1:27017/payload-website
+      NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+      CI: "1"
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+      - name: Install SitePilot runtime dependencies (cod006 recipe)
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Validate the component library and run its unit tests
+        run: |
+          node --check src/component-library.js
+          node --check ci/component-library-candidate.mjs
+          node --test test/component-library.test.js
+      - name: Read fixed source lock
+        id: source
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const lock = JSON.parse(fs.readFileSync("sources/payload-website.lock.json", "utf8"));
+            if (lock.repositoryUrl !== "https://github.com/payloadcms/payload.git" || !/^[0-9a-f]{40}$/.test(lock.commit)) throw new Error("Unexpected Payload source lock");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `commit=${lock.commit}\n`);
+          '
+      - name: Sparse-fetch pinned Payload source
+        run: |
+          git init --quiet payload-source
+          git -C payload-source remote add origin https://github.com/payloadcms/payload.git
+          git -C payload-source -c protocol.version=2 fetch --quiet --no-tags --depth=1 --filter=blob:none origin "${{ steps.source.outputs.commit }}"
+          git -C payload-source sparse-checkout init --no-cone
+          git -C payload-source sparse-checkout set --no-cone -- templates/website packages LICENSE.md package.json pnpm-workspace.yaml pnpm-lock.yaml .node-version .nvmrc tsconfig.json
+          git -C payload-source checkout --quiet --detach "${{ steps.source.outputs.commit }}"
+          test "$(git -C payload-source rev-parse HEAD)" = "${{ steps.source.outputs.commit }}"
+          test -f payload-source/templates/website/package.json
+      - name: Verify fixed template manifest
+        run: |
+          node --input-type=module -e '
+            import lock from "./sources/payload-website.lock.json" with { type: "json" };
+            import { TemplateSnapshotVerifier } from "./src/template-verifier.js";
+            const result = await new TemplateSnapshotVerifier({ lock, root: `${process.cwd()}/payload-source` }).verify();
+            console.log(`Payload ${result.commit}, template manifest ${result.manifestHash}`);
+          '
+      - name: Install frozen website workspace dependencies
+        working-directory: payload-source
+        run: |
+          corepack enable
+          corepack pnpm --version
+          corepack pnpm install --filter website... --filter . --frozen-lockfile --ignore-scripts
+      - name: Build website workspace runtime dependencies
+        working-directory: payload-source
+        run: |
+          set +e
+          corepack pnpm -r --filter 'website^...' --if-present run build:swc > dependency-build.log 2>&1
+          result=$?
+          tail -n 40 dependency-build.log
+          exit "$result"
+      - name: Generate the library-bound candidate and bind it into the website tree
+        run: |
+          set +e
+          node ci/component-library-candidate.mjs --payload-root payload-source --report "$GITHUB_WORKSPACE/component-library-binding-report.json" --blocks "${{ vars.COMPONENT_LIBRARY_BLOCKS || 'CallToAction,Content,MediaBlock,FaqGrid,StatsGrid,TestimonialsGrid,LogoCloudGrid' }}" > candidate.log 2>&1
+          code=$?
+          cat candidate.log
+          if [ -f component-library-binding-report.json ]; then
+            node --input-type=module -e '
+              import fs from "node:fs";
+              const report = JSON.parse(fs.readFileSync("component-library-binding-report.json", "utf8"));
+              for (const c of report.components) console.log(`::notice::bound ${c.entryId} [${c.license}] ${c.repository}@${c.commit.slice(0, 12)} ${c.sourcePath}`);
+              for (const r of report.registrations) console.log(`::notice::registered new block ${r.slug} from ${r.entryId}`);
+            '
+          fi
+          exit $code
+      - name: Build the website with the bound library components (template recipe)
+        working-directory: payload-source
+        run: |
+          set +e
+          test -f templates/website/src/providers/HeaderTheme/index.tsx
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const file = "templates/website/tsconfig.json";
+            const config = JSON.parse(fs.readFileSync(file, "utf8"));
+            if (config.compilerOptions?.paths?.["@/*"]?.[0] !== "./src/*") throw new Error("Unexpected Website path alias");
+            config.compilerOptions.baseUrl = ".";
+            fs.writeFileSync(file, `${JSON.stringify(config, null, 2)}\n`);
+            const nextConfig = "templates/website/next.config.ts";
+            let source = fs.readFileSync(nextConfig, "utf8");
+            const marker = "webpackConfig.resolve.extensionAlias = {";
+            if (!source.includes(marker)) throw new Error("Unexpected Website webpack config");
+            source = source.replace(marker, `webpackConfig.resolve.alias = { ...(webpackConfig.resolve.alias || {}), "@": path.resolve(dirname, "src"), "@payload-config": path.resolve(dirname, "src/payload.config.ts") };\n    ${marker}`);
+            fs.writeFileSync(nextConfig, source);
+          '
+          test -f node_modules/typescript/package.json
+          test ! -e templates/website/node_modules/typescript
+          ln -s ../../../node_modules/typescript templates/website/node_modules/typescript
+          corepack pnpm --filter website exec next build --webpack --experimental-build-mode compile > build-output.log 2>&1
+          result=$?
+          tail -n 100 build-output.log
+          if [ "$result" -ne 0 ]; then
+            node --input-type=module -e '
+              import fs from "node:fs";
+              const log = fs.readFileSync("build-output.log", "utf8").replace(/\x1b\[[0-9;]*m/g, "");
+              const excerpt = log.split("\n").slice(-100).join("\n").slice(-12000);
+              const escaped = excerpt.replaceAll("%", "%25").replaceAll("\r", "%0D").replaceAll("\n", "%0A");
+              console.log(`::error title=Component library website build::${escaped}`);
+            '
+          fi
+          exit "$result"
+      - name: Upload binding report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: component-library-binding-${{ github.run_id }}
+          retention-days: 7
+          if-no-files-found: warn
+          path: |
+            component-library-binding-report.json
+            candidate.log

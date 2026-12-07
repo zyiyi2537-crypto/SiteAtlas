@@ -1,0 +1,63 @@
+{
+  "id": "payload-website--banner",
+  "name": "Banner",
+  "kind": "banner",
+  "purpose": "通知横幅块：以信息/警告/错误/成功四种语义样式展示一条富文本通知。",
+  "styles": [
+    "business-steady",
+    "traditional"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/website/src/blocks/Banner/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "style",
+      "type": "select",
+      "required": true,
+      "description": "横幅语义样式",
+      "range": "info | warning | error | success"
+    },
+    {
+      "name": "content",
+      "type": "richText",
+      "required": true,
+      "description": "横幅内容",
+      "range": "富文本"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/Banner/Component.tsx",
+      "upstreamPath": "templates/website/src/blocks/Banner/Component.tsx",
+      "sha256": "e9ecae737902a80f9ee0ac26b9c807ee068ad071b5ada645f023d2e9ee126efa",
+      "bytes": 833
+    },
+    {
+      "targetPath": "src/blocks/Banner/config.ts",
+      "upstreamPath": "templates/website/src/blocks/Banner/config.ts",
+      "sha256": "860600efa1f8fbb9eeb5401cba9ef55bb3fcac58afbda346803aef82c477946d",
+      "bytes": 841
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "可嵌于富文本编辑器的内嵌块（inline block），模板原生支持。",
+    "dependencies": [
+      "模板共享组件（RichText/Media/Link 等）与 utilities，属模板基线的一部分"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "种子组件即固定模板本体的一部分，随 payload-website-build 工作流的模板构建被编译验证；许可证以仓库 LICENSE.md 与 templates/website/package.json 双重核实为 MIT。"
+  },
+  "preview": "preview.md"
+}

@@ -1,0 +1,64 @@
+{
+  "id": "payload-website--related-posts",
+  "name": "RelatedPosts",
+  "kind": "related-posts",
+  "purpose": "相关文章组件：在文章页底部以卡片网格展示相关文章列表。",
+  "styles": [
+    "business-steady",
+    "minimal"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/website/src/blocks/RelatedPosts/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "docs",
+      "type": "prop:Post[]",
+      "required": false,
+      "description": "相关文章数组（由文章页数据层传入，非 CMS 字段）",
+      "range": "Post 文档数组"
+    },
+    {
+      "name": "introContent",
+      "type": "prop:richText",
+      "required": false,
+      "description": "列表引言（序列化富文本状态）",
+      "range": "可空"
+    },
+    {
+      "name": "className",
+      "type": "prop:string",
+      "required": false,
+      "description": "外层样式类名",
+      "range": "CSS 类名"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/RelatedPosts/Component.tsx",
+      "upstreamPath": "templates/website/src/blocks/RelatedPosts/Component.tsx",
+      "sha256": "caf6da3a19df991408d91d58d744b833b69c3f46534aae91adf445d7e03a0f62",
+      "bytes": 945
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "文章（Posts）模板内的展示组件，非 layout 块；由文章页渲染路径调用。",
+    "dependencies": [
+      "模板共享组件（RichText/Media/Link 等）与 utilities，属模板基线的一部分"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "种子组件即固定模板本体的一部分，随 payload-website-build 工作流的模板构建被编译验证；许可证以仓库 LICENSE.md 与 templates/website/package.json 双重核实为 MIT。"
+  },
+  "preview": "preview.md"
+}

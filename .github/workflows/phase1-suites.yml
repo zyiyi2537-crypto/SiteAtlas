@@ -27,6 +27,7 @@ on:
       - test/**
       - test-e2e/**
       - ci/**
+      - library/**
       - modules/**
 
 permissions:
@@ -223,6 +224,70 @@ jobs:
           CODEATLAS_DATA_DIR: ${{ runner.temp }}/siteatlas-e2e-data
           CODEATLAS_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/codeatlas_e2e?charset=utf8mb4
           E2E_SEED_JSON: ${{ runner.temp }}/siteatlas-e2e-seed.json
+
+  component-library-e2e:
+    name: component-library-e2e (library indexed via in-repo retrieval, C-4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: codeatlas_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+    env:
+      E2E_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/mysql?charset=utf8mb4
+      CODEATLAS_MCP_TOKEN: siteatlas-library-e2e-token
+      CODEATLAS_EMBEDDING_DIMENSION: "128"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+      - uses: astral-sh/setup-uv@v6
+        with:
+          python-version: "3.11"
+          enable-cache: true
+      - name: Install delivery-core dependencies (cod006 recipe)
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Build the retrieval module environment (provides .venv/bin/codeatlas-mcp)
+        working-directory: modules/retrieval/backend
+        run: uv sync --frozen --extra dev
+      - name: Seed the component library through the module's own indexing path
+        working-directory: modules/retrieval/backend
+        run: |
+          set +e
+          uv run python ../../../test-e2e/seed_component_library.py > seed.log 2>&1
+          code=$?
+          tail -5 seed.log | while IFS= read -r line; do echo "::notice::library-seed $line"; done
+          if [ $code -ne 0 ]; then tail -8 seed.log | while IFS= read -r line; do echo "::error::library-seed $line"; done; fi
+          exit $code
+        env:
+          E2E_DATA_DIR: ${{ runner.temp }}/siteatlas-library-e2e-data
+          E2E_SEED_JSON: ${{ runner.temp }}/siteatlas-library-e2e-seed.json
+      - name: Delivery-core e2e — library components retrievable and plannable
+        run: |
+          set +e
+          node --test test-e2e/component-library-internal.test.js > e2e.log 2>&1
+          code=$?
+          grep -E "^ℹ (tests|pass|fail)" e2e.log | while IFS= read -r line; do echo "::notice::component-library-e2e $line"; done
+          grep -E "^✖ " e2e.log | head -20 | while IFS= read -r line; do echo "::error::component-library-e2e failing: $line"; done
+          if [ $code -ne 0 ]; then grep -E "error:|Error|failure|actual|expected" e2e.log | head -30 | while IFS= read -r line; do echo "::error::library-e2e-detail $line"; done; fi
+          exit $code
+        env:
+          CODEATLAS_ENV: test
+          CODEATLAS_DATA_DIR: ${{ runner.temp }}/siteatlas-library-e2e-data
+          CODEATLAS_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/codeatlas_e2e_library?charset=utf8mb4
+          E2E_SEED_JSON: ${{ runner.temp }}/siteatlas-library-e2e-seed.json
 
   geo-python:
     name: geo-python (monitor-service pytest)

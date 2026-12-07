@@ -1,0 +1,55 @@
+{
+  "id": "payload-ecommerce--three-item-grid",
+  "name": "ThreeItemGridBlock",
+  "kind": "product-grid",
+  "purpose": "三商品网格块：一大两小的三宫格商品展示，适合零售首页主推商品区。",
+  "styles": [
+    "retail-lively"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/ecommerce/src/blocks/ThreeItemGrid/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "products",
+      "type": "relationship",
+      "required": true,
+      "description": "展示的三个商品",
+      "range": "Products 恰好 3 个"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/ThreeItemGrid/Component.tsx",
+      "upstreamPath": "templates/ecommerce/src/blocks/ThreeItemGrid/Component.tsx",
+      "sha256": "9e44ab49114f802402ffb055bf257e16822a4950815863e605d4c2092f2f0a3e",
+      "bytes": 1782
+    },
+    {
+      "targetPath": "src/blocks/ThreeItemGrid/config.ts",
+      "upstreamPath": "templates/ecommerce/src/blocks/ThreeItemGrid/config.ts",
+      "sha256": "ae87f803dc89e252f06cae5cd83436f9e54e163b8adba1a0fe76832108c7ad72",
+      "bytes": 476
+    }
+  ],
+  "integration": {
+    "target": "payload-ecommerce (Next.js + Payload, pinned template)",
+    "notes": "Payload 电商模板的 Pages layout 块（slug: threeItemGrid）；依赖电商模板的商品卡片组件与 Products 集合。",
+    "dependencies": [
+      "电商模板 Products/Categories 集合与商品卡片组件"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "与种子同仓同 commit 的电商模板原生块；许可证以仓库 LICENSE.md 与 templates/ecommerce/package.json 双重核实为 MIT；其运行语境为电商模板（构建证明的演示绑定使用官网模板种子块，本块的编译语境为电商模板工程）。"
+  },
+  "preview": "preview.md"
+}

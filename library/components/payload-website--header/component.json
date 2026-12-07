@@ -1,0 +1,80 @@
+{
+  "id": "payload-website--header",
+  "name": "SiteHeader",
+  "kind": "site-chrome",
+  "purpose": "站点页眉（Global）：CMS 驱动的主导航（navItems，最多 6 个顶层项），含移动端切换与滚动主题适配。",
+  "styles": [
+    "business-steady",
+    "traditional"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/website/src/Header/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "navItems",
+      "type": "array",
+      "required": false,
+      "description": "导航项组（link 字段：引用或自定义 URL + 标签）",
+      "range": "0..6 个顶层项（模板上限）"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/Header/Component.client.tsx",
+      "upstreamPath": "templates/website/src/Header/Component.client.tsx",
+      "sha256": "31d8a7c0a97b14cfd49366b00f6fe1b043e9ff394f29cdcada43c01f9d121e90",
+      "bytes": 1303
+    },
+    {
+      "targetPath": "src/Header/Component.tsx",
+      "upstreamPath": "templates/website/src/Header/Component.tsx",
+      "sha256": "72ba0907dbf517c152fd3045d89aa4d0a0fa0fe3daf158adc214ace7daaa0356",
+      "bytes": 272
+    },
+    {
+      "targetPath": "src/Header/Nav/index.tsx",
+      "upstreamPath": "templates/website/src/Header/Nav/index.tsx",
+      "sha256": "a56920e5959970f4715419d1bee3e03aea7014968e8f2046414154683edbf2e1",
+      "bytes": 660
+    },
+    {
+      "targetPath": "src/Header/RowLabel.tsx",
+      "upstreamPath": "templates/website/src/Header/RowLabel.tsx",
+      "sha256": "aaf4eeffa4a899ee338aaed1b25d4e4602d1362efeecdf9798cb0b9506fdd0ab",
+      "bytes": 429
+    },
+    {
+      "targetPath": "src/Header/config.ts",
+      "upstreamPath": "templates/website/src/Header/config.ts",
+      "sha256": "9d3e3cca99c377c5ddfe90d8f773948817ad9accdbe13f7f647b6681d094535e",
+      "bytes": 623
+    },
+    {
+      "targetPath": "src/Header/hooks/revalidateHeader.ts",
+      "upstreamPath": "templates/website/src/Header/hooks/revalidateHeader.ts",
+      "sha256": "1764e09983bf92edc06c15f8ef63836c98aa95f630b734b5d914b320f1952012",
+      "bytes": 341
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload Global（slug: header），站点级布局组件；含 client 交互部分与缓存失效 hook（整目录收录）。",
+    "dependencies": [
+      "模板共享组件（RichText/Media/Link 等）与 utilities，属模板基线的一部分"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "种子组件即固定模板本体的一部分，随 payload-website-build 工作流的模板构建被编译验证；许可证以仓库 LICENSE.md 与 templates/website/package.json 双重核实为 MIT。"
+  },
+  "preview": "preview.md"
+}

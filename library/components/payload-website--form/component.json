@@ -1,0 +1,154 @@
+{
+  "id": "payload-website--form",
+  "name": "FormBlock",
+  "kind": "contact-form",
+  "purpose": "表单块：渲染 Payload 表单构建器定义的表单（联系/询价），字段子组件齐全（文本、邮箱、选择、国家/州、文本域等）。",
+  "styles": [
+    "business-steady",
+    "traditional"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/website/src/blocks/Form/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "form",
+      "type": "relationship",
+      "required": true,
+      "description": "引用的表单定义（表单构建器插件）",
+      "range": "Forms 集合单选"
+    },
+    {
+      "name": "enableIntro",
+      "type": "checkbox",
+      "required": false,
+      "description": "表单上方是否显示引言",
+      "range": "true | false"
+    },
+    {
+      "name": "introContent",
+      "type": "richText",
+      "required": false,
+      "description": "引言内容（enableIntro 时）",
+      "range": "富文本"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/Form/Checkbox/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Checkbox/index.tsx",
+      "sha256": "f2ce325a8d561f3507c2e164e8dc9382b22ce0004811343818d0733059f0f6d1",
+      "bytes": 1322
+    },
+    {
+      "targetPath": "src/blocks/Form/Component.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Component.tsx",
+      "sha256": "ff57a87737f45a05b77bd7c27344d8fef800f612daf6f556be58913ca00dcf5c",
+      "bytes": 4952
+    },
+    {
+      "targetPath": "src/blocks/Form/Country/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Country/index.tsx",
+      "sha256": "4779ccf294a29c401aec7e2a1bdd3738672f43700206958c5d1c0fd537a9db76",
+      "bytes": 1848
+    },
+    {
+      "targetPath": "src/blocks/Form/Country/options.ts",
+      "upstreamPath": "templates/website/src/blocks/Form/Country/options.ts",
+      "sha256": "5c1abd3ac01b9d92c7fe773c142653883ba111eb9e718e264aea843bc5e2ac33",
+      "bytes": 12745
+    },
+    {
+      "targetPath": "src/blocks/Form/Email/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Email/index.tsx",
+      "sha256": "c2b5804d00c9c2c64519d7e25caa9a48c35bdd4d74762065d7410887b2834e64",
+      "bytes": 1029
+    },
+    {
+      "targetPath": "src/blocks/Form/Error/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Error/index.tsx",
+      "sha256": "30712b8ca6c2f289a02dce17c2d16ea2db488fdde4e9f31fe70356ed12ee4d28",
+      "bytes": 356
+    },
+    {
+      "targetPath": "src/blocks/Form/Message/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Message/index.tsx",
+      "sha256": "bdb1d2d5977cfae938492d945be17285751e13df4a3272a4ed09469fe6971db6",
+      "bytes": 395
+    },
+    {
+      "targetPath": "src/blocks/Form/Number/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Number/index.tsx",
+      "sha256": "43d583f4713ce1c0d15ed19b843022782fb12010acde234d81ad869191321733",
+      "bytes": 1000
+    },
+    {
+      "targetPath": "src/blocks/Form/Select/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Select/index.tsx",
+      "sha256": "c91c2b4b63f3bc42ecd715c76f0fbb267a2b48f5abbc2a183196d49c0a2e62ea",
+      "bytes": 1846
+    },
+    {
+      "targetPath": "src/blocks/Form/State/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/State/index.tsx",
+      "sha256": "038f249bdddd13e326e74922ecb8233f2a80035c7f3005f9f0925c29a8211d03",
+      "bytes": 1822
+    },
+    {
+      "targetPath": "src/blocks/Form/State/options.ts",
+      "upstreamPath": "templates/website/src/blocks/Form/State/options.ts",
+      "sha256": "a863cdfda83dcf108269eb6d7e47baaa5a9d363bc8e8ac68c1dbfbd66119936b",
+      "bytes": 1954
+    },
+    {
+      "targetPath": "src/blocks/Form/Text/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Text/index.tsx",
+      "sha256": "76b88f3568a84608af2482a66b18a77d04d833c05c8d5dc2590efb505bb1a127",
+      "bytes": 959
+    },
+    {
+      "targetPath": "src/blocks/Form/Textarea/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Textarea/index.tsx",
+      "sha256": "2cf1ccfab65db57cbe831b3ef428f695470c5c7e57aa09440b23888e030db9dd",
+      "bytes": 1080
+    },
+    {
+      "targetPath": "src/blocks/Form/Width/index.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/Width/index.tsx",
+      "sha256": "79d37cab4d44d5c3a2a60a5269d2a7c2ac08ae27d0034b4e0f09bcd307a8389b",
+      "bytes": 312
+    },
+    {
+      "targetPath": "src/blocks/Form/config.ts",
+      "upstreamPath": "templates/website/src/blocks/Form/config.ts",
+      "sha256": "268cf09d157393a9182ad69de43ef2747f70b2cda400c63db3689a182cb27cf5",
+      "bytes": 1091
+    },
+    {
+      "targetPath": "src/blocks/Form/fields.tsx",
+      "upstreamPath": "templates/website/src/blocks/Form/fields.tsx",
+      "sha256": "a8dcb651ca60dc5995a06498b991b7a16548d4b040188a09cc38ce8b997375f3",
+      "bytes": 503
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Pages layout 块（slug: formBlock），依赖模板表单构建器插件与 fields 子组件目录（已整目录收录）。",
+    "dependencies": [
+      "模板共享组件（RichText/Media/Link 等）与 utilities，属模板基线的一部分"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "种子组件即固定模板本体的一部分，随 payload-website-build 工作流的模板构建被编译验证；许可证以仓库 LICENSE.md 与 templates/website/package.json 双重核实为 MIT。"
+  },
+  "preview": "preview.md"
+}

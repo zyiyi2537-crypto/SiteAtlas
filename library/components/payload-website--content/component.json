@@ -1,0 +1,85 @@
+{
+  "id": "payload-website--content",
+  "name": "Content",
+  "kind": "content",
+  "purpose": "通用图文内容块：多列排版（1/3、1/2、2/3、全宽）的富文本列，可带链接。",
+  "styles": [
+    "business-steady",
+    "minimal",
+    "traditional"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/website/src/blocks/Content/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "columns",
+      "type": "array",
+      "required": true,
+      "description": "内容列组",
+      "range": "1..n 列"
+    },
+    {
+      "name": "columns[].size",
+      "type": "select",
+      "required": false,
+      "description": "列宽",
+      "range": "oneThird | half | twoThirds | full"
+    },
+    {
+      "name": "columns[].richText",
+      "type": "richText",
+      "required": false,
+      "description": "列正文",
+      "range": "富文本"
+    },
+    {
+      "name": "columns[].enableLink",
+      "type": "checkbox",
+      "required": false,
+      "description": "列尾是否附链接",
+      "range": "true | false"
+    },
+    {
+      "name": "columns[].link",
+      "type": "link",
+      "required": false,
+      "description": "列尾链接（enableLink 时）",
+      "range": "引用或自定义 URL"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/Content/Component.tsx",
+      "upstreamPath": "templates/website/src/blocks/Content/Component.tsx",
+      "sha256": "071f254731f701dee70c7867376fc2536a2358f4fceb89964c3e177521e64e2e",
+      "bytes": 1164
+    },
+    {
+      "targetPath": "src/blocks/Content/config.ts",
+      "upstreamPath": "templates/website/src/blocks/Content/config.ts",
+      "sha256": "a92940a107b07d46026e569fefbb99c74ecbbef8739ab30519a6118153b9e296",
+      "bytes": 1432
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Pages layout 块（slug: content），模板 RenderBlocks 原生渲染。",
+    "dependencies": [
+      "模板共享组件（RichText/Media/Link 等）与 utilities，属模板基线的一部分"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "种子组件即固定模板本体的一部分，随 payload-website-build 工作流的模板构建被编译验证；许可证以仓库 LICENSE.md 与 templates/website/package.json 双重核实为 MIT。"
+  },
+  "preview": "preview.md"
+}

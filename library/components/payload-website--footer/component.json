@@ -1,0 +1,68 @@
+{
+  "id": "payload-website--footer",
+  "name": "SiteFooter",
+  "kind": "site-chrome",
+  "purpose": "站点页脚（Global）：CMS 驱动的页脚导航与版权区。",
+  "styles": [
+    "business-steady",
+    "traditional"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/website/src/Footer/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "navItems",
+      "type": "array",
+      "required": false,
+      "description": "页脚导航项组（link 字段）",
+      "range": "0..n 条"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/Footer/Component.tsx",
+      "upstreamPath": "templates/website/src/Footer/Component.tsx",
+      "sha256": "d02ea45a96bb4ca78b87913b2202280e2128ef953f0edd998ea8d700d29c8825",
+      "bytes": 1069
+    },
+    {
+      "targetPath": "src/Footer/RowLabel.tsx",
+      "upstreamPath": "templates/website/src/Footer/RowLabel.tsx",
+      "sha256": "aaf4eeffa4a899ee338aaed1b25d4e4602d1362efeecdf9798cb0b9506fdd0ab",
+      "bytes": 429
+    },
+    {
+      "targetPath": "src/Footer/config.ts",
+      "upstreamPath": "templates/website/src/Footer/config.ts",
+      "sha256": "c0696d177c2be0ff0067996864227ea427801cbc9be67ab9f085e49266a85511",
+      "bytes": 623
+    },
+    {
+      "targetPath": "src/Footer/hooks/revalidateFooter.ts",
+      "upstreamPath": "templates/website/src/Footer/hooks/revalidateFooter.ts",
+      "sha256": "b0daf6d29a796192c71985cc2e8f5802aa7b835a655e5f5686ff980870bfba3f",
+      "bytes": 341
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload Global（slug: footer），站点级布局组件；含缓存失效 hook（整目录收录）。",
+    "dependencies": [
+      "模板共享组件（RichText/Media/Link 等）与 utilities，属模板基线的一部分"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "种子组件即固定模板本体的一部分，随 payload-website-build 工作流的模板构建被编译验证；许可证以仓库 LICENSE.md 与 templates/website/package.json 双重核实为 MIT。"
+  },
+  "preview": "preview.md"
+}

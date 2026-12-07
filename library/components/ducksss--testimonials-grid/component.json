@@ -1,0 +1,101 @@
+{
+  "id": "ducksss--testimonials-grid",
+  "name": "TestimonialsGrid",
+  "kind": "testimonials",
+  "purpose": "客户评价网格块：评价卡片（引言、作者、角色、头像）三列网格，适合口碑与客户证言展示。",
+  "styles": [
+    "business-steady",
+    "retail-lively"
+  ],
+  "source": {
+    "repository": "Ducksss/payload-components",
+    "commit": "fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+    "path": "payload-components/source/blocks/TestimonialsGrid/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "eyebrow",
+      "type": "text",
+      "required": false,
+      "description": "标题上方小标签",
+      "range": "短文本，可空"
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "required": true,
+      "description": "区块标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "标题下说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "testimonials",
+      "type": "array",
+      "required": true,
+      "description": "评价条目（quote 引言 / author 作者 / role 角色 / avatar 头像）",
+      "range": "1..12 条"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/TestimonialsGrid/config.ts",
+      "upstreamPath": "payload-components/source/blocks/TestimonialsGrid/config.ts",
+      "sha256": "47aaa2cca3c875a9cb4c19ef332ee6f29933cd8d9d1dee58e1b5e8fa81fcb52d",
+      "bytes": 1053
+    },
+    {
+      "targetPath": "src/blocks/shared/testimonialFields.ts",
+      "upstreamPath": "payload-components/source/blocks/shared/testimonialFields.ts",
+      "sha256": "09450be7054718ac4a96698dd2707c9b3e2c5ae020acfe15a57ca03bb9ee032c",
+      "bytes": 2055
+    },
+    {
+      "targetPath": "src/components/ui/badge.tsx",
+      "upstreamPath": "src/components/ui/badge.tsx",
+      "sha256": "bd0568bac021310b84aed687a3bcf967904c88f7fc6900908c6628b90e90bda3",
+      "bytes": 1108
+    },
+    {
+      "targetPath": "src/blocks/TestimonialsGrid/Component.tsx",
+      "upstreamPath": "payload-components/source/blocks/TestimonialsGrid/Component.tsx",
+      "sha256": "b14cd6bb1026114e0498cfbd7b707dc92f7c17b273b4970cb8c78059c22a6d9f",
+      "bytes": 3148
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: testimonialsGrid），经 Pages layout 字段与 RenderBlocks 注册后渲染；config 依赖同批入库的共享字段文件 src/blocks/shared/testimonialFields.ts（已随条目收录）；模板自带 @/fields/linkGroup、@/components/Link、@/components/Media、@/utilities/ui 与本块的引用一致。",
+    "dependencies": [
+      "payload",
+      "@/components/ui/badge（随条目收录）",
+      "@/blocks/shared/testimonialFields.ts（随条目收录）"
+    ],
+    "registration": {
+      "slug": "testimonialsGrid",
+      "configExport": "TestimonialsGrid",
+      "componentExport": "TestimonialsGridBlock",
+      "blockDir": "TestimonialsGrid"
+    }
+  },
+  "adaptations": [
+    "Component.tsx：上游以生成的 @/payload-types 类型（TestimonialsGridBlock）定义 Props；入库改为本地 Props 类型，字段形状与 config.ts 逐项一致——目标工程的 payload-types 由其自身 schema 生成、不含本块类型；媒体字段类型改用官网模板 payload-types 既有的 Media 类型。",
+    "未随附上游站点主题的自定义 Tailwind 令牌（rounded-frame、tracking-eyebrow/display/title 等）；在官网模板主题下这些类名不生成样式、优雅降级，shadcn 语义色令牌（border、bg-card、text-muted-foreground 等）两边一致。",
+    "随附同仓的 shadcn Badge 组件（src/components/ui/badge.tsx，上游站点源码）作为支撑文件：官网模板的 ui 目录不含 badge，块的 eyebrow 标签依赖它。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 的仓库 LICENSE 原文核实为 MIT；块为原生 Payload block（config.ts + Component.tsx），适配仅限生成类型本地化（见 adaptations）；编译验证由 component-library-build 工作流在固定官网模板工程内完成（注册进 Pages/RenderBlocks 后整站构建）。"
+  },
+  "preview": "preview.md"
+}

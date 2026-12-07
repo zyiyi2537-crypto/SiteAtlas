@@ -1,0 +1,89 @@
+{
+  "id": "payload-ecommerce--carousel",
+  "name": "CarouselBlock",
+  "kind": "product-carousel",
+  "purpose": "商品轮播块：按集合或手工选品横向轮播展示商品卡片，适合零售首页与活动页。",
+  "styles": [
+    "retail-lively"
+  ],
+  "source": {
+    "repository": "payloadcms/payload",
+    "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+    "path": "templates/ecommerce/src/blocks/Carousel/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "populateBy",
+      "type": "select",
+      "required": true,
+      "description": "取数方式",
+      "range": "collection | selection"
+    },
+    {
+      "name": "relationTo",
+      "type": "select",
+      "required": false,
+      "description": "轮播的集合",
+      "range": "products"
+    },
+    {
+      "name": "categories",
+      "type": "relationship",
+      "required": false,
+      "description": "按分类过滤（collection 时）",
+      "range": "Categories 多选"
+    },
+    {
+      "name": "limit",
+      "type": "number",
+      "required": false,
+      "description": "最多展示条数",
+      "range": "正整数，默认 10"
+    },
+    {
+      "name": "selectedDocs",
+      "type": "relationship",
+      "required": false,
+      "description": "手工选品（selection 时）",
+      "range": "Products 多选"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/Carousel/Component.client.tsx",
+      "upstreamPath": "templates/ecommerce/src/blocks/Carousel/Component.client.tsx",
+      "sha256": "ba36de942da7b32ca95dc402a3317e5c520abd1373843ecd2265196cd768b369",
+      "bytes": 1563
+    },
+    {
+      "targetPath": "src/blocks/Carousel/Component.tsx",
+      "upstreamPath": "templates/ecommerce/src/blocks/Carousel/Component.tsx",
+      "sha256": "26c36cb2a45c0236288c08b73621c8836008546312b88f7191b07bf8fe8ddc9e",
+      "bytes": 1548
+    },
+    {
+      "targetPath": "src/blocks/Carousel/config.ts",
+      "upstreamPath": "templates/ecommerce/src/blocks/Carousel/config.ts",
+      "sha256": "4edc47d2524739f09420f9c4e4ce18ca843cc34db4c4881a8c43182884fa1c2b",
+      "bytes": 2240
+    }
+  ],
+  "integration": {
+    "target": "payload-ecommerce (Next.js + Payload, pinned template)",
+    "notes": "Payload 电商模板的 Pages layout 块（slug: carousel）；渲染依赖电商模板的商品卡片与价格组件，适用于带 Products 集合的站点。",
+    "dependencies": [
+      "电商模板 Products/Categories 集合与商品卡片组件"
+    ]
+  },
+  "adaptations": [],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "与种子同仓同 commit 的电商模板原生块；许可证以仓库 LICENSE.md 与 templates/ecommerce/package.json 双重核实为 MIT；其运行语境为电商模板（构建证明的演示绑定使用官网模板种子块，本块的编译语境为电商模板工程）。"
+  },
+  "preview": "preview.md"
+}
