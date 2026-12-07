@@ -17,14 +17,21 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # MySQL TEXT columns cannot carry a literal server default; follow
+    # the add-nullable → backfill → tighten pattern of 20261003_17.
     op.add_column(
         "indexjob",
-        sa.Column(
-            "embedding_failures_json",
-            sa.Text(),
-            nullable=False,
-            server_default="[]",
-        ),
+        sa.Column("embedding_failures_json", sa.Text(), nullable=True),
+    )
+    op.execute(
+        "UPDATE indexjob SET embedding_failures_json = '[]' "
+        "WHERE embedding_failures_json IS NULL"
+    )
+    op.alter_column(
+        "indexjob",
+        "embedding_failures_json",
+        existing_type=sa.Text(),
+        nullable=False,
     )
 
 
