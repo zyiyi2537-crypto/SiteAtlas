@@ -56,11 +56,13 @@ def make_chunk(index: int, content: str) -> CodeChunk:
 def test_add_generation_isolates_rejected_and_over_limit_chunks(
     settings: Settings,
 ) -> None:
-    limited = replace(settings, embedding_max_input_chars=64)
+    # 256 is the settings floor for the input limit (Settings.load clamps
+    # to >= 256); normal chunks here are ~40 chars, the over-limit one 300.
+    limited = replace(settings, embedding_max_input_chars=256)
     store = VectorStore(limited, namespace="isolation")
     chunks = [make_chunk(index, f"chunk number {index} with searchable text") for index in range(40)]
     chunks[5] = make_chunk(5, "chunk with a PROVIDER-REJECT marker inside")
-    chunks[33] = make_chunk(33, "x" * 200)
+    chunks[33] = make_chunk(33, "x" * 300)
 
     result = store.add_generation(chunks, RejectingEmbedder(limited))
 

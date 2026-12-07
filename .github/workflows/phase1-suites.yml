@@ -204,7 +204,7 @@ jobs:
           uv run python ../../../test-e2e/seed_retrieval.py > seed.log 2>&1
           code=$?
           tail -5 seed.log | while IFS= read -r line; do echo "::notice::seed $line"; done
-          if [ $code -ne 0 ]; then tail -30 seed.log | while IFS= read -r line; do echo "::error::seed $line"; done; fi
+          if [ $code -ne 0 ]; then tail -8 seed.log | while IFS= read -r line; do echo "::error::seed $line"; done; fi
           exit $code
         env:
           E2E_DATA_DIR: ${{ runner.temp }}/siteatlas-e2e-data
