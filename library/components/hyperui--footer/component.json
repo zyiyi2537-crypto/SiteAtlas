@@ -1,0 +1,89 @@
+{
+  "id": "hyperui--footer",
+  "name": "HyperuiFooter",
+  "kind": "footer",
+  "purpose": "居中页脚（HyperUI）：品牌名 + 居中导航 + 社交图标排 + 版权行，适合放在页面末尾的简洁型页脚区块。",
+  "styles": [
+    "minimal",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "markmead/hyperui",
+    "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+    "path": "public/examples/marketing/footers/2.html",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "brandName",
+      "type": "text",
+      "required": true,
+      "description": "品牌名（文本呈现，链接到首页）",
+      "range": "短文本"
+    },
+    {
+      "name": "navItems",
+      "type": "array",
+      "required": false,
+      "description": "页脚导航组（label + href 子字段）",
+      "range": "可空"
+    },
+    {
+      "name": "socials",
+      "type": "array",
+      "required": false,
+      "description": "社交链接组（network + href 子字段）",
+      "range": "network 取 facebook / instagram / twitter / github"
+    },
+    {
+      "name": "copyrightText",
+      "type": "text",
+      "required": false,
+      "description": "版权行文本",
+      "range": "短文本，可空"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/HyperuiFooter/Component.tsx",
+      "upstreamPath": "public/examples/marketing/footers/2.html",
+      "sha256": "8d06ef7f12fabe40b61de06eb7b127f944e3daad6ab4080b81c8896300cf1c1f",
+      "bytes": 7105
+    },
+    {
+      "targetPath": "src/blocks/HyperuiFooter/config.ts",
+      "upstreamPath": "public/examples/marketing/footers/2.html",
+      "sha256": "a46ab87c1c29d832d62fc74e9f98f1ca753521e35f98a790ce1998ce9115dffa",
+      "bytes": 1028
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: hyperuiFooter），经 Pages layout 字段与 RenderBlocks 注册后渲染，渲染为 <footer> 元素，通常置于页面末尾。",
+    "dependencies": [
+      "payload",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "hyperuiFooter",
+      "configExport": "HyperuiFooter",
+      "componentExport": "HyperuiFooterBlock",
+      "blockDir": "HyperuiFooter"
+    }
+  },
+  "adaptations": [
+    "上游的品牌字标为厂商专属内联 SVG logo，已剔除（与 batch 1 Landwind 剔除品牌 SVG 的先例一致），改为 brandName 文本字段，链接到首页。",
+    "导航与社交链接参数化为数组字段；四个社交图标（Facebook/Instagram/Twitter/GitHub）的 SVG 路径保留上游原样，由 network 选择字段切换。",
+    "HTML → JSX 转换（class → className、SVG 属性驼峰化），示例文案不入库。",
+    "config.ts 为转换时新编的 Payload 块配置（上游为静态 HTML、无 CMS 配置），字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 01d8d6d 的仓库 LICENSE 原文核实为 MIT（Copyright (c) Mark Mead）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

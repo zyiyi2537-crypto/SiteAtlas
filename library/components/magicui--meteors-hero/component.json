@@ -1,0 +1,89 @@
+{
+  "id": "magicui--meteors-hero",
+  "name": "MagicuiMeteorsHero",
+  "kind": "hero",
+  "purpose": "流星动效首屏（MagicUI）：深色底 + 随机流星划过 + 居中大标题/说明/按钮，适合科技感强的产品首屏。",
+  "styles": [
+    "tech"
+  ],
+  "source": {
+    "repository": "magicuidesign/magicui",
+    "commit": "2ef6969696aa8ddea19dbaf9a77536285e318694",
+    "path": "apps/www/registry/magicui/meteors.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "首屏大标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "标题下说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "link",
+      "type": "group",
+      "required": false,
+      "description": "行动按钮（label + href）",
+      "range": "可空；label 与 href 齐全才渲染"
+    },
+    {
+      "name": "meteorCount",
+      "type": "number",
+      "required": false,
+      "description": "流星数量",
+      "range": "0–60，默认 20"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/MagicuiMeteorsHero/Component.tsx",
+      "upstreamPath": "apps/www/registry/magicui/meteors.tsx",
+      "sha256": "34f41550b6c783068839a62614ce9caf4b42fc4fc06b993f7728f2e8e80422a3",
+      "bytes": 3640
+    },
+    {
+      "targetPath": "src/blocks/MagicuiMeteorsHero/config.ts",
+      "upstreamPath": "apps/www/registry/magicui/meteors.tsx",
+      "sha256": "e1e04fef6e3918c1cb289f66ebea981b13438bc636269da9df5e1b96fea0dbf9",
+      "bytes": 645
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: magicuiMeteorsHero），客户端组件（'use client'，随机位置依赖 window），经 Pages layout 字段与 RenderBlocks 注册后渲染；动画关键帧由组件内嵌 <style> 自带。",
+    "dependencies": [
+      "payload",
+      "@/utilities/ui（模板自带）",
+      "react hooks（客户端组件）"
+    ],
+    "registration": {
+      "slug": "magicuiMeteorsHero",
+      "configExport": "MagicuiMeteorsHero",
+      "componentExport": "MagicuiMeteorsHeroBlock",
+      "blockDir": "MagicuiMeteorsHero"
+    }
+  },
+  "adaptations": [
+    "上游 Meteors 是纯动效包装组件（自身无内容），本条目将其嵌入深色首屏块：标题/说明/按钮字段与居中版式为本条目编排（非上游内容），流星生成逻辑（useEffect 随机位置、角度 215°、延迟 0.2–1.2s、时长 2–10s）与上游逐项一致。",
+    "上游的 animate-meteor 工具类依赖消费方 Tailwind 主题中的关键帧定义，官网模板无此定义；改为组件内嵌 <style> 提供等效 @keyframes（siteatlas-meteor），保持条目自包含。",
+    "流星数量由上游 number prop 改为块字段 meteorCount（0–60，默认 20）；minDelay/maxDelay/minDuration/maxDuration/angle 未开放为字段，取上游默认值。",
+    "保留 'use client'（与上游一致）；上游从 @/lib/utils 导入 cn，本条目改用官网模板的 @/utilities/ui；config.ts 为转换时新编的 Payload 块配置，字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 2ef6969 的仓库 LICENSE.md 原文核实为 MIT（Copyright (c) Magic UI）；四个目标文件的 import 已逐个核对（marquee/avatar-circles/meteors 仅依赖 react + cn 工具；bento-grid 另依赖 @radix-ui/react-icons 与 @/components/ui/button，前者已按 adaptations 替换为 lucide-react、后者与官网模板 Button API 核对一致）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

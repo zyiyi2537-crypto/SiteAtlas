@@ -1,0 +1,91 @@
+{
+  "id": "hyperui--hero",
+  "name": "HyperuiHero",
+  "kind": "hero",
+  "purpose": "分栏首屏（HyperUI）：左侧大标题 + 说明 + 单按钮，右侧整幅图片，浅色极简版式，适合中小企业官网首页首屏。",
+  "styles": [
+    "minimal",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "markmead/hyperui",
+    "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+    "path": "public/examples/marketing/sections/5.html",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "首屏大标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "标题下说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "link",
+      "type": "group",
+      "required": false,
+      "description": "行动按钮（label + href）",
+      "range": "可空；label 与 href 齐全才渲染"
+    },
+    {
+      "name": "image",
+      "type": "upload",
+      "required": false,
+      "description": "右侧整幅图片",
+      "range": "Media 集合资源，可空"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/HyperuiHero/Component.tsx",
+      "upstreamPath": "public/examples/marketing/sections/5.html",
+      "sha256": "1ccc00a4c5ac0c5607faeca1b0e068200e6887bcca7e85c16000c8d8070a22b6",
+      "bytes": 2001
+    },
+    {
+      "targetPath": "src/blocks/HyperuiHero/config.ts",
+      "upstreamPath": "public/examples/marketing/sections/5.html",
+      "sha256": "de55853fe5033486a468df5490298e8cb7058d466b3ef393adc165d0323a3b3a",
+      "bytes": 583
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: hyperuiHero），经 Pages layout 字段与 RenderBlocks 注册后渲染；类名均为标准 Tailwind 工具类，官网模板的 Tailwind v4 构建可直接生成。",
+    "dependencies": [
+      "payload",
+      "@/components/Media（模板自带）",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "hyperuiHero",
+      "configExport": "HyperuiHero",
+      "componentExport": "HyperuiHeroBlock",
+      "blockDir": "HyperuiHero"
+    }
+  },
+  "adaptations": [
+    "整页区块示例按 section 提取：仅取 sections/5.html 的 <section>，示例页其余部分未收录。",
+    "HTML → JSX 转换（class → className），原文案改为块字段参数（见 parameters），示例文案不入库。",
+    "静态远程 <img>（Unsplash）改为官网模板的 Media 组件（upload 字段驱动）。",
+    "config.ts 为转换时新编的 Payload 块配置（上游为静态 HTML、无 CMS 配置），字段形状与 Component 的 Props 逐项一致。",
+    "上游另有同编号的深色变体文件（5-dark.html），本条目以浅色版为准，未合并深色类名。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 01d8d6d 的仓库 LICENSE 原文核实为 MIT（Copyright (c) Mark Mead）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

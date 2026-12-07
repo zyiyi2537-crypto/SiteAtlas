@@ -1,0 +1,117 @@
+{
+  "id": "hyperui--code-hero",
+  "name": "HyperuiCodeHero",
+  "kind": "hero",
+  "purpose": "开发者向首屏（HyperUI）：眉题 + 大标题 + 双按钮 + 安装命令条 + 深色代码面板，适合科技、软件、API 类客户官网首屏。",
+  "styles": [
+    "tech",
+    "minimal"
+  ],
+  "source": {
+    "repository": "markmead/hyperui",
+    "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+    "path": "public/examples/marketing/sections/6.html",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "eyebrow",
+      "type": "text",
+      "required": false,
+      "description": "标题上方小字眉题",
+      "range": "短文本，可空"
+    },
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "首屏大标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "标题下说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "primaryLink",
+      "type": "group",
+      "required": false,
+      "description": "主按钮（label + href）",
+      "range": "可空；label 与 href 齐全才渲染"
+    },
+    {
+      "name": "secondaryLink",
+      "type": "group",
+      "required": false,
+      "description": "次按钮（label + href）",
+      "range": "可空；label 与 href 齐全才渲染"
+    },
+    {
+      "name": "installCommand",
+      "type": "text",
+      "required": false,
+      "description": "安装命令条内容（不含 $ 前缀）",
+      "range": "单行命令文本，可空"
+    },
+    {
+      "name": "codeLabel",
+      "type": "text",
+      "required": false,
+      "description": "代码面板顶部标签（如 Node）",
+      "range": "短文本，可空"
+    },
+    {
+      "name": "codeSample",
+      "type": "textarea",
+      "required": false,
+      "description": "代码面板示例代码（纯文本，无语法高亮）",
+      "range": "多行代码文本，可空"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/HyperuiCodeHero/Component.tsx",
+      "upstreamPath": "public/examples/marketing/sections/6.html",
+      "sha256": "123bbb60b6f3f95e392eabc826ef691a13ba2910d140655ece17a7794914a67d",
+      "bytes": 4212
+    },
+    {
+      "targetPath": "src/blocks/HyperuiCodeHero/config.ts",
+      "upstreamPath": "public/examples/marketing/sections/6.html",
+      "sha256": "e5603f85a0b0135577fc6f64ee15040dc3ca25eb820b840b30125cfc1c57e27e",
+      "bytes": 934
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: hyperuiCodeHero），经 Pages layout 字段与 RenderBlocks 注册后渲染；类名均为标准 Tailwind 工具类，官网模板的 Tailwind v4 构建可直接生成。",
+    "dependencies": [
+      "payload",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "hyperuiCodeHero",
+      "configExport": "HyperuiCodeHero",
+      "componentExport": "HyperuiCodeHeroBlock",
+      "blockDir": "HyperuiCodeHero"
+    }
+  },
+  "adaptations": [
+    "整页区块示例按 section 提取：仅取 sections/6.html 的 <section> 版式，页尾的标签页/复制脚本未收录。",
+    "HTML → JSX 转换（class → className、SVG 属性驼峰化），原文案改为块字段参数（见 parameters），示例文案不入库。",
+    "上游的三语言标签页（Node/Python/cURL）与复制到剪贴板均为客户端脚本驱动，本条目未移植：代码示例合并为单个纯文本 codeSample 字段、无语法高亮，标签条简化为 codeLabel 静态标签，安装命令条的复制按钮已剔除。",
+    "config.ts 为转换时新编的 Payload 块配置（上游为静态 HTML、无 CMS 配置），字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 01d8d6d 的仓库 LICENSE 原文核实为 MIT（Copyright (c) Mark Mead）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

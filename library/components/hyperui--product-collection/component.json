@@ -1,0 +1,84 @@
+{
+  "id": "hyperui--product-collection",
+  "name": "HyperuiProductCollection",
+  "kind": "product-collection",
+  "purpose": "产品集合网格（HyperUI）：标题 + 说明 + 四列产品卡（图、名称、价格），适合零售与消费品牌的产品展示区。",
+  "styles": [
+    "retail-lively",
+    "minimal"
+  ],
+  "source": {
+    "repository": "markmead/hyperui",
+    "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+    "path": "public/examples/marketing/product-collections/1.html",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "集合标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "标题下说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "products",
+      "type": "array",
+      "required": true,
+      "description": "产品组（name + price + image + href 子字段）",
+      "range": "至少 1 个；href 可空（空则不渲染为链接）"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/HyperuiProductCollection/Component.tsx",
+      "upstreamPath": "public/examples/marketing/product-collections/1.html",
+      "sha256": "bbcec32b401686daec55100f773c15ef8142874e8cecca76f62e1274b785c986",
+      "bytes": 2847
+    },
+    {
+      "targetPath": "src/blocks/HyperuiProductCollection/config.ts",
+      "upstreamPath": "public/examples/marketing/product-collections/1.html",
+      "sha256": "e75821fbb3e66f7efcd14805792280a06de221da2cd54f9ea860bf7afa2aa4a7",
+      "bytes": 757
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: hyperuiProductCollection），经 Pages layout 字段与 RenderBlocks 注册后渲染；类名均为标准 Tailwind 工具类，官网模板的 Tailwind v4 构建可直接生成。",
+    "dependencies": [
+      "payload",
+      "@/components/Media（模板自带）",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "hyperuiProductCollection",
+      "configExport": "HyperuiProductCollection",
+      "componentExport": "HyperuiProductCollectionBlock",
+      "blockDir": "HyperuiProductCollection"
+    }
+  },
+  "adaptations": [
+    "整页区块示例按 section 提取：仅取 product-collections/1.html 的 <section>，示例页其余部分未收录。",
+    "重复的产品卡参数化为 products 数组（name/price/image/href），示例产品不入库。",
+    "静态远程 <img>（Unsplash）改为官网模板的 Media 组件（upload 字段驱动）。",
+    "上游卡片为固定 # 链接，本条目 href 改为可选字段：为空时卡片渲染为非链接容器。",
+    "config.ts 为转换时新编的 Payload 块配置（上游为静态 HTML、无 CMS 配置），字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 01d8d6d 的仓库 LICENSE 原文核实为 MIT（Copyright (c) Mark Mead）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

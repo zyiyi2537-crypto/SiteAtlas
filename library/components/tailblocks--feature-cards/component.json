@@ -1,0 +1,68 @@
+{
+  "id": "tailblocks--feature-cards",
+  "name": "TailblocksFeatureCards",
+  "kind": "feature",
+  "purpose": "双列特性卡（Tailblocks）：每卡圆形图标徽 + 标题 + 说明 + 可选链接，两列排布，适合服务/功能介绍区。",
+  "styles": [
+    "minimal",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "mertJF/tailblocks",
+    "commit": "34943e63da6a2d45a55a076ea18312a1c1098957",
+    "path": "src/blocks/feature/light/d.js",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "features",
+      "type": "array",
+      "required": true,
+      "description": "特性卡组（title + description + icon + link 子字段）",
+      "range": "1–4 张；icon 取 activity / user；link 可空（label 与 href 齐全才渲染）"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/TailblocksFeatureCards/Component.tsx",
+      "upstreamPath": "src/blocks/feature/light/d.js",
+      "sha256": "ef05d566050604483bad6bcca911cc03cf547d48e3c6af7dd22c5d490c04537b",
+      "bytes": 3961
+    },
+    {
+      "targetPath": "src/blocks/TailblocksFeatureCards/config.ts",
+      "upstreamPath": "src/blocks/feature/light/d.js",
+      "sha256": "5620f0e76461a2db795d4fb9a9e47801bde1a13af9d44395f4740f7699be38a8",
+      "bytes": 925
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: tailblocksFeatureCards），经 Pages layout 字段与 RenderBlocks 注册后渲染；类名已按 Tailwind v4 检查，官网模板的 v4 构建可直接生成。",
+    "dependencies": [
+      "payload",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "tailblocksFeatureCards",
+      "configExport": "TailblocksFeatureCards",
+      "componentExport": "TailblocksFeatureCardsBlock",
+      "blockDir": "TailblocksFeatureCards"
+    }
+  },
+  "adaptations": [
+    "上游两张硬编码卡片参数化为 features 数组（1–4 张，两列排布与上游一致），示例文案不入库。",
+    "Tailwind v2 → v4 渲染检查：border-opacity-50 在 v4 已移除，改为 border-gray-200/50；flex-shrink-0 → shrink-0、flex-grow → grow（v4 改名）；自定义类 body-font / title-font 来自 tailblocks 自有样式表，已剔除；动态类 bg-${theme}-100 / text-${theme}-500 按上游默认 theme=indigo 内联为静态类 bg-indigo-100 / text-indigo-500。",
+    "两枚上游内联 SVG 图标（activity、user）逐字保留，改为 icon 选择字段切换；卡片链接由上游的空 href <a> 改为 link 字段驱动（齐全才渲染）。",
+    "config.ts 为转换时新编的 Payload 块配置（上游为纯 React 组件、无 CMS 配置），字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 34943e6 的仓库 LICENSE 原文核实为 MIT（Copyright (c) 2020 Mert Cukuren）；三个目标块已逐个做 Tailwind v2 → v4 类名渲染检查（改名/移除/动态类内联逐条记录于 adaptations）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

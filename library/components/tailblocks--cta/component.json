@@ -1,0 +1,75 @@
+{
+  "id": "tailblocks--cta",
+  "name": "TailblocksCta",
+  "kind": "cta",
+  "purpose": "单行行动号召（Tailblocks）：一行标题 + 右侧按钮，极简紧凑，适合页面中段或末尾的轻量转化区块。",
+  "styles": [
+    "minimal",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "mertJF/tailblocks",
+    "commit": "34943e63da6a2d45a55a076ea18312a1c1098957",
+    "path": "src/blocks/cta/light/a.js",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "行动号召标题",
+      "range": "短文本"
+    },
+    {
+      "name": "link",
+      "type": "group",
+      "required": false,
+      "description": "按钮（label + href）",
+      "range": "可空；label 与 href 齐全才渲染"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/TailblocksCta/Component.tsx",
+      "upstreamPath": "src/blocks/cta/light/a.js",
+      "sha256": "73becb112f116c093dcebc0c859d1a9575cf5a00427bc086d581bb58c73e2530",
+      "bytes": 1775
+    },
+    {
+      "targetPath": "src/blocks/TailblocksCta/config.ts",
+      "upstreamPath": "src/blocks/cta/light/a.js",
+      "sha256": "04cc6d1069b31d4a94c1b2457e6d235cb9e39b18fc754b032f51882acbb105d8",
+      "bytes": 444
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: tailblocksCta），经 Pages layout 字段与 RenderBlocks 注册后渲染；类名已按 Tailwind v4 检查，官网模板的 v4 构建可直接生成。",
+    "dependencies": [
+      "payload",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "tailblocksCta",
+      "configExport": "TailblocksCta",
+      "componentExport": "TailblocksCtaBlock",
+      "blockDir": "TailblocksCta"
+    }
+  },
+  "adaptations": [
+    "Tailwind v2 → v4 渲染检查：flex-shrink-0 → shrink-0、flex-grow → grow（v4 改名，本块标题区已按 grow 写入）；自定义类 body-font / title-font 来自 tailblocks 自有样式表，已剔除；动态类 bg-${theme}-500 / hover:bg-${theme}-600 按上游默认 theme=indigo 内联为静态类 bg-indigo-600 / hover:bg-indigo-700。",
+    "上游标题为 <h1>，块级组件不应承担页面主标题，改为 <h2>。",
+    "<button> 改为链接（link 字段驱动）；PropTypes/defaultProps 机制改为块字段与 TS Props；示例文案不入库。",
+    "config.ts 为转换时新编的 Payload 块配置（上游为纯 React 组件、无 CMS 配置），字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 34943e6 的仓库 LICENSE 原文核实为 MIT（Copyright (c) 2020 Mert Cukuren）；三个目标块已逐个做 Tailwind v2 → v4 类名渲染检查（改名/移除/动态类内联逐条记录于 adaptations）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

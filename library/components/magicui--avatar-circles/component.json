@@ -1,0 +1,77 @@
+{
+  "id": "magicui--avatar-circles",
+  "name": "MagicuiAvatarCircles",
+  "kind": "social-proof",
+  "purpose": "头像叠排（MagicUI）：一排圆形头像互相叠压，尾部可带「+N」人数徽标，适合社会证明（用户数、团队、社区规模）场景。",
+  "styles": [
+    "tech",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "magicuidesign/magicui",
+    "commit": "2ef6969696aa8ddea19dbaf9a77536285e318694",
+    "path": "apps/www/registry/magicui/avatar-circles.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "avatars",
+      "type": "array",
+      "required": true,
+      "description": "头像组（image + profileUrl 子字段）",
+      "range": "至少 1 个；profileUrl 可空（空则不带链接）"
+    },
+    {
+      "name": "numPeople",
+      "type": "number",
+      "required": false,
+      "description": "尾部「+N」徽标人数",
+      "range": "≥ 0；0 或空不渲染"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/MagicuiAvatarCircles/Component.tsx",
+      "upstreamPath": "apps/www/registry/magicui/avatar-circles.tsx",
+      "sha256": "761b23ee9d9bd5689ffb083a2a4b25b6073fb89e806e946df1abb0c79926e176",
+      "bytes": 2079
+    },
+    {
+      "targetPath": "src/blocks/MagicuiAvatarCircles/config.ts",
+      "upstreamPath": "apps/www/registry/magicui/avatar-circles.tsx",
+      "sha256": "e53de60339ba7eccb4362aedfeefad1c4be96140cfde85e0f0fa40de7922339a",
+      "bytes": 607
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: magicuiAvatarCircles），经 Pages layout 字段与 RenderBlocks 注册后渲染；头像经官网模板 Media 组件输出。",
+    "dependencies": [
+      "payload",
+      "@/components/Media（模板自带）",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "magicuiAvatarCircles",
+      "configExport": "MagicuiAvatarCircles",
+      "componentExport": "MagicuiAvatarCirclesBlock",
+      "blockDir": "MagicuiAvatarCircles"
+    }
+  },
+  "adaptations": [
+    "上游头像为远程图片 URL，本条目改为 Payload Media 上传字段，经官网模板 Media 组件渲染（htmlElement 置空以保持叠排布局）。",
+    "上游声明 'use client' 但未使用任何客户端 API，本条目按服务端组件渲染，去掉该声明。",
+    "上游 profileUrl 为必填，本条目放宽为可选：为空时头像不带链接（渲染为 span）。",
+    "上游的 +N 徽标为 <a href=''> 空链接，本条目改为非链接 span。",
+    "上游从 @/lib/utils 导入 cn，本条目改用官网模板的 @/utilities/ui；config.ts 为转换时新编的 Payload 块配置，字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 2ef6969 的仓库 LICENSE.md 原文核实为 MIT（Copyright (c) Magic UI）；四个目标文件的 import 已逐个核对（marquee/avatar-circles/meteors 仅依赖 react + cn 工具；bento-grid 另依赖 @radix-ui/react-icons 与 @/components/ui/button，前者已按 adaptations 替换为 lucide-react、后者与官网模板 Button API 核对一致）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

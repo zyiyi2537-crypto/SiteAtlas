@@ -1,0 +1,72 @@
+{
+  "id": "magicui--bento-grid",
+  "name": "MagicuiBentoGrid",
+  "kind": "feature-grid",
+  "purpose": "便当盒特性网格（MagicUI）：大小不一的卡片拼贴展示产品特性，每卡带图标、标题、说明、可选背景图与链接，适合科技产品的功能展示区。",
+  "styles": [
+    "tech",
+    "minimal"
+  ],
+  "source": {
+    "repository": "magicuidesign/magicui",
+    "commit": "2ef6969696aa8ddea19dbaf9a77536285e318694",
+    "path": "apps/www/registry/magicui/bento-grid.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "features",
+      "type": "array",
+      "required": true,
+      "description": "特性卡组（name + description + icon + image + href + cta + span 子字段）",
+      "range": "1–5 张；icon 取 bell / calendar / file-text / globe / share-2；span 取 standard（1 列）/ wide（2 列）；href 与 cta 齐全才渲染链接"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/MagicuiBentoGrid/Component.tsx",
+      "upstreamPath": "apps/www/registry/magicui/bento-grid.tsx",
+      "sha256": "a6f8da4aabda6dc409ebf514c70c97d377b566ba5fddf0cbddcc51f0678cefab",
+      "bytes": 4585
+    },
+    {
+      "targetPath": "src/blocks/MagicuiBentoGrid/config.ts",
+      "upstreamPath": "apps/www/registry/magicui/bento-grid.tsx",
+      "sha256": "4855ec4b3d16849fffd6fbe1d17504b2628fe463664aee3f56404d9db0f914ed",
+      "bytes": 1310
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: magicuiBentoGrid），经 Pages layout 字段与 RenderBlocks 注册后渲染；链接按钮复用官网模板 @/components/ui/button，图标用模板已有的 lucide-react。",
+    "dependencies": [
+      "payload",
+      "lucide-react（模板自带）",
+      "@/components/ui/button（模板自带）",
+      "@/components/Media（模板自带）",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "magicuiBentoGrid",
+      "configExport": "MagicuiBentoGrid",
+      "componentExport": "MagicuiBentoGridBlock",
+      "blockDir": "MagicuiBentoGrid"
+    }
+  },
+  "adaptations": [
+    "上游 BentoGrid/BentoCard 以 props 组合（Icon 组件 prop、ReactNode background），本条目特化为 Payload 块：卡片改为 CMS 特性数组字段。",
+    "图标：上游链接箭头用 @radix-ui/react-icons 的 ArrowRightIcon、卡片 Icon 为组件 prop；@radix-ui/react-icons 不在官网模板依赖集内，改为模板已有的 lucide-react——箭头用 ArrowRight，卡片图标改为 icon 选择字段（bell/calendar/file-text/globe/share-2）映射 lucide 图标。",
+    "背景：上游 background 为任意 ReactNode，本条目改为可选 Media 图片层（绝对定位、低透明度呈现）。",
+    "CTA：上游有移动端常显 + 桌面端 hover 浮现两套重复容器，本条目合并为一套常显行，随之去掉内容区的 hover 上移动效；Button 用法（variant 'link' / size 'sm' / asChild）已与官网模板 @/components/ui/button 的 API 逐项核对一致，未改。",
+    "上游从 @/lib/utils 导入 cn，本条目改用官网模板的 @/utilities/ui；config.ts 为转换时新编的 Payload 块配置，字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 2ef6969 的仓库 LICENSE.md 原文核实为 MIT（Copyright (c) Magic UI）；四个目标文件的 import 已逐个核对（marquee/avatar-circles/meteors 仅依赖 react + cn 工具；bento-grid 另依赖 @radix-ui/react-icons 与 @/components/ui/button，前者已按 adaptations 替换为 lucide-react、后者与官网模板 Button API 核对一致）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

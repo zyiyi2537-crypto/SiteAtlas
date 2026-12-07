@@ -1,0 +1,68 @@
+{
+  "id": "hyperui--faq",
+  "name": "HyperuiFaq",
+  "kind": "faq",
+  "purpose": "常见问题折叠列表（HyperUI）：原生 details 披露条目 + 箭头图标，零 JavaScript，适合官网 FAQ 区。",
+  "styles": [
+    "minimal",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "markmead/hyperui",
+    "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+    "path": "public/examples/marketing/faqs/1.html",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "items",
+      "type": "array",
+      "required": true,
+      "description": "问答条目组（question + answer 子字段）",
+      "range": "至少 1 条；首条默认展开"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/HyperuiFaq/Component.tsx",
+      "upstreamPath": "public/examples/marketing/faqs/1.html",
+      "sha256": "d9281a4674d28f47e170fd6cbed646fb3327935739e00d5ea95abc1bd61e0223",
+      "bytes": 2059
+    },
+    {
+      "targetPath": "src/blocks/HyperuiFaq/config.ts",
+      "upstreamPath": "public/examples/marketing/faqs/1.html",
+      "sha256": "118c1e64dc35d86a8331a28b0bc25a505247188918269ff485fc3d54530fdea8",
+      "bytes": 436
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: hyperuiFaq），经 Pages layout 字段与 RenderBlocks 注册后渲染；条目为原生 <details> 披露，无客户端脚本依赖。",
+    "dependencies": [
+      "payload",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "hyperuiFaq",
+      "configExport": "HyperuiFaq",
+      "componentExport": "HyperuiFaqBlock",
+      "blockDir": "HyperuiFaq"
+    }
+  },
+  "adaptations": [
+    "上游根节点为页面级 <div>（无 section 包裹），转换时补 <section> + 容器层以符合块的页面语义，条目版式与类名保持上游原样。",
+    "重复的 <details> 条目参数化为 items 数组（question + answer），首条默认展开与上游一致。",
+    "HTML → JSX 转换（class → className、SVG 属性驼峰化），示例问答不入库。",
+    "config.ts 为转换时新编的 Payload 块配置（上游为静态 HTML、无 CMS 配置），字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 01d8d6d 的仓库 LICENSE 原文核实为 MIT（Copyright (c) Mark Mead）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}

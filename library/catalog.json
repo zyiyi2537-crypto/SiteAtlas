@@ -270,6 +270,148 @@
       ],
       "license": "MIT",
       "source": "themesberg/landwind@f8be851cc8b4b44ff9d7911af88c"
+    },
+    {
+      "id": "hyperui--hero",
+      "name": "HyperuiHero",
+      "kind": "hero",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380"
+    },
+    {
+      "id": "hyperui--code-hero",
+      "name": "HyperuiCodeHero",
+      "kind": "hero",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380"
+    },
+    {
+      "id": "hyperui--cta",
+      "name": "HyperuiCta",
+      "kind": "cta",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380"
+    },
+    {
+      "id": "hyperui--faq",
+      "name": "HyperuiFaq",
+      "kind": "faq",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380"
+    },
+    {
+      "id": "hyperui--product-collection",
+      "name": "HyperuiProductCollection",
+      "kind": "product-collection",
+      "styles": [
+        "retail-lively",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380"
+    },
+    {
+      "id": "hyperui--footer",
+      "name": "HyperuiFooter",
+      "kind": "footer",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380"
+    },
+    {
+      "id": "magicui--marquee",
+      "name": "MagicuiMarquee",
+      "kind": "marquee",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "magicuidesign/magicui@2ef6969696aa8ddea19dbaf9a77536285e318694"
+    },
+    {
+      "id": "magicui--avatar-circles",
+      "name": "MagicuiAvatarCircles",
+      "kind": "social-proof",
+      "styles": [
+        "tech",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "magicuidesign/magicui@2ef6969696aa8ddea19dbaf9a77536285e318694"
+    },
+    {
+      "id": "magicui--meteors-hero",
+      "name": "MagicuiMeteorsHero",
+      "kind": "hero",
+      "styles": [
+        "tech"
+      ],
+      "license": "MIT",
+      "source": "magicuidesign/magicui@2ef6969696aa8ddea19dbaf9a77536285e318694"
+    },
+    {
+      "id": "magicui--bento-grid",
+      "name": "MagicuiBentoGrid",
+      "kind": "feature-grid",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "magicuidesign/magicui@2ef6969696aa8ddea19dbaf9a77536285e318694"
+    },
+    {
+      "id": "tailblocks--hero",
+      "name": "TailblocksHero",
+      "kind": "hero",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "mertJF/tailblocks@34943e63da6a2d45a55a076ea18312a1c1098957"
+    },
+    {
+      "id": "tailblocks--feature-cards",
+      "name": "TailblocksFeatureCards",
+      "kind": "feature",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "mertJF/tailblocks@34943e63da6a2d45a55a076ea18312a1c1098957"
+    },
+    {
+      "id": "tailblocks--cta",
+      "name": "TailblocksCta",
+      "kind": "cta",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "mertJF/tailblocks@34943e63da6a2d45a55a076ea18312a1c1098957"
     }
   ]
 }

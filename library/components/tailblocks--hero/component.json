@@ -1,0 +1,98 @@
+{
+  "id": "tailblocks--hero",
+  "name": "TailblocksHero",
+  "kind": "hero",
+  "purpose": "经典左右分栏首屏（Tailblocks）：左标题 + 说明 + 双按钮，右图片，通用商务版式，适合中小企业官网首页首屏。",
+  "styles": [
+    "minimal",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "mertJF/tailblocks",
+    "commit": "34943e63da6a2d45a55a076ea18312a1c1098957",
+    "path": "src/blocks/hero/light/a.js",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "首屏大标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "标题下说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "primaryLink",
+      "type": "group",
+      "required": false,
+      "description": "主按钮（label + href）",
+      "range": "可空；label 与 href 齐全才渲染"
+    },
+    {
+      "name": "secondaryLink",
+      "type": "group",
+      "required": false,
+      "description": "次按钮（label + href）",
+      "range": "可空；label 与 href 齐全才渲染"
+    },
+    {
+      "name": "image",
+      "type": "upload",
+      "required": false,
+      "description": "右侧图片",
+      "range": "Media 集合资源，可空"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/TailblocksHero/Component.tsx",
+      "upstreamPath": "src/blocks/hero/light/a.js",
+      "sha256": "58cada8d325beaf309eee63e9816cd7a8a2b78d8d3458c3f489c7f2acd7dd3a8",
+      "bytes": 2915
+    },
+    {
+      "targetPath": "src/blocks/TailblocksHero/config.ts",
+      "upstreamPath": "src/blocks/hero/light/a.js",
+      "sha256": "32fb79e66f71a106cdbdac961af9680963b3aa81973b5db1da5e5cd8bbdb44a4",
+      "bytes": 771
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: tailblocksHero），经 Pages layout 字段与 RenderBlocks 注册后渲染；类名已按 Tailwind v4 检查，官网模板的 v4 构建可直接生成。",
+    "dependencies": [
+      "payload",
+      "@/components/Media（模板自带）",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "tailblocksHero",
+      "configExport": "TailblocksHero",
+      "componentExport": "TailblocksHeroBlock",
+      "blockDir": "TailblocksHero"
+    }
+  },
+  "adaptations": [
+    "Tailwind v2 → v4 渲染检查：上游自定义类 body-font / title-font 来自 tailblocks 自有样式表、非 Tailwind 工具类，已剔除；动态类名 bg-${theme}-500 / hover:bg-${theme}-600 在 Tailwind 静态抽取下不会生成 CSS，按上游默认 theme=indigo 内联为静态类 bg-indigo-600 / hover:bg-indigo-700（次按钮灰色类保持原样）。",
+    "上游标题中的 <br className='hidden lg:inline-block' /> 断行标记随文案参数化一并去掉，heading 为单个文本字段。",
+    "<button> 改为链接（link 字段驱动）；占位图 dummyimage.com 改为官网模板的 Media 组件（upload 字段驱动）；PropTypes/defaultProps 机制改为块字段与 TS Props。",
+    "v4 改名项已核对：flex-grow 在 v4 已改名为 grow，组件中已按 lg:grow 写入；container 类由官网模板 globals.css 自带工具层提供，与上游用法一致。",
+    "config.ts 为转换时新编的 Payload 块配置（上游为纯 React 组件、无 CMS 配置），字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 34943e6 的仓库 LICENSE 原文核实为 MIT（Copyright (c) 2020 Mert Cukuren）；三个目标块已逐个做 Tailwind v2 → v4 类名渲染检查（改名/移除/动态类内联逐条记录于 adaptations）；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}
