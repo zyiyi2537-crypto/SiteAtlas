@@ -9,6 +9,8 @@ regenerate with: node -e 'import("./src/component-library.js").then(async (m) =>
 - `ducksss--logo-cloud-grid` — LogoCloudGrid · Ducksss/payload-components @ fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba · MIT · payload-components/source/blocks/LogoCloudGrid/Component.tsx · styles: business-steady, traditional, minimal
 - `ducksss--stats-grid` — StatsGrid · Ducksss/payload-components @ fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba · MIT · payload-components/source/blocks/StatsGrid/Component.tsx · styles: business-steady, traditional, tech
 - `ducksss--testimonials-grid` — TestimonialsGrid · Ducksss/payload-components @ fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba · MIT · payload-components/source/blocks/TestimonialsGrid/Component.tsx · styles: business-steady, retail-lively
+- `landwind--feature-list` — LandwindFeatureList · themesberg/landwind @ f8be851cc8b4b44ff9d842ca8f5149d7911af88c · MIT · index.html#feature-section · styles: traditional, business-steady
+- `landwind--hero` — LandwindHero · themesberg/landwind @ f8be851cc8b4b44ff9d842ca8f5149d7911af88c · MIT · index.html#hero-section · styles: traditional, business-steady
 - `payload-ecommerce--carousel` — CarouselBlock · payloadcms/payload @ 31ba7ee8271998ad7aa8963111764cbacf37b157 · MIT · templates/ecommerce/src/blocks/Carousel/Component.tsx · styles: retail-lively
 - `payload-ecommerce--three-item-grid` — ThreeItemGridBlock · payloadcms/payload @ 31ba7ee8271998ad7aa8963111764cbacf37b157 · MIT · templates/ecommerce/src/blocks/ThreeItemGrid/Component.tsx · styles: retail-lively
 - `payload-website--archive-block` — ArchiveBlock · payloadcms/payload @ 31ba7ee8271998ad7aa8963111764cbacf37b157 · MIT · templates/website/src/blocks/ArchiveBlock/Component.tsx · styles: business-steady, minimal

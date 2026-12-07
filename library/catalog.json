@@ -248,6 +248,28 @@
       ],
       "license": "MIT",
       "source": "Ducksss/payload-components@fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba"
+    },
+    {
+      "id": "landwind--hero",
+      "name": "LandwindHero",
+      "kind": "hero",
+      "styles": [
+        "traditional",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "themesberg/landwind@f8be851cc8b4b44ff9d842ca8f5149d7911af88c"
+    },
+    {
+      "id": "landwind--feature-list",
+      "name": "LandwindFeatureList",
+      "kind": "feature-list",
+      "styles": [
+        "traditional",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "themesberg/landwind@f8be851cc8b4b44ff9d7911af88c"
     }
   ]
 }

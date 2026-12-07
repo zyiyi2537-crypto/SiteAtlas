@@ -102,7 +102,7 @@ jobs:
       - name: Generate the library-bound candidate and bind it into the website tree
         run: |
           set +e
-          node ci/component-library-candidate.mjs --payload-root payload-source --report "$GITHUB_WORKSPACE/component-library-binding-report.json" --blocks "${{ vars.COMPONENT_LIBRARY_BLOCKS || 'CallToAction,Content,MediaBlock,FaqGrid,StatsGrid,TestimonialsGrid,LogoCloudGrid' }}" > candidate.log 2>&1
+          node ci/component-library-candidate.mjs --payload-root payload-source --report "$GITHUB_WORKSPACE/component-library-binding-report.json" --blocks "${{ vars.COMPONENT_LIBRARY_BLOCKS || 'CallToAction,Content,MediaBlock,FaqGrid,StatsGrid,TestimonialsGrid,LogoCloudGrid,LandwindHero,LandwindFeatureList' }}" > candidate.log 2>&1
           code=$?
           cat candidate.log
           if [ -f component-library-binding-report.json ]; then

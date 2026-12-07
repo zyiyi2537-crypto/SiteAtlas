@@ -1,0 +1,104 @@
+{
+  "id": "landwind--feature-list",
+  "name": "LandwindFeatureList",
+  "kind": "feature-list",
+  "purpose": "特性清单区（Landwind）：标题 + 说明 + 对勾清单 + 配图（可左右互换），适合传统行业介绍产品能力与服务条目。",
+  "styles": [
+    "traditional",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "themesberg/landwind",
+    "commit": "f8be851cc8b4b44ff9d842ca8f5149d7911af88c",
+    "path": "index.html#feature-section",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "区块标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "标题下说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "items",
+      "type": "array",
+      "required": false,
+      "description": "对勾清单条目（text）",
+      "range": "至少 1 条（填写时）"
+    },
+    {
+      "name": "footnote",
+      "type": "textarea",
+      "required": false,
+      "description": "清单下方补充说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "image",
+      "type": "upload",
+      "required": false,
+      "description": "配图（大屏显示）",
+      "range": "Media 集合资源，可空"
+    },
+    {
+      "name": "imagePosition",
+      "type": "select",
+      "required": false,
+      "description": "配图位置",
+      "range": "right（默认） | left"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/LandwindFeatureList/Component.tsx",
+      "upstreamPath": "index.html#feature-section",
+      "sha256": "7e44d02a6945c45d608527f19cb56401d3e79bdf9eca4760ac106fa12ed24c1d",
+      "bytes": 2992
+    },
+    {
+      "targetPath": "src/blocks/LandwindFeatureList/config.ts",
+      "upstreamPath": "index.html#feature-section",
+      "sha256": "ec4c2cc1ac53a35ed910345d1e73f58c96e9090b85dc502bc6031e9c3435b440",
+      "bytes": 916
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "Payload layout 块（slug: landwindFeatureList），经 Pages layout 字段与 RenderBlocks 注册后渲染；类名均为标准 Tailwind 工具类，官网模板的 Tailwind 构建可直接生成。",
+    "dependencies": [
+      "payload",
+      "@/components/Media（模板自带）",
+      "@/utilities/ui（模板自带）"
+    ],
+    "registration": {
+      "slug": "landwindFeatureList",
+      "configExport": "LandwindFeatureList",
+      "componentExport": "LandwindFeatureListBlock",
+      "blockDir": "LandwindFeatureList"
+    }
+  },
+  "adaptations": [
+    "整页静态 HTML 模板按区块切分：仅取 index.html 对应 section，其余页面部分未收录。",
+    "HTML → JSX 转换（class → className、SVG 属性驼峰化），原文案改为块字段参数（见 parameters），示例文案不入库。",
+    "静态 <img> 改为官网模板的 Media 组件（upload 字段驱动）；首屏区块的第三方品牌 SVG 图标（GitHub/Figma）已剔除，按钮只保留文本链接。",
+    "config.ts 为转换时新编的 Payload 块配置（上游为静态 HTML、无 CMS 配置），字段形状与 Component 的 Props 逐项一致。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "component-library-milestone",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-07",
+    "evidence": "许可证以固定 commit 的仓库 LICENSE 原文核实为 MIT；转换后的块在固定官网模板工程内经 component-library-build 工作流注册并整站构建验证。"
+  },
+  "preview": "preview.md"
+}
