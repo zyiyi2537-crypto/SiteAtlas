@@ -2,14 +2,33 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "services/telemetry-service"))
-from app.brand_mentions import validate_mentions
+
+def _ensure_telemetry_app():
+    """Register the telemetry-service `app` package under the unique name
+    `telemetry_app` (same loader as tools/geo_record.py). browser-service
+    and telemetry-service both ship a top-level `app` package; in a
+    shared process the bare name binds to whichever is imported first,
+    which broke this module's imports. Loaded code is identical."""
+    if "telemetry_app" not in sys.modules:
+        app_dir = Path(__file__).resolve().parents[1] / "services" / "telemetry-service" / "app"
+        spec = importlib.util.spec_from_file_location(
+            "telemetry_app", app_dir / "__init__.py", submodule_search_locations=[str(app_dir)]
+        )
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["telemetry_app"] = module
+        spec.loader.exec_module(module)
+
+
+_ensure_telemetry_app()
+
+from telemetry_app.brand_mentions import validate_mentions  # noqa: E402
 
 try:
     from .model_client import chat_content

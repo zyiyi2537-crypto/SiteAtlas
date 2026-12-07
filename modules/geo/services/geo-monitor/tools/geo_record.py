@@ -10,6 +10,7 @@ import argparse
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 import html
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -26,7 +27,27 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "services" / "telemetry-service"))
 sys.path.insert(0, str(ROOT / "services" / "telemetry-service" / "app"))
 
-from app.qualified_report import build_report  # noqa: E402
+
+def _ensure_telemetry_app():
+    """Register the telemetry-service `app` package under the unique name
+    `telemetry_app`. browser-service and telemetry-service both ship a
+    top-level `app` package; in a shared process (e.g. the combined
+    pytest run) the bare name binds to whichever is imported first, which
+    broke this module's imports. The loaded code is identical — only the
+    package's import name is made unambiguous."""
+    if "telemetry_app" not in sys.modules:
+        app_dir = ROOT / "services" / "telemetry-service" / "app"
+        spec = importlib.util.spec_from_file_location(
+            "telemetry_app", app_dir / "__init__.py", submodule_search_locations=[str(app_dir)]
+        )
+        module = importlib.util.module_from_spec(spec)
+        sys.modules["telemetry_app"] = module
+        spec.loader.exec_module(module)
+
+
+_ensure_telemetry_app()
+
+from telemetry_app.qualified_report import build_report  # noqa: E402
 from ai_verifier import check_model, verify_question  # noqa: E402
 import geo_dashboard_report  # noqa: E402
 from session_status import session_ready  # noqa: E402
@@ -356,7 +377,7 @@ def save_run_progress(
         before, heading, audit = report.partition("\n## 浏览器证据与全部引用来源\n")
         report = before + "\n\n" + "\n\n".join(notes) + "\n" + heading + audit
 
-    from app.qualified_report import render_html
+    from telemetry_app.qualified_report import render_html
 
     result_snapshot = {
         "generated_at": generated_at.isoformat(),
@@ -420,7 +441,7 @@ def write_record(
     generated_at: datetime | None = None,
 ) -> dict[str, Path]:
     """Write one immutable Markdown and HTML report in a unique run folder."""
-    from app import qualified_report
+    from telemetry_app import qualified_report
 
     report = build_report(config, results, generated_at)
     renderer = getattr(qualified_report, "render_html", None)

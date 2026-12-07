@@ -12,9 +12,28 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'services/browser-service'))
-from app import interactive_authorization as auth
-from app import session_store
+
+
+def _ensure_browser_app():
+    """Register the browser-service `app` package under the unique name
+    `browser_app`. telemetry-service ships a top-level `app` package too;
+    binding the bare name here (as this test used to) broke the telemetry
+    imports of every later test file in a combined pytest run. The two
+    modules imported below are the same files, loaded identically."""
+    if 'browser_app' not in sys.modules:
+        app_dir = ROOT / 'services/browser-service/app'
+        spec = importlib.util.spec_from_file_location(
+            'browser_app', app_dir / '__init__.py', submodule_search_locations=[str(app_dir)]
+        )
+        module = importlib.util.module_from_spec(spec)
+        sys.modules['browser_app'] = module
+        spec.loader.exec_module(module)
+
+
+_ensure_browser_app()
+
+from browser_app import interactive_authorization as auth
+from browser_app import session_store
 
 
 class Page:
