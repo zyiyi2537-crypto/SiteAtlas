@@ -41,6 +41,7 @@ jobs:
         image: mysql:8.0
         env:
           MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: codeatlas_pilot
         ports:
           - 3306:3306
         options: >-
@@ -166,12 +167,11 @@ jobs:
           PILOT_SEED_JSON: ${{ runner.temp }}/pilot-out/seed-result.json
           CODEATLAS_EMBEDDING_BASE_URL: http://127.0.0.1:8321/v1
         run: |
-          python3 -c "
-          import pymysql
-          conn = pymysql.connect(host='127.0.0.1', user='root', password='root')
-          conn.cursor().execute('CREATE DATABASE IF NOT EXISTS codeatlas_pilot CHARACTER SET utf8mb4')
-          conn.commit()
-          "
+          # The codeatlas_pilot database is created by the MySQL service
+          # itself (MYSQL_DATABASE env). NOTE: an earlier attempt created
+          # it via system python3 + pymysql — pymysql is not installed in
+          # the runner's system python, so the step died before the seed
+          # (and before its log capture) ever ran.
           export CODEATLAS_MCP_TOKEN="$(jq -r .mcpToken pilot/state/driver-env.json)"
           set -o pipefail
           modules/retrieval/backend/.venv/bin/python pilot/seed_pilot.py 2>&1 | tee /tmp/seed.log
