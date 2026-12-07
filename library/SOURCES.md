@@ -39,3 +39,11 @@ regenerate with: node -e 'import("./src/component-library.js").then(async (m) =>
 - `tailblocks--cta` — TailblocksCta · mertJF/tailblocks @ 34943e63da6a2d45a55a076ea18312a1c1098957 · MIT · src/blocks/cta/light/a.js · styles: minimal, business-steady
 - `tailblocks--feature-cards` — TailblocksFeatureCards · mertJF/tailblocks @ 34943e63da6a2d45a55a076ea18312a1c1098957 · MIT · src/blocks/feature/light/d.js · styles: minimal, business-steady
 - `tailblocks--hero` — TailblocksHero · mertJF/tailblocks @ 34943e63da6a2d45a55a076ea18312a1c1098957 · MIT · src/blocks/hero/light/a.js · styles: minimal, business-steady
+
+## Rejected at the C-6 license gate (not in the library)
+
+Candidates evaluated and refused: the license could not be verified, or
+its terms restrict commercial use / redistribution for this product.
+
+- `htmlstreamofficial/preline` @ 0dfbc35c10360c2608fd134021bc1dbc18d8c8eb — MIT + Preline UI Fair Use License (dual license): LICENSE at the pinned commit is dual-licensed: its Fair Use terms prohibit using the software to create a product or service that directly competes with Preline UI and require redistributions to carry the Fair Use License — this product is a website builder with a component library, squarely in the restricted zone. Not clean MIT for commercial redistribution; refused.
+- `aceternity/ui` — not verifiable: No public repository and no LICENSE file available for verification (components are distributed via the vendor's own site/registry under its own terms, with paid tiers). License cannot be verified against source text, so the C-6 gate refuses it.

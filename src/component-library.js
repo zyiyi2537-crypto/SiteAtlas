@@ -98,6 +98,20 @@ export function renderSourcesLedger(library) {
   for (const entry of [...library.entries].sort((a, b) => a.id.localeCompare(b.id))) {
     lines.push(`- \`${entry.id}\` — ${entry.name} · ${entry.source.repository} @ ${entry.source.commit} · ${entry.source.license} · ${entry.source.path} · styles: ${entry.styles.join(", ")}`);
   }
+  if (Array.isArray(library.rejections) && library.rejections.length > 0) {
+    lines.push(
+      "",
+      "## Rejected at the C-6 license gate (not in the library)",
+      "",
+      "Candidates evaluated and refused: the license could not be verified, or",
+      "its terms restrict commercial use / redistribution for this product.",
+      "",
+    );
+    for (const rejection of library.rejections) {
+      const at = rejection.commit ? ` @ ${rejection.commit}` : "";
+      lines.push(`- \`${rejection.repository}\`${at} — ${rejection.license}: ${rejection.reason}`);
+    }
+  }
   lines.push("");
   return lines.join("\n");
 }
@@ -130,6 +144,7 @@ export function loadComponentLibrary(root = defaultLibraryRoot(), { checkLedger 
     version: catalog.version || "component-library-v1",
     taxonomy: Object.freeze(catalog.styleTaxonomy),
     entries: Object.freeze(entries),
+    rejections: Object.freeze(Array.isArray(catalog.rejections) ? catalog.rejections : []),
   });
   if (checkLedger) {
     const ledgerFile = path.join(root, "SOURCES.md");
