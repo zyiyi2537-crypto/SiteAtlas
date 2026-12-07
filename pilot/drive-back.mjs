@@ -102,7 +102,7 @@ await step("code-patch-approval", async () => {
 
 // ---- code-patch execution (L2 + grant) ----
 await step("code-patch-execution", async () => {
-  const g = await call("POST", `/runs/${runId}/grants`, rev, { tool: "apply_code_patch", candidateId });
+  const g = await call("POST", `/runs/${runId}/grants`, rev, { tool: "apply_code_patch", candidateId, expiresAt: new Date(Date.now() + 2 * 3600 * 1000).toISOString() });
   if (g.status !== 201) throw new Error(`grant HTTP ${g.status}: ${JSON.stringify(g.body)?.slice(0, 300)}`);
   const r = await call("POST", `/candidates/${candidateId}/code-patch-execution`, l2, { grantId: g.body.id }, 900000);
   if (r.status !== 201) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 500)}`);
