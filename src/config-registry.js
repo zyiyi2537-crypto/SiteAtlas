@@ -53,6 +53,8 @@ export const CONFIG_REGISTRY = Object.freeze([
   entry("delivery", "CODEATLAS_REPOSITORIES", { purpose: "Repository allowlist for retrieval evidence (internal wiring, Phase 2 R-0)" }),
   entry("delivery", "SITEATLAS_RETRIEVAL_DIR", { purpose: "Retrieval module backend directory (internal wiring; defaults to in-repo modules/retrieval/backend)" }),
   entry("delivery", "SITEATLAS_RETRIEVAL_COMMAND", { purpose: "Retrieval module stdio entry point executable (internal wiring; defaults to the module venv's codeatlas-mcp)" }),
+  entry("delivery", "SITEATLAS_OPS_DB_FILE", { purpose: "Operations store path (SQLite): servers, deployments, backups, health, orders (Phase 4, module 4)" }),
+  entry("delivery", "SITEATLAS_OPS_BACKUP_DIR", { purpose: "Backup target root on managed hosts (Phase 4, O-8)" }),
 
   // --- Retrieval module (CodeAtlas backend, modules/retrieval) ---
   entry("retrieval", "CODEATLAS_ENV", { purpose: "Runtime environment name" }),
