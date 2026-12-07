@@ -273,6 +273,29 @@ class Upstream:
         views = {"dashboard": ["trend", "sentiment"], "visibility": ["overview", "trend", "ranks"], "sentiment": ["sentiment"], "competitors": ["competitors", "competitor_summary"], "citations": ["citations", "citation_trend"]}
         result = {"filter": params | ({"topic_id": topic_id} if topic_id else {}), "errors": {}, "scope_note": "可见度及引用按品牌全部问题统计；口碑与竞品支持单问题过滤。"}
         times = []
+        def fetch_topic_records(window):
+            """One topic's complete labelled sentiment records for a window,
+            with the same pagination discipline for any window (current or
+            previous), so both feed identical statistics."""
+            records, earliest = [], None
+            for page in range(1, 51):
+                response, record_time = self.cached(tenant, brand, f"/brands/{brand}/sentiment-mentions", window | {"topic_id": topic_id, "page": page, "page_size": 100})
+                if not isinstance(response, dict):
+                    raise HTTPException(502, "口碑记录响应格式异常")
+                items, total = response.get("items"), response.get("total")
+                if not isinstance(items, list) or not isinstance(total, int) or total < 0 or any(not isinstance(row, dict) or row.get("sentiment") not in ("positive", "neutral", "negative") or not isinstance(row.get("snapshot_date"), str) for row in items):
+                    raise HTTPException(502, "口碑记录响应格式异常")
+                if total > 5000:
+                    raise HTTPException(422, "该问题记录较多，请缩小统计周期后查看完整口碑分析")
+                records.extend(items)
+                earliest = record_time if earliest is None else min(earliest, record_time)
+                if len(records) >= total:
+                    break
+                if not items:
+                    raise HTTPException(502, "口碑分页不完整，请稍后重试")
+            else:
+                raise HTTPException(422, "该问题记录较多，请缩小统计周期后查看完整口碑分析")
+            return records, earliest
         for key in views[view]:
             query = dict(params)
             if key.startswith("competitor"):
@@ -281,25 +304,28 @@ class Upstream:
             try:
                 result[key], updated = self.cached(tenant, brand, f"/brands/{brand}/{paths[key]}", query)
                 if key == "sentiment" and topic_id:
-                    records = []
-                    for page in range(1, 51):
-                        response, record_time = self.cached(tenant, brand, f"/brands/{brand}/sentiment-mentions", params | {"topic_id": topic_id, "page": page, "page_size": 100})
-                        if not isinstance(response, dict):
-                            raise HTTPException(502, "口碑记录响应格式异常")
-                        items, total = response.get("items"), response.get("total")
-                        if not isinstance(items, list) or not isinstance(total, int) or total < 0 or any(not isinstance(row, dict) or row.get("sentiment") not in ("positive", "neutral", "negative") or not isinstance(row.get("snapshot_date"), str) for row in items):
-                            raise HTTPException(502, "口碑记录响应格式异常")
-                        if total > 5000:
-                            raise HTTPException(422, "该问题记录较多，请缩小统计周期后查看完整口碑分析")
-                        records.extend(items)
-                        updated = min(updated, record_time)
-                        if len(records) >= total:
-                            break
-                        if not items:
-                            raise HTTPException(502, "口碑记录分页不完整，请稍后重试")
-                    else:
-                        raise HTTPException(422, "该问题记录较多，请缩小统计周期后查看完整口碑分析")
-                    result[key] = topic_sentiment(result[key], records, topic_id, platform_key)
+                    records, records_updated = fetch_topic_records(params)
+                    if records_updated is not None: updated = min(updated, records_updated)
+                    previous_records, previous_window = None, None
+                    if params.get("from") and params.get("to"):
+                        # G-19 parity with the mirror path: with an explicit
+                        # window, fetch the equally long previous window so
+                        # the topic aggregation builds the same prev_compare
+                        # (same window math as DataMirror.sentiment). A
+                        # failed previous fetch only makes the comparison
+                        # unavailable (prev_compare None, the unified
+                        # "cannot compare" shape); it never discards the
+                        # current window's statistics.
+                        start_day = datetime.fromisoformat(params["from"]).date()
+                        end_day = datetime.fromisoformat(params["to"]).date()
+                        prev_end = start_day - timedelta(days=1)
+                        prev_start = prev_end - (end_day - start_day)
+                        previous_window = (prev_start.isoformat(), prev_end.isoformat())
+                        try:
+                            previous_records, _ = fetch_topic_records({"from": previous_window[0], "to": previous_window[1]})
+                        except HTTPException:
+                            previous_records = None
+                    result[key] = topic_sentiment(result[key], records, topic_id, platform_key, previous_records, previous_window)
                 times.append(updated)
             except HTTPException as exc:
                 result.pop(key, None)

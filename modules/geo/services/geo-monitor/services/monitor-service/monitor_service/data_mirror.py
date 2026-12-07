@@ -28,6 +28,22 @@ MAX_REPLAY_ARCHIVE_BYTES_PER_BRAND = 2 * 1024 * 1024 * 1024
 MIN_FREE_DISK_BYTES = 1024 * 1024 * 1024
 SUPPORTED_PLATFORMS = {f'{name}-{channel}' for name in ('deepseek','doubao','yuanbao','wenxin','qianwen') for channel in ('app','web')}
 
+# G-19 dataset states at the mirror egress. Every dataset the mirror hands
+# to analysis/reporting carries one explicit state, so an empty collection
+# is never again mistaken for a verified zero (or for "not mentioned"):
+# - synced_with_data: a sync wrote the dataset and it has rows.
+# - synced_empty: a sync wrote the dataset and it is verified empty.
+# - not_synced: no sync has completed for this brand yet.
+# - partial: the latest sync completed with errors; some datasets may lag.
+# - missing: a sync completed but this dataset is absent (expected data
+#   that should be there is not).
+DATASET_SYNCED_WITH_DATA = 'synced_with_data'
+DATASET_SYNCED_EMPTY = 'synced_empty'
+DATASET_NOT_SYNCED = 'not_synced'
+DATASET_PARTIAL = 'partial'
+DATASET_MISSING = 'missing'
+DATASET_STATES = (DATASET_SYNCED_WITH_DATA, DATASET_SYNCED_EMPTY, DATASET_NOT_SYNCED, DATASET_PARTIAL, DATASET_MISSING)
+
 
 def stamp(): return datetime.now(timezone.utc).isoformat()
 def normalize(value): return {'deepseek':'deepseek-web','doubao':'doubao-app','yuanbao':'yuanbao-app','wenxin':'wenxin-web','qianwen':'qianwen-web'}.get(value,value)
@@ -172,6 +188,50 @@ class DataMirror:
             value=self.migrate_history(tenant,brand)
         self.request_sync(tenant,brand)
         return copy.deepcopy(value if value is not None else default)
+
+    def _stored_value(self,tenant,brand,key):
+        """The dataset as stored (with read()'s legacy-cache fallbacks),
+        without triggering a sync or migrating anything."""
+        value,_=self.u.get(tenant,brand,'mirror:'+key)
+        if value is None and key in ('brands','platforms','topics'):
+            path=f'/brands/{brand}/topics' if key=='topics' else '/'+key
+            value,_=self.u.get(tenant,brand,'cache:'+path+':{}')
+        if value is None and key=='history':
+            value=self.migrate_history(tenant,brand)
+        return value
+
+    @staticmethod
+    def _dataset_empty(key,value):
+        if key=='platforms' and isinstance(value,dict):
+            return not value.get('platforms')
+        if key=='history' and isinstance(value,dict):
+            return not any(value.get(part) for part in ('trend','ranks','competitors'))
+        return not value
+
+    def dataset_state(self,tenant,brand,key):
+        """G-19 egress normalization: the explicit availability state of one
+        mirrored dataset. Presence is judged on the stored value exactly as
+        read() resolves it, so a state never disagrees with the data a
+        caller would get; absence is classified from the brand's sync
+        status instead of being silently replaced by an empty default."""
+        value=self._stored_value(tenant,brand,key)
+        if value is not None:
+            return DATASET_SYNCED_EMPTY if self._dataset_empty(key,value) else DATASET_SYNCED_WITH_DATA
+        if key=='mentions':
+            # Mentions land atomically with their range checkpoint; a
+            # checkpoint without the dataset means completed-but-absent.
+            checkpoint,_=self.u.get(tenant,brand,'mirror:mentions-range')
+            if checkpoint:return DATASET_MISSING
+        status=self.status(tenant,brand)
+        if status.get('state')=='partial':return DATASET_PARTIAL
+        if status.get('synced_at'):return DATASET_MISSING
+        return DATASET_NOT_SYNCED
+
+    def read_annotated(self,tenant,brand,key,default):
+        """read() plus the dataset's G-19 state: {'data': ..., 'state': ...}.
+        Analysis and reporting consume this pair and must key every
+        "no data" presentation off state, never off data being empty."""
+        return {'data':self.read(tenant,brand,key,default),'state':self.dataset_state(tenant,brand,key)}
 
     def migrate_history(self,tenant,brand):
         """Reuse old SQLite snapshots while the first complete backfill runs."""
@@ -574,6 +634,7 @@ class DataMirror:
         if not history:errors['sync']='首次数据同步中，已归档回答可先查看；历史统计尚未完成'
         if status.get('error'):errors['sync']=status['error']
         result={'filter':{'from':start,'to':end,'platform':platform,'topic_id':topic_id},'errors':errors,'synced_at':status.get('synced_at'),'sync':status,'sync_cost':self.sync_cost(tenant,brand),'data_source':'server_database',
+                'dataset_states':{'history':self.dataset_state(tenant,brand,'history'),'mentions':self.dataset_state(tenant,brand,'mentions')},
                 'scope_note':'核心数据优先使用服务器归档回答；历史统计使用已同步的日分区。未采集不计为未提及；部分历史接口返回Top-N榜单，竞品可能不完整。'}
         if view in ('dashboard','visibility'):result['trend']=sorted(trend,key=lambda r:(r['date'],r.get('platform','')))
         if view=='visibility':
@@ -634,7 +695,7 @@ class DataMirror:
         return [r for r in records if start<=r.get('snapshot_date','')[:10]<=end and normalize(r.get('platform')) in SUPPORTED_PLATFORMS and (not selected or normalize(r.get('platform')) in selected) and (not topic_id or r.get('topic_id')==topic_id) and (not sentiment or r.get('sentiment')==sentiment) and (not q or q.casefold() in (r.get('context_snippet','')+' '+r.get('topic_keyword','')).casefold())]
 
     def sentiment(self,tenant,brand,start,end,selected,topic_id):
-        from .reputation import health,sentiment_counts
+        from .reputation import build_prev_compare,health,ratio_pct,sentiment_counts
         records=self.mentions(tenant,brand,start,end,selected,topic_id)
         counts=sentiment_counts(records);score=health(counts)
         engines=defaultdict(list);topics=defaultdict(list);dates=defaultdict(list);cells=defaultdict(list)
@@ -643,7 +704,7 @@ class DataMirror:
         topicrows=[{'topic_id':key,'keyword':items[0].get('topic_keyword',''),'topic_type':items[0].get('topic_type'),'has_brand_mention':True,**sentiment_counts(items)} for key,items in topics.items()]
         recent=sorted(records,key=lambda r:r['snapshot_date'],reverse=True)
         result={'total':counts,'health_score':score,'health_label':'暂无数据' if score is None else '口碑健康' if score>=80 else '口碑良好' if score>=60 else '口碑一般' if score>=40 else '需要关注',
-                **{k+'_ratio':counts[k]/counts['total']*100 if counts['total'] else None for k in ('positive','neutral','negative')},'prev_compare':None,
+                **{k+'_ratio':ratio_pct(counts[k],counts['total']) for k in ('positive','neutral','negative')},'prev_compare':None,
                 'by_platform':[{'platform':key,**sentiment_counts(items)} for key,items in engines.items()], 'by_topic':topicrows,
                 'trend':[{'date':day,**(c:=sentiment_counts(items)),'health_score':health(c)} for day,items in sorted(dates.items())],
                 'heatmap':{'topics':topicrows,'platforms':list(engines),'cells':[{'topic_id':t,'platform':p,**(c:=sentiment_counts(items)),'health_score':health(c)} for (t,p),items in cells.items()]},
@@ -677,10 +738,11 @@ class DataMirror:
         previous_end=datetime.fromisoformat(start).date()-timedelta(days=1)
         previous_start=previous_end-(datetime.fromisoformat(end).date()-datetime.fromisoformat(start).date())
         prior=sentiment_counts(self.mentions(tenant,brand,previous_start.isoformat(),previous_end.isoformat(),selected,topic_id))
-        before=health(prior)
-        if prior['total'] and counts['total']:
-            result['prev_compare']={'prev_total':prior['total'],'prev_health_score':before,'health_score_delta':score-before,'total_delta':counts['total']-prior['total'],
-                                    'positive_ratio_delta':(counts['positive']/counts['total']-prior['positive']/prior['total'])*100,'negative_ratio_delta':(counts['negative']/counts['total']-prior['negative']/prior['total'])*100,'period_from':previous_start.isoformat(),'period_to':previous_end.isoformat()}
+        # G-19: the comparison is built by the one shared builder (see
+        # reputation.py) so every sentiment path emits the identical shape:
+        # present only when both periods have records, else None.
+        compare=build_prev_compare(counts,prior,previous_start.isoformat(),previous_end.isoformat())
+        if compare is not None:result['prev_compare']=compare
         return result
 
     def competitors(self,history,observations,archive_days,start,end,allowed,topic_id,trend):
