@@ -66,16 +66,22 @@ if (info.round === 2 && latest?.codeArtifact?.payloadWorktree && process.env.SIT
   try { await fs.access(buildIdPath); } catch { buildIdExists = false; }
   info.buildIdPresent = buildIdExists;
   if (!buildIdExists) {
-    const { PayloadBuildPipeline } = await import("../src/payload-build.js");
-    const pipeline = new PayloadBuildPipeline({
-      sourceRoot: process.env.SITEPILOT_PAYLOAD_SOURCE_ROOT,
-      worktreeRoot: process.env.SITEPILOT_WORKTREE_ROOT,
-      image: process.env.SITEPILOT_SANDBOX_IMAGE,
-      pnpmStoreRoot: process.env.SITEPILOT_PNPM_STORE_ROOT,
-      previewNetwork: process.env.SITEPILOT_PAYLOAD_PREVIEW_NETWORK || null,
-    });
-    const report = await pipeline.buildCandidate({ candidateId: latest.id, candidateHash: latest.candidateHash, candidate: latest, run, worktree: wt, grant: { level: "L2" } });
-    info.rebuilt = { passed: report?.passed === true || report?.build?.passed === true, buildState: report?.buildState || null, sourceCommit: report?.sourceCommit || null };
+    try {
+      const { PayloadBuildPipeline } = await import("../src/payload-build.js");
+      const pipeline = new PayloadBuildPipeline({
+        sourceRoot: process.env.SITEPILOT_PAYLOAD_SOURCE_ROOT,
+        worktreeRoot: process.env.SITEPILOT_WORKTREE_ROOT,
+        image: process.env.SITEPILOT_SANDBOX_IMAGE,
+        pnpmStoreRoot: process.env.SITEPILOT_PNPM_STORE_ROOT,
+        previewNetwork: process.env.SITEPILOT_PAYLOAD_PREVIEW_NETWORK || null,
+      });
+      const report = await pipeline.build({ candidateId: latest.id, candidateHash: latest.candidateHash, worktree: wt, grant: { level: "L2" } });
+      info.rebuilt = { passed: report?.passed === true || report?.build?.passed === true, buildState: report?.buildState || null, sourceCommit: report?.sourceCommit || null };
+    } catch (error) {
+      // Record and continue: prep must always emit ci-state.json so
+      // the CI driver can report the failure in its own results.
+      info.rebuildError = String(error?.message || error).slice(0, 4000);
+    }
   }
 }
 await fs.mkdir(OUT, { recursive: true });
