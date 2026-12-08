@@ -151,6 +151,15 @@ jobs:
           if [ -f pilot/state/tool-journal.json ]; then cp pilot/state/tool-journal.json "$RUNNER_TEMP/pilot-run/tool-journal.json"; fi
           if [ -f pilot/state/worktrees.tar.gz ]; then
             sudo tar -xzf pilot/state/worktrees.tar.gz -C /pilot-worktrees
+            # The worktrees' .git files are gitfiles pointing into the
+            # payload source repo's .git/worktrees/<id> admin dirs. Those
+            # admin dirs are captured in worktree-gitdirs.tar.gz by the
+            # commit-back step; restore them into this job's fresh source
+            # checkout or every gitfile dangles ("gitfile does not point
+            # to a valid repository", round-2 attempt 7 finding).
+            if [ -f pilot/state/worktree-gitdirs.tar.gz ]; then
+              tar -xzf pilot/state/worktree-gitdirs.tar.gz -C payload-source/.git
+            fi
             find /pilot-worktrees -maxdepth 5 -name .git -type f | while read -r gitfile; do
               git -C "$(dirname "$gitfile")" worktree repair || true
             done
@@ -255,6 +264,9 @@ jobs:
           cp "$RUNNER_TEMP/pilot-run/sitepilot.db" pilot/state/sitepilot.db
           if [ -f "$RUNNER_TEMP/pilot-run/tool-journal.json" ]; then cp "$RUNNER_TEMP/pilot-run/tool-journal.json" pilot/state/tool-journal.json; fi
           tar -czf pilot/state/worktrees.tar.gz -C /pilot-worktrees --exclude='node_modules' --exclude='.next' . || true
+          if [ -d payload-source/.git/worktrees ]; then
+            tar -czf pilot/state/worktree-gitdirs.tar.gz -C payload-source/.git worktrees || true
+          fi
           cp "$RUNNER_TEMP/pilot-out/results-ci.json" "pilot/results/round-$round/" 2>/dev/null || true
           cp "$RUNNER_TEMP/pilot-out/ci-state.json" "pilot/results/round-$round/" 2>/dev/null || true
           cp "$RUNNER_TEMP/pilot-out/seed-result.json" "pilot/results/round-$round/" 2>/dev/null || true
