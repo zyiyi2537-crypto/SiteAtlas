@@ -1,38 +1,38 @@
 {
-  "startedAt": "2026-12-08T04:04:26.065Z",
+  "startedAt": "2026-12-08T04:19:01.384Z",
   "round": 2,
   "steps": [
     {
       "name": "health",
       "ok": true,
-      "ms": 32,
+      "ms": 39,
       "http": 200,
       "note": "{\"status\":\"ok\",\"service\":\"sitepilot\"}"
     },
     {
       "name": "run-state",
       "ok": true,
-      "ms": 3,
+      "ms": 4,
       "http": 200,
       "note": "checkpoint=payload_build_passed hasPlan=true hasDesign=true hasWorktree=true"
     },
     {
       "name": "candidate-state",
       "ok": true,
-      "ms": 1,
+      "ms": 2,
       "note": "candidate=candidate_7c4da316a10d454696813d1997c7acc8 hash=80777b77a20f hasPayloadWorktree=true"
     },
     {
       "name": "payload-build",
       "ok": true,
-      "ms": 112,
+      "ms": 137,
       "http": 200,
       "note": "passed=true state=sandbox_build_passed"
     },
     {
       "name": "payload-preview-start",
       "ok": false,
-      "ms": 25133,
+      "ms": 24048,
       "error": "HTTP 503: {\"code\":\"SANDBOX_REQUIRED\",\"message\":\"Payload preview did not become ready\"}"
     }
   ],

@@ -1,6 +1,6 @@
-== preview diagnostic 2026-12-08T04:04:51Z ==
+== preview diagnostic 2026-12-08T04:19:25Z ==
 worktree=/pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e
-image=localhost:5000/sitepilot-payload@sha256:96d9ee7f1c165a81f503331a331de44a2870f5e8606c238f991db64ced909200
+image=localhost:5000/sitepilot-payload@sha256:210a44114f5542c329247aec91d131338569fcb126af26a0dd20e857601fd73b
 -- .next inventory --
 BUILD_ID
 app-path-routes-manifest.json
@@ -46,19 +46,83 @@ present required-server-files.json
 present prerender-manifest.json
 present routes-manifest.json
 -- start disposable mongo sidecar --
-e1ad2b6445ef5163a557fa68ea9bff22aeb5be57a41d13aac51388f0bf572417
+b894b1c39814a6290478085cda2dee3c1ab2d07e9b6b8e474e0036186802bcfc
 mongo ready
 -- start generated site with runtime env supplied --
-ef2ccc968abbefbaec5a815d30892dbcd1d10ed5ceaf46714a87878eb988572b
+e1ed46371cde5cd0d90ff6504c0a845f2795a403d95b7f97fbe92ca37d3d728a
 -- readiness probes (up to 120s) --
-probe 1 api/users/me -> 000000
-ready_flag=1
+probe 1 api/users/me -> 000
+probe 2 api/users/me -> 000
+probe 3 api/users/me -> 000
+probe 4 api/users/me -> 000
+probe 5 api/users/me -> 000
+probe 6 api/users/me -> 000
+probe 7 api/users/me -> 000
+probe 8 api/users/me -> 000
+probe 9 api/users/me -> 000
+probe 10 api/users/me -> 000
+probe 11 api/users/me -> 000
+probe 12 api/users/me -> 000
+probe 13 api/users/me -> 000
+probe 14 api/users/me -> 000
+probe 15 api/users/me -> 000
+probe 16 api/users/me -> 000
+probe 17 api/users/me -> 000
+probe 18 api/users/me -> 000
+probe 19 api/users/me -> 000
+probe 20 api/users/me -> 000
+probe 21 api/users/me -> 000
+probe 22 api/users/me -> 000
+probe 23 api/users/me -> 000
+probe 24 api/users/me -> 000
+probe 25 api/users/me -> 000
+probe 26 api/users/me -> 000
+probe 27 api/users/me -> 000
+probe 28 api/users/me -> 000
+probe 29 api/users/me -> 000
+probe 30 api/users/me -> 000
+probe 31 api/users/me -> 000
+probe 32 api/users/me -> 000
+probe 33 api/users/me -> 000
+probe 34 api/users/me -> 000
+probe 35 api/users/me -> 000
+probe 36 api/users/me -> 000
+probe 37 api/users/me -> 000
+probe 38 api/users/me -> 000
+probe 39 api/users/me -> 000
+probe 40 api/users/me -> 000
+probe 41 api/users/me -> 000
+probe 42 api/users/me -> 000
+probe 43 api/users/me -> 000
+probe 44 api/users/me -> 000
+probe 45 api/users/me -> 000
+probe 46 api/users/me -> 000
+probe 47 api/users/me -> 000
+probe 48 api/users/me -> 000
+probe 49 api/users/me -> 000
+probe 50 api/users/me -> 000
+probe 51 api/users/me -> 000
+probe 52 api/users/me -> 000
+probe 53 api/users/me -> 000
+probe 54 api/users/me -> 000
+probe 55 api/users/me -> 000
+probe 56 api/users/me -> 000
+probe 57 api/users/me -> 000
+probe 58 api/users/me -> 000
+probe 59 api/users/me -> 000
+probe 60 api/users/me -> 000
+ready_flag=0
 -- GET /api/users/me headers --
 -- GET /api/users/me body (first 2000 bytes) --
 
 -- GET / --
 
 -- container state --
-status=running exit=0 error= started=2026-12-08T04:04:53.172142767Z finished=0001-01-01T00:00:00Z
+status=running exit=0 error= started=2026-12-08T04:19:30.046509618Z finished=0001-01-01T00:00:00Z
 -- container logs --
+▲ Next.js 16.3.3
+- Local:         http://localhost:3000
+- Network:       http://0.0.0.0:3000
+✓ Ready in 137ms
+✓ Running next.config.ts took 46ms
 == diagnostic end ==
