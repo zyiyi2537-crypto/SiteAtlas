@@ -1,5 +1,5 @@
-STEP health: OK (45ms) {"status":"ok","service":"sitepilot"}
-STEP run-state: OK (4ms) checkpoint=payload_build_passed hasPlan=true hasDesign=true hasWorktree=true
-STEP candidate-state: OK (3ms) candidate=candidate_7c4da316a10d454696813d1997c7acc8 hash=80777b77a20f hasPayloadWorktree=true
-STEP payload-build: OK (41ms) passed=true state=sandbox_build_passed
-STEP payload-preview-start: FAILED (22337ms) HTTP 503: {"code":"SANDBOX_REQUIRED","message":"Payload preview did not become ready"}
+STEP health: OK (32ms) {"status":"ok","service":"sitepilot"}
+STEP run-state: OK (3ms) checkpoint=payload_build_passed hasPlan=true hasDesign=true hasWorktree=true
+STEP candidate-state: OK (1ms) candidate=candidate_7c4da316a10d454696813d1997c7acc8 hash=80777b77a20f hasPayloadWorktree=true
+STEP payload-build: OK (112ms) passed=true state=sandbox_build_passed
+STEP payload-preview-start: FAILED (25133ms) HTTP 503: {"code":"SANDBOX_REQUIRED","message":"Payload preview did not become ready"}

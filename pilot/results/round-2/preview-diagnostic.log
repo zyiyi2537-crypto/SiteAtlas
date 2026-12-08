@@ -1,0 +1,64 @@
+== preview diagnostic 2026-12-08T04:04:51Z ==
+worktree=/pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e
+image=localhost:5000/sitepilot-payload@sha256:96d9ee7f1c165a81f503331a331de44a2870f5e8606c238f991db64ced909200
+-- .next inventory --
+BUILD_ID
+app-path-routes-manifest.json
+build-manifest.json
+cache/config.json
+diagnostics/build-diagnostics.json
+diagnostics/framework.json
+export-marker.json
+images-manifest.json
+next-minimal-server.js.nft.json
+next-server.js.nft.json
+package.json
+prerender-manifest.json
+react-loadable-manifest.json
+required-server-files.js
+required-server-files.json
+routes-manifest.json
+server/app-paths-manifest.json
+server/functions-config-manifest.json
+server/interception-route-rewrite-manifest.js
+server/middleware-build-manifest.js
+server/middleware-manifest.json
+server/middleware-react-loadable-manifest.js
+server/next-font-manifest.js
+server/next-font-manifest.json
+server/pages-manifest.json
+server/prefetch-hints.json
+server/server-reference-manifest.js
+server/server-reference-manifest.json
+server/webpack-runtime.js
+trace
+trace-build
+types/cache-life.d.ts
+types/package.json
+types/root-params.d.ts
+types/routes.d.ts
+types/validator.ts
+-- key build files --
+present BUILD_ID
+present build-manifest.json
+present react-loadable-manifest.json
+present required-server-files.json
+present prerender-manifest.json
+present routes-manifest.json
+-- start disposable mongo sidecar --
+e1ad2b6445ef5163a557fa68ea9bff22aeb5be57a41d13aac51388f0bf572417
+mongo ready
+-- start generated site with runtime env supplied --
+ef2ccc968abbefbaec5a815d30892dbcd1d10ed5ceaf46714a87878eb988572b
+-- readiness probes (up to 120s) --
+probe 1 api/users/me -> 000000
+ready_flag=1
+-- GET /api/users/me headers --
+-- GET /api/users/me body (first 2000 bytes) --
+
+-- GET / --
+
+-- container state --
+status=running exit=0 error= started=2026-12-08T04:04:53.172142767Z finished=0001-01-01T00:00:00Z
+-- container logs --
+== diagnostic end ==
