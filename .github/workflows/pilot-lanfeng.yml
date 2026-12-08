@@ -251,6 +251,11 @@ jobs:
           PILOT_OUT_DIR: ${{ runner.temp }}/pilot-out
           PILOT_CI_STATE: ${{ runner.temp }}/pilot-out/ci-state.json
         run: node pilot/drive-ci.mjs 2>&1 | tee /tmp/drive-ci.log
+      - name: Diagnose preview container (only when product preview failed)
+        if: "!cancelled()"
+        env:
+          PILOT_OUT_DIR: ${{ runner.temp }}/pilot-out
+        run: bash pilot/diagnose-preview.sh
       - name: Commit results back to the pilot branch
         if: "!cancelled()"
         run: |
@@ -271,6 +276,7 @@ jobs:
             tar -czf pilot/state/worktree-gitdirs.tar.gz -C payload-source/.git worktrees || true
           fi
           cp "$RUNNER_TEMP/pilot-out/results-ci.json" "pilot/results/round-$round/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/pilot-out/preview-diagnostic.log" "pilot/results/round-$round/" 2>/dev/null || true
           cp "$RUNNER_TEMP/pilot-out/ci-state.json" "pilot/results/round-$round/" 2>/dev/null || true
           cp "$RUNNER_TEMP/pilot-out/seed-result.json" "pilot/results/round-$round/" 2>/dev/null || true
           cp -r "$RUNNER_TEMP/qa-artifacts" "pilot/results/round-$round/qa-artifacts" 2>/dev/null || true
