@@ -24,7 +24,7 @@ const descriptions = {
   delegate_review: "Ask the independent Review child agent to inspect the current candidate and QA evidence.",
   request_customer_input: "Pause the run and return up to three questions that need customer input.",
   complete_plan: "Finish the current planning stage after required artifacts are available.",
-  inspect_payload_schema: "Read the allowlisted Payload schema without changing CMS data.",
+  inspect_payload_schema: "Read the schema of a collection in the run's approved Payload schema, without changing CMS data. Read-only; collections outside the approved schema are denied, and a denial is not a stop condition.",
   create_payload_draft: "Create bounded draft-only content in the isolated Payload sandbox.",
   inspect_source_package: "Inspect a registered quarantined source package without executing it.",
   apply_code_patch: "Apply a reviewed patch only within the granted project worktree.",
@@ -48,6 +48,22 @@ const SAFE_TOOL_NAMES = new Set([
   "request_customer_input",
   "complete_plan",
 ]);
+
+// The customer-question field allowlists are the single source of truth
+// shared by the tool schemas below and the supervisor handlers that
+// validate submitted questions (agent-supervisor.js imports these).
+// Before this, the schemas declared `field` as a free string while the
+// handlers enforced an undocumented allowlist, so models repeatedly
+// submitted plausible-but-unsupported fields and every call was
+// SCHEMA_REJECTED (LANFENG pilot finding F-content).
+export const CUSTOMER_QUESTION_FIELDS = Object.freeze(["audience", "primaryConversion", "brandConstraints", "contentAvailable", "locale", "codeAtlasSource", "productFacts", "brandName", "productProof", "seoDetails"]);
+export const STRATEGY_QUESTION_FIELDS = Object.freeze(["audience", "primaryConversion", "brandConstraints", "contentAvailable", "locale"]);
+
+const questionObject = (fields) => Type.Object({
+  field: Type.Union(fields.map((field) => Type.Literal(field))),
+  question: Type.String({ minLength: 1, maxLength: 240 }),
+  reason: Type.Optional(Type.String({ maxLength: 300 })),
+});
 
 const decisionFields = () => ({
   whyNow: Type.String({ minLength: 8, maxLength: 300 }),
@@ -87,11 +103,7 @@ const schemas = {
         heading: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
       })),
     })),
-    openQuestions: Type.Array(Type.Object({
-      field: Type.String({ minLength: 1, maxLength: 64 }),
-      question: Type.String({ minLength: 1, maxLength: 240 }),
-      reason: Type.Optional(Type.String({ maxLength: 300 })),
-    }), { maxItems: 3 }),
+    openQuestions: Type.Array(questionObject(STRATEGY_QUESTION_FIELDS), { maxItems: 3 }),
     evidenceRefs: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: 30 }),
     qaChecks: Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { minItems: 1, maxItems: 12 }),
     tradeoffs: Type.Array(Type.String({ minLength: 1, maxLength: 300 }), { maxItems: 8 }),
@@ -117,21 +129,13 @@ const schemas = {
   delegate_review: Type.Object(decisionFields()),
   request_customer_input: Type.Object({
     ...decisionFields(),
-    questions: Type.Array(Type.Object({
-      field: Type.String({ minLength: 1, maxLength: 64 }),
-      question: Type.String({ minLength: 1, maxLength: 240 }),
-      reason: Type.Optional(Type.String({ maxLength: 300 })),
-    }), { minItems: 1, maxItems: 3 }),
+    questions: Type.Array(questionObject(CUSTOMER_QUESTION_FIELDS), { minItems: 1, maxItems: 3 }),
   }),
   submit_content_model: Type.Object({
     ...decisionFields(),
     status: Type.Union([Type.Literal("proposed"), Type.Literal("needs_input")]),
     contentByPage: Type.Optional(Type.Unknown()),
-    questions: Type.Optional(Type.Array(Type.Object({
-      field: Type.String({ minLength: 1, maxLength: 64 }),
-      question: Type.String({ minLength: 1, maxLength: 240 }),
-      reason: Type.Optional(Type.String({ maxLength: 300 })),
-    }), { maxItems: 3 })),
+    questions: Type.Optional(Type.Array(questionObject(CUSTOMER_QUESTION_FIELDS), { maxItems: 3 })),
   }),
   submit_code_patch_plan: Type.Object({
     ...decisionFields(),

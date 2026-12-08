@@ -9,11 +9,12 @@ import {
   createModels,
   fauxAssistantMessage,
   fauxProvider,
+  fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
 import { SitePilotStore } from "../src/core.js";
 import { createServer } from "../src/server.js";
-import { createPiTool } from "../src/agent-tools.js";
+import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from "../src/agent-tools.js";
 import { computePayloadRequestHash } from "../src/payload-adapter.js";
 
 const apiToken = "a".repeat(32);
@@ -757,4 +758,139 @@ test("Coding proposes a read-only CodePatch bound to the approved candidate and 
   assert.equal(await fs.readFile(path.join(workspace, sourcePath), "utf8"), sourceContent);
   assert.equal(await fs.readFile(path.join(executed.body.candidate.codeArtifact.workspace, sourcePath), "utf8"), "export default function Page() { return <main data-sitepilot-page=\"home\">Updated page</main>; }\n");
   assert.equal(store.audit.some((event) => event.type === "code-patch.executed"), true);
+});
+
+test("ContentCMS recovers from a denied auxiliary schema inspection and still submits (F-content regression)", async () => {
+  const store = new SitePilotStore();
+  const project = store.createProject({ goal: "Build an exporter product website", locale: ["en"] });
+  const run = store.createRun(project.id);
+  run.strategy = { pageHierarchy: ["home", "products"], blocks: ["Hero", "ProductGrid"], locales: ["en"], strategy: "content-conversion" };
+  run.research = { repository: "payload", commit: "a".repeat(40), componentPlan: { decisions: [] }, evidence: [] };
+  run.pagePlan = { sourceManifestHash: "pageplan_hash", routes: [
+    { page: "home", route: "/", components: [{ name: "Hero", registryId: "hero", props: { title: "Customer revised heading" }, source: { repository: "payload", commit: "a".repeat(40), path: "Hero.tsx" } }] },
+    { page: "products", route: "/products", components: [{ name: "ProductGrid", registryId: "product-grid", source: { repository: "payload", commit: "a".repeat(40), path: "ProductGrid.tsx" } }] },
+  ] };
+  const design = store.createDesignDraft(run.id);
+  const candidate = store.createCandidate(run.id, { designDraftId: design.id, build: { passed: true }, codeArtifact: { designHash: design.designHash } });
+  // The design stage plans the Payload schema from the frozen strategy
+  // (the server does this when the design draft is created): with a
+  // products page in the hierarchy the approved schema contains pages,
+  // products and forms — but not users.
+  run.payloadSchema = (await import("../src/payload-schema.js")).planPayloadSchema({ projectId: project.id, strategy: run.strategy, locales: ["en"] });
+  assert.deepEqual(run.payloadSchema.collections.map((collection) => collection.name), ["pages", "products", "forms"]);
+  const evidence = new (await import("../src/evidence.js")).EvidenceStore();
+  const sourceRecord = evidence.registerSource({ projectId: project.id, kind: "client", name: "facts.md", content: "Approved product facts" });
+  const record = evidence.addRecord({ sourceId: sourceRecord.id, locator: "line:1", quote: "Approved product facts" });
+  const claim = evidence.createClaim({ projectId: project.id, statement: "Approved product fact", evidenceIds: [record.id], status: "supported" });
+  const faux = fauxProvider({ models: [{ id: "test-model" }] });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const page = (title) => ({ title, heroTitle: title, description: "Approved description", claimRefs: [claim.id] });
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_content_cms", { whyNow: "设计和页面计划已冻结", expectedObservation: "得到绑定设计版本的内容模型", stopIf: ["Claim 不足"], risk: "medium" }), { stopReason: "toolUse" }),
+    // Child session 1 — the LANFENG pilot derail pattern: the pages
+    // inspection succeeds, an out-of-schema collection is denied, and
+    // the model then ends the session without ever submitting.
+    fauxAssistantMessage(fauxToolCall("inspect_payload_schema", { collection: "pages" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("inspect_payload_schema", { collection: "users" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxText("The users collection cannot be inspected, so I cannot continue.")),
+    // Child session 2 (the delegation's corrective retry): the planned
+    // products collection is inspectable, and the session submits.
+    fauxAssistantMessage(fauxToolCall("inspect_payload_schema", { collection: "products" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_content_model", { status: "proposed", contentByPage: { home: page("Home"), products: page("Products") }, whyNow: "当前页面已有客户事实", expectedObservation: "内容模型绑定当前设计并可供 Payload 规划", stopIf: ["事实或 Claim 不完整"], risk: "medium" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("complete_plan", { summary: "ContentModel is proposed for review", whyNow: "内容模型已经结构化", expectedObservation: "客户审核后进入 Payload 规划", stopIf: ["客户未确认"], risk: "medium" }), { stopReason: "toolUse" }),
+  ]);
+  const server = createServer(
+    store,
+    { apiToken, reviewerToken, reviewerId: "reviewer" },
+    evidence,
+    undefined,
+    null,
+    null,
+    null,
+    null,
+    undefined,
+    null,
+    null,
+    (config) => ({ endpoint: config.baseUrl, modelVersion: config.model, apiMode: config.apiMode, testConnection: async () => ({}) }),
+    () => ({ model: faux.getModel(), streamFn: (model, context, options) => models.streamSimple(model, context, options) }),
+  );
+  assert.equal((await request(server, "POST", "/model/config", apiToken, { baseUrl: "https://model.example/v1", model: "test-model", apiMode: "chat_completions", apiKey: "test-secret" })).status, 200);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, { phase: "content", candidateId: candidate.id });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "content_review_required");
+  assert.equal(result.body.contentModel.status, "proposed");
+  assert.deepEqual(Object.keys(result.body.contentModel.contentByPage).sort(), ["home", "products"]);
+  // Exactly one denied inspection (the out-of-schema "users"), exactly
+  // one corrective retry, and two ContentCMS sessions in total.
+  const deniedInspections = store.audit.filter((event) => event.runId === run.id && event.type === "agent.tool.completed" && event.data?.tool === "inspect_payload_schema" && event.data?.isError);
+  assert.equal(deniedInspections.length, 1);
+  assert.equal(store.audit.filter((event) => event.runId === run.id && event.type === "agent.delegation.retry" && event.data?.role === "ContentCMS").length, 1);
+  assert.equal(store.audit.filter((event) => event.runId === run.id && event.type === "agent.started" && event.data?.role === "ContentCMS").length, 2);
+});
+
+test("Customer question tool schemas enumerate exactly the fields the handlers accept (F-content regression)", async () => {
+  const fieldValues = (schema) => {
+    if (Array.isArray(schema?.enum)) return [...schema.enum].sort();
+    if (Array.isArray(schema?.anyOf)) return schema.anyOf.map((option) => option.const).sort();
+    return null;
+  };
+  const runContext = { runId: "run_schema", agentRunId: "run_schema:supervisor:1", inputSnapshotId: "snapshot:run_schema", grant: { level: "L0" } };
+  const requestInput = createPiTool({ role: "Supervisor", name: "request_customer_input", runContext, handler: () => ({}) });
+  assert.deepEqual(fieldValues(requestInput.parameters.properties.questions.items.properties.field), [...CUSTOMER_QUESTION_FIELDS].sort());
+  const submitModel = createPiTool({ role: "ContentCMS", name: "submit_content_model", runContext: { ...runContext, agentRunId: "run_schema:contentcms:1" }, handler: () => ({}) });
+  assert.deepEqual(fieldValues(submitModel.parameters.properties.questions.items.properties.field), [...CUSTOMER_QUESTION_FIELDS].sort());
+  const submitStrategy = createPiTool({ role: "Architect", name: "submit_site_strategy", runContext: { ...runContext, agentRunId: "run_schema:architect:1" }, handler: () => ({}) });
+  assert.deepEqual(fieldValues(submitStrategy.parameters.properties.openQuestions.items.properties.field), [...STRATEGY_QUESTION_FIELDS].sort());
+
+  // End to end: a supervisor that first reaches for an unsupported
+  // field is rejected at the tool boundary and can still land a valid
+  // question — the pilot supervisor instead burned every session on
+  // SCHEMA_REJECTED with no path forward.
+  const store = new SitePilotStore();
+  const project = store.createProject({ goal: "创建中英文工业产品官网并收集询盘", industry: "industrial", locale: ["zh-CN", "en"] });
+  const run = store.createRun(project.id);
+  const strategy = {
+    audience: "工业采购人员",
+    businessGoal: "展示产品并获得询盘",
+    primaryConversion: "提交询盘",
+    pageHierarchy: ["home", "products", "contact"],
+    blocks: ["Hero", "ProductGrid", "ContactForm"],
+    locales: ["zh-CN", "en"],
+    designDirection: "清晰、专业、突出技术参数",
+    openQuestions: [],
+    evidenceRefs: [],
+    qaChecks: ["forms", "locale-links"],
+    tradeoffs: [],
+  };
+  const decision = { whyNow: "需要先形成官网策略", expectedObservation: "得到页面和区块计划", stopIf: ["需求目标冲突"], risk: "low" };
+  const faux = fauxProvider({ models: [{ id: "test-model" }] });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_architect", decision), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_site_strategy", strategy), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("request_customer_input", { ...decision, questions: [{ field: "factoryDetails", question: "请提供工厂与质检细节。", reason: "内容阶段需要工厂事实。" }] }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("request_customer_input", { ...decision, questions: [{ field: "productFacts", question: "请提供可验证的产品资料。", reason: "内容阶段需要产品事实。" }] }), { stopReason: "toolUse" }),
+  ]);
+  const server = createServer(
+    store,
+    { apiToken, reviewerToken, reviewerId: "reviewer" },
+    undefined,
+    undefined,
+    null,
+    null,
+    null,
+    null,
+    undefined,
+    null,
+    null,
+    (config) => ({ endpoint: config.baseUrl, modelVersion: config.model, apiMode: config.apiMode, testConnection: async () => ({}) }),
+    () => ({ model: faux.getModel(), streamFn: (model, context, options) => models.streamSimple(model, context, options) }),
+  );
+  assert.equal((await request(server, "POST", "/model/config", apiToken, { baseUrl: "https://model.example/v1", model: "test-model", apiMode: "chat_completions", apiKey: "test-secret" })).status, 200);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, {});
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "needs_input");
+  assert.deepEqual(result.body.questions.map((question) => question.field), ["productFacts"]);
 });

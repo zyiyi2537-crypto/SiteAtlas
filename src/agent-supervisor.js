@@ -1,6 +1,6 @@
 import { designContentBlocks, validateBlockContent, resolvePayloadCopy } from "./design-content.js";
 import crypto from "node:crypto";
-import { createPiTool } from "./agent-tools.js";
+import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from "./agent-tools.js";
 import { createArtifact } from "./agent-roles.js";
 import { PolicyError, SitePilotStore, normalizeDesignTokens, planStrategy } from "./core.js";
 import { planComponents } from "./component-planner.js";
@@ -28,15 +28,19 @@ function promptForResearch(run, strategy, repository, expectedCommit) {
   });
 }
 
-function promptForContentCMS(run, strategy, research, context = {}) {
+function promptForContentCMS(run, strategy, research, context = {}, sessionNote = null) {
   return JSON.stringify({
     task: "Create a proposed ContentModel for the frozen website design.",
     output: "Inspect the Payload schema, then call submit_content_model. Use only supplied customer facts and project Claim references backed by active client evidence. Never invent product parameters, credentials, testimonials, SEO facts, or legal claims. Missing or unsupported facts must be returned with status needs_input and customer questions. Generated copy is always proposed, never approved.",
+    schemaInspection: "inspect_payload_schema is read-only and covers exactly the collections listed in payloadSchema. A denied or failed auxiliary tool call is not a stop condition: continue with the approved collections and always finish this session by calling submit_content_model (status proposed, or status needs_input with questions).",
+    customerQuestionFields: CUSTOMER_QUESTION_FIELDS,
+    ...(sessionNote ? { sessionNote } : {}),
     requirement: run.inputSnapshot,
     strategy,
     componentPlan: research?.componentPlan || research,
     candidate: context.candidate ? { id: context.candidate.id, candidateHash: context.candidate.candidateHash, designDraftId: context.candidate.designDraftId } : null,
     designDraft: context.designDraft ? { id: context.designDraft.id, designHash: context.designDraft.designHash, pageTree: context.designDraft.pageTree } : null,
+    payloadSchema: context.payloadSchema ? { schemaVersion: context.payloadSchema.schemaVersion || "payload-schema-v1", collections: (context.payloadSchema.collections || []).map((item) => item.name) } : null,
     customerFacts: context.customerFacts || [],
     approvedClaimRefs: context.allowedClaimRefs || [],
   });
@@ -333,7 +337,7 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       if (new Set(state.strategy.pageHierarchy).size !== state.strategy.pageHierarchy.length || new Set(state.strategy.blocks).size !== state.strategy.blocks.length) {
         throw new PolicyError("Architect strategy contains duplicate page or block identifiers", "SCHEMA_REJECTED");
       }
-      const questionFields = new Set(["audience", "primaryConversion", "brandConstraints", "contentAvailable", "locale"]);
+      const questionFields = new Set(STRATEGY_QUESTION_FIELDS);
       if (state.strategy.openQuestions.some((question) => !questionFields.has(question.field))) throw new PolicyError("Architect asked for an unsupported customer field", "SCHEMA_REJECTED");
       const baseline = run.strategy || planStrategy(store.projects.get(run.projectId));
       run.strategy = {
@@ -431,7 +435,7 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
     runContext: { ...baseContext, agentRunId: supervisorAgentRunId },
     toolRuntime,
     handler: async (input) => {
-      const allowedFields = new Set(["audience", "primaryConversion", "brandConstraints", "contentAvailable", "locale", "codeAtlasSource", "productFacts", "brandName", "productProof", "seoDetails"]);
+      const allowedFields = new Set(CUSTOMER_QUESTION_FIELDS);
       if (input.questions.some((question) => !allowedFields.has(question.field))) throw new PolicyError("Supervisor requested an unsupported customer field", "SCHEMA_REJECTED");
       state.questions = input.questions;
       recordDecision("request_customer_input", input, run.artifactIds || []);
@@ -452,49 +456,76 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       const priorContentRuns = (store.audit || []).filter((event) => event.runId === run.id && event.type === "agent.started" && event.data?.role === "ContentCMS").length;
       const childRunId = roleRunId(run.id, "ContentCMS", priorContentRuns + 1);
       let submitted = null;
-      const childContext = { ...baseContext, agentRunId: childRunId };
-      const inspectSchema = createPiTool({
-        role: "ContentCMS",
-        name: "inspect_payload_schema",
-        runContext: { ...childContext, grant: { level: "L0" } },
-        toolRuntime,
-        handler: ({ collection }) => {
-          if (collection !== "pages") throw new PolicyError("ContentCMS may inspect only the approved pages collection", "POLICY_DENIED");
-          const pageSchema = contentCms.payloadSchema?.collections?.find((item) => item.name === "pages") || { name: "pages", fields: [{ name: "slug", type: "text", required: true }, { name: "title", type: "text", required: true }, { name: "hero", type: "group" }, { name: "blocks", type: "blocks" }, { name: "seo", type: "group" }, { name: "status", type: "select", required: true }] };
-          return { collection, schema: { schemaVersion: contentCms.payloadSchema?.schemaVersion || "payload-schema-v1", collection: pageSchema, rules: contentCms.payloadSchema?.rules || { draftOnly: true, publishAllowed: false } } };
-        },
-      });
-      const submitModel = createPiTool({
-        role: "ContentCMS",
-        name: "submit_content_model",
-        runContext: { ...childContext, grant: { level: "L0" } },
-        toolRuntime,
-        handler: (params) => {
-          const { contentByPage, status, questions } = params || {};
-          if (status === "needs_input") {
-            if (!Array.isArray(questions) || questions.length < 1 || questions.length > 3) throw new PolicyError("ContentCMS needs_input requires one to three customer questions", "SCHEMA_REJECTED");
-            const allowedFields = new Set(["audience", "primaryConversion", "brandConstraints", "contentAvailable", "locale", "codeAtlasSource", "productFacts", "brandName", "productProof", "seoDetails"]);
-            if (questions.some((item) => !item || !allowedFields.has(item.field) || typeof item.question !== "string" || item.question.length > 240)) throw new PolicyError("ContentCMS returned an unsupported customer question", "SCHEMA_REJECTED");
-            submitted = { status: "needs_input", questions, candidateId: contentCms.candidateId, candidateHash: contentCms.candidateHash, designDraftId: contentCms.designDraft.id, designHash: contentCms.designDraft.designHash, pagePlanHash: contentCms.pagePlan.sourceManifestHash || null };
+      const buildChildTools = (agentRunId) => {
+        const childContext = { ...baseContext, agentRunId };
+        const inspectSchema = createPiTool({
+          role: "ContentCMS",
+          name: "inspect_payload_schema",
+          runContext: { ...childContext, grant: { level: "L0" } },
+          toolRuntime,
+          handler: ({ collection }) => {
+            // Read-only schema inspection is allowed for every collection
+            // in the run's approved (planned) Payload schema — the plan
+            // itself adds products/cases/forms for sites that need them,
+            // and the content model cannot be written without their
+            // schemas. Collections outside the approved schema stay
+            // denied; the denial names the inspectable set so the caller
+            // can self-correct instead of stalling (LANFENG pilot
+            // finding F-content: a pages-only rule denied the planned
+            // products schema and 8 child sessions ended silently).
+            const plannedCollections = Array.isArray(contentCms.payloadSchema?.collections) && contentCms.payloadSchema.collections.length
+              ? contentCms.payloadSchema.collections
+              : [{ name: "pages", fields: [{ name: "slug", type: "text", required: true }, { name: "title", type: "text", required: true }, { name: "hero", type: "group" }, { name: "blocks", type: "blocks" }, { name: "seo", type: "group" }, { name: "status", type: "select", required: true }] }];
+            const found = plannedCollections.find((item) => item.name === collection);
+            if (!found) throw new PolicyError(`ContentCMS may inspect only the approved payload schema collections (${plannedCollections.map((item) => item.name).join(", ")}); "${collection}" is not part of the approved schema`, "POLICY_DENIED");
+            return { collection, schema: { schemaVersion: contentCms.payloadSchema?.schemaVersion || "payload-schema-v1", collection: found, rules: contentCms.payloadSchema?.rules || { draftOnly: true, publishAllowed: false } } };
+          },
+        });
+        const submitModel = createPiTool({
+          role: "ContentCMS",
+          name: "submit_content_model",
+          runContext: { ...childContext, grant: { level: "L0" } },
+          toolRuntime,
+          handler: (params) => {
+            const { contentByPage, status, questions } = params || {};
+            if (status === "needs_input") {
+              if (!Array.isArray(questions) || questions.length < 1 || questions.length > 3) throw new PolicyError("ContentCMS needs_input requires one to three customer questions", "SCHEMA_REJECTED");
+              const allowedFields = new Set(CUSTOMER_QUESTION_FIELDS);
+              if (questions.some((item) => !item || !allowedFields.has(item.field) || typeof item.question !== "string" || item.question.length > 240)) throw new PolicyError("ContentCMS returned an unsupported customer question", "SCHEMA_REJECTED");
+              submitted = { status: "needs_input", questions, candidateId: contentCms.candidateId, candidateHash: contentCms.candidateHash, designDraftId: contentCms.designDraft.id, designHash: contentCms.designDraft.designHash, pagePlanHash: contentCms.pagePlan.sourceManifestHash || null };
+              return { accepted: true, contentModel: submitted, terminate: true };
+            }
+            const normalized = validateContentModel(contentByPage, { strategy: state.strategy, designDraft: contentCms.designDraft, pagePlan: contentCms.pagePlan, allowedClaimRefs: contentCms.allowedClaimRefs });
+            submitted = { contentByPage: normalized, candidateId: contentCms.candidateId, candidateHash: contentCms.candidateHash, designDraftId: contentCms.designDraft.id, designHash: contentCms.designDraft.designHash, pagePlanHash: contentCms.pagePlan.sourceManifestHash || null, status: "proposed" };
             return { accepted: true, contentModel: submitted, terminate: true };
-          }
-          const normalized = validateContentModel(contentByPage, { strategy: state.strategy, designDraft: contentCms.designDraft, pagePlan: contentCms.pagePlan, allowedClaimRefs: contentCms.allowedClaimRefs });
-          submitted = { contentByPage: normalized, candidateId: contentCms.candidateId, candidateHash: contentCms.candidateHash, designDraftId: contentCms.designDraft.id, designHash: contentCms.designDraft.designHash, pagePlanHash: contentCms.pagePlan.sourceManifestHash || null, status: "proposed" };
-          return { accepted: true, contentModel: submitted, terminate: true };
-        },
-      });
-      const result = await runtime.runRole({
+          },
+        });
+        return [inspectSchema, submitModel];
+      };
+      const runChildSession = (agentRunId, sessionNote) => runtime.runRole({
         role: "ContentCMS",
         runId: run.id,
-        agentRunId: childRunId,
+        agentRunId,
         inputSnapshotId,
-        prompt: promptForContentCMS(run, state.strategy, state.research, contentCms),
+        prompt: promptForContentCMS(run, state.strategy, state.research, contentCms, sessionNote),
         grant: { level: "L0" },
         artifactType: "ContentModel",
         persistArtifact: false,
-        tools: [inspectSchema, submitModel],
+        tools: buildChildTools(agentRunId),
       });
-      const model = submitted || result.artifact?.output;
+      let result = await runChildSession(childRunId, null);
+      let model = submitted || result.artifact?.output;
+      if (!model) {
+        // Recovery (finding F-content): a child session that ends without
+        // submitting — in the pilot it repeatedly stopped right after a
+        // denied auxiliary call and reported nothing — gets ONE corrective
+        // re-run whose brief states that a denial is not a stop condition
+        // and that the session must end with submit_content_model. A
+        // second silent ending is a genuine AGENT_OUTPUT_MISSING below.
+        store.event(run.id, "agent.delegation.retry", { role: "ContentCMS", reason: "no_submission", designDraftId: contentCms.designDraft.id });
+        result = await runChildSession(`${childRunId}:retry`, "Your previous session ended without calling submit_content_model. A denied or failed auxiliary call (for example, inspecting a collection outside the approved payload schema) is not a stop condition. Work only with the approved payload schema collections listed in this brief and finish this session by calling submit_content_model — status proposed with the content model, or status needs_input with customer questions whose field is one of customerQuestionFields.");
+        model = submitted || result.artifact?.output;
+      }
       if (!model) throw new PolicyError("ContentCMS did not submit a ContentModel", "AGENT_OUTPUT_MISSING");
       if (model.status === "needs_input") {
         state.questions = model.questions;
