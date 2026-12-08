@@ -185,7 +185,13 @@ const schemas = {
     reviewDecisionHash: Type.Optional(Type.String({ minLength: 64, maxLength: 64 })),
     files: Type.Optional(Type.Array(Type.Object({
       path: Type.String({ minLength: 1, maxLength: 240 }),
-      operation: Type.Union([Type.Literal("modify"), Type.Literal("create"), Type.Literal("delete")]),
+      // Only "modify": validateCodePatchPlan has always rejected create
+      // and delete ("CodePatch may only propose modifications to
+      // existing candidate files"), but the schema advertised all three
+      // — the same schema/handler mismatch family as finding F-content
+      // (LANFENG pilot finding F-coding). The schema now states exactly
+      // what the handler accepts.
+      operation: Type.Literal("modify"),
       summary: Type.String({ minLength: 1, maxLength: 500 }),
       sourceRefs: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: 10 }),
       findingIndexes: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: 11 }), { maxItems: 12 })),
