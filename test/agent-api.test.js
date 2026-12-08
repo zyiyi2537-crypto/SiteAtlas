@@ -15,7 +15,7 @@ import {
 import { SitePilotStore } from "../src/core.js";
 import { createServer } from "../src/server.js";
 import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from "../src/agent-tools.js";
-import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, describeCodePatchRequirements } from "../src/agent-supervisor.js";
+import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, validateCodePatchFileEntry, describeCodePatchRequirements } from "../src/agent-supervisor.js";
 import { computePayloadRequestHash } from "../src/payload-adapter.js";
 
 const apiToken = "a".repeat(32);
@@ -938,6 +938,137 @@ test("CodePatch schema, prompt requirements and validator agree (F-coding regres
   assert.equal(accepted.codePatchHash.length, 64);
   assert.throws(() => validateCodePatchPlan({ ...plan, files: [{ ...plan.files[0], operation: "create" }] }, context), (error) => error.code === "SCHEMA_REJECTED");
   assert.throws(() => validateCodePatchPlan({ ...plan, files: [{ ...plan.files[0], path: "src/app/(frontend)/layout.tsx", diff: "--- a/src/app/(frontend)/layout.tsx\n+++ b/src/app/(frontend)/layout.tsx\n@@ -1,1 +1,1 @@\n-old\n+new\n" }] }, context), (error) => error.code === "POLICY_DENIED");
+  // The per-file tool carries the same entry shape (F-coding-2), and
+  // the shared entry validator behaves identically standalone.
+  const submitFile = createPiTool({ role: "Coding", name: "submit_code_patch_file", runContext, handler: () => ({}) });
+  assert.equal(submitFile.parameters.properties.operation.const, "modify");
+  assert.deepEqual([...submitFile.parameters.required].sort(), ["diff", "operation", "path", "sourceRefs", "summary"]);
+  const entry = validateCodePatchFileEntry(plan.files[0], context);
+  assert.equal(entry.path, "src/app/(frontend)/page.tsx");
+  assert.throws(() => validateCodePatchFileEntry({ ...plan.files[0], path: "src/app/(frontend)/layout.tsx", diff: "--- a/src/app/(frontend)/layout.tsx\n+++ b/src/app/(frontend)/layout.tsx\n@@ -1,1 +1,1 @@\n-old\n+new\n" }, context), (error) => error.code === "POLICY_DENIED");
+});
+
+test("Coding builds a patch file by file and finalizes without a files field (F-coding-2 regression)", async (t) => {
+  const worktreeRoot = await fs.mkdtemp(path.join(os.tmpdir(), "sitepilot-coding-perfile-"));
+  t.after(() => fs.rm(worktreeRoot, { recursive: true, force: true }));
+  const store = new SitePilotStore();
+  const project = store.createProject({ goal: "Build a reviewed product website", locale: ["en"] });
+  const run = store.createRun(project.id);
+  run.strategy = { strategy: "content-conversion", pageHierarchy: ["home"], blocks: ["Hero"], locales: ["en"] };
+  run.research = { repository: "approved/repo", commit: "a".repeat(40), componentPlan: { decisions: [] }, evidence: [] };
+  run.pagePlan = {
+    sourceManifestHash: "page-plan-hash",
+    routes: [{ page: "home", route: "/", components: [{ name: "Hero", registryId: "hero", source: { repository: "approved/repo", commit: "a".repeat(40), path: "src/Hero.tsx" } }] }],
+  };
+  const design = store.createDesignDraft(run.id);
+  const workspace = path.join(worktreeRoot, run.id, design.id);
+  const sourcePath = "src/app/(frontend)/page.tsx";
+  const sourceContent = "export default function Page() { return <main data-sitepilot-page=\"home\">Scaffold page</main>; }\n";
+  const manifestPath = "src/generated/sitepilot-manifest.json";
+  const manifestRoutes = [{ page: "home", route: "/", file: sourcePath }];
+  const manifest = { routes: manifestRoutes, sourceManifestHash: hash(manifestRoutes), design: { designHash: design.designHash } };
+  await fs.mkdir(path.dirname(path.join(workspace, sourcePath)), { recursive: true });
+  await fs.mkdir(path.dirname(path.join(workspace, manifestPath)), { recursive: true });
+  await fs.writeFile(path.join(workspace, sourcePath), sourceContent);
+  await fs.writeFile(path.join(workspace, manifestPath), `${JSON.stringify(manifest)}\n`);
+  const sourceManifest = [
+    { path: sourcePath, size: Buffer.byteLength(sourceContent), sha256: crypto.createHash("sha256").update(sourceContent).digest("hex") },
+    { path: manifestPath, size: Buffer.byteLength(`${JSON.stringify(manifest)}\n`), sha256: crypto.createHash("sha256").update(`${JSON.stringify(manifest)}\n`).digest("hex") },
+  ].sort((left, right) => left.path.localeCompare(right.path));
+  const expectedHead = hash(sourceManifest);
+  const candidate = store.createCandidate(run.id, {
+    designDraftId: design.id,
+    build: { passed: true },
+    codeArtifact: { workspace, files: [sourcePath, manifestPath], head: "local-uncommitted", designDraftId: design.id, designHash: design.designHash },
+    sourceRefs: [{ evidenceId: "evidence_hero", repository: "approved/repo", commit: "a".repeat(40), path: "src/Hero.tsx" }],
+  });
+  const contentModel = {
+    candidateId: candidate.id,
+    candidateHash: candidate.candidateHash,
+    designDraftId: design.id,
+    designHash: design.designHash,
+    pagePlanHash: run.pagePlan.sourceManifestHash,
+    contentByPage: { home: { title: "Home", heroTitle: "Approved product", claimRefs: ["claim_1"] } },
+    status: "proposed",
+  };
+  contentModel.contentHash = hash({
+    candidateId: contentModel.candidateId,
+    candidateHash: contentModel.candidateHash,
+    designDraftId: contentModel.designDraftId,
+    designHash: contentModel.designHash,
+    pagePlanHash: contentModel.pagePlanHash,
+    contentByPage: contentModel.contentByPage,
+  });
+  candidate.contentModel = contentModel;
+  run.contentModel = contentModel;
+  candidate.contentApproval = {
+    candidateId: candidate.id,
+    candidateHash: candidate.candidateHash,
+    designDraftId: design.id,
+    designHash: design.designHash,
+    contentHash: contentModel.contentHash,
+    approvedBy: "reviewer",
+    approvedAt: new Date().toISOString(),
+  };
+
+  const fileEntry = { path: sourcePath, operation: "modify", summary: "Replace the scaffold hero copy with the approved content model copy", sourceRefs: ["evidence_hero"], diff: `--- a/${sourcePath}\n+++ b/${sourcePath}\n@@ -1,1 +1,1 @@\n-${sourceContent.slice(0, -1)}\n+export default function Page() { return <main data-sitepilot-page="home">Approved product</main>; }\n` };
+  const finalizeCall = {
+    whyNow: "The customer approved page content",
+    expectedObservation: "Reviewer can inspect the exact intended file changes",
+    stopIf: ["The candidate hash no longer matches"],
+    risk: "medium",
+    status: "proposed",
+    candidateId: candidate.id,
+    candidateHash: candidate.candidateHash,
+    designDraftId: design.id,
+    designHash: design.designHash,
+    pagePlanHash: run.pagePlan.sourceManifestHash,
+    contentHash: contentModel.contentHash,
+    expectedHead,
+    expectedTests: ["npm test"],
+    risks: [],
+  };
+  const faux = fauxProvider({ models: [{ id: "test-model" }] });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_coding", { whyNow: "The customer approved page content", expectedObservation: "A bounded code plan", stopIf: ["The candidate source changed"], risk: "medium" }), { stopReason: "toolUse" }),
+    // Child session 1: submits the one changed file via the per-file
+    // tool (accepted and kept), then ends in prose without finalizing.
+    fauxAssistantMessage(fauxToolCall("submit_code_patch_file", fileEntry), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxText("The home page patch is ready; I will describe the rest in my summary.")),
+    // Child session 2 (corrective retry): finalizes with a
+    // submit_code_patch_plan call that omits the files field; the
+    // server assembles the plan from the kept entry.
+    fauxAssistantMessage(fauxToolCall("submit_code_patch_plan", finalizeCall), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("complete_plan", { whyNow: "The code plan is structured", expectedObservation: "The reviewer sees the proposed change", stopIf: ["Reviewer rejects the plan"], risk: "medium", summary: "CodePatch is ready for review" }), { stopReason: "toolUse" }),
+  ]);
+  const server = createServer(
+    store,
+    { apiToken, reviewerToken, reviewerId: "reviewer" },
+    undefined,
+    undefined,
+    null,
+    null,
+    null,
+    { worktreeRoot },
+    undefined,
+    null,
+    null,
+    (config) => ({ endpoint: config.baseUrl, modelVersion: config.model, apiMode: config.apiMode, testConnection: async () => ({}) }),
+    () => ({ model: faux.getModel(), streamFn: (model, context, options) => models.streamSimple(model, context, options) }),
+  );
+  assert.equal((await request(server, "POST", "/model/config", apiToken, { baseUrl: "https://model.example/v1", model: "test-model", apiMode: "chat_completions", apiKey: "test-secret" })).status, 200);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, { phase: "coding", candidateId: candidate.id });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "code_review_required");
+  assert.equal(result.body.codePatch.status, "proposed");
+  assert.equal(result.body.codePatch.files.length, 1);
+  assert.equal(result.body.codePatch.files[0].path, sourcePath);
+  const retries = store.audit.filter((event) => event.runId === run.id && event.type === "agent.delegation.retry" && event.data?.role === "Coding");
+  assert.equal(retries.length, 1);
+  assert.deepEqual(retries[0].data.submittedFiles, [sourcePath]);
+  assert.equal(store.audit.filter((event) => event.runId === run.id && event.type === "agent.started" && event.data?.role === "Coding").length, 2);
 });
 
 test("ContentCMS recovers from a denied auxiliary schema inspection and still submits (F-content regression)", async () => {

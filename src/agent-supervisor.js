@@ -99,11 +99,24 @@ function promptForCoding(run, strategy, research, context = {}, sessionNote = nu
 // a silent ending. The statements below are rendered into the Coding
 // brief and mirror validateCodePatchPlan's rules; the regression test
 // pins the agreement.
+//
+// F-coding-2 (same pilot, later the same day): with the brief fixed,
+// eight more Coding child sessions inspected cleanly — zero
+// out-of-manifest requests — and STILL never called
+// submit_code_patch_plan: the one-call plan (five page files, each a
+// full unified diff, plus binding and decision fields) remained the
+// largest single structured call in the pipeline, the exact failure
+// F-content-2's per-page submission fixed for ContentCMS. Coding now
+// has the same remedy: submit_code_patch_file validates and keeps one
+// file entry per call (validateCodePatchFileEntry is the shared
+// validator), and a final submit_code_patch_plan without a files
+// field assembles and whole-validates the plan.
 export function describeCodePatchRequirements(patchableFiles = []) {
   return {
     patchableFiles: [...patchableFiles],
     scope: "patchableFiles is the complete candidate source manifest. inspect_source_package returns only these paths (one to five per call; call it with no paths to receive the manifest itself), and submit_code_patch_plan can only modify these paths. Files outside this list — layouts, configuration, CMS internals, node_modules — are not inspectable, are not patchable, and are never needed for this stage: a POLICY_DENIED for an out-of-manifest path is expected, carries no information about the patch, and is not a stop condition.",
     job: "Apply the approved contentModel to the site: for each page file in patchableFiles, replace the scaffold/placeholder copy with that page's approved copy from contentModel.contentByPage, preserving the file's structure, imports, component bindings and data-sitepilot markers. The generated source snapshots (src/generated/sources/*), the manifest JSON and SOURCES.md are component-binding and evidence records — patch them only when applying the content genuinely requires it. Copy for a page comes only from the approved contentModel; do not invent copy, facts, prices or claims that are not in it.",
+    submission: "Two routes to a plan. (1) PREFERRED: call submit_code_patch_file once per file with {path, operation: \"modify\", summary, sourceRefs, diff} — each entry is validated immediately (an error names the exact file and rule; fix and resubmit that file) and kept server-side, including across a corrective re-run. Finish with ONE submit_code_patch_plan call carrying status proposed, the binding fields and the decision fields, and NO files field: the server assembles the plan from your submitted files and validates it whole. (2) Or put all file entries in the single submit_code_patch_plan call's files array. Either way the session must end with an accepted submit_code_patch_plan — per-file submissions alone are not a plan, and ending in prose submits nothing.",
     planFields: {
       binding: "candidateId, candidateHash, designDraftId, designHash, pagePlanHash, contentHash and expectedHead must each be copied exactly from the candidate/contentModel objects in this brief; a mismatch is rejected as a stale revision.",
       decision: "whyNow and expectedObservation are each 8-300 characters; stopIf holds at most 5 short strings; risk is one of low, medium, high; expectedTests holds 1-12 strings; risks holds at most 8 strings.",
@@ -165,6 +178,38 @@ function reviewDecisionHash(decision) {
   return crypto.createHash("sha256").update(JSON.stringify(decision)).digest("hex");
 }
 
+// Single-file-entry validation for a CodePatch, extracted from
+// validateCodePatchPlan so the per-file submission tool
+// (submit_code_patch_file, finding F-coding-2) validates each entry
+// with exactly the same rules at the moment it is submitted, instead
+// of only when the whole plan lands. Semantics unchanged.
+export function validateCodePatchFileEntry(file, context = {}) {
+  const allowedPaths = new Set(context.sourceFiles || []);
+  const allowedSourceRefs = new Set((context.sourceRefs || []).flatMap((item) => {
+    if (typeof item === "string") return [item];
+    if (!item || typeof item !== "object") return [];
+    return [item.evidenceId, item.sourceId, item.id].filter((value) => typeof value === "string");
+  }));
+  if (!file || typeof file !== "object" || Array.isArray(file)) throw new PolicyError("CodePatch file entry is invalid", "SCHEMA_REJECTED");
+  const keys = Object.keys(file);
+  if (keys.some((key) => !["path", "operation", "summary", "sourceRefs", "findingIndexes", "diff"].includes(key))) throw new PolicyError("CodePatch file entry contains an unsupported field", "SCHEMA_REJECTED");
+  if (typeof file.path !== "string" || !file.path.trim() || file.path.length > 240 || file.path.startsWith("/") || file.path.split(/[\\/]/).includes("..") || /(^|[\\/])(?:\.env(?:\.|$)|\\.git(?:[\\/]|$)|node_modules(?:[\\/]|$)|secrets?(?:[\\/]|$))/i.test(file.path) || /\.(?:png|jpe?g|gif|webp|woff2?|ttf|zip|tar|gz|pdf|bin)$/i.test(file.path)) throw new PolicyError(`CodePatch path is not allowed: ${file.path}`, "POLICY_DENIED");
+  const normalizedPath = file.path.replaceAll("\\", "/");
+  if (!allowedPaths.has(normalizedPath)) throw new PolicyError(`CodePatch path is not in the current candidate: ${normalizedPath}`, "POLICY_DENIED");
+  if (file.operation !== "modify" || typeof file.summary !== "string" || !file.summary.trim() || file.summary.length > 500) throw new PolicyError("CodePatch may only propose modifications to existing candidate files", "SCHEMA_REJECTED");
+  const diff = validateUnifiedDiff(file.diff, normalizedPath);
+  const findingIndexes = file.findingIndexes === undefined ? [] : file.findingIndexes;
+  if (!Array.isArray(findingIndexes) || findingIndexes.length > 12 || findingIndexes.some((index) => !Number.isInteger(index) || index < 0 || index >= (context.repairDecision?.findings?.length || 0))) {
+    if (context.repairDecision || file.findingIndexes !== undefined) throw new PolicyError("CodePatch finding references are invalid", "SCHEMA_REJECTED");
+  }
+  if (context.repairDecision) {
+    const findings = findingIndexes.map((index) => context.repairDecision.findings[index]);
+    if (findings.some((finding) => finding.path && finding.path !== normalizedPath)) throw new PolicyError(`CodePatch finding does not match ${normalizedPath}`, "POLICY_DENIED");
+  }
+  if (!Array.isArray(file.sourceRefs) || file.sourceRefs.length > 10 || file.sourceRefs.some((ref) => typeof ref !== "string" || !allowedSourceRefs.has(ref))) throw new PolicyError(`CodePatch source references are invalid: ${file.path}`, "INVALID_EVIDENCE");
+  return { path: normalizedPath, operation: file.operation, summary: file.summary.trim(), sourceRefs: [...new Set(file.sourceRefs)], ...(context.repairDecision ? { findingIndexes: [...new Set(findingIndexes)] } : {}), diff };
+}
+
 export function validateCodePatchPlan(plan, context = {}) {
   if (!plan || typeof plan !== "object" || Array.isArray(plan)) throw new PolicyError("CodePatch must be an object", "SCHEMA_REJECTED");
   const allowedFields = new Set(["whyNow", "expectedObservation", "stopIf", "risk", "status", "candidateId", "candidateHash", "designDraftId", "designHash", "pagePlanHash", "contentHash", "expectedHead", "reviewDecisionHash", "files", "expectedTests", "risks", "questions", "codePatchHash"]);
@@ -202,27 +247,7 @@ export function validateCodePatchPlan(plan, context = {}) {
     return { ...normalized, codePatchHash: expectedHash };
   }
   if (!Array.isArray(plan.files) || plan.files.length < 1 || plan.files.length > 20) throw new PolicyError("CodePatch requires one to twenty files", "SCHEMA_REJECTED");
-  const allowedPaths = new Set(context.sourceFiles || []);
-  const normalizedFiles = plan.files.map((file) => {
-    if (!file || typeof file !== "object" || Array.isArray(file)) throw new PolicyError("CodePatch file entry is invalid", "SCHEMA_REJECTED");
-    const keys = Object.keys(file);
-    if (keys.some((key) => !["path", "operation", "summary", "sourceRefs", "findingIndexes", "diff"].includes(key))) throw new PolicyError("CodePatch file entry contains an unsupported field", "SCHEMA_REJECTED");
-    if (typeof file.path !== "string" || !file.path.trim() || file.path.length > 240 || file.path.startsWith("/") || file.path.split(/[\\/]/).includes("..") || /(^|[\\/])(?:\.env(?:\.|$)|\.git(?:[\\/]|$)|node_modules(?:[\\/]|$)|secrets?(?:[\\/]|$))/i.test(file.path) || /\.(?:png|jpe?g|gif|webp|woff2?|ttf|zip|tar|gz|pdf|bin)$/i.test(file.path)) throw new PolicyError(`CodePatch path is not allowed: ${file.path}`, "POLICY_DENIED");
-    const normalizedPath = file.path.replaceAll("\\", "/");
-    if (!allowedPaths.has(normalizedPath)) throw new PolicyError(`CodePatch path is not in the current candidate: ${normalizedPath}`, "POLICY_DENIED");
-    if (file.operation !== "modify" || typeof file.summary !== "string" || !file.summary.trim() || file.summary.length > 500) throw new PolicyError("CodePatch may only propose modifications to existing candidate files", "SCHEMA_REJECTED");
-    const diff = validateUnifiedDiff(file.diff, normalizedPath);
-    const findingIndexes = file.findingIndexes === undefined ? [] : file.findingIndexes;
-    if (!Array.isArray(findingIndexes) || findingIndexes.length > 12 || findingIndexes.some((index) => !Number.isInteger(index) || index < 0 || index >= (context.repairDecision?.findings?.length || 0))) {
-      if (context.repairDecision || file.findingIndexes !== undefined) throw new PolicyError("CodePatch finding references are invalid", "SCHEMA_REJECTED");
-    }
-    if (context.repairDecision) {
-      const findings = findingIndexes.map((index) => context.repairDecision.findings[index]);
-      if (findings.some((finding) => finding.path && finding.path !== normalizedPath)) throw new PolicyError(`CodePatch finding does not match ${normalizedPath}`, "POLICY_DENIED");
-    }
-    if (!Array.isArray(file.sourceRefs) || file.sourceRefs.length > 10 || file.sourceRefs.some((ref) => typeof ref !== "string" || !allowedSourceRefs.has(ref))) throw new PolicyError(`CodePatch source references are invalid: ${file.path}`, "INVALID_EVIDENCE");
-    return { path: normalizedPath, operation: file.operation, summary: file.summary.trim(), sourceRefs: [...new Set(file.sourceRefs)], ...(context.repairDecision ? { findingIndexes: [...new Set(findingIndexes)] } : {}), diff };
-  });
+  const normalizedFiles = plan.files.map((file) => validateCodePatchFileEntry(file, context));
   if (new Set(normalizedFiles.map((file) => file.path)).size !== normalizedFiles.length) throw new PolicyError("CodePatch contains duplicate file paths", "SCHEMA_REJECTED");
   if (context.repairDecision) {
     const addressed = new Set(normalizedFiles.flatMap((file) => file.findingIndexes));
@@ -759,6 +784,7 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       const childRunId = roleRunId(run.id, "Coding", priorCodingRuns + 1);
       let submitted = null;
       let inspections = 0;
+      const fileSubmissions = new Map();
       const buildChildTools = (agentRunId) => {
         const childContext = { ...baseContext, agentRunId, requestedScope: { candidateId: coding.candidateId, candidateHash: coding.candidateHash, designDraftId: coding.designDraft.id, designHash: coding.designDraft.designHash, expectedHead: coding.expectedHead, ...(coding.repairOnly ? { reviewDecisionHash: coding.reviewDecisionHash } : {}) } };
         const inspectSource = createPiTool({
@@ -785,6 +811,23 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
             };
           },
         });
+        const submitFile = createPiTool({
+          role: "Coding",
+          name: "submit_code_patch_file",
+          runContext: { ...childContext, grant: { level: "L0" } },
+          toolRuntime,
+          handler: async (params) => {
+            try {
+              await coding.assertCurrent();
+              const entry = validateCodePatchFileEntry(params, coding);
+              fileSubmissions.set(entry.path, entry);
+              return { accepted: true, path: entry.path, submittedFiles: [...fileSubmissions.keys()], note: "This file entry is validated and kept, including across a corrective re-run. Call submit_code_patch_file for each remaining file, then finish with ONE submit_code_patch_plan call carrying status proposed, the binding fields and the decision fields, and NO files field — the server assembles the plan from the submitted files and validates it whole." };
+            } catch (error) {
+              store.event(run.id, "agent.code_patch.rejected", { candidateId: coding.candidateId, code: error.code || "SCHEMA_REJECTED", reason: error.message });
+              throw error;
+            }
+          },
+        });
         const submitPatch = createPiTool({
           role: "Coding",
           name: "submit_code_patch_plan",
@@ -793,7 +836,14 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
           handler: async (params) => {
             try {
               await coding.assertCurrent();
-              submitted = validateCodePatchPlan(params, coding);
+              // Per-file route (finding F-coding-2): when the child
+              // built the plan file by file via submit_code_patch_file
+              // and finalizes without a files field, assemble the plan
+              // from the kept entries and validate it whole.
+              const effective = params && params.status === "proposed" && (!Array.isArray(params.files) || params.files.length === 0) && fileSubmissions.size
+                ? { ...params, files: [...fileSubmissions.values()] }
+                : params;
+              submitted = validateCodePatchPlan(effective, coding);
               return { accepted: true, codePatch: submitted, terminate: true };
             } catch (error) {
               store.event(run.id, "agent.code_patch.rejected", { candidateId: coding.candidateId, code: error.code || "SCHEMA_REJECTED", reason: error.message });
@@ -801,7 +851,7 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
             }
           },
         });
-        return [inspectSource, submitPatch];
+        return [inspectSource, submitFile, submitPatch];
       };
       const runChildSession = (agentRunId, sessionNote) => runtime.runRole({
         role: "Coding",
@@ -824,8 +874,8 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
         // whose brief names the exact missing action and the measured
         // progress, mirroring the ContentCMS recovery. A second silent
         // ending is a genuine AGENT_OUTPUT_MISSING below.
-        store.event(run.id, "agent.delegation.retry", { role: "Coding", reason: "no_submission", candidateId: coding.candidateId, inspections });
-        result = await runChildSession(`${childRunId}:retry`, `Your previous session ended WITHOUT submitting: it called inspect_source_package ${inspections} time(s) and never called submit_code_patch_plan. Ending in prose is not a submission. The missing action is a tool call: call submit_code_patch_plan with status proposed and one file entry per page file whose scaffold copy the approved contentModel replaces, using only sourcePackage.patchableFiles and diffs whose context lines match the inspected contents — or call submit_code_patch_plan with status needs_input and one to three questions if a customer fact genuinely blocks the patch. Denied inspections of out-of-manifest paths are expected, carry no information, and are not a stop condition: everything needed is in the patchable files and the approved contentModel in this brief.`);
+        store.event(run.id, "agent.delegation.retry", { role: "Coding", reason: "no_submission", candidateId: coding.candidateId, inspections, submittedFiles: [...fileSubmissions.keys()] });
+        result = await runChildSession(`${childRunId}:retry`, `Your previous session ended WITHOUT completing the submission: it called inspect_source_package ${inspections} time(s), submitted ${fileSubmissions.size} patch file(s) via submit_code_patch_file (${[...fileSubmissions.keys()].join(", ") || "none"} — those entries are kept, do not resubmit them unless correcting an error) and never completed a submit_code_patch_plan call. Ending in prose is not a submission. The missing action is a tool call: either call submit_code_patch_file once for each remaining page file whose scaffold copy the approved contentModel replaces and then finish with ONE submit_code_patch_plan call (status proposed, binding and decision fields, NO files field), or call submit_code_patch_plan once with the full files array — or call submit_code_patch_plan with status needs_input and one to three questions if a customer fact genuinely blocks the patch. Use only sourcePackage.patchableFiles and diffs whose context lines match the inspected contents. Denied inspections of out-of-manifest paths are expected, carry no information, and are not a stop condition: everything needed is in the patchable files and the approved contentModel in this brief.`);
         proposal = submitted || result.artifact?.output;
       }
       if (!proposal) throw new PolicyError("Coding did not submit a CodePatch plan", "AGENT_OUTPUT_MISSING");
