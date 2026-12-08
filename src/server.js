@@ -10,7 +10,7 @@ import { composePagePlan } from "./page-composer.js";
 import { createRetrievalAdapterFromEnvironment } from "./codeatlas.js";
 import { PayloadHttpSandboxBackend, PayloadSandboxAdapter, computePayloadRequestHash } from "./payload-adapter.js";
 import { WorktreePolicy } from "./core.js";
-import { materializePagePlan } from "./code-generator.js";
+import { materializePagePlan, applyPageMetadata } from "./code-generator.js";
 import { validateGeneratedCandidate } from "./local-build.js";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -1234,6 +1234,10 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           worktree,
           grant: { level: "L2" },
           sourceResolver: (source) => codeAtlas.getCompleteFile({ ...source, expectedCommit: source.commit }),
+          // When the run already carries a content model (regeneration
+          // after content approval), its SEO fields are the single
+          // source for the shells' metadata exports (F-seo-path).
+          contentByPage: run.contentModel?.contentByPage || null,
         });
         const payloadWorktree = payloadBuild
           ? await bindGeneratedCandidateToPayloadWorktree({ sourceRoot: root, files: generated.files, payloadRoot: payloadBuild.worktreeRoot, payloadWorktree: run.payloadWorktree })
@@ -1391,13 +1395,27 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           await fs.mkdir(target, { recursive: false });
           targetCreated = true;
           const sourceRoot = await fs.realpath(path.resolve(candidate.codeArtifact.workspace));
+          // The content model re-bound to the child below is the single
+          // source for each page's SEO fields; the product applies them
+          // to the child's page shells here, deterministically, because
+          // the shells are the QA'd frontend routes and no agent step
+          // owns metadata application (LANFENG pilot finding F-seo-path).
+          const carriedContent = candidate.contentModel || (run.contentModel?.candidateId === candidate.id ? run.contentModel : null);
+          const routePageByFile = new Map((run.pagePlan?.routes || []).map((route) => [route.file, route.page]));
+          const metadataApplied = [];
           for (const entry of source.sourceManifest) {
             const sourcePath = path.resolve(sourceRoot, entry.path);
             const actualSource = await fs.realpath(sourcePath);
             if (!actualSource.startsWith(`${sourceRoot}${path.sep}`)) throw new PolicyError("Candidate source resolves outside its worktree", "POLICY_DENIED");
             const original = (await fs.readFile(actualSource)).toString("utf8");
             const filePlan = patchByPath.get(entry.path);
-            const content = filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original;
+            let content = filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original;
+            const page = routePageByFile.get(entry.path);
+            if (page && carriedContent?.contentByPage?.[page]) {
+              const applied = applyPageMetadata(content, carriedContent.contentByPage[page]);
+              if (applied !== content) metadataApplied.push(entry.path);
+              content = applied;
+            }
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("CodePatch target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1410,7 +1428,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           const child = store.createCandidate(run.id, { parentId: candidate.id, designDraftId: candidate.designDraftId, codeArtifact: { ...sourceCodeArtifact, workspace: target, files: source.sourceFiles, head: newHead, patchHash: patch.codePatchHash, designDraftId: candidate.designDraftId, designHash: design?.designHash || null }, build: { ...build, mode: "static-rebuild", requiresPayloadBuild: candidate.build?.requiresPayloadBuild === true, passed: true }, sourceRefs: candidate.sourceRefs });
           await stopPayloadPreviews(candidate.id);
           candidate.status = "superseded";
-          const oldContent = candidate.contentModel || (run.contentModel?.candidateId === candidate.id ? run.contentModel : null);
+          const oldContent = carriedContent;
           if (oldContent) {
             const contentModel = { ...oldContent, candidateId: child.id, candidateHash: child.candidateHash };
             contentModel.contentHash = contentModelHash(contentModel);
@@ -1420,6 +1438,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           const execution = Object.freeze({ candidateId: candidate.id, childCandidateId: child.id, candidateHash: candidate.candidateHash, patchHash: patch.codePatchHash, sourceHead: patch.expectedHead, newHead, executedBy: reviewerId, executedAt: new Date().toISOString(), buildPassed: true });
           run.codePatchExecution = execution;
           run.checkpoint = child.contentModel ? "content_review_required" : "candidate_ready";
+          if (metadataApplied.length) store.event(run.id, "code-patch.metadata-applied", { candidateId: candidate.id, childCandidateId: child.id, files: metadataApplied });
           store.event(run.id, "code-patch.executed", execution);
           store.event(run.id, "candidate.code-revision.created", { parentCandidateId: candidate.id, candidateId: child.id, patchHash: patch.codePatchHash, newHead });
           store.persist?.();
