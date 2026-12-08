@@ -15,5 +15,11 @@
   ],
   "latestCandidateHasPayloadWorktree": true,
   "round": 2,
-  "bound": false
+  "bound": false,
+  "buildIdPresent": false,
+  "rebuilt": {
+    "passed": true,
+    "buildState": "sandbox_build_passed",
+    "sourceCommit": "31ba7ee8271998ad7aa8963111764cbacf37b157"
+  }
 }
