@@ -1091,3 +1091,138 @@ test("ContentModel schema, prompt requirements and validator agree (F-content-2 
   assert.equal(answered.length, 1);
   assert.equal(answered[0].claimId, "claim_photos");
 });
+
+test("Coding accepts the run-root workspace the generate endpoint records for a first candidate (LANFENG rerun2 regression)", async (t) => {
+  const worktreeRoot = await fs.mkdtemp(path.join(os.tmpdir(), "sitepilot-coding-runroot-"));
+  t.after(() => fs.rm(worktreeRoot, { recursive: true, force: true }));
+  const store = new SitePilotStore();
+  const project = store.createProject({ goal: "Build a reviewed product website", locale: ["en"] });
+  const run = store.createRun(project.id);
+  run.strategy = { strategy: "content-conversion", pageHierarchy: ["home"], blocks: ["Hero"], locales: ["en"] };
+  run.research = { repository: "approved/repo", commit: "a".repeat(40), componentPlan: { decisions: [] }, evidence: [] };
+  run.pagePlan = {
+    sourceManifestHash: "page-plan-hash",
+    routes: [{ page: "home", route: "/", components: [{ name: "Hero", registryId: "hero", source: { repository: "approved/repo", commit: "a".repeat(40), path: "src/Hero.tsx" } }] }],
+  };
+  const design = store.createDesignDraft(run.id);
+  // The real generate endpoint resolves the workspace through
+  // generationWorkspace() BEFORE the first candidate exists, which is
+  // the run root itself (no design subdir). The candidate records that
+  // path; source inspection must accept it.
+  const workspace = path.join(worktreeRoot, run.id);
+  const sourcePath = "src/app/home.tsx";
+  const sourceContent = "export default function Page() { return <main data-sitepilot-page=\"home\">Existing page</main>; }\n";
+  const manifestPath = "src/generated/sitepilot-manifest.json";
+  const manifestRoutes = [{ page: "home", route: "/", file: sourcePath }];
+  const manifest = { routes: manifestRoutes, sourceManifestHash: hash(manifestRoutes), design: { designHash: design.designHash } };
+  await fs.mkdir(path.dirname(path.join(workspace, sourcePath)), { recursive: true });
+  await fs.mkdir(path.dirname(path.join(workspace, manifestPath)), { recursive: true });
+  await fs.writeFile(path.join(workspace, sourcePath), sourceContent);
+  await fs.writeFile(path.join(workspace, manifestPath), `${JSON.stringify(manifest)}\n`);
+  const sourceManifest = [
+    { path: sourcePath, size: Buffer.byteLength(sourceContent), sha256: crypto.createHash("sha256").update(sourceContent).digest("hex") },
+    { path: manifestPath, size: Buffer.byteLength(`${JSON.stringify(manifest)}\n`), sha256: crypto.createHash("sha256").update(`${JSON.stringify(manifest)}\n`).digest("hex") },
+  ].sort((left, right) => left.path.localeCompare(right.path));
+  const expectedHead = hash(sourceManifest);
+  const candidate = store.createCandidate(run.id, {
+    designDraftId: design.id,
+    build: { passed: true },
+    codeArtifact: { workspace, files: [sourcePath, manifestPath], head: "local-uncommitted", designDraftId: design.id, designHash: design.designHash },
+    sourceRefs: [{ evidenceId: "evidence_hero", repository: "approved/repo", commit: "a".repeat(40), path: "src/Hero.tsx" }],
+  });
+  const contentModel = {
+    candidateId: candidate.id,
+    candidateHash: candidate.candidateHash,
+    designDraftId: design.id,
+    designHash: design.designHash,
+    pagePlanHash: run.pagePlan.sourceManifestHash,
+    contentByPage: { home: { title: "Home", heroTitle: "Approved product", claimRefs: ["claim_1"] } },
+    status: "proposed",
+  };
+  contentModel.contentHash = hash({
+    candidateId: contentModel.candidateId,
+    candidateHash: contentModel.candidateHash,
+    designDraftId: contentModel.designDraftId,
+    designHash: contentModel.designHash,
+    pagePlanHash: contentModel.pagePlanHash,
+    contentByPage: contentModel.contentByPage,
+  });
+  candidate.contentModel = contentModel;
+  run.contentModel = contentModel;
+  candidate.contentApproval = {
+    candidateId: candidate.id,
+    candidateHash: candidate.candidateHash,
+    designDraftId: design.id,
+    designHash: design.designHash,
+    contentHash: contentModel.contentHash,
+    approvedBy: "reviewer",
+    approvedAt: new Date().toISOString(),
+  };
+  const faux = fauxProvider({ models: [{ id: "test-model" }] });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_coding", { whyNow: "The customer approved page content", expectedObservation: "A bounded code plan", stopIf: ["The candidate source changed"], risk: "medium" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("inspect_source_package", { sourceId: `candidate:${candidate.id}`, paths: [sourcePath] }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_code_patch_plan", {
+      whyNow: "The current page needs component adaptation",
+      expectedObservation: "Reviewer can inspect the exact intended file changes",
+      stopIf: ["The candidate hash no longer matches"],
+      risk: "medium",
+      status: "proposed",
+      candidateId: candidate.id,
+      candidateHash: candidate.candidateHash,
+      designDraftId: design.id,
+      designHash: design.designHash,
+      pagePlanHash: run.pagePlan.sourceManifestHash,
+      contentHash: contentModel.contentHash,
+      expectedHead,
+      files: [{ path: sourcePath, operation: "modify", summary: "Adapt the hero layout to the approved direction", sourceRefs: ["evidence_hero"], diff: `--- a/${sourcePath}\n+++ b/${sourcePath}\n@@ -1,1 +1,1 @@\n-${sourceContent.slice(0, -1)}\n+export default function Page() { return <main data-sitepilot-page="home">Updated page</main>; }\n` }],
+      expectedTests: ["npm test"],
+      risks: ["Visual regression must be checked in preview"],
+    }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("complete_plan", { whyNow: "The code plan is structured", expectedObservation: "The reviewer sees the proposed change", stopIf: ["Reviewer rejects the plan"], risk: "medium", summary: "CodePatch is ready for review" }), { stopReason: "toolUse" }),
+  ]);
+  const server = createServer(
+    store,
+    { apiToken, reviewerToken, reviewerId: "reviewer" },
+    undefined,
+    undefined,
+    null,
+    null,
+    null,
+    { worktreeRoot },
+    undefined,
+    null,
+    null,
+    (config) => ({ endpoint: config.baseUrl, modelVersion: config.model, apiMode: config.apiMode, testConnection: async () => ({}) }),
+    () => ({ model: faux.getModel(), streamFn: (model, context, options) => models.streamSimple(model, context, options) }),
+  );
+  assert.equal((await request(server, "POST", "/model/config", apiToken, { baseUrl: "https://model.example/v1", model: "test-model", apiMode: "chat_completions", apiKey: "test-secret" })).status, 200);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, { phase: "coding", candidateId: candidate.id });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "code_review_required");
+  assert.equal(result.body.codePatch.status, "proposed");
+  assert.equal(result.body.codePatch.files[0].path, sourcePath);
+  // A workspace outside the run's own tree is still denied.
+  const outsider = store.createCandidate(run.id, {
+    designDraftId: design.id,
+    build: { passed: true },
+    codeArtifact: { workspace: path.join(worktreeRoot, "someone-else"), files: [sourcePath], head: "local-uncommitted", designDraftId: design.id, designHash: design.designHash },
+    sourceRefs: [],
+  });
+  const outsiderModel = { ...contentModel, candidateId: outsider.id, candidateHash: outsider.candidateHash };
+  outsiderModel.contentHash = hash({
+    candidateId: outsiderModel.candidateId,
+    candidateHash: outsiderModel.candidateHash,
+    designDraftId: outsiderModel.designDraftId,
+    designHash: outsiderModel.designHash,
+    pagePlanHash: outsiderModel.pagePlanHash,
+    contentByPage: outsiderModel.contentByPage,
+  });
+  outsider.contentModel = outsiderModel;
+  outsider.contentApproval = { ...candidate.contentApproval, candidateId: outsider.id, candidateHash: outsider.candidateHash, contentHash: outsiderModel.contentHash };
+  const denied = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, { phase: "coding", candidateId: outsider.id });
+  assert.equal(denied.status, 422);
+  assert.equal(denied.body.code, "POLICY_DENIED");
+});

@@ -223,7 +223,17 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
     if (!Array.isArray(declaredFiles) || declaredFiles.length < 1 || declaredFiles.length > 200) throw new PolicyError("Candidate source manifest is invalid", "SOURCE_PACKAGE_REQUIRED");
     const configuredRunRoot = path.resolve(generation.worktreeRoot, run.id);
     const workspace = candidate.codeArtifact?.workspace ? path.resolve(candidate.codeArtifact.workspace) : generationWorkspace(run, candidate.designDraftId);
-    if (workspace !== generationWorkspace(run, candidate.designDraftId) && !workspace.startsWith(`${configuredRunRoot}${path.sep}`)) throw new PolicyError("Candidate source workspace is not the server-owned run workspace", "POLICY_DENIED");
+    // The generate endpoint records the workspace through
+    // generationWorkspace() at generation time, when the run still has
+    // no candidates — i.e. the run root itself. Once the candidate
+    // exists, generationWorkspace() resolves to the design subdir, so
+    // the recorded run-root workspace matched neither branch of this
+    // check and every real generate -> coding flow was denied
+    // (LANFENG pilot rerun2 finding). Accept exactly the three
+    // server-owned shapes: the generation workspace, the run root, or
+    // a path strictly under the run root; the realpath containment
+    // check below still applies to all of them.
+    if (workspace !== generationWorkspace(run, candidate.designDraftId) && workspace !== configuredRunRoot && !workspace.startsWith(`${configuredRunRoot}${path.sep}`)) throw new PolicyError("Candidate source workspace is not the server-owned run workspace", "POLICY_DENIED");
     const root = await fs.realpath(workspace);
     const configuredRoot = await fs.realpath(generation.worktreeRoot);
     if (!root.startsWith(`${configuredRoot}${path.sep}`)) throw new PolicyError("Candidate source resolves outside the configured worktree root", "POLICY_DENIED");
