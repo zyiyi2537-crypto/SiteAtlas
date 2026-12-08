@@ -67,9 +67,9 @@ docker run -d --name "$SITE_NAME" \
 echo "-- readiness probes (up to 120s) --"
 ready=""
 for i in $(seq 1 60); do
-  code="$(curl -s -o /tmp/diag-me.body -D /tmp/diag-me.headers -w '%{http_code}' -m 5 http://127.0.0.1:39993/api/users/me 2>/dev/null || echo 000)"
+  code="$(curl -s -o /tmp/diag-me.body -D /tmp/diag-me.headers -w '%{http_code}' -m 5 http://127.0.0.1:39993/api/users/me 2>/dev/null)" || code="000"
   echo "probe $i api/users/me -> $code"
-  if [ "$code" != "000" ] && [ "$code" != "502" ] && [ "$code" != "503" ]; then ready=1; break; fi
+  if [ "$code" != "000" ]; then ready=1; break; fi
   if ! docker inspect -f '{{.State.Running}}' "$SITE_NAME" 2>/dev/null | grep -q true; then echo "site container exited"; break; fi
   sleep 2
 done
