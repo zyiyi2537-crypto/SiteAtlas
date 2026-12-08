@@ -30,6 +30,8 @@ const info = {
   hasPayloadWorktree: Boolean(run.payloadWorktree),
   codePatchExecution: run.codePatchExecution ? { childCandidateId: run.codePatchExecution.childCandidateId } : null,
   latestCandidateId: latest?.id || null,
+  latestCandidateHash: latest?.candidateHash || null,
+  worktreeRef: run.payloadWorktree?.repositoryPathRef || null,
   routes: (run.pagePlan?.routes || []).map((route) => route.route),
   latestCandidateHasPayloadWorktree: Boolean(latest?.codeArtifact?.payloadWorktree),
   round: null,
