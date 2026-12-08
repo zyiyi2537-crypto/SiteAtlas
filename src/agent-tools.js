@@ -230,6 +230,13 @@ export function createPiTool({ role, name, runContext, toolRuntime, handler } = 
         idempotencyKey: `${runContext.agentRunId}:${name}:${toolCallId}`,
         requestedScope: runContext.requestedScope || {},
         input,
+        // delegate_* tools run an entire child agent session (multiple
+        // model calls plus tool use); the 120s default tool timeout
+        // kills them mid-session (LANFENG pilot: delegate_content_cms
+        // timed out at exactly 120s on every attempt once the claim
+        // set grew). Give delegations the runtime's 15-minute ceiling;
+        // ordinary tools keep the default.
+        timeoutMs: name.startsWith("delegate_") ? 900_000 : undefined,
         replay: SAFE_TOOL_NAMES.has(name) ? "safe" : "unsafe",
       })) : handler;
       try {
