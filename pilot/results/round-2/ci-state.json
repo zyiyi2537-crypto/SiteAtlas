@@ -1,0 +1,19 @@
+{
+  "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+  "projectId": "project_1bc481d1e62c4124a622de55f546d44c",
+  "checkpoint": "payload_build_passed",
+  "designDraftId": "design_3fa6cbd4bb824637b37cc5a856735e1a",
+  "hasPayloadWorktree": true,
+  "codePatchExecution": null,
+  "latestCandidateId": "candidate_7c4da316a10d454696813d1997c7acc8",
+  "routes": [
+    "/",
+    "/products",
+    "/product-detail",
+    "/cases",
+    "/contact"
+  ],
+  "latestCandidateHasPayloadWorktree": true,
+  "round": 2,
+  "bound": false
+}

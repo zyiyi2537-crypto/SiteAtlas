@@ -1,0 +1,5 @@
+STEP health: OK (43ms) {"status":"ok","service":"sitepilot"}
+STEP run-state: OK (4ms) checkpoint=payload_build_passed hasPlan=true hasDesign=true hasWorktree=true
+STEP candidate-state: OK (2ms) candidate=candidate_7c4da316a10d454696813d1997c7acc8 hash=80777b77a20f hasPayloadWorktree=true
+STEP payload-build: OK (60ms) passed=true state=sandbox_build_passed
+STEP payload-preview-start: FAILED (39ms) HTTP 400: {"code":128,"message":"Command failed: git -C /pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e rev-parse HEAD\nfatal: gitfile does not point to a valid repository: /pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/.git\n"}
