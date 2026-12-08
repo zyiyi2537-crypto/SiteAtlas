@@ -1,0 +1,3 @@
+- payloadcms-payload 31ba7ee8271998ad7aa8963111764cbacf37b157 templates/website/src/heros/RenderHero.tsx (CodeAtlas evidence; review required)
+- payloadcms-payload 31ba7ee8271998ad7aa8963111764cbacf37b157 templates/website/src/blocks/Content/Component.tsx (CodeAtlas evidence; review required)
+- payloadcms-payload 31ba7ee8271998ad7aa8963111764cbacf37b157 templates/website/src/blocks/Form/Component.tsx (CodeAtlas evidence; review required)

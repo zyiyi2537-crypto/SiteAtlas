@@ -30,7 +30,7 @@ else
   echo "port 3310: free"
 fi
 # 5. Site source present (committed by the pilot packaging step).
-[ -f site/package.json ] || fail "site/ source tree is missing — run this from the pilot branch after 'git pull' (the bundle ships the built candidate source in pilot/deploy/site/)."
+[ -f site/package.json ] || fail "site/ source tree is missing — run ./package-site.sh first (it assembles the pinned Payload source + candidate overlay into site/)."
 
 echo "== Secrets =="
 if [ ! -f .env ]; then

@@ -1,0 +1,26 @@
+{
+  "startedAt": "2026-12-08T04:53:32.313Z",
+  "steps": [
+    {
+      "name": "health",
+      "ok": true,
+      "ms": 24,
+      "http": 200,
+      "note": "{\"status\":\"ok\",\"service\":\"sitepilot\"}"
+    },
+    {
+      "name": "agent-content",
+      "ok": false,
+      "ms": 300763,
+      "error": "fetch failed"
+    },
+    {
+      "name": "content-model",
+      "ok": false,
+      "ms": 11,
+      "error": "run has no contentModel after content phase"
+    }
+  ],
+  "contentModel": null,
+  "aborted": "content phase failed"
+}
