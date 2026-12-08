@@ -187,6 +187,13 @@ jobs:
           corepack pnpm install --ignore-scripts --reporter=silent || true
           corepack pnpm exec playwright install --with-deps chromium
           echo "PILOT_CHROMIUM_EXECUTABLE=$(corepack pnpm exec node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
+          # The pnpm install above pollutes the pinned source tree with
+          # node_modules (pnpm's layout is symlink-based). payload-prepare
+          # validates /payload-source as the pristine pinned tree and
+          # rejects symlinks (round-1 attempt 5 finding). The browser
+          # binary lives in ~/.cache/ms-playwright, outside the tree, and
+          # its path is already captured — remove the install residue.
+          find "$GITHUB_WORKSPACE/payload-source" -name node_modules -type d -prune -exec rm -rf {} +
       - name: Start pilot server (CI wiring)
         run: |
           export SITEPILOT_API_TOKEN="$(jq -r .apiToken pilot/state/driver-env.json)"
