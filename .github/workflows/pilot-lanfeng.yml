@@ -1,0 +1,306 @@
+name: LANFENG pilot build half
+
+# Pilot (2026-12-07): the Docker-dependent half of the LANFENG OUTDOORS
+# end-to-end delivery runs here; the model-dependent half runs on the
+# operator's VM (MiMo credential surrogate exists only there). State is
+# transferred through pilot/state/ on this branch: pushing an updated
+# state bundle triggers a run; the job commits its results back with
+# [skip ci] so it does not retrigger itself.
+#
+# Recipes mirror .github/workflows/cod006-live-build.yml (sandbox image,
+# pnpm store, pinned source) and phase1-suites.yml (MySQL 8.0 service,
+# uv backend sync). Embedding: BAAI/bge-m3 served locally by
+# pilot/embedding_server.py (Workstream A free trial).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [pilot/lanfeng-rerun2-2026-12-08]
+    paths:
+      - pilot/state/**
+
+permissions:
+  contents: write
+
+jobs:
+  pilot-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      PAYLOAD_SECRET: ci-only-not-for-production-32-character-secret
+      DATABASE_URL: mongodb://127.0.0.1:27017/sitepilot_pilot_ci
+      NEXT_PUBLIC_SERVER_URL: http://127.0.0.1:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+      CI: "1"
+    services:
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: codeatlas_pilot
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=5s --health-timeout=3s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+      - name: Install SitePilot API runtime dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund --no-package-lock
+      - name: Read fixed source lock
+        id: source
+        run: |
+          node --input-type=module -e '
+            import fs from "node:fs";
+            const lock = JSON.parse(fs.readFileSync("sources/payload-website.lock.json", "utf8"));
+            if (lock.repositoryUrl !== "https://github.com/payloadcms/payload.git" || !/^[0-9a-f]{40}$/.test(lock.commit)) throw new Error("Unexpected Payload source lock");
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, `commit=${lock.commit}\n`);
+          '
+      - name: Sparse-fetch pinned Payload source
+        run: |
+          git init --quiet payload-source
+          git -C payload-source remote add origin https://github.com/payloadcms/payload.git
+          git -C payload-source -c protocol.version=2 fetch --quiet --no-tags --depth=1 --filter=blob:none origin "${{ steps.source.outputs.commit }}"
+          git -C payload-source sparse-checkout init --no-cone
+          git -C payload-source sparse-checkout set --no-cone -- templates/website packages LICENSE.md package.json pnpm-workspace.yaml pnpm-lock.yaml .node-version .nvmrc tsconfig.json
+          git -C payload-source checkout --quiet --detach "${{ steps.source.outputs.commit }}"
+          test "$(git -C payload-source rev-parse HEAD)" = "${{ steps.source.outputs.commit }}"
+          test -f payload-source/templates/website/package.json
+      - name: Verify fixed template manifest
+        run: |
+          node --input-type=module -e '
+            import lock from "./sources/payload-website.lock.json" with { type: "json" };
+            import { TemplateSnapshotVerifier } from "./src/template-verifier.js";
+            const result = await new TemplateSnapshotVerifier({ lock, root: `${process.cwd()}/payload-source` }).verify();
+            console.log(`Payload ${result.commit}, template manifest ${result.manifestHash}`);
+          '
+      - name: Build digest-addressable sandbox image with pinned pnpm
+        run: |
+          pnpm_version="$(node --input-type=module -e '
+            import fs from "node:fs";
+            const manifest = JSON.parse(fs.readFileSync("payload-source/package.json", "utf8"));
+            const version = /^pnpm@(\d+\.\d+\.\d+)(?:\+.*)?$/.exec(String(manifest.packageManager || ""))?.[1];
+            if (!version) throw new Error("Payload package.json must pin an exact pnpm version");
+            console.log(version);
+          ')"
+          docker run -d -p 5000:5000 --name pilot-registry registry:2
+          ready=0
+          for attempt in $(seq 1 30); do
+            if curl --silent --fail http://127.0.0.1:5000/v2/ >/dev/null; then ready=1; break; fi
+            sleep 1
+          done
+          test "$ready" = 1
+          docker build --build-arg "PNPM_VERSION=$pnpm_version" -t localhost:5000/sitepilot-payload:ci -f ci/payload-sandbox-image.Dockerfile ci/
+          docker push localhost:5000/sitepilot-payload:ci
+          digest="$(docker buildx imagetools inspect localhost:5000/sitepilot-payload:ci --format '{{.Manifest.Digest}}')"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+          echo "SITEPILOT_SANDBOX_IMAGE=localhost:5000/sitepilot-payload@$digest" >> "$GITHUB_ENV"
+      - name: Verify font-egress allowlist from inside the sandbox
+        run: node ci/verify-font-egress.mjs "$SITEPILOT_SANDBOX_IMAGE"
+      - name: Prepare non-root runtime directories
+        run: |
+          sudo install -d -m 0755 -o "$(id -u)" -g "$(id -g)" /.runtime /.runtime/pnpm-store /pilot-worktrees
+          sudo ln -s "$GITHUB_WORKSPACE/payload-source" /payload-source
+      - name: Warm the pinned pnpm store
+        env:
+          SITEPILOT_PAYLOAD_SOURCE_ROOT: /payload-source
+          SITEPILOT_PNPM_STORE_ROOT: /.runtime/pnpm-store
+        run: bash ops/prepare-payload-pnpm-store.sh
+      - name: Create isolated preview network
+        run: docker network create --internal --label sitepilot.preview=true pilot-preview
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install embedding runtime (bge-m3, CPU)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/embedding-venv"
+          "$RUNNER_TEMP/embedding-venv/bin/pip" install --quiet torch --index-url https://download.pytorch.org/whl/cpu
+          "$RUNNER_TEMP/embedding-venv/bin/pip" install --quiet sentence-transformers
+          mkdir -p "$RUNNER_TEMP/bge-m3/1_Pooling"
+          base=https://huggingface.co/BAAI/bge-m3/resolve/main
+          for f in config.json config_sentence_transformers.json modules.json sentence_bert_config.json tokenizer.json tokenizer_config.json special_tokens_map.json sentencepiece.bpe.model pytorch_model.bin; do
+            curl -sL --retry 3 -o "$RUNNER_TEMP/bge-m3/$f" "$base/$f"
+          done
+          curl -sL --retry 3 -o "$RUNNER_TEMP/bge-m3/1_Pooling/config.json" "$base/1_Pooling/config.json"
+          ls -la "$RUNNER_TEMP/bge-m3"
+      - name: Start embedding service
+        run: |
+          EMBEDDING_MODEL_NAME="$RUNNER_TEMP/bge-m3" EMBEDDING_PORT=8321 nohup "$RUNNER_TEMP/embedding-venv/bin/python" pilot/embedding_server.py > /tmp/embedding-server.log 2>&1 &
+          for attempt in $(seq 1 120); do
+            if curl -s -m 3 http://127.0.0.1:8321/health; then echo; exit 0; fi
+            sleep 5
+          done
+          tail -n 50 /tmp/embedding-server.log
+          exit 1
+      - uses: astral-sh/setup-uv@v6
+      - name: Build retrieval backend environment
+        working-directory: modules/retrieval/backend
+        run: uv sync --frozen --extra dev
+      - name: Restore pilot state bundle
+        run: |
+          mkdir -p "$RUNNER_TEMP/pilot-run" "$RUNNER_TEMP/pilot-out" "$RUNNER_TEMP/pilot-home" "$RUNNER_TEMP/qa-artifacts"
+          cp pilot/state/driver-env.json "$RUNNER_TEMP/pilot-run/driver-env.json"
+          cp pilot/state/sitepilot.db "$RUNNER_TEMP/pilot-run/sitepilot.db"
+          if [ -f pilot/state/tool-journal.json ]; then cp pilot/state/tool-journal.json "$RUNNER_TEMP/pilot-run/tool-journal.json"; fi
+          if [ -f pilot/state/worktrees.tar.gz ]; then
+            sudo tar -xzf pilot/state/worktrees.tar.gz -C /pilot-worktrees
+            # The worktrees' .git files are gitfiles pointing into the
+            # payload source repo's .git/worktrees/<id> admin dirs. Those
+            # admin dirs are captured in worktree-gitdirs.tar.gz by the
+            # commit-back step; restore them into this job's fresh source
+            # checkout or every gitfile dangles ("gitfile does not point
+            # to a valid repository", round-2 attempt 7 finding).
+            if [ -f pilot/state/worktree-gitdirs.tar.gz ]; then
+              tar -xzf pilot/state/worktree-gitdirs.tar.gz -C payload-source/.git
+            fi
+            find /pilot-worktrees -maxdepth 5 -name .git -type f | while read -r gitfile; do
+              git -C "$(dirname "$gitfile")" worktree repair || true
+            done
+          fi
+          ls -la "$RUNNER_TEMP/pilot-run"
+      - name: Seed retrieval repositories (bge-m3)
+        env:
+          SITEATLAS_REPO_ROOT: ${{ github.workspace }}
+          PILOT_HOME: ${{ runner.temp }}/pilot-home
+          PILOT_TEMPLATE_ROOT: ${{ github.workspace }}/payload-source
+          PILOT_MATERIAL_DIR: ${{ github.workspace }}/pilot/material
+          PILOT_DATABASE_URL: mysql+pymysql://root:root@127.0.0.1:3306/codeatlas_pilot?charset=utf8mb4
+          PILOT_DATA_DIR: ${{ runner.temp }}/retrieval-data
+          PILOT_SEED_JSON: ${{ runner.temp }}/pilot-out/seed-result.json
+          CODEATLAS_EMBEDDING_BASE_URL: http://127.0.0.1:8321/v1
+        run: |
+          # The codeatlas_pilot database is created by the MySQL service
+          # itself (MYSQL_DATABASE env). NOTE: an earlier attempt created
+          # it via system python3 + pymysql — pymysql is not installed in
+          # the runner's system python, so the step died before the seed
+          # (and before its log capture) ever ran.
+          export CODEATLAS_MCP_TOKEN="$(jq -r .mcpToken pilot/state/driver-env.json)"
+          set -o pipefail
+          modules/retrieval/backend/.venv/bin/python pilot/seed_pilot.py 2>&1 | tee /tmp/seed.log
+      - name: CI prep (round detection + round-2 bind)
+        env:
+          PILOT_DB_FILE: ${{ runner.temp }}/pilot-run/sitepilot.db
+          SITEPILOT_WORKTREE_ROOT: /pilot-worktrees
+          PILOT_OUT_DIR: ${{ runner.temp }}/pilot-out
+          SITEPILOT_PAYLOAD_SOURCE_ROOT: /payload-source
+          SITEPILOT_PNPM_STORE_ROOT: /.runtime/pnpm-store
+          SITEPILOT_PAYLOAD_PREVIEW_NETWORK: pilot-preview
+        run: node pilot/drive-ci-prep.mjs 2>&1 | tee /tmp/prep.log
+      - name: Install Chromium for QA
+        working-directory: payload-source/templates/website
+        run: |
+          corepack pnpm install --ignore-scripts --reporter=silent || true
+          corepack pnpm exec playwright install --with-deps chromium
+          echo "PILOT_CHROMIUM_EXECUTABLE=$(corepack pnpm exec node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
+          # The pnpm install above pollutes the pinned source tree with
+          # node_modules (pnpm's layout is symlink-based). payload-prepare
+          # validates /payload-source as the pristine pinned tree and
+          # rejects symlinks (round-1 attempt 5 finding). The browser
+          # binary lives in ~/.cache/ms-playwright, outside the tree, and
+          # its path is already captured — remove the install residue.
+          find "$GITHUB_WORKSPACE/payload-source" -name node_modules -type d -prune -exec rm -rf {} +
+      - name: Start pilot server (CI wiring)
+        run: |
+          export SITEPILOT_API_TOKEN="$(jq -r .apiToken pilot/state/driver-env.json)"
+          export SITEPILOT_REVIEW_TOKEN="$(jq -r .reviewerToken pilot/state/driver-env.json)"
+          export SITEPILOT_L2_TOKEN="$(jq -r .l2Token pilot/state/driver-env.json)"
+          export SITEPILOT_REVIEWER_ID="$(jq -r .reviewerId pilot/state/driver-env.json)"
+          export CODEATLAS_MCP_TOKEN="$(jq -r .mcpToken pilot/state/driver-env.json)"
+          {
+            echo "SITEPILOT_API_TOKEN=$SITEPILOT_API_TOKEN"
+            echo "SITEPILOT_REVIEW_TOKEN=$SITEPILOT_REVIEW_TOKEN"
+            echo "SITEPILOT_L2_TOKEN=$SITEPILOT_L2_TOKEN"
+            echo "SITEPILOT_REVIEWER_ID=$SITEPILOT_REVIEWER_ID"
+            echo "CODEATLAS_MCP_TOKEN=$CODEATLAS_MCP_TOKEN"
+          } >> "$GITHUB_ENV"
+          export SITEPILOT_QA_PREVIEWS="$(jq -cn --arg h "$(jq -r .latestCandidateHash "$RUNNER_TEMP/pilot-out/ci-state.json")" '{"lanfeng-built-site":{baseUrl:"http://127.0.0.1:39993/",candidateHash:$h}}')"
+          echo "QA previews registered: $SITEPILOT_QA_PREVIEWS"
+          PORT=3211 \
+          SITEPILOT_DB_FILE="$RUNNER_TEMP/pilot-run/sitepilot.db" \
+          SITEPILOT_WORKTREE_ROOT=/pilot-worktrees \
+          SITEPILOT_TOOL_JOURNAL_PATH="$RUNNER_TEMP/pilot-run/tool-journal.json" \
+          CODEATLAS_REPOSITORIES="payloadcms-payload,siteatlas-component-library-01,lanfeng-material-01" \
+          CODEATLAS_DATABASE_URL="mysql+pymysql://root:root@127.0.0.1:3306/codeatlas_pilot?charset=utf8mb4" \
+          CODEATLAS_DATA_DIR="$RUNNER_TEMP/retrieval-data" \
+          CODEATLAS_EMBEDDING_MODE=openai \
+          CODEATLAS_EMBEDDING_BASE_URL=http://127.0.0.1:8321/v1 \
+          CODEATLAS_EMBEDDING_API_KEY=local-bge-m3 \
+          CODEATLAS_EMBEDDING_MODEL=BAAI/bge-m3 \
+          CODEATLAS_EMBEDDING_DIMENSION=1024 \
+          SITEPILOT_PAYLOAD_SOURCE_ROOT=/payload-source \
+          SITEPILOT_SANDBOX_IMAGE="$SITEPILOT_SANDBOX_IMAGE" \
+          SITEPILOT_PNPM_STORE_ROOT=/.runtime/pnpm-store \
+          SITEPILOT_PAYLOAD_PREVIEW_NETWORK=pilot-preview \
+          SITEPILOT_QA_ARTIFACT_ROOT="$RUNNER_TEMP/qa-artifacts" \
+          nohup node pilot/pilot-server.mjs > /tmp/pilot-server.log 2>&1 &
+          for attempt in $(seq 1 60); do
+            if curl -s -m 3 http://127.0.0.1:3211/health; then echo; exit 0; fi
+            sleep 2
+          done
+          tail -n 80 /tmp/pilot-server.log
+          exit 1
+      - name: Drive CI half (prepare/generate/build/preview/QA)
+        env:
+          PILOT_ENV_FILE: ${{ runner.temp }}/pilot-run/driver-env.json
+          PILOT_OUT_DIR: ${{ runner.temp }}/pilot-out
+          PILOT_CI_STATE: ${{ runner.temp }}/pilot-out/ci-state.json
+          SITEPILOT_WORKTREE_ROOT: /pilot-worktrees
+        run: node pilot/drive-ci.mjs 2>&1 | tee /tmp/drive-ci.log
+      - name: Diagnose preview container (only when product preview failed)
+        if: "!cancelled()"
+        env:
+          PILOT_OUT_DIR: ${{ runner.temp }}/pilot-out
+        run: bash pilot/diagnose-preview.sh
+      - name: Commit results back to the pilot branch
+        if: "!cancelled()"
+        run: |
+          pkill -f pilot-server.mjs || true
+          sleep 2
+          python3 -c "
+          import sqlite3
+          conn = sqlite3.connect('$RUNNER_TEMP/pilot-run/sitepilot.db')
+          conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
+          conn.close()
+          " || true
+          round="$(jq -r .round "$RUNNER_TEMP/pilot-out/ci-state.json" 2>/dev/null || echo unknown)"
+          mkdir -p "pilot/results/round-$round"
+          cp "$RUNNER_TEMP/pilot-run/sitepilot.db" pilot/state/sitepilot.db
+          if [ -f "$RUNNER_TEMP/pilot-run/tool-journal.json" ]; then cp "$RUNNER_TEMP/pilot-run/tool-journal.json" pilot/state/tool-journal.json; fi
+          tar -czf pilot/state/worktrees.tar.gz -C /pilot-worktrees --exclude='node_modules' --exclude='.next' . || true
+          if [ -d payload-source/.git/worktrees ]; then
+            tar -czf pilot/state/worktree-gitdirs.tar.gz -C payload-source/.git worktrees || true
+          fi
+          cp "$RUNNER_TEMP/pilot-out/results-ci.json" "pilot/results/round-$round/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/pilot-out/preview-diagnostic.log" "pilot/results/round-$round/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/pilot-out/ci-state.json" "pilot/results/round-$round/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/pilot-out/seed-result.json" "pilot/results/round-$round/" 2>/dev/null || true
+          cp -r "$RUNNER_TEMP/qa-artifacts" "pilot/results/round-$round/qa-artifacts" 2>/dev/null || true
+          cp /tmp/pilot-server.log "pilot/results/round-$round/" 2>/dev/null || true
+          cp /tmp/drive-ci.log "pilot/results/round-$round/" 2>/dev/null || true
+          cp /tmp/seed.log "pilot/results/round-$round/" 2>/dev/null || true
+          cp /tmp/prep.log "pilot/results/round-$round/" 2>/dev/null || true
+          cp /tmp/embedding-server.log "pilot/results/round-$round/" 2>/dev/null || true
+          git config user.name "Koda"
+          git config user.email "koda@atcode.asia"
+          git add pilot/state pilot/results
+          if git diff --cached --quiet; then echo "nothing to commit"; exit 0; fi
+          git commit -m "[skip ci] Pilot CI round $round results (state + evidence)"
+          git pull --rebase origin pilot/lanfeng-rerun2-2026-12-08 || true
+          git push origin pilot/lanfeng-rerun2-2026-12-08
+      - name: Upload pilot CI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pilot-ci-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/pilot-out/
+            /tmp/drive-ci.log
+            /tmp/pilot-server.log
+            /tmp/embedding-server.log
