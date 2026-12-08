@@ -52,6 +52,32 @@ if (run.codePatchExecution && latest && !latest.codeArtifact?.payloadWorktree) {
 } else {
   info.round = 1;
 }
+if (info.round === 2 && latest?.codeArtifact?.payloadWorktree && process.env.SITEPILOT_PAYLOAD_SOURCE_ROOT && process.env.SITEPILOT_SANDBOX_IMAGE && process.env.SITEPILOT_PNPM_STORE_ROOT) {
+  // The state tar excludes build output (.next), so a restored
+  // worktree for an already-built candidate has no site for
+  // `next start` to serve, and the server's build endpoint is
+  // idempotent (it will not rebuild). Regenerate the build output
+  // in-process through the product's own pipeline (the COD-006
+  // in-process precedent). The stored build receipt stays as-is:
+  // same candidate, same pinned source, deterministic rebuild.
+  const wt = latest.codeArtifact.payloadWorktree;
+  const buildIdPath = path.join(process.env.SITEPILOT_WORKTREE_ROOT, wt.repositoryPathRef, "templates", "website", ".next", "BUILD_ID");
+  let buildIdExists = true;
+  try { await fs.access(buildIdPath); } catch { buildIdExists = false; }
+  info.buildIdPresent = buildIdExists;
+  if (!buildIdExists) {
+    const { PayloadBuildPipeline } = await import("../src/payload-build.js");
+    const pipeline = new PayloadBuildPipeline({
+      sourceRoot: process.env.SITEPILOT_PAYLOAD_SOURCE_ROOT,
+      worktreeRoot: process.env.SITEPILOT_WORKTREE_ROOT,
+      image: process.env.SITEPILOT_SANDBOX_IMAGE,
+      pnpmStoreRoot: process.env.SITEPILOT_PNPM_STORE_ROOT,
+      previewNetwork: process.env.SITEPILOT_PAYLOAD_PREVIEW_NETWORK || null,
+    });
+    const report = await pipeline.buildCandidate({ candidateId: latest.id, candidateHash: latest.candidateHash, candidate: latest, run, worktree: wt, grant: { level: "L2" } });
+    info.rebuilt = { passed: report?.passed === true || report?.build?.passed === true, buildState: report?.buildState || null, sourceCommit: report?.sourceCommit || null };
+  }
+}
 await fs.mkdir(OUT, { recursive: true });
 await fs.writeFile(path.join(OUT, "ci-state.json"), JSON.stringify(info, null, 2));
 console.log(JSON.stringify(info, null, 2));

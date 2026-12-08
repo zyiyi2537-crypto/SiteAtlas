@@ -189,6 +189,9 @@ jobs:
           PILOT_DB_FILE: ${{ runner.temp }}/pilot-run/sitepilot.db
           SITEPILOT_WORKTREE_ROOT: /pilot-worktrees
           PILOT_OUT_DIR: ${{ runner.temp }}/pilot-out
+          SITEPILOT_PAYLOAD_SOURCE_ROOT: /payload-source
+          SITEPILOT_PNPM_STORE_ROOT: /.runtime/pnpm-store
+          SITEPILOT_PAYLOAD_PREVIEW_NETWORK: pilot-preview
         run: node pilot/drive-ci-prep.mjs 2>&1 | tee /tmp/prep.log
       - name: Install Chromium for QA
         working-directory: payload-source/templates/website
