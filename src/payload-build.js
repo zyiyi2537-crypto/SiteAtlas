@@ -220,6 +220,14 @@ export class PayloadBuildPipeline {
     const worktreeList = await this.git(["-C", this.sourceRoot, "worktree", "list", "--porcelain"]);
     if (!worktreeList.split(/\n(?=worktree )/).some((entry) => entry.split("\n", 1)[0] === `worktree ${actualProject}`)) throw new PolicyError("Payload worktree is not registered by the pinned source", "STALE_REVISION");
     if (candidateHash) await verifyPayloadCandidateBinding({ payloadRoot: root, payloadWorktree: worktree });
+    // The preview container's /workspace bind is read-only, so runc
+    // cannot create the .next/cache tmpfs mountpoint when it is absent
+    // (fresh worktree, or one restored without build output): the run
+    // dies with "mkdirat .../website: read-only file system". Create
+    // the mountpoint host-side first. The website package lives at
+    // templates/website in the pinned monorepo layout (see the build
+    // recipe above) — the tmpfs path must match it.
+    await fs.mkdir(path.join(actualProject, "templates", "website", ".next", "cache"), { recursive: true });
     const port = await new Promise((resolve, reject) => {
       const probe = net.createServer();
       probe.once("error", reject);
@@ -234,7 +242,7 @@ export class PayloadBuildPipeline {
     const args = [
       "run", "--rm", "--detach", "--network", this.previewNetwork, "--publish", `127.0.0.1:${port}:3000`,
       "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--pids-limit", "128", "--memory", "768m", "--cpus", "1",
-      "--user", `${uid}:${gid}`, "--workdir", "/workspace", "--mount", `type=bind,src=${actualProject},dst=/workspace,readonly`, "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m", "--tmpfs", "/workspace/website/.next/cache:rw,nosuid,nodev,size=128m",
+      "--user", `${uid}:${gid}`, "--workdir", "/workspace", "--mount", `type=bind,src=${actualProject},dst=/workspace,readonly`, "--tmpfs", "/tmp:rw,nosuid,nodev,size=128m", "--tmpfs", "/workspace/templates/website/.next/cache:rw,nosuid,nodev,size=128m",
       "--env", "HOME=/tmp", "--env", "CI=1", "--env", "NEXT_TELEMETRY_DISABLED=1", this.image,
       "pnpm", "--filter", "website", "exec", "next", "start", "--hostname", "0.0.0.0", "--port", "3000",
     ];
