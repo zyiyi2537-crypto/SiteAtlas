@@ -14,6 +14,7 @@ const descriptions = {
   submit_site_strategy: "Submit a validated SiteStrategy artifact for this run.",
   submit_component_plan: "Submit component recommendations that cite evidence retrieved during this task.",
   submit_content_model: "Submit proposed page content with valid project Claim references; missing facts must stop the workflow.",
+  submit_content_page: "Submit ONE page of the proposed content model (same fields as one page-map entry). The server assembles the page map across calls and validates the complete model when every page in the hierarchy has been submitted.",
   submit_code_patch_plan: "Submit a candidate-bound, reviewable code change plan without writing files or running commands.",
   submit_review_decision: "Submit an independent, candidate-bound review decision from source and QA evidence.",
   delegate_architect: "Ask the Architect child agent to create a strategy artifact.",
@@ -37,6 +38,7 @@ const SAFE_TOOL_NAMES = new Set([
   "submit_site_strategy",
   "submit_component_plan",
   "submit_content_model",
+  "submit_content_page",
   "submit_code_patch_plan",
   "submit_review_decision",
   "inspect_source_package",
@@ -71,6 +73,29 @@ const decisionFields = () => ({
   stopIf: Type.Array(Type.String({ minLength: 1, maxLength: 120 }), { maxItems: 5 }),
   risk: Type.Union([Type.Literal("low"), Type.Literal("medium"), Type.Literal("high")]),
 });
+
+// One page entry of a ContentModel page map. Field set and the
+// required/optional split are the schema-level mirror of
+// validateContentModel (agent-supervisor.js): title and heroTitle are
+// required, description/cta/metaTitle/metaDescription are optional,
+// claimRefs must cite approved Claims, and blocks optionally overrides
+// DesignDraft copy per block instanceId ({title, description} only).
+const contentPageFields = () => ({
+  title: Type.String({ minLength: 1, maxLength: 2000 }),
+  heroTitle: Type.String({ minLength: 1, maxLength: 2000 }),
+  description: Type.Optional(Type.String({ maxLength: 2000 })),
+  cta: Type.Optional(Type.String({ maxLength: 2000 })),
+  metaTitle: Type.Optional(Type.String({ maxLength: 2000 })),
+  metaDescription: Type.Optional(Type.String({ maxLength: 2000 })),
+  claimRefs: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { minItems: 1, maxItems: 10 }),
+  blocks: Type.Optional(Type.Object({}, {
+    additionalProperties: Type.Object({
+      title: Type.Optional(Type.String({ maxLength: 2000 })),
+      description: Type.Optional(Type.String({ maxLength: 2000 })),
+    }),
+  })),
+});
+const contentPageSchema = () => Type.Object(contentPageFields());
 
 const schemas = {
   retrieve_codeatlas: Type.Object({
@@ -134,8 +159,18 @@ const schemas = {
   submit_content_model: Type.Object({
     ...decisionFields(),
     status: Type.Union([Type.Literal("proposed"), Type.Literal("needs_input")]),
-    contentByPage: Type.Optional(Type.Unknown()),
+    // Typed page map (LANFENG pilot finding F-content-2): contentByPage
+    // used to be Type.Unknown and the prompt showed no example of the
+    // shape, so the largest structured call in the pipeline had the
+    // least structural guidance and models submitted non-page-maps.
+    // The map's values are typed page entries; the required/optional
+    // split mirrors validateContentModel in agent-supervisor.js.
+    contentByPage: Type.Optional(Type.Object({}, { additionalProperties: contentPageSchema() })),
     questions: Type.Optional(Type.Array(questionObject(CUSTOMER_QUESTION_FIELDS), { maxItems: 3 })),
+  }),
+  submit_content_page: Type.Object({
+    page: Type.String({ minLength: 1, maxLength: 64 }),
+    ...contentPageFields(),
   }),
   submit_code_patch_plan: Type.Object({
     ...decisionFields(),

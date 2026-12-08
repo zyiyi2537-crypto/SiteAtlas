@@ -29,10 +29,13 @@ function promptForResearch(run, strategy, repository, expectedCommit) {
 }
 
 function promptForContentCMS(run, strategy, research, context = {}, sessionNote = null) {
+  const pages = Array.isArray(strategy?.pageHierarchy) ? strategy.pageHierarchy : [];
   return JSON.stringify({
     task: "Create a proposed ContentModel for the frozen website design.",
-    output: "Inspect the Payload schema, then call submit_content_model. Use only supplied customer facts and project Claim references backed by active client evidence. Never invent product parameters, credentials, testimonials, SEO facts, or legal claims. Missing or unsupported facts must be returned with status needs_input and customer questions. Generated copy is always proposed, never approved.",
-    schemaInspection: "inspect_payload_schema is read-only and covers exactly the collections listed in payloadSchema. A denied or failed auxiliary tool call is not a stop condition: continue with the approved collections and always finish this session by calling submit_content_model (status proposed, or status needs_input with questions).",
+    output: "Inspect the Payload schema, then submit the content model: either call submit_content_page once per page (the server assembles the page map and validates the complete model on the final page), or call submit_content_model once with the full page map. Ending the session in prose is not a submission. Use only supplied customer facts and project Claim references backed by active client evidence. Never invent product parameters, credentials, testimonials, SEO facts, or legal claims. Missing or unsupported facts must be returned with status needs_input and customer questions. Generated copy is always proposed, never approved.",
+    schemaInspection: "inspect_payload_schema is read-only and covers exactly the collections listed in payloadSchema. A denied or failed auxiliary tool call is not a stop condition: continue with the approved collections and always finish this session by submitting (status proposed, or status needs_input with questions). Before asking a customer question, check customerFacts: a fact already covered by a supported Claim must be cited from that Claim, not re-asked.",
+    contentModelRequirements: describeContentModelRequirements(pages),
+    contentModelExample: contentModelExample(pages, context.allowedClaimRefs || []),
     customerQuestionFields: CUSTOMER_QUESTION_FIELDS,
     ...(sessionNote ? { sessionNote } : {}),
     requirement: run.inputSnapshot,
@@ -213,9 +216,94 @@ function validateReviewDecision(decision, context = {}) {
   return { ...decision, findings, questions };
 }
 
-function validateContentModel(contentByPage, { strategy, designDraft, pagePlan, allowedClaimRefs = [] } = {}) {
+// The ContentModel page-entry contract, stated once. validateContentModel
+// enforces exactly these lists and describeContentModelRequirements
+// renders them into the ContentCMS brief, so the prompt's claims about
+// what is required vs optional are generated from the validator's own
+// constants and cannot drift from it (LANFENG pilot finding F-content-2:
+// a session misread the inspected CMS schema, claimed optional SEO
+// fields were required, and never submitted).
+export const CONTENT_PAGE_REQUIRED_FIELDS = Object.freeze(["title", "heroTitle"]);
+export const CONTENT_PAGE_OPTIONAL_FIELDS = Object.freeze(["description", "cta", "metaTitle", "metaDescription"]);
+export const CONTENT_PAGE_FIELDS = Object.freeze([...CONTENT_PAGE_REQUIRED_FIELDS, ...CONTENT_PAGE_OPTIONAL_FIELDS]);
+
+export function describeContentModelRequirements(pages = []) {
+  return {
+    shape: "contentByPage is a page map: an object whose keys are exactly the approved page names and whose values are page content objects. You may build it with one submit_content_model call, or call submit_content_page once per page with the same fields and let the server assemble the map.",
+    pages,
+    pageFields: {
+      required: [...CONTENT_PAGE_REQUIRED_FIELDS],
+      optional: [...CONTENT_PAGE_OPTIONAL_FIELDS],
+      claimRefs: "required: an array of 1 to 10 approved Claim IDs (see approvedClaimRefs) backing the page's facts",
+      blocks: "optional: a map of design block instanceId to {title, description} copy; omit it to reuse the current DesignDraft copy",
+    },
+    notRequired: "Nothing else is required for a content model. Payload collection fields outside the page map — for example a forms collection's recipient or consent fields, or a pages collection's seo group in the CMS schema — are NOT part of the content model, belong to a later stage, and never block submission. metaTitle and metaDescription are optional: omit them when the customer supplied no SEO copy instead of treating them as blockers.",
+  };
+}
+
+function contentModelExample(pages = [], allowedClaimRefs = []) {
+  const entry = {
+    title: "EXAMPLE ONLY — replace with the page title backed by approved facts",
+    heroTitle: "EXAMPLE ONLY — replace with the hero headline backed by approved facts",
+    claimRefs: allowedClaimRefs.slice(0, 1),
+  };
+  return Object.fromEntries(pages.map((page) => [page, entry]));
+}
+
+// Claim-set check for customer questions (LANFENG pilot finding
+// F-content-2): supervisors composed fallback questions from the
+// requirement text and re-asked facts the approved claim set already
+// answers (photos, notification email, public contacts, factory
+// facts). A question is treated as answered when it and a supported
+// claim statement share a narrow bilingual topic group; the match is
+// deterministic so it can be audited and tested, and the claim is
+// cited instead of re-asking the customer.
+const QUESTION_TOPIC_GROUPS = Object.freeze([
+  { id: "photos", terms: ["photo", "image", "picture", "照片", "图片", "图像"] },
+  { id: "cases", terms: ["case material", "case stud", "案例"] },
+  { id: "factory-facts", terms: ["factor", "工厂", "产线", "产能", "品控", "quality control", "成立年份", "生产线"] },
+  { id: "contact-details", terms: ["email", "phone", "address", "邮箱", "电话", "地址", "联系方式"] },
+  { id: "inquiry-notification", terms: ["notif", "通知", "auto-reply", "auto reply", "自动回复", "recipient"] },
+  { id: "consent", terms: ["consent", "privacy", "同意", "隐私"] },
+  { id: "seo", terms: ["seo", "meta title", "meta description"] },
+  { id: "form-fields", terms: ["form field", "表单字段", "字段"] },
+  { id: "spec-provenance", terms: ["manufacturer specification", "厂商规格", "自述事实", "参数的依据", "规格书"] },
+  { id: "locales", terms: ["chinese version", "中文版", "语言覆盖"] },
+]);
+
+function questionTopicGroups(text) {
+  const lower = String(text || "").toLowerCase();
+  return QUESTION_TOPIC_GROUPS.filter((group) => group.terms.some((term) => lower.includes(term))).map((group) => group.id);
+}
+
+export function findAnsweringClaim(question, claims = []) {
+  const questionGroups = new Set(questionTopicGroups(`${question?.question || ""} ${question?.reason || ""}`));
+  if (!questionGroups.size) return null;
+  let best = null;
+  for (const claim of claims || []) {
+    if (!claim || typeof claim.statement !== "string") continue;
+    const shared = questionTopicGroups(claim.statement).filter((group) => questionGroups.has(group));
+    if (shared.length && (!best || shared.length > best.topics.length)) {
+      best = { claimId: claim.claimId || claim.id || null, statement: claim.statement, topics: shared };
+    }
+  }
+  return best;
+}
+
+export function partitionAnsweredQuestions(questions = [], claims = []) {
+  const open = [];
+  const answered = [];
+  for (const question of questions || []) {
+    const hit = findAnsweringClaim(question, claims);
+    if (hit) answered.push({ question, claimId: hit.claimId, statement: hit.statement, topics: hit.topics });
+    else open.push(question);
+  }
+  return { open, answered };
+}
+
+export function validateContentModel(contentByPage, { strategy, designDraft, pagePlan, allowedClaimRefs = [] } = {}) {
   if (!contentByPage || typeof contentByPage !== "object" || Array.isArray(contentByPage)) {
-    throw new PolicyError("ContentModel must contain a page map", "SCHEMA_REJECTED");
+    throw new PolicyError(`ContentModel must contain a page map: an object keyed by page name (the SiteStrategy page hierarchy) whose values are page content objects with required fields ${CONTENT_PAGE_REQUIRED_FIELDS.join(", ")} plus claimRefs, and optional fields ${CONTENT_PAGE_OPTIONAL_FIELDS.join(", ")} plus blocks — or submit one page at a time with submit_content_page`, "SCHEMA_REJECTED");
   }
   const pages = Array.isArray(strategy?.pageHierarchy) ? strategy.pageHierarchy : [];
   if (pages.length < 1 || pages.length > 12) throw new PolicyError("ContentModel has no bounded SiteStrategy page hierarchy", "SCHEMA_REJECTED");
@@ -238,7 +326,7 @@ function validateContentModel(contentByPage, { strategy, designDraft, pagePlan, 
   for (const page of pages) {
     const value = contentByPage[page];
     if (!value || typeof value !== "object" || Array.isArray(value)) throw new PolicyError(`ContentModel page is invalid: ${page}`, "SCHEMA_REJECTED");
-    const fields = ["title", "heroTitle", "description", "cta", "metaTitle", "metaDescription"];
+    const fields = CONTENT_PAGE_FIELDS;
     const allowedFields = new Set([...fields, "claimRefs", "blocks"]);
     if (Object.keys(value).some((field) => !allowedFields.has(field))) throw new PolicyError(`ContentModel contains an unsupported field: ${page}`, "SCHEMA_REJECTED");
     const output = {};
@@ -248,7 +336,7 @@ function validateContentModel(contentByPage, { strategy, designDraft, pagePlan, 
       }
       if (value[field] !== undefined) output[field] = value[field].trim();
     }
-    if (!output.title || !output.heroTitle) throw new PolicyError(`ContentModel requires title and heroTitle: ${page}`, "NEEDS_INPUT");
+    if (CONTENT_PAGE_REQUIRED_FIELDS.some((field) => !output[field])) throw new PolicyError(`ContentModel requires ${CONTENT_PAGE_REQUIRED_FIELDS.join(" and ")}: ${page}`, "NEEDS_INPUT");
     if (!Array.isArray(value.claimRefs) || value.claimRefs.length === 0) throw new PolicyError(`ContentModel requires Claim references: ${page}`, "NEEDS_INPUT");
     if (value.claimRefs.length > 10) throw new PolicyError(`ContentModel contains too many Claim references: ${page}`, "SCHEMA_REJECTED");
     const refs = [...new Set(value.claimRefs)];
@@ -437,9 +525,21 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
     handler: async (input) => {
       const allowedFields = new Set(CUSTOMER_QUESTION_FIELDS);
       if (input.questions.some((question) => !allowedFields.has(question.field))) throw new PolicyError("Supervisor requested an unsupported customer field", "SCHEMA_REJECTED");
-      state.questions = input.questions;
+      // Claim-set check (finding F-content-2): a question the approved
+      // claim set already answers is not surfaced to the customer; the
+      // answering Claim is cited in the audit and in the tool result so
+      // the supervisor works from the claim instead of re-asking.
+      const { open, answered } = partitionAnsweredQuestions(input.questions, contentCms?.customerFacts || []);
+      for (const item of answered) {
+        store.event(run.id, "agent.question.answered_by_claim", { via: "request_customer_input", field: item.question.field, claimId: item.claimId, topics: item.topics });
+      }
+      const answeredBy = answered.map((item) => ({ field: item.question.field, claimId: item.claimId, statement: item.statement }));
       recordDecision("request_customer_input", input, run.artifactIds || []);
-      return { status: "needs_input", questions: state.questions, terminate: true };
+      if (!open.length) {
+        return { status: "already_answered", answeredBy, note: "Every proposed question is already answered by a supported Claim (cited in answeredBy). Do not ask the customer again; use those Claims and continue the stage." };
+      }
+      state.questions = open;
+      return { status: "needs_input", questions: state.questions, ...(answeredBy.length ? { alreadyAnswered: answeredBy } : {}), terminate: true };
     },
   });
 
@@ -456,6 +556,14 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       const priorContentRuns = (store.audit || []).filter((event) => event.runId === run.id && event.type === "agent.started" && event.data?.role === "ContentCMS").length;
       const childRunId = roleRunId(run.id, "ContentCMS", priorContentRuns + 1);
       let submitted = null;
+      // Per-page submission state (finding F-content-2): pages submitted
+      // via submit_content_page accumulate here across the child session
+      // AND its corrective re-run, so a session that ends in prose after
+      // submitting some pages does not lose that progress.
+      const pageSubmissions = new Map();
+      let inspections = 0;
+      const hierarchyPages = Array.isArray(state.strategy?.pageHierarchy) ? state.strategy.pageHierarchy : [];
+      const remainingPages = () => hierarchyPages.filter((page) => !pageSubmissions.has(page));
       const buildChildTools = (agentRunId) => {
         const childContext = { ...baseContext, agentRunId };
         const inspectSchema = createPiTool({
@@ -464,6 +572,7 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
           runContext: { ...childContext, grant: { level: "L0" } },
           toolRuntime,
           handler: ({ collection }) => {
+            inspections += 1;
             // Read-only schema inspection is allowed for every collection
             // in the run's approved (planned) Payload schema — the plan
             // itself adds products/cases/forms for sites that need them,
@@ -492,15 +601,56 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
               if (!Array.isArray(questions) || questions.length < 1 || questions.length > 3) throw new PolicyError("ContentCMS needs_input requires one to three customer questions", "SCHEMA_REJECTED");
               const allowedFields = new Set(CUSTOMER_QUESTION_FIELDS);
               if (questions.some((item) => !item || !allowedFields.has(item.field) || typeof item.question !== "string" || item.question.length > 240)) throw new PolicyError("ContentCMS returned an unsupported customer question", "SCHEMA_REJECTED");
-              submitted = { status: "needs_input", questions, candidateId: contentCms.candidateId, candidateHash: contentCms.candidateHash, designDraftId: contentCms.designDraft.id, designHash: contentCms.designDraft.designHash, pagePlanHash: contentCms.pagePlan.sourceManifestHash || null };
-              return { accepted: true, contentModel: submitted, terminate: true };
+              // Claim-set check (finding F-content-2): questions the
+              // approved claim set already answers are cited, not
+              // surfaced to the customer.
+              const { open, answered } = partitionAnsweredQuestions(questions, contentCms.customerFacts || []);
+              for (const item of answered) {
+                store.event(run.id, "agent.question.answered_by_claim", { via: "submit_content_model", field: item.question.field, claimId: item.claimId, topics: item.topics });
+              }
+              const answeredBy = answered.map((item) => ({ field: item.question.field, claimId: item.claimId, statement: item.statement }));
+              if (!open.length) {
+                return { accepted: false, code: "ALREADY_ANSWERED", answeredBy, note: "Every question is already answered by a supported Claim (cited in answeredBy). Do not ask the customer again: compose the content model from those Claims and submit it (proposed), or raise a genuinely new question." };
+              }
+              submitted = { status: "needs_input", questions: open, candidateId: contentCms.candidateId, candidateHash: contentCms.candidateHash, designDraftId: contentCms.designDraft.id, designHash: contentCms.designDraft.designHash, pagePlanHash: contentCms.pagePlan.sourceManifestHash || null };
+              return { accepted: true, contentModel: submitted, ...(answeredBy.length ? { alreadyAnswered: answeredBy } : {}), terminate: true };
             }
-            const normalized = validateContentModel(contentByPage, { strategy: state.strategy, designDraft: contentCms.designDraft, pagePlan: contentCms.pagePlan, allowedClaimRefs: contentCms.allowedClaimRefs });
+            let effectiveMap = contentByPage;
+            if (effectiveMap === undefined && pageSubmissions.size) {
+              // The model built the model per page; assemble it. Missing
+              // pages fail with the exact remainder named.
+              if (remainingPages().length) throw new PolicyError(`ContentModel is missing approved content for: ${remainingPages().join(", ")} — call submit_content_page for each remaining page, or submit the full page map`, "NEEDS_INPUT");
+              effectiveMap = Object.fromEntries(hierarchyPages.map((page) => [page, pageSubmissions.get(page)]));
+            }
+            const normalized = validateContentModel(effectiveMap, { strategy: state.strategy, designDraft: contentCms.designDraft, pagePlan: contentCms.pagePlan, allowedClaimRefs: contentCms.allowedClaimRefs });
             submitted = { contentByPage: normalized, candidateId: contentCms.candidateId, candidateHash: contentCms.candidateHash, designDraftId: contentCms.designDraft.id, designHash: contentCms.designDraft.designHash, pagePlanHash: contentCms.pagePlan.sourceManifestHash || null, status: "proposed" };
             return { accepted: true, contentModel: submitted, terminate: true };
           },
         });
-        return [inspectSchema, submitModel];
+        const submitPage = createPiTool({
+          role: "ContentCMS",
+          name: "submit_content_page",
+          runContext: { ...childContext, grant: { level: "L0" } },
+          toolRuntime,
+          handler: (params) => {
+            const { page, ...entry } = params || {};
+            if (!hierarchyPages.includes(page)) throw new PolicyError(`Content page is outside the approved page hierarchy (${hierarchyPages.join(", ")}): ${page}`, "SCHEMA_REJECTED");
+            pageSubmissions.set(page, entry);
+            const remaining = remainingPages();
+            if (remaining.length) {
+              return { accepted: true, page, submittedPages: [...pageSubmissions.keys()], remainingPages: remaining };
+            }
+            // Final page: assemble and validate the whole model now, so
+            // a validation error names the exact page/field to correct
+            // (resubmit that page to fix it) instead of failing the
+            // session after it ends.
+            const assembled = Object.fromEntries(hierarchyPages.map((name) => [name, pageSubmissions.get(name)]));
+            const normalized = validateContentModel(assembled, { strategy: state.strategy, designDraft: contentCms.designDraft, pagePlan: contentCms.pagePlan, allowedClaimRefs: contentCms.allowedClaimRefs });
+            submitted = { contentByPage: normalized, candidateId: contentCms.candidateId, candidateHash: contentCms.candidateHash, designDraftId: contentCms.designDraft.id, designHash: contentCms.designDraft.designHash, pagePlanHash: contentCms.pagePlan.sourceManifestHash || null, status: "proposed" };
+            return { accepted: true, page, complete: true, contentModel: submitted, terminate: true };
+          },
+        });
+        return [inspectSchema, submitPage, submitModel];
       };
       const runChildSession = (agentRunId, sessionNote) => runtime.runRole({
         role: "ContentCMS",
@@ -516,14 +666,19 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       let result = await runChildSession(childRunId, null);
       let model = submitted || result.artifact?.output;
       if (!model) {
-        // Recovery (finding F-content): a child session that ends without
-        // submitting — in the pilot it repeatedly stopped right after a
-        // denied auxiliary call and reported nothing — gets ONE corrective
-        // re-run whose brief states that a denial is not a stop condition
-        // and that the session must end with submit_content_model. A
-        // second silent ending is a genuine AGENT_OUTPUT_MISSING below.
-        store.event(run.id, "agent.delegation.retry", { role: "ContentCMS", reason: "no_submission", designDraftId: contentCms.designDraft.id });
-        result = await runChildSession(`${childRunId}:retry`, "Your previous session ended without calling submit_content_model. A denied or failed auxiliary call (for example, inspecting a collection outside the approved payload schema) is not a stop condition. Work only with the approved payload schema collections listed in this brief and finish this session by calling submit_content_model — status proposed with the content model, or status needs_input with customer questions whose field is one of customerQuestionFields.");
+        // Recovery (findings F-content / F-content-2): a child session
+        // that ends without submitting — it repeatedly stopped right
+        // after a denied auxiliary call, and later simply ended in
+        // prose after inspecting the schemas — gets ONE corrective
+        // re-run whose brief names the exact missing action and the
+        // exact progress so far (inspections made, pages submitted,
+        // pages remaining). Pages already submitted via
+        // submit_content_page are kept. A second silent ending is a
+        // genuine AGENT_OUTPUT_MISSING below.
+        const submittedPages = [...pageSubmissions.keys()];
+        const remaining = remainingPages();
+        store.event(run.id, "agent.delegation.retry", { role: "ContentCMS", reason: "no_submission", designDraftId: contentCms.designDraft.id, inspections, submittedPages, remainingPages: remaining });
+        result = await runChildSession(`${childRunId}:retry`, `Your previous session ended WITHOUT completing the submission: it inspected the payload schema ${inspections} time(s), submitted ${submittedPages.length} of ${hierarchyPages.length} pages (${submittedPages.join(", ") || "none"}) and asked no customer questions. Ending in prose is not a submission. The missing action is a tool call: call submit_content_page once for each remaining page (${remaining.join(", ") || "none"}) — pages already submitted are kept, do not resubmit them unless correcting an error — or call submit_content_model once with the full page map (status proposed), or submit_content_model with status needs_input and customer questions whose field is one of customerQuestionFields. A denied or failed auxiliary call is not a stop condition. Before asking a question, check customerFacts: facts already covered by a supported Claim must be cited from that Claim, not re-asked.`);
         model = submitted || result.artifact?.output;
       }
       if (!model) throw new PolicyError("ContentCMS did not submit a ContentModel", "AGENT_OUTPUT_MISSING");
@@ -824,7 +979,7 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       rules: [
         ...(contentOnly ? ["Do not rerun Architect or Research; their frozen artifacts are already available.", "Delegate ContentCMS for this candidate, or request customer input if evidence is insufficient."] : repairOnly ? ["Do not rerun Architect, Research, ContentCMS, or Review. Delegate Coding against the exact ReviewDecision and address every finding.", "Coding may only submit a structured repair CodePatch; it cannot write files, execute commands, request grants, or approve delivery."] : codingOnly ? ["Do not rerun Architect, Research, or ContentCMS; their frozen artifacts and content approval are already available.", "Delegate Coding for this candidate, then stop for reviewer approval. Coding must only submit a structured CodePatch plan."] : qaOnly ? ["Do not rerun any creation role. Delegate QA for this exact candidate preview, then stop.", "QA is read-only and cannot write files, request grants, modify CMS data, or approve delivery."] : reviewOnly ? ["Do not rerun any creation role. Delegate Review for this exact QA-passed candidate, then stop.", "Review is read-only and cannot approve delivery or invoke L1/L2 tools."] : ["Delegate Architect before Research.", "Research can only use the repository and full commit supplied by the server.", "If a strategy exists, delegate research when the tool is available.", "If Research is unavailable, ask for a CodeAtlas repository ID and full commit before completing."]),
         "Ask the customer when a missing fact blocks a reliable strategy or content model.",
-        ...(contentCms ? ["ContentCMS may submit only a validated proposed ContentModel; it must stop for missing customer facts or Claim references."] : []),
+        ...(contentCms ? ["ContentCMS may submit only a validated proposed ContentModel; it must stop for missing customer facts or Claim references.", "Customer questions that the approved Claim set already answers are suppressed by the tools and cited back to you; never re-ask a fact a supported Claim already covers."] : []),
         ...(codingOnly || repairOnly ? ["Coding may inspect only the server-provided candidate source manifest and may provide only bounded unified diffs for existing manifest paths; it may not write files or execute commands."] : []),
         ...(qaOnly ? ["QA may call only the server-provided quality adapter for the exact candidate and preview; it may not write files, execute commands, create CMS drafts, request grants, or publish."] : []),
         ...(reviewOnly ? ["Review may inspect only the server-provided source manifest and QA report; it may not write files, execute commands, create CMS drafts, request grants, or publish."] : []),

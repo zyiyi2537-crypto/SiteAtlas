@@ -15,6 +15,7 @@ import {
 import { SitePilotStore } from "../src/core.js";
 import { createServer } from "../src/server.js";
 import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from "../src/agent-tools.js";
+import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS } from "../src/agent-supervisor.js";
 import { computePayloadRequestHash } from "../src/payload-adapter.js";
 
 const apiToken = "a".repeat(32);
@@ -893,4 +894,200 @@ test("Customer question tool schemas enumerate exactly the fields the handlers a
   assert.equal(result.status, 200, JSON.stringify(result.body));
   assert.equal(result.body.status, "needs_input");
   assert.deepEqual(result.body.questions.map((question) => question.field), ["productFacts"]);
+});
+
+// ---------------------------------------------------------------------------
+// F-content-2 regressions (LANFENG pilot back-half re-run, 2026-12-08):
+// the F-content fix removed the derails, but ContentCMS still never
+// submitted a proposed model — contentByPage arrived as a non-page-map
+// against a Type.Unknown schema with no worked example, sessions ended
+// in prose after schema inspection, and supervisors re-asked questions
+// the approved claim set already answered.
+// ---------------------------------------------------------------------------
+
+async function contentPhaseFixture({ claimStatements = ["Approved product fact"] } = {}) {
+  const store = new SitePilotStore();
+  const project = store.createProject({ goal: "Build an exporter product website", locale: ["en"] });
+  const run = store.createRun(project.id);
+  run.strategy = { pageHierarchy: ["home", "products"], blocks: ["Hero", "ProductGrid"], locales: ["en"], strategy: "content-conversion" };
+  run.research = { repository: "payload", commit: "a".repeat(40), componentPlan: { decisions: [] }, evidence: [] };
+  run.pagePlan = { sourceManifestHash: "pageplan_hash", routes: [
+    { page: "home", route: "/", components: [{ name: "Hero", registryId: "hero", props: { title: "Customer revised heading" }, source: { repository: "payload", commit: "a".repeat(40), path: "Hero.tsx" } }] },
+    { page: "products", route: "/products", components: [{ name: "ProductGrid", registryId: "product-grid", source: { repository: "payload", commit: "a".repeat(40), path: "ProductGrid.tsx" } }] },
+  ] };
+  const design = store.createDesignDraft(run.id);
+  const candidate = store.createCandidate(run.id, { designDraftId: design.id, build: { passed: true }, codeArtifact: { designHash: design.designHash } });
+  run.payloadSchema = (await import("../src/payload-schema.js")).planPayloadSchema({ projectId: project.id, strategy: run.strategy, locales: ["en"] });
+  const evidence = new (await import("../src/evidence.js")).EvidenceStore();
+  const claims = [];
+  for (const [index, statement] of claimStatements.entries()) {
+    const sourceRecord = evidence.registerSource({ projectId: project.id, kind: "client", name: `facts-${index}.md`, content: statement });
+    const record = evidence.addRecord({ sourceId: sourceRecord.id, locator: "line:1", quote: statement });
+    claims.push(evidence.createClaim({ projectId: project.id, statement, evidenceIds: [record.id], status: "supported" }));
+  }
+  const faux = fauxProvider({ models: [{ id: "test-model" }] });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  const server = createServer(
+    store,
+    { apiToken, reviewerToken, reviewerId: "reviewer" },
+    evidence,
+    undefined,
+    null,
+    null,
+    null,
+    null,
+    undefined,
+    null,
+    null,
+    (config) => ({ endpoint: config.baseUrl, modelVersion: config.model, apiMode: config.apiMode, testConnection: async () => ({}) }),
+    () => ({ model: faux.getModel(), streamFn: (model, context, options) => models.streamSimple(model, context, options) }),
+  );
+  assert.equal((await request(server, "POST", "/model/config", apiToken, { baseUrl: "https://model.example/v1", model: "test-model", apiMode: "chat_completions", apiKey: "test-secret" })).status, 200);
+  return { store, project, run, design, candidate, evidence, claims, faux, server };
+}
+
+const delegateDecision = { whyNow: "设计和页面计划已冻结", expectedObservation: "得到绑定设计版本的内容模型", stopIf: ["Claim 不足"], risk: "medium" };
+const submitDecision = { whyNow: "当前页面已有客户事实", expectedObservation: "内容模型绑定当前设计并可供 Payload 规划", stopIf: ["事实或 Claim 不完整"], risk: "medium" };
+
+test("ContentCMS recovers from a non-page-map submission via per-page submission (F-content-2 regression)", async () => {
+  const { store, run, candidate, claims, faux, server } = await contentPhaseFixture();
+  const claim = claims[0];
+  const pageEntry = (title) => ({ title, heroTitle: title, description: "Approved description", claimRefs: [claim.id] });
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_content_cms", delegateDecision), { stopReason: "toolUse" }),
+    // Child session 1 — the re-run pattern: schemas inspected, then a
+    // proposed submission whose contentByPage is not a usable page map
+    // (an empty object — a non-map value is now rejected even earlier,
+    // by the typed tool schema), then the session ends in prose.
+    fauxAssistantMessage(fauxToolCall("inspect_payload_schema", { collection: "pages" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_content_model", { status: "proposed", contentByPage: {}, ...submitDecision }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxText("I described the pages above, that should be enough.")),
+    // Corrective re-run: one page per call; the final page completes
+    // and validates the assembled model.
+    fauxAssistantMessage(fauxToolCall("submit_content_page", { page: "home", ...pageEntry("Home") }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_content_page", { page: "products", ...pageEntry("Products") }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("complete_plan", { summary: "ContentModel is proposed for review", whyNow: "内容模型已经结构化", expectedObservation: "客户审核后进入 Payload 规划", stopIf: ["客户未确认"], risk: "medium" }), { stopReason: "toolUse" }),
+  ]);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, { phase: "content", candidateId: candidate.id });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "content_review_required");
+  assert.equal(result.body.contentModel.status, "proposed");
+  assert.deepEqual(Object.keys(result.body.contentModel.contentByPage).sort(), ["home", "products"]);
+  // The bad full-map submission surfaced as an error tool result, and
+  // the completeness retry recorded that nothing had been submitted.
+  const badSubmit = store.audit.filter((event) => event.runId === run.id && event.type === "agent.tool.completed" && event.data?.tool === "submit_content_model" && event.data?.isError);
+  assert.equal(badSubmit.length, 1);
+  const retries = store.audit.filter((event) => event.runId === run.id && event.type === "agent.delegation.retry" && event.data?.role === "ContentCMS");
+  assert.equal(retries.length, 1);
+  assert.deepEqual(retries[0].data.submittedPages, []);
+  assert.deepEqual(retries[0].data.remainingPages, ["home", "products"]);
+  assert.equal(store.audit.filter((event) => event.runId === run.id && event.type === "agent.started" && event.data?.role === "ContentCMS").length, 2);
+});
+
+test("ContentCMS prose ending after partial per-page progress is recovered with progress kept (F-content-2 regression)", async () => {
+  const { store, run, candidate, claims, faux, server } = await contentPhaseFixture();
+  const claim = claims[0];
+  const pageEntry = (title) => ({ title, heroTitle: title, description: "Approved description", claimRefs: [claim.id] });
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_content_cms", delegateDecision), { stopReason: "toolUse" }),
+    // Child session 1 — the dominant re-run pattern: inspect, submit
+    // one page, then one long prose turn ends the session.
+    fauxAssistantMessage(fauxToolCall("inspect_payload_schema", { collection: "pages" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_content_page", { page: "home", ...pageEntry("Home") }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxText("The home page is drafted. The products page would cover the product lines in similar fashion.")),
+    // Corrective re-run: only the remaining page is needed; the home
+    // page submitted by the dead session is still on record.
+    fauxAssistantMessage(fauxToolCall("submit_content_page", { page: "products", ...pageEntry("Products") }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("complete_plan", { summary: "ContentModel is proposed for review", whyNow: "内容模型已经结构化", expectedObservation: "客户审核后进入 Payload 规划", stopIf: ["客户未确认"], risk: "medium" }), { stopReason: "toolUse" }),
+  ]);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, { phase: "content", candidateId: candidate.id });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "content_review_required");
+  assert.equal(result.body.contentModel.status, "proposed");
+  assert.deepEqual(Object.keys(result.body.contentModel.contentByPage).sort(), ["home", "products"]);
+  const retries = store.audit.filter((event) => event.runId === run.id && event.type === "agent.delegation.retry" && event.data?.role === "ContentCMS");
+  assert.equal(retries.length, 1);
+  assert.equal(retries[0].data.inspections, 1);
+  assert.deepEqual(retries[0].data.submittedPages, ["home"]);
+  assert.deepEqual(retries[0].data.remainingPages, ["products"]);
+  assert.equal(store.audit.filter((event) => event.runId === run.id && event.type === "agent.started" && event.data?.role === "ContentCMS").length, 2);
+});
+
+test("Supervisor questions already answered by supported Claims are suppressed with citations (F-content-2 regression)", async () => {
+  const photosStatement = "Customer confirms: no product or factory photos exist; product images and factory photos are not available and image blocks stay empty";
+  const { store, run, candidate, claims, faux, server } = await contentPhaseFixture({ claimStatements: ["Approved product fact", photosStatement] });
+  const photosClaim = claims[1];
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_content_cms", delegateDecision), { stopReason: "toolUse" }),
+    // Both child sessions end silently after schema inspection, so the
+    // delegation fails and the supervisor composes fallback questions
+    // from the requirement text — the re-run pattern.
+    fauxAssistantMessage(fauxToolCall("inspect_payload_schema", { collection: "pages" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxText("The schema is clear; I will write the content next.")),
+    fauxAssistantMessage(fauxToolCall("inspect_payload_schema", { collection: "products" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxText("Still drafting.")),
+    // Supervisor fallback: one question the claim set already answers
+    // (photos), one genuinely new question (warranty).
+    fauxAssistantMessage(fauxToolCall("request_customer_input", { ...delegateDecision, questions: [
+      { field: "contentAvailable", question: "网站是否有产品图片、工厂照片可供使用？若暂无请注明，网站将把相应位置标注为待补充。", reason: "内容模型需要图片素材信息。" },
+      { field: "productFacts", question: "请提供产品的保修政策与售后说明。", reason: "产品页需要售后事实。" },
+    ] }), { stopReason: "toolUse" }),
+  ]);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, { phase: "content", candidateId: candidate.id });
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "needs_input");
+  // Only the genuinely new question reaches the customer channel.
+  assert.equal(result.body.questions.length, 1);
+  assert.equal(result.body.questions[0].field, "productFacts");
+  // The suppressed question is audited with its answering Claim.
+  const suppressed = store.audit.filter((event) => event.runId === run.id && event.type === "agent.question.answered_by_claim");
+  assert.equal(suppressed.length, 1);
+  assert.equal(suppressed[0].data.claimId, photosClaim.id);
+  assert.equal(suppressed[0].data.via, "request_customer_input");
+});
+
+test("ContentModel schema, prompt requirements and validator agree (F-content-2 regression)", async () => {
+  const runContext = { runId: "run_schema2", agentRunId: "run_schema2:contentcms:1", inputSnapshotId: "snapshot:run_schema2", grant: { level: "L0" } };
+  // The page map is typed now: every value is a page entry whose
+  // required properties are exactly the validator's required fields
+  // plus claimRefs.
+  const submitModel = createPiTool({ role: "ContentCMS", name: "submit_content_model", runContext, handler: () => ({}) });
+  const pageEntrySchema = submitModel.parameters.properties.contentByPage.additionalProperties;
+  assert.ok(pageEntrySchema, "contentByPage must carry a typed page-entry schema");
+  assert.deepEqual([...pageEntrySchema.required].sort(), ["claimRefs", ...CONTENT_PAGE_REQUIRED_FIELDS].sort());
+  for (const field of CONTENT_PAGE_OPTIONAL_FIELDS) assert.ok(field in pageEntrySchema.properties, `${field} must be a typed optional property`);
+  // The per-page tool carries the same entry shape plus the page key.
+  const submitPage = createPiTool({ role: "ContentCMS", name: "submit_content_page", runContext, handler: () => ({}) });
+  assert.deepEqual([...submitPage.parameters.required].sort(), ["claimRefs", "page", ...CONTENT_PAGE_REQUIRED_FIELDS].sort());
+  // The brief's requirements are generated from the same constants the
+  // validator enforces.
+  const requirements = describeContentModelRequirements(["home"]);
+  assert.deepEqual(requirements.pageFields.required, [...CONTENT_PAGE_REQUIRED_FIELDS]);
+  assert.deepEqual(requirements.pageFields.optional, [...CONTENT_PAGE_OPTIONAL_FIELDS]);
+  assert.match(requirements.notRequired, /never block submission/);
+  // Validator behaviour pins the agreement: required-only pages pass,
+  // a missing required field is NEEDS_INPUT, CMS-schema fields are not
+  // content-model fields, and a non-map error names the expected shape.
+  const context = {
+    strategy: { pageHierarchy: ["home"] },
+    designDraft: { id: "design_1", designHash: "a".repeat(64), pageTree: [{ page: "home", components: [] }] },
+    pagePlan: { routes: [{ page: "home" }] },
+    allowedClaimRefs: ["claim_1"],
+  };
+  const minimal = validateContentModel({ home: { title: "Home", heroTitle: "Hero", claimRefs: ["claim_1"] } }, context);
+  assert.equal(minimal.home.title, "Home");
+  assert.throws(() => validateContentModel({ home: { title: "Home", claimRefs: ["claim_1"] } }, context), (error) => error.code === "NEEDS_INPUT");
+  assert.throws(() => validateContentModel("not a map", context), (error) => error.code === "SCHEMA_REJECTED" && /page map/.test(error.message) && /submit_content_page/.test(error.message));
+  assert.throws(() => validateContentModel({ home: { title: "Home", heroTitle: "Hero", claimRefs: ["claim_1"], seo: { metaTitle: "x" } } }, context), (error) => error.code === "SCHEMA_REJECTED");
+  // The claim partition is deterministic: answered questions cite the
+  // claim, new questions stay open.
+  const { open, answered } = partitionAnsweredQuestions([
+    { field: "contentAvailable", question: "是否有产品照片可供使用？" },
+    { field: "productFacts", question: "请提供产品的保修政策。" },
+  ], [{ claimId: "claim_photos", statement: "Customer confirms: no product or factory photos exist" }]);
+  assert.equal(open.length, 1);
+  assert.equal(open[0].field, "productFacts");
+  assert.equal(answered.length, 1);
+  assert.equal(answered[0].claimId, "claim_photos");
 });
