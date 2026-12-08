@@ -1,39 +1,39 @@
 {
-  "startedAt": "2026-12-08T02:22:14.087Z",
+  "startedAt": "2026-12-08T02:46:17.174Z",
   "round": 2,
   "steps": [
     {
       "name": "health",
       "ok": true,
-      "ms": 46,
+      "ms": 44,
       "http": 200,
       "note": "{\"status\":\"ok\",\"service\":\"sitepilot\"}"
     },
     {
       "name": "run-state",
       "ok": true,
-      "ms": 3,
+      "ms": 4,
       "http": 200,
       "note": "checkpoint=payload_build_passed hasPlan=true hasDesign=true hasWorktree=true"
     },
     {
       "name": "candidate-state",
       "ok": true,
-      "ms": 2,
+      "ms": 3,
       "note": "candidate=candidate_7c4da316a10d454696813d1997c7acc8 hash=80777b77a20f hasPayloadWorktree=true"
     },
     {
       "name": "payload-build",
       "ok": true,
-      "ms": 54,
+      "ms": 83,
       "http": 200,
       "note": "passed=true state=sandbox_build_passed"
     },
     {
       "name": "payload-preview-start",
       "ok": false,
-      "ms": 2128,
-      "error": "HTTP 400: {\"code\":125,\"message\":\"Command failed: docker run --rm --detach --network pilot-preview --publish 127.0.0.1:32781:3000 --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 768m --cpus 1 --user 1001:1001 --workdir /workspace --mount type=bind,src=/pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b"
+      "ms": 1426,
+      "error": "HTTP 400: {\"code\":125,\"message\":\"Command failed: docker run --rm --detach --network pilot-preview --publish 127.0.0.1:39773:3000 --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 768m --cpus 1 --user 1001:1001 --workdir /workspace --mount type=bind,src=/pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e,dst=/workspace,readonly --tmpfs /tmp:rw,nosuid,nodev,size=128m --tmpfs /workspace/website/.next/cache:rw,nosuid,nodev,size=128m --env HOME=/tmp --env CI=1 --env NEXT_TELEMETRY_DISABLED=1 localhost:5000/sitepilot-payload@sha256:45bf5f4ee0db91cdd17543528157c17d9dcd4f39ecce8f8c31111f62b7bbb6f7 pnpm --filter website exec next start --hostname 0.0.0.0 --port 3000\\ndocker: Error response from daemon: failed to create task for container: failed to create shim task: OCI runtime create failed: runc create failed: unable to start container process: error during container init: error mounting \\\"tmpfs\\\" to rootfs at \\\"/workspace/website/.next/cache\\\": create mountpoint for /workspace/website/.next/cache mount: make mountpoint \\\"/workspace/website/.next/cache\\\": mkdirat /var/lib/docker/rootfs/overlayfs/8a0d1e4b79599b0509e2722e39d608c2f0a269e1863263ee504538b4826af204/workspace/website: read-only file system\\n\\nRun 'docker run --help' for more information\\n\"}"
     }
   ],
   "runCheckpoint": "payload_build_passed",
