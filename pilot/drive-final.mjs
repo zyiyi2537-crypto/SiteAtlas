@@ -56,7 +56,7 @@ await step("candidate-state", async () => {
 await step("agent-review", async () => {
   const r = await call("POST", `/runs/${runId}/agent`, api, { phase: "review", candidateId }, 1800000);
   results.reviewResult = r.body;
-  if (r.status !== 200) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 500)}`);
+  if (r.status !== 200) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 8000)}`);
   return { http: r.status, note: `status=${r.body.status} artifacts=${(r.body.artifacts || []).map((a) => a.type).join(",")}` };
 });
 await step("review-decision", async () => {
@@ -72,7 +72,7 @@ await step("package-review", async () => {
     approved: true,
     notes: "Pilot human review: operator verified red lines (no prices, no certification claims) and facts against the provided material before approving the delivery package.",
   });
-  if (r.status !== 201) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 500)}`);
+  if (r.status !== 201) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 8000)}`);
   results.draft = r.body;
   return { http: r.status, note: `draft=${r.body.id} status=${r.body.status}` };
 });

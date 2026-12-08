@@ -54,7 +54,7 @@ async function grant(tool, extra = {}) {
   // than 15 minutes out (round-1 attempt 4 finding) — use +10 minutes.
   const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   const r = await call("POST", `/runs/${runId}/grants`, rev, { tool, expiresAt, ...extra });
-  if (r.status !== 201) throw new Error(`grant ${tool} HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 300)}`);
+  if (r.status !== 201) throw new Error(`grant ${tool} HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 8000)}`);
   return r.body.id;
 }
 
@@ -73,14 +73,14 @@ if (state.round === 1) {
   const prepared = await step("payload-prepare", async () => {
     const grantId = await grant("prepare_payload_template");
     const r = await call("POST", `/runs/${runId}/payload-prepare`, l2, { grantId }, 600000);
-    if (r.status !== 201) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 400)}`);
+    if (r.status !== 201) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 8000)}`);
     return { http: r.status, note: `worktree=${r.body.worktreeId} commit=${(r.body.baseCommit || "").slice(0, 12)}` };
   });
   if (!prepared.ok) { results.aborted = "payload-prepare failed"; await save(); process.exit(0); }
   const generated = await step("generate", async () => {
     const grantId = await grant("generate_candidate");
     const r = await call("POST", `/runs/${runId}/generate`, l2, { grantId }, 900000);
-    if (r.status !== 201) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 400)}`);
+    if (r.status !== 201) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 8000)}`);
     candidateId = r.body.candidate.id;
     results.candidate = { id: r.body.candidate.id, hash: r.body.candidate.candidateHash, files: r.body.generated?.files?.length, buildMode: r.body.build?.mode };
     return { http: r.status, note: `candidate=${candidateId} files=${r.body.generated?.files?.length} buildPassed=${r.body.build?.passed}` };
@@ -100,7 +100,7 @@ if (state.round === 1) {
 const built = await step("payload-build", async () => {
   const grantId = await grant("build_payload_candidate", { candidateId });
   const r = await call("POST", `/candidates/${candidateId}/payload-build`, l2, { grantId }, 3600000);
-  if (r.status !== 200 && r.status !== 201) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 600)}`);
+  if (r.status !== 200 && r.status !== 201) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 8000)}`);
   results.build = { passed: r.body.build?.passed, reportHash: r.body.build?.reportHash, buildState: r.body.build?.buildState };
   return { http: r.status, note: `passed=${r.body.build?.passed} state=${r.body.build?.buildState}` };
 });
@@ -109,7 +109,7 @@ if (!built.ok) { results.aborted = "payload-build failed"; await save(); process
 const preview = await step("payload-preview-start", async () => {
   const grantId = await grant("start_payload_preview", { candidateId });
   const r = await call("POST", `/candidates/${candidateId}/payload-preview/start`, l2, { grantId }, 600000);
-  if (r.status !== 201 && r.status !== 200) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 400)}`);
+  if (r.status !== 201 && r.status !== 200) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 8000)}`);
   results.previewId = r.body.previewId;
   return { http: r.status, note: `preview=${r.body.previewId} expires=${r.body.expiresAt}` };
 });
@@ -126,7 +126,7 @@ for (const profile of ["industrial", "website"]) {
       checkProfile: profile,
       testMode: "read-only",
     }, 1800000);
-    if (r.status !== 200) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 500)}`);
+    if (r.status !== 200) throw new Error(`HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 8000)}`);
     results[`qa_${profile}`] = r.body;
     const checks = (r.body.results || []).map((c) => `${c.check}:${c.passed ? "pass" : "FAIL"}`).join(" ");
     return { http: r.status, note: `passed=${r.body.passed} ${checks}` };
@@ -135,7 +135,7 @@ for (const profile of ["industrial", "website"]) {
 
 await step("payload-preview-stop", async () => {
   const r = await call("DELETE", `/candidates/${candidateId}/payload-preview`, api);
-  return { http: r.status, note: JSON.stringify(r.body)?.slice(0, 120) };
+  return { http: r.status, note: JSON.stringify(r.body)?.slice(0, 8000) };
 });
 
 results.finishedAt = new Date().toISOString();
