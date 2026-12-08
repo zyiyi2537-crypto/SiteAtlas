@@ -1,14 +1,14 @@
 {
   "runId": "run_1da27964d25a4c7d88a32e375e45c731",
   "projectId": "project_1bc481d1e62c4124a622de55f546d44c",
-  "checkpoint": "content_review_required",
+  "checkpoint": "content_approved",
   "designDraftId": "design_3fa6cbd4bb824637b37cc5a856735e1a",
   "hasPayloadWorktree": true,
   "codePatchExecution": {
-    "childCandidateId": "candidate_136aaab1b5574ae4afc613aecf76069f"
+    "childCandidateId": "candidate_15d4d918744544b1bc95c2356a394268"
   },
-  "latestCandidateId": "candidate_136aaab1b5574ae4afc613aecf76069f",
-  "latestCandidateHash": "be7e97c14633169a2729d4b48e0ecba9b04cde0ecb9185f56cba4d839ced4396",
+  "latestCandidateId": "candidate_15d4d918744544b1bc95c2356a394268",
+  "latestCandidateHash": "7390174154c0eaf226ba337fa6d0c9c09ddda20faca77d00cdfd8900384a8c2d",
   "worktreeRef": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e",
   "routes": [
     "/",
@@ -22,9 +22,5 @@
   "bound": true,
   "boundFiles": null,
   "buildIdPresent": false,
-  "rebuilt": {
-    "passed": true,
-    "buildState": "sandbox_build_passed",
-    "sourceCommit": "31ba7ee8271998ad7aa8963111764cbacf37b157"
-  }
+  "rebuildError": "Command failed: git -C /pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e rev-parse HEAD\nfatal: gitfile does not point to a valid repository: /pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/.git\n"
 }
