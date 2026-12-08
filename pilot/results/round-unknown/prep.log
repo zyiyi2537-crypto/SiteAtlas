@@ -1,0 +1,8 @@
+file:///home/runner/work/SiteAtlas/SiteAtlas/pilot/drive-ci-prep.mjs:77
+    const report = await pipeline.buildCandidate({ candidateId: latest.id, candidateHash: latest.candidateHash, candidate: latest, run, worktree: wt, grant: { level: "L2" } });
+                                  ^
+
+TypeError: pipeline.buildCandidate is not a function
+    at file:///home/runner/work/SiteAtlas/SiteAtlas/pilot/drive-ci-prep.mjs:77:35
+
+Node.js v24.15.0

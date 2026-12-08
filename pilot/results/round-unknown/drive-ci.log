@@ -1,0 +1,15 @@
+node:internal/fs/promises:640
+  return new FileHandle(await PromisePrototypeThen(
+                        ^
+
+Error: ENOENT: no such file or directory, open '/home/runner/work/_temp/pilot-out/ci-state.json'
+    at async open (node:internal/fs/promises:640:25)
+    at async Object.readFile (node:internal/fs/promises:1287:14)
+    at async file:///home/runner/work/SiteAtlas/SiteAtlas/pilot/drive-ci.mjs:10:26 {
+  errno: -2,
+  code: 'ENOENT',
+  syscall: 'open',
+  path: '/home/runner/work/_temp/pilot-out/ci-state.json'
+}
+
+Node.js v24.15.0
