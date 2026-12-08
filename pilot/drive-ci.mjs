@@ -25,7 +25,7 @@ async function step(name, fn) {
     await save();
     return rec;
   } catch (error) {
-    const rec = { name, ok: false, ms: Date.now() - t0, error: String(error?.message || error).slice(0, 1200) };
+    const rec = { name, ok: false, ms: Date.now() - t0, error: String(error?.message || error).slice(0, 8000) };
     results.steps.push(rec);
     console.log(`STEP ${name}: FAILED (${rec.ms}ms) ${rec.error}`);
     await save();
