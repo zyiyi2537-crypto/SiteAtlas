@@ -1,4 +1,11 @@
-STEP health: OK (47ms) {"status":"ok","service":"sitepilot"}
-STEP run-state: OK (18ms) checkpoint=content_approved hasPlan=true hasDesign=true hasWorktree=true
-STEP candidate-state: OK (5ms) candidate=candidate_15d4d918744544b1bc95c2356a394268 hash=7390174154c0 hasPayloadWorktree=true
-STEP payload-build: FAILED (148ms) HTTP 400: {"code":128,"message":"Command failed: git -C /pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e rev-parse HEAD\nfatal: gitfile does not point to a valid repository: /pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/.git\n"}
+STEP health: OK (51ms) {"status":"ok","service":"sitepilot"}
+STEP run-state: OK (24ms) checkpoint=content_approved hasPlan=true hasDesign=true hasWorktree=true
+STEP candidate-state: OK (6ms) candidate=candidate_15d4d918744544b1bc95c2356a394268 hash=7390174154c0 hasPayloadWorktree=true
+STEP payload-build: OK (74376ms) passed=true state=sandbox_build_passed
+STEP serve-site-for-qa: OK (3910ms) serving project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e at http://127.0.0.1:39993/ (api/users/me -> 200, mongoReady=true)
+STEP payload-preview-start: FAILED (20582ms) HTTP 503: {"code":"SANDBOX_REQUIRED","message":"Payload preview did not become ready"}
+STEP qa-industrial: OK (6422ms) passed=false links:pass locale:pass responsive:pass product-fields:FAIL form:pass seo:FAIL
+STEP qa-website: OK (5825ms) passed=false links:pass locale:pass responsive:pass form:pass seo:FAIL
+STEP payload-preview-stop: OK (27ms) {"candidateId":"candidate_15d4d918744544b1bc95c2356a394268","stopped":true}
+STEP serve-cleanup: OK (189ms) pilot-qa containers removed
+CI DRIVER DONE
