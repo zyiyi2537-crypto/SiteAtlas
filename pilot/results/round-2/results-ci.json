@@ -1,18 +1,18 @@
 {
-  "startedAt": "2026-12-08T04:19:01.384Z",
+  "startedAt": "2026-12-08T04:37:17.054Z",
   "round": 2,
   "steps": [
     {
       "name": "health",
       "ok": true,
-      "ms": 39,
+      "ms": 31,
       "http": 200,
       "note": "{\"status\":\"ok\",\"service\":\"sitepilot\"}"
     },
     {
       "name": "run-state",
       "ok": true,
-      "ms": 4,
+      "ms": 3,
       "http": 200,
       "note": "checkpoint=payload_build_passed hasPlan=true hasDesign=true hasWorktree=true"
     },
@@ -25,18 +25,52 @@
     {
       "name": "payload-build",
       "ok": true,
-      "ms": 137,
+      "ms": 48,
       "http": 200,
       "note": "passed=true state=sandbox_build_passed"
     },
     {
+      "name": "serve-site-for-qa",
+      "ok": true,
+      "ms": 6596,
+      "note": "serving project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e at http://127.0.0.1:39993/ (api/users/me -> 200, mongoReady=true)"
+    },
+    {
       "name": "payload-preview-start",
       "ok": false,
-      "ms": 24048,
+      "ms": 20456,
       "error": "HTTP 503: {\"code\":\"SANDBOX_REQUIRED\",\"message\":\"Payload preview did not become ready\"}"
+    },
+    {
+      "name": "qa-industrial",
+      "ok": true,
+      "ms": 5165,
+      "http": 200,
+      "note": "passed=false links:pass locale:pass responsive:pass product-fields:FAIL form:pass seo:FAIL"
+    },
+    {
+      "name": "qa-website",
+      "ok": true,
+      "ms": 5155,
+      "http": 200,
+      "note": "passed=false links:pass locale:pass responsive:pass form:pass seo:FAIL"
+    },
+    {
+      "name": "payload-preview-stop",
+      "ok": true,
+      "ms": 5,
+      "http": 200,
+      "note": "{\"candidateId\":\"candidate_7c4da316a10d454696813d1997c7acc8\",\"stopped\":true}"
+    },
+    {
+      "name": "serve-cleanup",
+      "ok": true,
+      "ms": 193,
+      "note": "pilot-qa containers removed"
     }
   ],
   "runCheckpoint": "payload_build_passed",
+  "runWorktreeRef": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e",
   "candidate": {
     "id": "candidate_7c4da316a10d454696813d1997c7acc8",
     "hash": "80777b77a20f29d9d4691e02f722f4b92c8ff55cfac6531750d58e66127dfb27"
@@ -46,5 +80,86 @@
     "reportHash": "a2b11367760012efc6a3dd88ac5e438c61f61069df2def52c5bfa5140ffdb8e0",
     "buildState": "sandbox_build_passed"
   },
-  "aborted": "preview start failed"
+  "previewFallback": {
+    "qaPreviewId": "lanfeng-built-site",
+    "reason": "product payload preview did not become ready (pilot finding F-preview); QA runs against the same built worktree served by the pilot harness and registered through the product's own SITEPILOT_QA_PREVIEWS mechanism"
+  },
+  "qa_industrial": {
+    "candidateId": "candidate_7c4da316a10d454696813d1997c7acc8",
+    "candidateHash": "80777b77a20f29d9d4691e02f722f4b92c8ff55cfac6531750d58e66127dfb27",
+    "qaPreviewId": "lanfeng-built-site",
+    "results": [
+      {
+        "check": "links",
+        "passed": true,
+        "details": "HTTP responses and link targets"
+      },
+      {
+        "check": "locale",
+        "passed": true,
+        "details": "HTML language"
+      },
+      {
+        "check": "responsive",
+        "passed": true,
+        "details": "Viewport overflow and page errors"
+      },
+      {
+        "check": "product-fields",
+        "passed": false,
+        "details": "check produced no signed result"
+      },
+      {
+        "check": "form",
+        "passed": true,
+        "details": "Form controls and labels"
+      },
+      {
+        "check": "seo",
+        "passed": false,
+        "details": "Title, description and H1"
+      }
+    ],
+    "passed": false,
+    "reportHash": "1bdc00320a0e7e7b1d87c0e7dbde5d901a589fd16cf7fd54408bbbbba5a446af",
+    "deliveryPreviewMoved": false,
+    "testMode": "read-only"
+  },
+  "qa_website": {
+    "candidateId": "candidate_7c4da316a10d454696813d1997c7acc8",
+    "candidateHash": "80777b77a20f29d9d4691e02f722f4b92c8ff55cfac6531750d58e66127dfb27",
+    "qaPreviewId": "lanfeng-built-site",
+    "results": [
+      {
+        "check": "links",
+        "passed": true,
+        "details": "HTTP responses and link targets"
+      },
+      {
+        "check": "locale",
+        "passed": true,
+        "details": "HTML language"
+      },
+      {
+        "check": "responsive",
+        "passed": true,
+        "details": "Viewport overflow and page errors"
+      },
+      {
+        "check": "form",
+        "passed": true,
+        "details": "Form controls and labels"
+      },
+      {
+        "check": "seo",
+        "passed": false,
+        "details": "Title, description and H1"
+      }
+    ],
+    "passed": false,
+    "reportHash": "f19e70f96fa17c1a6ee7918650fae01527ca2e702c27dbf1e39d6411d156df4a",
+    "deliveryPreviewMoved": false,
+    "testMode": "read-only"
+  },
+  "finishedAt": "2026-12-08T04:37:54.719Z"
 }

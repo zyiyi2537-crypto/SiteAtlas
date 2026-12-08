@@ -1,5 +1,11 @@
-STEP health: OK (39ms) {"status":"ok","service":"sitepilot"}
-STEP run-state: OK (4ms) checkpoint=payload_build_passed hasPlan=true hasDesign=true hasWorktree=true
+STEP health: OK (31ms) {"status":"ok","service":"sitepilot"}
+STEP run-state: OK (3ms) checkpoint=payload_build_passed hasPlan=true hasDesign=true hasWorktree=true
 STEP candidate-state: OK (2ms) candidate=candidate_7c4da316a10d454696813d1997c7acc8 hash=80777b77a20f hasPayloadWorktree=true
-STEP payload-build: OK (137ms) passed=true state=sandbox_build_passed
-STEP payload-preview-start: FAILED (24048ms) HTTP 503: {"code":"SANDBOX_REQUIRED","message":"Payload preview did not become ready"}
+STEP payload-build: OK (48ms) passed=true state=sandbox_build_passed
+STEP serve-site-for-qa: OK (6596ms) serving project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e at http://127.0.0.1:39993/ (api/users/me -> 200, mongoReady=true)
+STEP payload-preview-start: FAILED (20456ms) HTTP 503: {"code":"SANDBOX_REQUIRED","message":"Payload preview did not become ready"}
+STEP qa-industrial: OK (5165ms) passed=false links:pass locale:pass responsive:pass product-fields:FAIL form:pass seo:FAIL
+STEP qa-website: OK (5155ms) passed=false links:pass locale:pass responsive:pass form:pass seo:FAIL
+STEP payload-preview-stop: OK (5ms) {"candidateId":"candidate_7c4da316a10d454696813d1997c7acc8","stopped":true}
+STEP serve-cleanup: OK (193ms) pilot-qa containers removed
+CI DRIVER DONE
