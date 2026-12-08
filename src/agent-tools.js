@@ -16,6 +16,7 @@ const descriptions = {
   submit_content_model: "Submit proposed page content with valid project Claim references; missing facts must stop the workflow.",
   submit_content_page: "Submit ONE page of the proposed content model (same fields as one page-map entry). The server assembles the page map across calls and validates the complete model when every page in the hierarchy has been submitted.",
   submit_code_patch_plan: "Submit a candidate-bound, reviewable code change plan without writing files or running commands.",
+  submit_code_patch_file: "Submit one validated file change for the candidate code patch plan; kept server-side until submit_code_patch_plan finalizes the plan.",
   submit_review_decision: "Submit an independent, candidate-bound review decision from source and QA evidence.",
   delegate_architect: "Ask the Architect child agent to create a strategy artifact.",
   delegate_research: "Ask the Research child agent to inspect the supplied repository and commit.",
@@ -40,6 +41,7 @@ const SAFE_TOOL_NAMES = new Set([
   "submit_content_model",
   "submit_content_page",
   "submit_code_patch_plan",
+  "submit_code_patch_file",
   "submit_review_decision",
   "inspect_source_package",
   "delegate_coding",
@@ -204,6 +206,19 @@ const schemas = {
       question: Type.String({ minLength: 1, maxLength: 240 }),
       reason: Type.Optional(Type.String({ maxLength: 300 })),
     }), { maxItems: 3 })),
+  }),
+  // One file entry of a CodePatch plan, submitted on its own
+  // (LANFENG pilot finding F-coding-2): the field shape mirrors the
+  // files[] entry of submit_code_patch_plan exactly, and the handler
+  // validates it with the same validateCodePatchFileEntry the plan
+  // validator uses.
+  submit_code_patch_file: Type.Object({
+    path: Type.String({ minLength: 1, maxLength: 240 }),
+    operation: Type.Literal("modify"),
+    summary: Type.String({ minLength: 1, maxLength: 500 }),
+    sourceRefs: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), { maxItems: 10 }),
+    findingIndexes: Type.Optional(Type.Array(Type.Integer({ minimum: 0, maximum: 11 }), { maxItems: 12 })),
+    diff: Type.String({ minLength: 1, maxLength: 65536 }),
   }),
   submit_review_decision: Type.Object({
     ...decisionFields(),

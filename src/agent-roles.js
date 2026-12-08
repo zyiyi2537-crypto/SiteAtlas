@@ -15,7 +15,7 @@ export const ROLE_POLICIES = Object.freeze({
   Architect: Object.freeze({ tools: ["submit_site_strategy"], writes: ["SiteStrategy", "PagePlan", "DesignTokens"], risk: "low" }),
   Research: Object.freeze({ tools: ["retrieve_codeatlas", "submit_component_plan"], writes: ["ComponentPlan", "evidence"], risk: "low" }),
   ContentCMS: Object.freeze({ tools: ["inspect_payload_schema", "submit_content_model", "submit_content_page", "create_payload_draft"], writes: ["ContentModel", "payload_sandbox"], risk: "medium" }),
-  Coding: Object.freeze({ tools: ["inspect_source_package", "submit_code_patch_plan"], writes: ["CodePatch"], risk: "medium" }),
+  Coding: Object.freeze({ tools: ["inspect_source_package", "submit_code_patch_plan", "submit_code_patch_file"], writes: ["CodePatch"], risk: "medium" }),
   QA: Object.freeze({ tools: ["run_quality_checks"], writes: ["quality_report", "qa_sandbox"], risk: "low" }),
   Review: Object.freeze({ tools: ["inspect_source_package", "run_quality_checks", "submit_review_decision"], writes: ["ReviewDecision"], risk: "medium" }),
 });

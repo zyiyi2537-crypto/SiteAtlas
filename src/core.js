@@ -17,6 +17,7 @@ export const TOOLS = new Map([
   ["submit_content_model", "L0"],
   ["submit_content_page", "L0"],
   ["submit_code_patch_plan", "L0"],
+  ["submit_code_patch_file", "L0"],
   ["submit_review_decision", "L0"],
   ["retrieve_codeatlas", "L0"],
   ["inspect_payload_schema", "L0"],
