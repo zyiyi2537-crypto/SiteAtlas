@@ -50,8 +50,9 @@ let candidateId = state.round === 2 ? state.latestCandidateId : null;
 
 async function grant(tool, extra = {}) {
   // The grant endpoint requires a client-supplied expiresAt (server.js
-  // derives resource/planHash itself per tool).
-  const expiresAt = new Date(Date.now() + 2 * 3600 * 1000).toISOString();
+  // derives resource/planHash itself per tool) AND rejects expiry more
+  // than 15 minutes out (round-1 attempt 4 finding) — use +10 minutes.
+  const expiresAt = new Date(Date.now() + 10 * 60 * 1000).toISOString();
   const r = await call("POST", `/runs/${runId}/grants`, rev, { tool, expiresAt, ...extra });
   if (r.status !== 201) throw new Error(`grant ${tool} HTTP ${r.status}: ${JSON.stringify(r.body)?.slice(0, 300)}`);
   return r.body.id;
