@@ -585,7 +585,7 @@ test("Coding proposes a read-only CodePatch bound to the approved candidate and 
   run.research = { repository: "approved/repo", commit: "a".repeat(40), componentPlan: { decisions: [] }, evidence: [] };
   run.pagePlan = {
     sourceManifestHash: "page-plan-hash",
-    routes: [{ page: "home", route: "/", components: [{ name: "Hero", registryId: "hero", source: { repository: "approved/repo", commit: "a".repeat(40), path: "src/Hero.tsx" } }] }],
+    routes: [{ page: "home", route: "/", file: "src/app/home.tsx", components: [{ name: "Hero", registryId: "hero", source: { repository: "approved/repo", commit: "a".repeat(40), path: "src/Hero.tsx" } }] }],
   };
   const design = store.createDesignDraft(run.id);
   const workspace = path.join(worktreeRoot, run.id, design.id);
@@ -615,7 +615,7 @@ test("Coding proposes a read-only CodePatch bound to the approved candidate and 
     designDraftId: design.id,
     designHash: design.designHash,
     pagePlanHash: run.pagePlan.sourceManifestHash,
-    contentByPage: { home: { title: "Home", heroTitle: "Approved product", claimRefs: ["claim_1"] } },
+    contentByPage: { home: { title: "Home", heroTitle: "Approved product", claimRefs: ["claim_1"], metaTitle: "Approved Product — Official Site", metaDescription: "Approved product description for search results." } },
     status: "proposed",
   };
   contentModel.contentHash = hash({
@@ -757,7 +757,13 @@ test("Coding proposes a read-only CodePatch bound to the approved candidate and 
   assert.equal(candidate.status, "superseded");
   assert.equal(run.checkpoint, "content_review_required");
   assert.equal(await fs.readFile(path.join(workspace, sourcePath), "utf8"), sourceContent);
-  assert.equal(await fs.readFile(path.join(executed.body.candidate.codeArtifact.workspace, sourcePath), "utf8"), "export default function Page() { return <main data-sitepilot-page=\"home\">Updated page</main>; }\n");
+  // F-seo-path: execution applies the approved content model's SEO
+  // fields to the child's page shell as a Next.js metadata export —
+  // the patched copy and the metadata coexist, and the application is
+  // audit-recorded. Without this the rendered page has an empty
+  // document.title and no meta description.
+  assert.equal(store.audit.some((event) => event.type === "code-patch.metadata-applied" && event.data?.files?.includes(sourcePath)), true);
+  assert.equal(await fs.readFile(path.join(executed.body.candidate.codeArtifact.workspace, sourcePath), "utf8"), "export const metadata = {\"title\":\"Approved Product — Official Site\",\"description\":\"Approved product description for search results.\"};\nexport default function Page() { return <main data-sitepilot-page=\"home\">Updated page</main>; }\n");
   assert.equal(store.audit.some((event) => event.type === "code-patch.executed"), true);
 });
 
@@ -1400,6 +1406,18 @@ test("ContentModel schema, prompt requirements and validator agree (F-content-2 
   assert.equal(open[0].field, "productFacts");
   assert.equal(answered.length, 1);
   assert.equal(answered[0].claimId, "claim_photos");
+  // Close-out dedup regression: the productProof question asked in
+  // Chinese whether the specifications may be published as public
+  // parameters restates the English provenance claim in substance;
+  // the bilingual topic match must catch it across the language
+  // boundary (it survived in the pilot and cost a decisions round).
+  const crossLingual = partitionAnsweredQuestions([
+    { field: "productProof", question: "产品规格参数是否可以作为公开参数对外发布？" },
+  ], [{ claimId: "claim_spec_provenance", statement: "Product parameters are the manufacturer's own specifications and may be published as public parameters." }]);
+  assert.equal(crossLingual.open.length, 0);
+  assert.equal(crossLingual.answered.length, 1);
+  assert.equal(crossLingual.answered[0].claimId, "claim_spec_provenance");
+  assert.ok(crossLingual.answered[0].topics.includes("spec-provenance"));
 });
 
 test("Coding accepts the run-root workspace the generate endpoint records for a first candidate (LANFENG rerun2 regression)", async (t) => {

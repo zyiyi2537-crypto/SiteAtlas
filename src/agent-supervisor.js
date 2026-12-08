@@ -337,7 +337,17 @@ const QUESTION_TOPIC_GROUPS = Object.freeze([
   { id: "consent", terms: ["consent", "privacy", "同意", "隐私"] },
   { id: "seo", terms: ["seo", "meta title", "meta description"] },
   { id: "form-fields", terms: ["form field", "表单字段", "字段"] },
-  { id: "spec-provenance", terms: ["manufacturer specification", "厂商规格", "自述事实", "参数的依据", "规格书"] },
+  // The close-out's productProof question ("can the product
+  // specifications be published as public parameters?", asked in
+  // Chinese) restated decisions4 in substance but matched nothing:
+  // the claim says "manufacturer's own specifications" (no exact
+  // "manufacturer specification" substring) and the Chinese phrasing
+  // used 规格参数/公开参数 compounds absent from the term list. The
+  // added terms stay on the provenance/publishability sense of the
+  // group (规格参数 as a compound, not bare 规格/参数, so a request
+  // to PROVIDE dimension parameters is not suppressed by a claim
+  // that only establishes where the parameters come from).
+  { id: "spec-provenance", terms: ["manufacturer specification", "specification", "publish", "公开", "厂商规格", "规格参数", "公开参数", "自述事实", "参数的依据", "规格书"] },
   { id: "locales", terms: ["chinese version", "中文版", "语言覆盖"] },
 ]);
 
