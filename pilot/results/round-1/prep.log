@@ -1,0 +1,21 @@
+{
+  "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+  "projectId": "project_1bc481d1e62c4124a622de55f546d44c",
+  "checkpoint": "candidate_ready",
+  "designDraftId": "design_a6caec4573df4652822ec2032abd6152",
+  "hasPayloadWorktree": true,
+  "codePatchExecution": null,
+  "latestCandidateId": "candidate_53214ebc8c7a4d68aa936b2dca2e77e3",
+  "latestCandidateHash": "cbda45b412b50f51e01b45fac228dacb68bc5a269ebb4ca063d161b4e758bed7",
+  "worktreeRef": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e",
+  "routes": [
+    "/",
+    "/about-us",
+    "/products",
+    "/factory-quality",
+    "/contact"
+  ],
+  "latestCandidateHasPayloadWorktree": false,
+  "round": 1,
+  "bound": false
+}

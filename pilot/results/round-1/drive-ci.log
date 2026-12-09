@@ -1,0 +1,3 @@
+STEP health: OK (29ms) {"status":"ok","service":"sitepilot"}
+STEP run-state: OK (17ms) checkpoint=candidate_ready hasPlan=true hasDesign=true hasWorktree=true
+STEP payload-prepare: FAILED (5ms) grant prepare_payload_template HTTP 409: {"code":"WORKTREE_ALREADY_EXISTS"}
