@@ -12,7 +12,7 @@ import {
   fauxText,
   fauxToolCall,
 } from "@earendil-works/pi-ai";
-import { SitePilotStore } from "../src/core.js";
+import { SitePilotStore, normalizeDesignTokens } from "../src/core.js";
 import { createServer } from "../src/server.js";
 import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from "../src/agent-tools.js";
 import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, validateCodePatchFileEntry, describeCodePatchRequirements, slugifyPageName, slugifyPageHierarchy, validateArchitectStrategy, validateArchitectBlocks, PAGE_SLUG_GRAMMAR } from "../src/agent-supervisor.js";
@@ -1386,6 +1386,69 @@ test("Strategy blocks are validated against the approved library at submission t
   assert.equal(result.body.status, "needs_input");
   assert.deepEqual(run.strategy.pageHierarchy, ["home", "about-us", "contact"]);
   assert.deepEqual(run.strategy.blocks, ["Hero", "ProductGrid", "ContactForm"]);
+});
+
+test("Prose typography tokens are rejected with the font-stack form named, then corrected (F-strategy-tokens)", async () => {
+  // Unit: the rejection states the required form, not just the field.
+  assert.throws(
+    () => normalizeDesignTokens({ typography: { heading: "Stable serif or business sans-serif (medium weight)" } }),
+    (error) => error.code === "SCHEMA_REJECTED" && error.message.includes("Invalid typography token: heading") && error.message.includes("CSS font-family list") && error.message.includes("Georgia"),
+  );
+  assert.equal(normalizeDesignTokens({ typography: { heading: "Georgia, 'Noto Serif SC', serif" } }).typography.heading, "Georgia, 'Noto Serif SC', serif");
+
+  // End to end: the exact attempt-2 pattern from the resumed correction
+  // cycle — the Architect describes the typeface in prose three times
+  // over; with the contract stated, the corrected resubmission (real
+  // font stacks) lands and its tokens reach the strategy.
+  const store = new SitePilotStore();
+  const project = store.createProject({ goal: "Build an exporter website", industry: "industrial", locale: ["en"] });
+  const run = store.createRun(project.id);
+  const baseStrategy = {
+    audience: "Importers",
+    businessGoal: "Showcase products and collect inquiries",
+    primaryConversion: "Submit an inquiry",
+    pageHierarchy: ["Home", "About Us", "Contact"],
+    blocks: ["Hero", "ProductGrid", "ContactForm"],
+    locales: ["en"],
+    designDirection: "商务稳重",
+    openQuestions: [],
+    evidenceRefs: [],
+    qaChecks: ["forms"],
+    tradeoffs: [],
+  };
+  const decision = { whyNow: "需要先形成官网策略", expectedObservation: "得到页面和区块计划", stopIf: ["需求目标冲突"], risk: "low" };
+  const faux = fauxProvider({ models: [{ id: "test-model" }] });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_architect", decision), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_site_strategy", { ...baseStrategy, designTokens: { color: { primary: "#1f4d3a", surface: "#f7f3e8", text: "#222222" }, typography: { heading: "Stable sans-serif (e.g. Inter / system sans), semibold", body: "Clean readable sans-serif for body copy" } } }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("delegate_architect", decision), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_site_strategy", { ...baseStrategy, designTokens: { color: { primary: "#1f4d3a", surface: "#f7f3e8", text: "#222222" }, typography: { heading: "Georgia, 'Noto Serif SC', serif", body: "Inter, 'Noto Sans SC', system-ui, sans-serif" } } }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("request_customer_input", { ...decision, questions: [{ field: "codeAtlasSource", question: "请选择仓库和固定 commit。", reason: "组件检索需要固定来源。" }] }), { stopReason: "toolUse" }),
+  ]);
+  const server = createServer(
+    store,
+    { apiToken, reviewerToken, reviewerId: "reviewer" },
+    undefined,
+    undefined,
+    null,
+    null,
+    null,
+    null,
+    undefined,
+    null,
+    null,
+    (config) => ({ endpoint: config.baseUrl, modelVersion: config.model, apiMode: config.apiMode, testConnection: async () => ({}) }),
+    () => ({ model: faux.getModel(), streamFn: (model, context, options) => models.streamSimple(model, context, options) }),
+  );
+  assert.equal((await request(server, "POST", "/model/config", apiToken, { baseUrl: "https://model.example/v1", model: "test-model", apiMode: "chat_completions", apiKey: "test-secret" })).status, 200);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, {});
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "needs_input");
+  assert.deepEqual(run.strategy.pageHierarchy, ["home", "about-us", "contact"]);
+  assert.equal(run.strategy.designTokens.typography.heading, "Georgia, 'Noto Serif SC', serif");
+  assert.equal(run.strategy.designTokens.color.primary, "#1f4d3a");
 });
 
 // ---------------------------------------------------------------------------

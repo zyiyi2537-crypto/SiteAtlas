@@ -126,8 +126,8 @@ const schemas = {
         section: Type.Optional(Type.Number({ minimum: 1, maximum: 240 })),
       })),
       typography: Type.Optional(Type.Object({
-        body: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
-        heading: Type.Optional(Type.String({ minLength: 1, maxLength: 120 })),
+        body: Type.Optional(Type.String({ minLength: 1, maxLength: 120, description: "A CSS font-family list, not a prose description: only letters, digits, spaces, commas, quotes, hyphens and underscores — e.g. \"Inter, 'Noto Sans SC', system-ui, sans-serif\"." })),
+        heading: Type.Optional(Type.String({ minLength: 1, maxLength: 120, description: "A CSS font-family list, not a prose description: only letters, digits, spaces, commas, quotes, hyphens and underscores — e.g. \"Georgia, 'Noto Serif SC', serif\"." })),
       })),
     })),
     openQuestions: Type.Array(questionObject(STRATEGY_QUESTION_FIELDS), { maxItems: 3 }),

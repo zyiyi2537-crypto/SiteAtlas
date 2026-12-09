@@ -87,7 +87,7 @@ export function normalizeDesignTokens(value) {
       if (!groups[group].has(key)) throw new PolicyError(`Unsupported design token: ${group}.${key}`, "SCHEMA_REJECTED");
       if (group === "color" && (typeof token !== "string" || !/^#[0-9a-f]{6}$/i.test(token))) throw new PolicyError(`Invalid color token: ${key}`, "SCHEMA_REJECTED");
       if (group === "spacing" && (typeof token !== "number" || !Number.isFinite(token) || token < (key === "unit" ? 1 : 16) || token > (key === "unit" ? 32 : 240))) throw new PolicyError(`Invalid spacing token: ${key}`, "SCHEMA_REJECTED");
-      if (group === "typography" && (typeof token !== "string" || !/^[A-Za-z0-9 ,"'_-]{1,120}$/.test(token))) throw new PolicyError(`Invalid typography token: ${key}`, "SCHEMA_REJECTED");
+      if (group === "typography" && (typeof token !== "string" || !/^[A-Za-z0-9 ,"'_-]{1,120}$/.test(token))) throw new PolicyError(`Invalid typography token: ${key} (must be a CSS font-family list of at most 120 characters using only letters, digits, spaces, commas, quotes, hyphens and underscores — e.g. "Georgia, 'Noto Serif SC', serif"; prose descriptions of the typeface are not accepted)`, "SCHEMA_REJECTED");
     }
   }
   const merged = {
