@@ -112,7 +112,7 @@ const schemas = {
     businessGoal: Type.String({ minLength: 1, maxLength: 500 }),
     primaryConversion: Type.String({ minLength: 1, maxLength: 200 }),
     pageHierarchy: Type.Array(Type.String({ minLength: 1, maxLength: 64, description: "The customer's page name verbatim from the brief (a display name; spaces, punctuation and non-Latin text are allowed, e.g. \"About Us\", \"Factory & Quality\"). Do not slugify it yourself: the server deterministically converts each name to its route slug (lowercase, runs of non-alphanumerics become one hyphen) and records the name-to-slug mapping on the strategy." }), { minItems: 1, maxItems: 12, description: "The site's pages in the brief's order, named with the customer's own page names." }),
-    blocks: Type.Array(Type.String({ minLength: 1, maxLength: 64 }), { minItems: 1, maxItems: 20 }),
+    blocks: Type.Array(Type.String({ minLength: 1, maxLength: 64, description: "Component block name from the approved component library list given in the brief (blockContract). Do not invent block or section names: the page plan can compose only approved library blocks, and any other name is rejected with the approved list repeated in the error." }), { minItems: 1, maxItems: 20 }),
     locales: Type.Array(Type.String({ minLength: 2, maxLength: 16 }), { minItems: 1, maxItems: 8 }),
     designDirection: Type.String({ minLength: 1, maxLength: 600 }),
     designTokens: Type.Optional(Type.Object({
