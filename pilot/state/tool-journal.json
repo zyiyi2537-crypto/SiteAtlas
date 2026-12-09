@@ -41745,5 +41745,473 @@
       "terminate": true
     },
     "finishedAt": "2026-12-09T08:09:02.870Z"
+  },
+  {
+    "id": "toolrun_c8ed9fef0f1b483289d78c104dedccf1",
+    "tool": "delegate_review",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:34",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:34:delegate_review:call_36eecc2861784387863e322d",
+    "requestHash": "957900c031e472ffd471362c0bdc2774ca7c6ac7300097047258a7472c347c2e",
+    "requestedScope": {
+      "repository": null,
+      "expectedCommit": null
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-09T09:28:46.877Z",
+    "output": {
+      "status": "review_changes_requested",
+      "reviewDecision": {
+        "candidateId": "candidate_e75f240735ac4c9885231bb88aa0fbbf",
+        "candidateHash": "58a64c6b69b40cf351ceecb1d5ad24dfc7cb820348bc32b93fe44c2057125e74",
+        "qualityReportHash": "e6ea6cdef3800795a7d4f6423d384f6022867aca2d62493e1c53d380586d4e81",
+        "status": "changes_requested",
+        "risk": "medium",
+        "summary": "Read-only review of candidate_e75f240735ac4c9885231bb88aa0fbbf (bound to hash 58a64c6b...5e74, QA report e6ea6cde...e81, all 5 checks passed). Positive: no prices anywhere; no CE/certification/testing/认证/检测 wording; LANFENG OUTDOORS text wordmark used; product lines and specs match supplied materials exactly; unsupplied company/factory data is honestly marked \"To be supplied\" on About Us and Factory & Quality. Blocking source gaps remain: an empty placeholder product block on Home, no site navigation/layout, no zh-CN content or language switcher, inquiry form without a submit handler, and no evidence of the deep green/cream brand styling. Changes requested on source; two customer-scope questions attached.",
+        "findings": [
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/page.tsx",
+            "message": "Home product section renders placeholder text ('Approved product information will appear here.') although the three product lines with supplied specs are already available and rendered in the next section.",
+            "evidence": "ProductGrid block contains only '<article><h3>Product overview</h3><p>Approved product information will appear here.</p></article>'; TechnicalProof block below lists the real chair/lantern/table specs."
+          },
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/page.tsx",
+            "message": "No shared layout, header navigation or footer exists in the package; the five pages are standalone sections with only #contact anchor links, so buyers cannot move between Home / About Us / Products / Factory & Quality / Contact.",
+            "evidence": "Source manifest lists no layout.tsx or nav component; each page.tsx renders only <main> with inline sections and in-page anchors."
+          },
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/page.tsx",
+            "message": "Requirement is '英文为主、带中文' (English primary with Chinese), but the package contains English-only copy (Chinese appears only as the company name) and no zh-CN pages or EN/中文 switcher.",
+            "evidence": "All five page.tsx files contain English metadata and body copy only; no locale routing or switcher markup found."
+          },
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/contact/page.tsx",
+            "message": "Inquiry form has no action or submit handler, so form submissions — the site's sole conversion goal — have no defined delivery path. Field set itself (company, contact person, email, country/region, product line, message) matches the agreed assumption.",
+            "evidence": "<form> element carries no action/endpoint; button type=\"submit\" with no configured processing."
+          },
+          {
+            "severity": "low",
+            "path": "src/generated/sitepilot-manifest.json",
+            "message": "Brand colors (deep green + cream) and the 'business/steady' styling cannot be verified: the package contains no styles, CSS or theme tokens, only unstyled page markup.",
+            "evidence": "Manifest contains 10 files: SOURCES.md, 5 page.tsx files, manifest json and 3 generated source references — no stylesheet or theme file."
+          },
+          {
+            "severity": "low",
+            "path": "src/app/(frontend)/contact/page.tsx",
+            "message": "Generic template filler 'Technical proof / Evidence-backed specifications pending review' is left on the Contact page. It is empty boilerplate and its tone sits awkwardly with the strict ban on certification/testing claims; remove or replace with factual content.",
+            "evidence": "TechnicalProof section: '<h2>Technical proof</h2><ul><li data-proof=\"pending\">Evidence-backed specifications pending review</li></ul>'."
+          }
+        ],
+        "questions": [
+          {
+            "field": "locale",
+            "question": "Is the Chinese version a full zh-CN edition of all five pages, or only selected core pages? Scope is needed before Chinese content and the EN/中文 switcher can be built.",
+            "reason": "Requirement says English-primary with Chinese, but the language scope was left open; the current candidate ships English only."
+          },
+          {
+            "field": "primaryConversion",
+            "question": "Please confirm the inquiry form fields and what happens on submit (email notification address, auto-reply to the buyer?).",
+            "reason": "Form fields follow the assumed set, but the form currently has no submission handling; without this the conversion goal cannot function."
+          },
+          {
+            "field": "contentAvailable",
+            "question": "For Factory & Quality, is any factory/production/quality information available that we may publish (e.g. workshop description, production lines)? Without it the page stays as a to-be-supplied placeholder.",
+            "reason": "The page is currently empty placeholders; certification/testing claims remain prohibited regardless of the answer."
+          }
+        ],
+        "whyNow": "Source package inspection and the supplied read-only quality checks are complete and both are bound to this exact candidate revision, so an independent decision can be recorded now.",
+        "expectedObservation": "Revised candidate where Home shows real product lines instead of the placeholder, a shared header/footer navigation links all five pages, the zh-CN scope is implemented per the customer answer, the inquiry form has a working submit path, and deep green/cream styling is present in the package.",
+        "stopIf": [
+          "Candidate hash changes from 58a64c6b...5e74 before or during actioning",
+          "Any price, CE, certification, testing, 认证 or 检测 wording appears in revised copy",
+          "Customer declines to clarify zh-CN scope or form submission handling",
+          "Quality checks fail against the revised candidate"
+        ]
+      }
+    },
+    "finishedAt": "2026-12-09T09:30:09.864Z"
+  },
+  {
+    "id": "toolrun_c34e136c81314d5b9fe97a17a8214ef9",
+    "tool": "inspect_source_package",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:2",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:2:inspect_source_package:call_a579897df95747b9a2d82643",
+    "requestHash": "643cfdccecf8070541dabc44a3aa5eb17dbe6b6d8d468a586efeaf3b5554cb65",
+    "requestedScope": {
+      "candidateId": "candidate_e75f240735ac4c9885231bb88aa0fbbf",
+      "candidateHash": "58a64c6b69b40cf351ceecb1d5ad24dfc7cb820348bc32b93fe44c2057125e74",
+      "qualityReportHash": "e6ea6cdef3800795a7d4f6423d384f6022867aca2d62493e1c53d380586d4e81"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-09T09:28:53.980Z",
+    "output": {
+      "sourceId": "candidate:candidate_e75f240735ac4c9885231bb88aa0fbbf",
+      "candidateId": "candidate_e75f240735ac4c9885231bb88aa0fbbf",
+      "candidateHash": "58a64c6b69b40cf351ceecb1d5ad24dfc7cb820348bc32b93fe44c2057125e74",
+      "qualityReportHash": "e6ea6cdef3800795a7d4f6423d384f6022867aca2d62493e1c53d380586d4e81",
+      "fileManifest": [
+        {
+          "path": "SOURCES.md",
+          "size": 442,
+          "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea"
+        },
+        {
+          "path": "src/app/(frontend)/about-us/page.tsx",
+          "size": 2613,
+          "sha256": "d4d79312017b14e29fc2418b872770a2928fad1c209467d875d8f25289dfc1dd"
+        },
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "size": 3016,
+          "sha256": "fc79c46f7e8e6db778805e8be5fce667373cd56e4393b79dd6d170604895c1b8"
+        },
+        {
+          "path": "src/app/(frontend)/factory-quality/page.tsx",
+          "size": 2250,
+          "sha256": "3dc11843995d7acd2114a9c90fe8bbc7f7a36919e16f60c7a3d1be377b6593c2"
+        },
+        {
+          "path": "src/app/(frontend)/page.tsx",
+          "size": 2577,
+          "sha256": "f2e943f8d2366fe01f8782f1327c111acfcb1b02958f766d7164b6aab9158f00"
+        },
+        {
+          "path": "src/app/(frontend)/products/page.tsx",
+          "size": 2507,
+          "sha256": "2f12816ad8ab34676f2855f0ce0ab44ef29046f697f17a5024f2241aa6a5e815"
+        },
+        {
+          "path": "src/generated/sitepilot-manifest.json",
+          "size": 14306,
+          "sha256": "f64b3a35808aea810407dc8c55d73476a9501f04d95830ce4ec24c2c66e67aab"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx",
+          "size": 1163,
+          "sha256": "0131f04a4a104ad8599ca4481eb8a8be54aaeadaa5faa15831ac6689527987ea"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx",
+          "size": 4951,
+          "sha256": "79271398d3b2ac0c100b242eeea5acb0155eb0680bf2aaa9eb8e1c77a4bf1b37"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx",
+          "size": 592,
+          "sha256": "2bf6439c4559e4b4468d4992c8d78b51ed0e214f0a00124cc19c83a89bcc96be"
+        }
+      ],
+      "files": [
+        {
+          "path": "SOURCES.md",
+          "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea",
+          "content": "- payloadcms-payload 31ba7ee8271998ad7aa8963111764cbacf37b157 templates/website/src/heros/RenderHero.tsx (CodeAtlas evidence; review required)\n- payloadcms-payload 31ba7ee8271998ad7aa8963111764cbacf37b157 templates/website/src/blocks/Content/Component.tsx (CodeAtlas evidence; review required)\n- payloadcms-payload 31ba7ee8271998ad7aa8963111764cbacf37b157 templates/website/src/blocks/Form/Component.tsx (CodeAtlas evidence; review required)\n"
+        },
+        {
+          "path": "src/app/(frontend)/page.tsx",
+          "sha256": "f2e943f8d2366fe01f8782f1327c111acfcb1b02958f766d7164b6aab9158f00",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: 315e8b2e4b2ce21bc8c29c20db2ac6ad6060d1fdf8d06473533e9799ed397ced\nexport const metadata = {\"title\":\"LANFENG OUTDOORS | Outdoor Camping Gear Export\",\"description\":\"Exporter of outdoor camping gear — folding camping chairs, aluminum roll-top tables and camping lanterns — for importers and retail-chain buyers in North America and Europe.\"};\nexport default function HomePage() {\n  return (\n    <main data-sitepilot-page=\"home\">\n<section data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><p data-eyebrow=\"true\">LANFENG OUTDOORS</p><h1 id=\"sitepilot-hero-title\">Camping Equipment for Importers and Retail Chain Buyers</h1><p data-copy=\"hero\">LANFENG OUTDOORS (宁波岚峰户外用品有限公司) exports outdoor camping gear: folding camping chairs, aluminum roll-top tables and camping lanterns, for outdoor-goods importers and retail-chain buyers in North America and Europe. Send an inquiry to discuss your product line.</p><a href=\"#contact\">Send an Inquiry</a></section>\n<section data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Products</h2><div data-grid=\"products\"><article><h3>Product overview</h3><p>Approved product information will appear here.</p></article></div></section>\n<section data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Our Product Lines</h2><ul><li>Folding camping chairs: aviation aluminum frame, 150 kg load capacity, compact packed size.</li><li>Aluminum roll-top tables: anodized aluminum surface, tool-free assembly.</li><li>Camping lanterns: Type-C fast charging, IPX5, three brightness levels.</li></ul></section>\n<section data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form><label htmlFor=\"sitepilot-email\">Email</label><input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /><button type=\"submit\">Send inquiry</button></form></section>\n    </main>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/about-us/page.tsx",
+          "sha256": "d4d79312017b14e29fc2418b872770a2928fad1c209467d875d8f25289dfc1dd",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: 315e8b2e4b2ce21bc8c29c20db2ac6ad6060d1fdf8d06473533e9799ed397ced\nexport const metadata = {\"title\":\"About Us | LANFENG OUTDOORS\",\"description\":\"宁波岚峰户外用品有限公司 (LANFENG OUTDOORS) exports outdoor camping gear: folding camping chairs, aluminum roll-top tables and camping lanterns.\"};\nexport default function AboutUsPage() {\n  return (\n    <main data-sitepilot-page=\"about-us\">\n<section data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><p data-eyebrow=\"true\">LANFENG OUTDOORS</p><h1 id=\"sitepilot-hero-title\">An Exporter of Outdoor Camping Gear</h1><p data-copy=\"hero\">LANFENG OUTDOORS is the brand of 宁波岚峰户外用品有限公司, an exporter of outdoor camping gear. We supply outdoor-goods importers and retail-chain buyers in North America and Europe across three product lines: folding camping chairs, aluminum roll-top tables and camping lanterns. Company history, founding year, capacity and factory-scale details have not been supplied and are marked as to be supplied.</p><a href=\"#contact\">Send an Inquiry</a></section>\n<section data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Company Overview</h2><div data-grid=\"products\"><article><h3>宁波岚峰户外用品有限公司</h3><p>LANFENG OUTDOORS exports outdoor camping gear across folding camping chairs, aluminum roll-top tables and camping lanterns.</p></article></div></section>\n<section data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Company Details</h2><ul><li data-proof=\"pending\">Company history, founding year, capacity and factory-scale details: To be supplied.</li></ul></section>\n<section data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form><label htmlFor=\"sitepilot-email\">Email</label><input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /><button type=\"submit\">Send inquiry</button></form></section>\n    </main>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/products/page.tsx",
+          "sha256": "2f12816ad8ab34676f2855f0ce0ab44ef29046f697f17a5024f2241aa6a5e815",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: 315e8b2e4b2ce21bc8c29c20db2ac6ad6060d1fdf8d06473533e9799ed397ced\nexport const metadata = {\"title\":\"Products | Camping Chairs, Roll-Top Tables, Lanterns | LANFENG OUTDOORS\",\"description\":\"Folding camping chairs with aviation aluminum frames and 150 kg load capacity, anodized aluminum roll-top tables with tool-free assembly, and IPX5 camping lanterns with Type-C fast charging and three brightness levels.\"};\nexport default function ProductsPage() {\n  return (\n    <main data-sitepilot-page=\"products\">\n<section data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><p data-eyebrow=\"true\">LANFENG OUTDOORS</p><h1 id=\"sitepilot-hero-title\">Three Camping Equipment Product Lines</h1><p data-copy=\"hero\">Folding camping chairs, aluminum roll-top tables and camping lanterns. Product photos are to be supplied.</p><a href=\"#contact\">Send an Inquiry</a></section>\n<section data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Products</h2><div data-grid=\"products\"><article><h3>Folding Camping Chairs</h3><p>Aviation aluminum frame, 150 kg load capacity, compact packed size.</p></article><article><h3>Aluminum Roll-Top Tables</h3><p>Anodized aluminum surface, tool-free assembly.</p></article><article><h3>Camping Lanterns</h3><p>Type-C fast charging, IPX5, three brightness levels.</p></article></div></section>\n<section data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Product Information</h2><ul><li>Specifications shown are from LANFENG OUTDOORS' product materials.</li></ul></section>\n<section data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form><label htmlFor=\"sitepilot-email\">Email</label><input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /><button type=\"submit\">Send inquiry</button></form></section>\n    </main>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/factory-quality/page.tsx",
+          "sha256": "3dc11843995d7acd2114a9c90fe8bbc7f7a36919e16f60c7a3d1be377b6593c2",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: 315e8b2e4b2ce21bc8c29c20db2ac6ad6060d1fdf8d06473533e9799ed397ced\nexport const metadata = {\"title\":\"Factory & Quality | LANFENG OUTDOORS\",\"description\":\"Factory and production details for LANFENG OUTDOORS have not been supplied and are marked as to be supplied. The section is intentionally left empty.\"};\nexport default function FactoryQualityPage() {\n  return (\n    <main data-sitepilot-page=\"factory-quality\">\n<section data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><p data-eyebrow=\"true\">LANFENG OUTDOORS</p><h1 id=\"sitepilot-hero-title\">Factory &amp; Quality — Details To Be Supplied</h1><p data-copy=\"hero\">No factory, production or quality-control information has been supplied for this page. This section is marked as to be supplied. Factory photos are also to be supplied.</p><a href=\"#contact\">Send an Inquiry</a></section>\n<section data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Factory &amp; Production Details</h2><div data-grid=\"products\"><article><h3>To Be Supplied</h3><p>Factory and production details have not been supplied.</p></article></div></section>\n<section data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Factory Photos</h2><ul><li data-proof=\"pending\">To be supplied.</li></ul></section>\n<section data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form><label htmlFor=\"sitepilot-email\">Email</label><input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /><button type=\"submit\">Send inquiry</button></form></section>\n    </main>\n  );\n}\n"
+        }
+      ],
+      "readOnly": true
+    },
+    "finishedAt": "2026-12-09T09:28:54.150Z"
+  },
+  {
+    "id": "toolrun_287965de8a2b49779dd41c46ed7db563",
+    "tool": "run_quality_checks",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:2",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:2:run_quality_checks:call_17a5f766aaef4b16949e9399",
+    "requestHash": "3ca265cf165c8a1d9fd4c10c0566f8e248a3cff2e19f08ef5503cc722de3a116",
+    "requestedScope": {
+      "candidateId": "candidate_e75f240735ac4c9885231bb88aa0fbbf",
+      "candidateHash": "58a64c6b69b40cf351ceecb1d5ad24dfc7cb820348bc32b93fe44c2057125e74",
+      "qualityReportHash": "e6ea6cdef3800795a7d4f6423d384f6022867aca2d62493e1c53d380586d4e81"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "unsafe",
+    "status": "succeeded",
+    "startedAt": "2026-12-09T09:28:54.397Z",
+    "output": {
+      "candidateId": "candidate_e75f240735ac4c9885231bb88aa0fbbf",
+      "candidateHash": "58a64c6b69b40cf351ceecb1d5ad24dfc7cb820348bc32b93fe44c2057125e74",
+      "qualityReportHash": "e6ea6cdef3800795a7d4f6423d384f6022867aca2d62493e1c53d380586d4e81",
+      "passed": true,
+      "results": [
+        {
+          "check": "links",
+          "passed": true,
+          "details": "HTTP responses and link targets"
+        },
+        {
+          "check": "locale",
+          "passed": true,
+          "details": "HTML language"
+        },
+        {
+          "check": "responsive",
+          "passed": true,
+          "details": "Viewport overflow and page errors"
+        },
+        {
+          "check": "form",
+          "passed": true,
+          "details": "Form controls and labels"
+        },
+        {
+          "check": "seo",
+          "passed": true,
+          "details": "Title, description and H1"
+        }
+      ],
+      "readOnly": true
+    },
+    "finishedAt": "2026-12-09T09:28:54.498Z"
+  },
+  {
+    "id": "toolrun_3b75a6106027429c9c281415fae840c7",
+    "tool": "inspect_source_package",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:2",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:2:inspect_source_package:call_2dcfb76e84ba493b8a005ca0",
+    "requestHash": "c2eecc4ed1d0ecb5741c2968c71b86fc3850b41aa33e82ab8ea3c96b1dfb8d88",
+    "requestedScope": {
+      "candidateId": "candidate_e75f240735ac4c9885231bb88aa0fbbf",
+      "candidateHash": "58a64c6b69b40cf351ceecb1d5ad24dfc7cb820348bc32b93fe44c2057125e74",
+      "qualityReportHash": "e6ea6cdef3800795a7d4f6423d384f6022867aca2d62493e1c53d380586d4e81"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-09T09:28:57.834Z",
+    "output": {
+      "sourceId": "candidate:candidate_e75f240735ac4c9885231bb88aa0fbbf",
+      "candidateId": "candidate_e75f240735ac4c9885231bb88aa0fbbf",
+      "candidateHash": "58a64c6b69b40cf351ceecb1d5ad24dfc7cb820348bc32b93fe44c2057125e74",
+      "qualityReportHash": "e6ea6cdef3800795a7d4f6423d384f6022867aca2d62493e1c53d380586d4e81",
+      "fileManifest": [
+        {
+          "path": "SOURCES.md",
+          "size": 442,
+          "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea"
+        },
+        {
+          "path": "src/app/(frontend)/about-us/page.tsx",
+          "size": 2613,
+          "sha256": "d4d79312017b14e29fc2418b872770a2928fad1c209467d875d8f25289dfc1dd"
+        },
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "size": 3016,
+          "sha256": "fc79c46f7e8e6db778805e8be5fce667373cd56e4393b79dd6d170604895c1b8"
+        },
+        {
+          "path": "src/app/(frontend)/factory-quality/page.tsx",
+          "size": 2250,
+          "sha256": "3dc11843995d7acd2114a9c90fe8bbc7f7a36919e16f60c7a3d1be377b6593c2"
+        },
+        {
+          "path": "src/app/(frontend)/page.tsx",
+          "size": 2577,
+          "sha256": "f2e943f8d2366fe01f8782f1327c111acfcb1b02958f766d7164b6aab9158f00"
+        },
+        {
+          "path": "src/app/(frontend)/products/page.tsx",
+          "size": 2507,
+          "sha256": "2f12816ad8ab34676f2855f0ce0ab44ef29046f697f17a5024f2241aa6a5e815"
+        },
+        {
+          "path": "src/generated/sitepilot-manifest.json",
+          "size": 14306,
+          "sha256": "f64b3a35808aea810407dc8c55d73476a9501f04d95830ce4ec24c2c66e67aab"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx",
+          "size": 1163,
+          "sha256": "0131f04a4a104ad8599ca4481eb8a8be54aaeadaa5faa15831ac6689527987ea"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx",
+          "size": 4951,
+          "sha256": "79271398d3b2ac0c100b242eeea5acb0155eb0680bf2aaa9eb8e1c77a4bf1b37"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx",
+          "size": 592,
+          "sha256": "2bf6439c4559e4b4468d4992c8d78b51ed0e214f0a00124cc19c83a89bcc96be"
+        }
+      ],
+      "files": [
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "sha256": "fc79c46f7e8e6db778805e8be5fce667373cd56e4393b79dd6d170604895c1b8",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: 315e8b2e4b2ce21bc8c29c20db2ac6ad6060d1fdf8d06473533e9799ed397ced\nexport const metadata = {\"title\":\"Contact | Send an Inquiry | LANFENG OUTDOORS\",\"description\":\"Send an inquiry to LANFENG OUTDOORS about folding camping chairs, aluminum roll-top tables or camping lanterns. Fields: company name, contact person, email, country/region, product line of interest, message.\"};\nexport default function ContactPage() {\n  return (\n    <main data-sitepilot-page=\"contact\">\n<section data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><p data-eyebrow=\"true\">LANFENG OUTDOORS</p><h1 id=\"sitepilot-hero-title\">Send an Inquiry to LANFENG OUTDOORS</h1><p data-copy=\"hero\">Use the inquiry form to contact LANFENG OUTDOORS (宁波岚峰户外用品有限公司) about folding camping chairs, aluminum roll-top tables or camping lanterns. The form collects six fields: company name, contact person, email, country/region, product line of interest and message.</p><a href=\"#contact-form\">Submit Inquiry</a></section>\n<section data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Contact</h2><div data-grid=\"products\"><article><h3>LANFENG OUTDOORS</h3><p>宁波岚峰户外用品有限公司</p></article></div></section>\n<section data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Technical proof</h2><ul><li data-proof=\"pending\">Evidence-backed specifications pending review</li></ul></section>\n<section data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact-form\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Send an Inquiry</h2><form><label htmlFor=\"sitepilot-company\">Company name</label><input id=\"sitepilot-company\" name=\"companyName\" required /><label htmlFor=\"sitepilot-contact-person\">Contact person</label><input id=\"sitepilot-contact-person\" name=\"contactPerson\" required /><label htmlFor=\"sitepilot-email\">Email</label><input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /><label htmlFor=\"sitepilot-country\">Country/region</label><input id=\"sitepilot-country\" name=\"countryRegion\" required /><label htmlFor=\"sitepilot-product\">Product line of interest</label><input id=\"sitepilot-product\" name=\"productLine\" required /><label htmlFor=\"sitepilot-message\">Message</label><textarea id=\"sitepilot-message\" name=\"message\" required /><button type=\"submit\">Submit Inquiry</button></form></section>\n    </main>\n  );\n}\n"
+        }
+      ],
+      "readOnly": true
+    },
+    "finishedAt": "2026-12-09T09:28:57.887Z"
+  },
+  {
+    "id": "toolrun_84254377ea434c98a09376db050c2adf",
+    "tool": "submit_review_decision",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:2",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:2:submit_review_decision:call_4f8864ed4ec24173931a747f",
+    "requestHash": "8237a8ebbf1643ebedd92081b3babbbb89265d685359246fdbd5fe00fc22002c",
+    "requestedScope": {
+      "candidateId": "candidate_e75f240735ac4c9885231bb88aa0fbbf",
+      "candidateHash": "58a64c6b69b40cf351ceecb1d5ad24dfc7cb820348bc32b93fe44c2057125e74",
+      "qualityReportHash": "e6ea6cdef3800795a7d4f6423d384f6022867aca2d62493e1c53d380586d4e81"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-09T09:30:09.401Z",
+    "output": {
+      "accepted": true,
+      "reviewDecision": {
+        "candidateId": "candidate_e75f240735ac4c9885231bb88aa0fbbf",
+        "candidateHash": "58a64c6b69b40cf351ceecb1d5ad24dfc7cb820348bc32b93fe44c2057125e74",
+        "qualityReportHash": "e6ea6cdef3800795a7d4f6423d384f6022867aca2d62493e1c53d380586d4e81",
+        "status": "changes_requested",
+        "risk": "medium",
+        "summary": "Read-only review of candidate_e75f240735ac4c9885231bb88aa0fbbf (bound to hash 58a64c6b...5e74, QA report e6ea6cde...e81, all 5 checks passed). Positive: no prices anywhere; no CE/certification/testing/认证/检测 wording; LANFENG OUTDOORS text wordmark used; product lines and specs match supplied materials exactly; unsupplied company/factory data is honestly marked \"To be supplied\" on About Us and Factory & Quality. Blocking source gaps remain: an empty placeholder product block on Home, no site navigation/layout, no zh-CN content or language switcher, inquiry form without a submit handler, and no evidence of the deep green/cream brand styling. Changes requested on source; two customer-scope questions attached.",
+        "findings": [
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/page.tsx",
+            "message": "Home product section renders placeholder text ('Approved product information will appear here.') although the three product lines with supplied specs are already available and rendered in the next section.",
+            "evidence": "ProductGrid block contains only '<article><h3>Product overview</h3><p>Approved product information will appear here.</p></article>'; TechnicalProof block below lists the real chair/lantern/table specs."
+          },
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/page.tsx",
+            "message": "No shared layout, header navigation or footer exists in the package; the five pages are standalone sections with only #contact anchor links, so buyers cannot move between Home / About Us / Products / Factory & Quality / Contact.",
+            "evidence": "Source manifest lists no layout.tsx or nav component; each page.tsx renders only <main> with inline sections and in-page anchors."
+          },
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/page.tsx",
+            "message": "Requirement is '英文为主、带中文' (English primary with Chinese), but the package contains English-only copy (Chinese appears only as the company name) and no zh-CN pages or EN/中文 switcher.",
+            "evidence": "All five page.tsx files contain English metadata and body copy only; no locale routing or switcher markup found."
+          },
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/contact/page.tsx",
+            "message": "Inquiry form has no action or submit handler, so form submissions — the site's sole conversion goal — have no defined delivery path. Field set itself (company, contact person, email, country/region, product line, message) matches the agreed assumption.",
+            "evidence": "<form> element carries no action/endpoint; button type=\"submit\" with no configured processing."
+          },
+          {
+            "severity": "low",
+            "path": "src/generated/sitepilot-manifest.json",
+            "message": "Brand colors (deep green + cream) and the 'business/steady' styling cannot be verified: the package contains no styles, CSS or theme tokens, only unstyled page markup.",
+            "evidence": "Manifest contains 10 files: SOURCES.md, 5 page.tsx files, manifest json and 3 generated source references — no stylesheet or theme file."
+          },
+          {
+            "severity": "low",
+            "path": "src/app/(frontend)/contact/page.tsx",
+            "message": "Generic template filler 'Technical proof / Evidence-backed specifications pending review' is left on the Contact page. It is empty boilerplate and its tone sits awkwardly with the strict ban on certification/testing claims; remove or replace with factual content.",
+            "evidence": "TechnicalProof section: '<h2>Technical proof</h2><ul><li data-proof=\"pending\">Evidence-backed specifications pending review</li></ul>'."
+          }
+        ],
+        "questions": [
+          {
+            "field": "locale",
+            "question": "Is the Chinese version a full zh-CN edition of all five pages, or only selected core pages? Scope is needed before Chinese content and the EN/中文 switcher can be built.",
+            "reason": "Requirement says English-primary with Chinese, but the language scope was left open; the current candidate ships English only."
+          },
+          {
+            "field": "primaryConversion",
+            "question": "Please confirm the inquiry form fields and what happens on submit (email notification address, auto-reply to the buyer?).",
+            "reason": "Form fields follow the assumed set, but the form currently has no submission handling; without this the conversion goal cannot function."
+          },
+          {
+            "field": "contentAvailable",
+            "question": "For Factory & Quality, is any factory/production/quality information available that we may publish (e.g. workshop description, production lines)? Without it the page stays as a to-be-supplied placeholder.",
+            "reason": "The page is currently empty placeholders; certification/testing claims remain prohibited regardless of the answer."
+          }
+        ],
+        "whyNow": "Source package inspection and the supplied read-only quality checks are complete and both are bound to this exact candidate revision, so an independent decision can be recorded now.",
+        "expectedObservation": "Revised candidate where Home shows real product lines instead of the placeholder, a shared header/footer navigation links all five pages, the zh-CN scope is implemented per the customer answer, the inquiry form has a working submit path, and deep green/cream styling is present in the package.",
+        "stopIf": [
+          "Candidate hash changes from 58a64c6b...5e74 before or during actioning",
+          "Any price, CE, certification, testing, 认证 or 检测 wording appears in revised copy",
+          "Customer declines to clarify zh-CN scope or form submission handling",
+          "Quality checks fail against the revised candidate"
+        ]
+      },
+      "terminate": true
+    },
+    "finishedAt": "2026-12-09T09:30:09.470Z"
+  },
+  {
+    "id": "toolrun_f43ca1e6489a450e8d5c224f8788ee7c",
+    "tool": "request_customer_input",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:34",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:34:request_customer_input:call_5eeabd9237af4727b0d548d2",
+    "requestHash": "7cd169a83abb6d3b85535dda30a9535f2bd8588ed61cb60611d80d9b8521fb1a",
+    "requestedScope": {
+      "repository": null,
+      "expectedCommit": null
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-09T09:30:23.217Z",
+    "output": {
+      "status": "needs_input",
+      "questions": [
+        {
+          "field": "locale",
+          "question": "中文版本是五个页面全部做 zh-CN，还是只做部分核心页面？",
+          "reason": "需求为“英文为主、带中文”，但范围未定；当前候选仅英文，缺此范围无法规划中文内容与 EN/中文 切换。"
+        },
+        {
+          "field": "primaryConversion",
+          "question": "询盘表单提交后如何处理？请提供接收询盘的邮箱地址，以及是否需要给买家自动回复。",
+          "reason": "当前表单无提交处理，询盘是唯一转化目标，无此信息转化链路无法实现。"
+        },
+        {
+          "field": "contentAvailable",
+          "question": "Factory & Quality 页面是否有可公开的工厂/生产/质检信息（如车间介绍、产线情况）？",
+          "reason": "该页目前为待补占位；无论答复如何，均不会出现任何认证、检测或 CE 类表述。"
+        }
+      ],
+      "terminate": true
+    },
+    "finishedAt": "2026-12-09T09:30:23.337Z"
   }
 ]
