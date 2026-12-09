@@ -67,7 +67,12 @@ if (run.codePatchExecution && latest && !latest.codeArtifact?.payloadWorktree) {
   info.round = 2;
   info.freshGenerateBind = true;
   const repoPath = path.join(process.env.SITEPILOT_WORKTREE_ROOT, run.payloadWorktree.repositoryPathRef);
-  await execFileP("git", ["-C", repoPath, "checkout", "--", "."], { timeout: 120000 });
+  // The bundle's worktree gitdirs carry no index (HEAD/commondir/gitdir
+  // only), so a pathspec checkout matches nothing. Repopulate the
+  // index from HEAD and force worktree files to match it FIRST —
+  // only then is `clean -fd` safe (with an empty index every tracked
+  // file would look untracked).
+  await execFileP("git", ["-C", repoPath, "read-tree", "--reset", "-u", "HEAD"], { timeout: 120000 });
   await execFileP("git", ["-C", repoPath, "clean", "-fd"], { timeout: 120000 });
   info.worktreeReset = true;
   const bound = await bindGeneratedCandidateToPayloadWorktree({
