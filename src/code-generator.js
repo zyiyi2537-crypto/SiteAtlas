@@ -295,16 +295,65 @@ export function pageMetadataExport(content) {
   return meta ? `export const metadata = ${JSON.stringify(meta)};` : "";
 }
 
-const METADATA_EXPORT_LINE = /^export const metadata = \{[^\n]*\};\n?/m;
+const METADATA_EXPORT_START = /export\s+const\s+metadata\b/;
+
+// Locate the full span of an `export const metadata ... = { ... };`
+// declaration in ANY form: the canonical single-line JSON form this
+// module emits, or a multi-line / differently formatted export a code
+// patch wrote itself (the coding agent legitimately carries the
+// content model's SEO fields into its patch files — LANFENG pilot
+// finding F-metadata-double-apply: execution appended the canonical
+// export next to the patch's own multi-line one and the delivered
+// site failed to compile, "Identifier 'metadata' has already been
+// declared"). Returns [start, end) or null. The closing-brace scan
+// is string-aware so braces inside string literals do not end the
+// object early.
+function metadataExportSpan(text) {
+  const match = METADATA_EXPORT_START.exec(text);
+  if (!match) return null;
+  const eq = text.indexOf("=", match.index + match[0].length);
+  if (eq < 0) return null;
+  const open = text.indexOf("{", eq);
+  if (open < 0) return null;
+  let depth = 0;
+  let quote = null;
+  for (let j = open; j < text.length; j += 1) {
+    const ch = text[j];
+    if (quote) {
+      if (ch === "\\") { j += 1; continue; }
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") { quote = ch; continue; }
+    if (ch === "{") depth += 1;
+    else if (ch === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        let end = j + 1;
+        if (text[end] === ";") end += 1;
+        if (text[end] === "\n") end += 1;
+        return [match.index, end];
+      }
+    }
+  }
+  return null;
+}
 
 // Insert or refresh the product-managed metadata export in a page
-// shell source. Idempotent: a previously emitted export (the exact
-// canonical single-line form above) is replaced, so re-applying an
-// amended content model never duplicates it, and a model that no
-// longer carries SEO fields removes the stale export instead of
-// leaving metadata the current model does not approve.
+// shell source. Idempotent against EVERY form of a pre-existing
+// metadata export (see metadataExportSpan): all existing exports —
+// the canonical one, a patch-written multi-line one, or both side by
+// side — are removed first, so the result carries exactly one export
+// with the approved model's values, and a model that no longer
+// carries SEO fields removes the stale export instead of leaving
+// metadata the current model does not approve.
 export function applyPageMetadata(source, content) {
-  const text = String(source).replace(METADATA_EXPORT_LINE, "");
+  let text = String(source);
+  for (;;) {
+    const span = metadataExportSpan(text);
+    if (!span) break;
+    text = text.slice(0, span[0]) + text.slice(span[1]);
+  }
   const line = pageMetadataExport(content);
   if (!line) return text;
   const marker = "export default function";
