@@ -1,11 +1,11 @@
-STEP health: OK (32ms) {"status":"ok","service":"sitepilot"}
-STEP run-state: OK (18ms) checkpoint=content_review_required hasPlan=true hasDesign=true hasWorktree=true
-STEP candidate-state: OK (6ms) candidate=candidate_e75f240735ac4c9885231bb88aa0fbbf hash=58a64c6b69b4 hasPayloadWorktree=true
-STEP payload-build: OK (113193ms) passed=true state=sandbox_build_passed
-STEP serve-site-for-qa: OK (4475ms) serving project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e at http://127.0.0.1:39993/ (api/users/me -> 200, mongoReady=true)
-STEP payload-preview-start: FAILED (20659ms) HTTP 503: {"code":"SANDBOX_REQUIRED","message":"Payload preview did not become ready"}
-STEP qa-industrial: OK (6668ms) passed=false links:pass locale:pass responsive:pass product-fields:FAIL form:pass seo:pass
-STEP qa-website: OK (5069ms) passed=true links:pass locale:pass responsive:pass form:pass seo:pass
-STEP payload-preview-stop: OK (41ms) {"candidateId":"candidate_e75f240735ac4c9885231bb88aa0fbbf","stopped":true}
-STEP serve-cleanup: OK (164ms) pilot-qa containers removed
+STEP health: OK (46ms) {"status":"ok","service":"sitepilot"}
+STEP run-state: OK (23ms) checkpoint=candidate_ready hasPlan=true hasDesign=true hasWorktree=true
+STEP candidate-state: OK (7ms) candidate=candidate_d8aae2a7352443aaad9a7ad923cc95d4 hash=1525b03eb6cc hasPayloadWorktree=true
+STEP payload-build: OK (98668ms) passed=true state=sandbox_build_passed
+STEP serve-site-for-qa: OK (4049ms) serving project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e at http://127.0.0.1:39993/ (api/users/me -> 200, mongoReady=true)
+STEP payload-preview-start: FAILED (20593ms) HTTP 503: {"code":"SANDBOX_REQUIRED","message":"Payload preview did not become ready"}
+STEP qa-industrial: OK (6265ms) passed=false links:pass locale:pass responsive:pass product-fields:FAIL form:pass seo:FAIL
+STEP qa-website: OK (5619ms) passed=false links:pass locale:pass responsive:pass form:pass seo:FAIL visual:pass
+STEP payload-preview-stop: OK (49ms) {"candidateId":"candidate_d8aae2a7352443aaad9a7ad923cc95d4","stopped":true}
+STEP serve-cleanup: OK (203ms) pilot-qa containers removed
 CI DRIVER DONE
