@@ -2,7 +2,7 @@ import http from "node:http";
 import crypto from "node:crypto";
 import { SitePilotStore, PolicyError, planStrategy } from "./core.js";
 import { JsonSitePilotStore, SqliteSitePilotStore } from "./persistence.js";
-import { EvidenceStore, JsonEvidenceStore, SqliteEvidenceStore } from "./evidence.js";
+import { EvidenceStore, JsonEvidenceStore, SqliteEvidenceStore, buildBriefAmendments } from "./evidence.js";
 import { planPayloadSchema } from "./payload-schema.js";
 import { BlockRegistry, JsonBlockRegistry, SqliteBlockRegistry } from "./registry.js";
 import { researchComponents } from "./research-agent.js";
@@ -10,7 +10,7 @@ import { composePagePlan } from "./page-composer.js";
 import { createRetrievalAdapterFromEnvironment } from "./codeatlas.js";
 import { PayloadHttpSandboxBackend, PayloadSandboxAdapter, computePayloadRequestHash } from "./payload-adapter.js";
 import { WorktreePolicy } from "./core.js";
-import { materializePagePlan, applyPageMetadata, applyInquiryFormAction } from "./code-generator.js";
+import { materializePagePlan, applyPageMetadata, applyInquiryFormAction, applyInquiryFormFields } from "./code-generator.js";
 import { validateGeneratedCandidate } from "./local-build.js";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -647,6 +647,16 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           if (run.reviewDecision?.candidateId === candidate.id && run.reviewDecision?.candidateHash === candidate.candidateHash && run.reviewDecision?.qualityReportHash === candidate.quality.reportHash) return send(res, 409, { code: "REVIEW_ALREADY_COMPLETED" });
           if (!Array.isArray(candidate.codeArtifact?.files) || !candidate.codeArtifact.files.length) return send(res, 422, { code: "SOURCE_PACKAGE_REQUIRED" });
           const source = await inspectCandidateSource(run, candidate);
+          // Brief amendments (LANFENG pilot, visual-fix leg): customer
+          // decisions recorded through the evidence channel after the
+          // brief froze are assembled into a digest and briefed to the
+          // independent reviewer as amendments to the requirement, so
+          // it judges the current brief instead of re-asking answered
+          // questions. Red-line override attempts are excluded by the
+          // builder and recorded here, never silently dropped.
+          const briefDigest = buildBriefAmendments(evidence.snapshot(run.projectId), { briefFrozenAt: run.inputSnapshot?.createdAt });
+          if (briefDigest.flagged.length) store.event(run.id, "review.amendment.red_line_flagged", { candidateId: candidate.id, flagged: briefDigest.flagged });
+          store.event(run.id, "review.briefed_with_amendments", { candidateId: candidate.id, amendments: briefDigest.amendments.map((item) => ({ amendmentId: item.amendmentId, sourceName: item.sourceName, claims: item.claims.map((claim) => claim.claimId) })), flaggedCount: briefDigest.flagged.length });
           review = {
             reviewOnly: true,
             candidateId: candidate.id,
@@ -654,6 +664,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             candidate,
             quality: candidate.quality,
             qualityReportHash: candidate.quality.reportHash,
+            briefAmendments: briefDigest.amendments,
             sourceId: `candidate:${candidate.id}`,
             sourceFiles: source.sourceFiles,
             sourceManifest: source.sourceManifest,
@@ -1317,7 +1328,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             const original = (await fs.readFile(actualSource)).toString("utf8");
             const filePlan = patchByPath.get(entry.path);
             const patched = filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original;
-            const content = applyInquiryFormAction(patched);
+            const content = applyInquiryFormFields(applyInquiryFormAction(patched));
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("Repair target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1405,6 +1416,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           const routePageByFile = new Map((run.pagePlan?.routes || []).map((route) => [route.file, route.page]));
           const metadataApplied = [];
           const formActionApplied = [];
+          const formFieldsApplied = [];
           for (const entry of source.sourceManifest) {
             const sourcePath = path.resolve(sourceRoot, entry.path);
             const actualSource = await fs.realpath(sourcePath);
@@ -1421,6 +1433,9 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             const withAction = applyInquiryFormAction(content);
             if (withAction !== content) formActionApplied.push(entry.path);
             content = withAction;
+            const withFields = applyInquiryFormFields(content);
+            if (withFields !== content) formFieldsApplied.push(entry.path);
+            content = withFields;
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("CodePatch target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1445,6 +1460,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           run.checkpoint = child.contentModel ? "content_review_required" : "candidate_ready";
           if (metadataApplied.length) store.event(run.id, "code-patch.metadata-applied", { candidateId: candidate.id, childCandidateId: child.id, files: metadataApplied });
           if (formActionApplied.length) store.event(run.id, "code-patch.form-action-applied", { candidateId: candidate.id, childCandidateId: child.id, files: formActionApplied });
+          if (formFieldsApplied.length) store.event(run.id, "code-patch.form-fields-applied", { candidateId: candidate.id, childCandidateId: child.id, files: formFieldsApplied });
           store.event(run.id, "code-patch.executed", execution);
           store.event(run.id, "candidate.code-revision.created", { parentCandidateId: candidate.id, candidateId: child.id, patchHash: patch.codePatchHash, newHead });
           store.persist?.();

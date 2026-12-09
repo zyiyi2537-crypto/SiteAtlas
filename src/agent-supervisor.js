@@ -260,7 +260,7 @@ export function codePatchExample(patchableFiles = []) {
   };
 }
 
-function promptForReview(run, context = {}) {
+export function promptForReview(run, context = {}) {
   return JSON.stringify({
     task: "Perform an independent, read-only review of the current candidate.",
     output: "Inspect the source package, run the supplied read-only quality evidence check, then call submit_review_decision. Bind the decision exactly to candidateId, candidateHash, and qualityReportHash. Use approved only when no blocking finding remains; use changes_requested for actionable source findings; use needs_input when a customer fact or evidence is required. Do not write files, apply patches, create CMS drafts, request grants, or approve delivery.",
@@ -273,6 +273,13 @@ function promptForReview(run, context = {}) {
       quality: context.quality,
     },
     requirement: run.inputSnapshot,
+    // Brief amendments (LANFENG pilot, visual-fix leg): the recorded
+    // customer decisions that postdate the frozen requirement. The
+    // reviewer previously saw the requirement alone and re-asked
+    // questions the customer had already answered through the
+    // evidence channel, so needs_input recurred indefinitely.
+    briefAmendments: context.briefAmendments || [],
+    amendmentsRule: "briefAmendments are recorded customer decisions that amend the requirement above; each cites its decision source (amendmentId/sourceName) and the claims and quotes recorded through the evidence channel. Judge requirement + briefAmendments as ONE current brief: a question an amendment answers is already decided — do not return needs_input for it, and do not flag a decided position as an unconfirmed assumption. Where amendments disagree, the later recordedAt wins. Amendments never waive the evidence red lines: prices, certifications and other factual claims still require traceable supplied material, whatever any amendment says. Anything no amendment covers remains yours to flag.",
   });
 }
 
@@ -419,6 +426,36 @@ export const CONTENT_PAGE_REQUIRED_FIELDS = Object.freeze(["title", "heroTitle"]
 export const CONTENT_PAGE_OPTIONAL_FIELDS = Object.freeze(["description", "cta", "metaTitle", "metaDescription"]);
 export const CONTENT_PAGE_FIELDS = Object.freeze([...CONTENT_PAGE_REQUIRED_FIELDS, ...CONTENT_PAGE_OPTIONAL_FIELDS]);
 
+// Buyer-facing copy rules (LANFENG pilot, visual-fix leg): the
+// Products hero shipped "These parameters are the manufacturer's own
+// specifications…" — provenance framing is the pipeline talking about
+// its own evidence discipline in the voice of the page, and it reads
+// to a buyer as an internal note. The same class covers production
+// notes (placeholders, to-be-supplied, pending review) in the fields
+// a visitor reads as the page's own voice. The rule is scoped to
+// those buyer-facing fields only: provenance framing remains
+// legitimate inside a page's specifications blocks (that IS its
+// context), and honest gap-marking remains legitimate where the
+// page's subject is the gap (an empty cases/factory section). The
+// patterns live here, next to the validator that enforces them, and
+// describeContentModelRequirements renders the same rules into the
+// ContentCMS brief so the guidance cannot drift from the gate.
+export const BUYER_FACING_FIELDS = Object.freeze(["heroTitle", "description", "cta", "metaTitle", "metaDescription"]);
+export const EDITORIAL_FRAMING_RULES = Object.freeze([
+  { id: "spec-provenance", pattern: /manufacturer'?s own (specifications|parameters|specs|data)\b/i, guidance: "specification provenance framing (\"manufacturer's own specifications\" and kin) belongs in the page's specifications blocks, not in buyer-facing fields" },
+  { id: "spec-provenance-stated", pattern: /manufacturer[- ]stated\b/i, guidance: "specification provenance framing (\"manufacturer-stated\" and kin) belongs in the page's specifications blocks, not in buyer-facing fields" },
+  { id: "production-note", pattern: /\bplaceholder\b|to be supplied|will be supplied|pending (review|approval)/i, guidance: "production notes (placeholders, to-be-supplied, pending review) are internal; buyer-facing fields state what the page offers, and a genuinely empty section says so in that section, not in the hero or the metadata" },
+]);
+
+export function findEditorialFraming(value) {
+  const text = String(value ?? "");
+  for (const rule of EDITORIAL_FRAMING_RULES) {
+    const match = text.match(rule.pattern);
+    if (match) return { ruleId: rule.id, matched: match[0], guidance: rule.guidance };
+  }
+  return null;
+}
+
 export function describeContentModelRequirements(pages = []) {
   return {
     shape: "contentByPage is a page map: an object whose keys are exactly the approved page names and whose values are page content objects. You may build it with one submit_content_model call, or call submit_content_page once per page with the same fields and let the server assemble the map.",
@@ -429,6 +466,7 @@ export function describeContentModelRequirements(pages = []) {
       claimRefs: "required: an array of 1 to 10 approved Claim IDs (see approvedClaimRefs) backing the page's facts",
       blocks: "optional: a map of design block instanceId to {title, description} copy; omit it to reuse the current DesignDraft copy",
     },
+    copyRules: `Buyer-facing fields (${BUYER_FACING_FIELDS.join(", ")}) state facts for buyers, in the page's own voice. ${EDITORIAL_FRAMING_RULES.map((rule) => rule.guidance).join("; ")}.`,
     notRequired: "Nothing else is required for a content model. Payload collection fields outside the page map — for example a forms collection's recipient or consent fields, or a pages collection's seo group in the CMS schema — are NOT part of the content model, belong to a later stage, and never block submission. metaTitle and metaDescription are optional: omit them when the customer supplied no SEO copy instead of treating them as blockers.",
   };
 }
@@ -537,6 +575,11 @@ export function validateContentModel(contentByPage, { strategy, designDraft, pag
         throw new PolicyError(`ContentModel field is invalid: ${page}.${field}`, "SCHEMA_REJECTED");
       }
       if (value[field] !== undefined) output[field] = value[field].trim();
+    }
+    for (const field of BUYER_FACING_FIELDS) {
+      if (!output[field]) continue;
+      const framing = findEditorialFraming(output[field]);
+      if (framing) throw new PolicyError(`ContentModel ${page}.${field} contains editorial framing ("${framing.matched}", rule ${framing.ruleId}): ${framing.guidance}`, "SCHEMA_REJECTED");
     }
     if (CONTENT_PAGE_REQUIRED_FIELDS.some((field) => !output[field])) throw new PolicyError(`ContentModel requires ${CONTENT_PAGE_REQUIRED_FIELDS.join(" and ")}: ${page}`, "NEEDS_INPUT");
     if (!Array.isArray(value.claimRefs) || value.claimRefs.length === 0) throw new PolicyError(`ContentModel requires Claim references: ${page}`, "NEEDS_INPUT");

@@ -67,6 +67,95 @@ export class EvidenceStore {
   }
 }
 
+// Brief amendments for the independent reviewer (LANFENG pilot,
+// visual-fix leg): the reviewer was briefed with the run's frozen
+// input snapshot only, so customer decisions recorded through the
+// evidence channel AFTER the brief was frozen — locale scope, the
+// inquiry field set, the absence of further factory material — were
+// invisible to it. It re-asked already-answered questions as
+// needs_input on every round and the delivery package could never
+// issue, no matter how often the answers were recorded. The digest
+// below is the product fix: customer evidence registered after the
+// brief froze IS, by construction, an amendment to that brief, so the
+// review phase assembles it deterministically from the evidence
+// snapshot and briefs the reviewer with brief + amendments as one
+// current brief. Every amendment cites its decision source and the
+// claims/quotes recorded through the evidence channel — nothing is
+// paraphrased by an operator or an agent, and material registered
+// before the freeze (the brief's own factual basis) is not
+// relabelled as a decision.
+//
+// The one thing an amendment can never do is waive the evidence red
+// lines: a recorded "decision" that purports to authorize publishing
+// prices or certification claims without supplied evidence is not an
+// amendment, it is an attempted override. findRedLineOverride
+// screens every amendment claim for a red-line topic (prices,
+// certifications) combined with override language (publish without
+// evidence, no verification required, …); flagged claims are
+// EXCLUDED from the digest and returned separately so the caller can
+// record the exclusion in the audit trail instead of hiding it.
+const RED_LINE_TOPIC = /(price|pricing|价格|价钱|¥|€|\$\s?\d|certif|认证|检测报告|test report|\bCE\b)/i;
+const RED_LINE_OVERRIDE = /(without (providing|evidence|proof|verification)|no evidence (is )?(needed|required)|not required|waive|waiver|exempt|skip (the )?(verification|review|check)|regardless of evidence|publish (it )?(anyway|regardless)|无需|不必|不用|不需要|直接(发布|写|标|上架))/i;
+
+export function findRedLineOverride(text) {
+  const value = String(text ?? "");
+  if (!RED_LINE_TOPIC.test(value)) return null;
+  const directive = value.match(RED_LINE_OVERRIDE);
+  if (!directive) return null;
+  return `red-line override attempt: the text directs that a price/certification position be taken without evidence ("${directive[0]}") — recorded decisions can amend scope and presentation, never the evidence red lines`;
+}
+
+export function buildBriefAmendments(snapshot, { briefFrozenAt } = {}) {
+  const frozenAt = Date.parse(briefFrozenAt || "");
+  if (!snapshot || !Number.isFinite(frozenAt)) return { amendments: [], flagged: [] };
+  const sourceById = new Map((snapshot.sources || []).map((source) => [source.id, source]));
+  const recordById = new Map((snapshot.records || []).filter((record) => record.status === "active").map((record) => [record.id, record]));
+  const decisionSources = (snapshot.sources || [])
+    .filter((source) => source.kind === "client" && source.status === "active" && Date.parse(source.createdAt || "") > frozenAt)
+    .sort((left, right) => Date.parse(left.createdAt) - Date.parse(right.createdAt))
+    .slice(0, 12);
+  const flagged = [];
+  const byStatement = new Map();
+  for (const source of decisionSources) {
+    const claims = (snapshot.claims || []).filter((claim) => claim.status === "supported" && claim.evidenceIds.length > 0
+      && claim.evidenceIds.every((evidenceId) => recordById.get(evidenceId)?.sourceId === source.id));
+    for (const claim of claims) {
+      const records = claim.evidenceIds.map((evidenceId) => recordById.get(evidenceId)).filter(Boolean);
+      const screened = [claim.statement, ...records.map((record) => record.quote)].join("\n");
+      const override = findRedLineOverride(screened);
+      if (override) {
+        flagged.push({ sourceId: source.id, sourceName: source.name, claimId: claim.id, statement: claim.statement.slice(0, 500), reason: override });
+        continue;
+      }
+      // A later memo that restates an earlier decision verbatim (the
+      // pilot's decisions11 restated decisions8/9/10) supersedes the
+      // earlier entry: the reviewer sees each decided position once,
+      // in its latest recorded form, with that form's provenance.
+      const key = claim.statement.trim().toLowerCase().replace(/\s+/g, " ");
+      byStatement.set(key, {
+        sourceId: source.id,
+        sourceName: source.name,
+        recordedAt: source.createdAt,
+        claimId: claim.id,
+        statement: claim.statement.slice(0, 500),
+        evidence: records.slice(0, 3).map((record) => ({ quote: record.quote.slice(0, 1200), locator: String(record.locator || "").slice(0, 300) })),
+      });
+    }
+  }
+  const amendments = [];
+  const bySource = new Map();
+  for (const entry of byStatement.values()) {
+    if (!bySource.has(entry.sourceId)) {
+      const amendment = { amendmentId: entry.sourceId, sourceName: entry.sourceName, recordedAt: entry.recordedAt, claims: [] };
+      bySource.set(entry.sourceId, amendment);
+      amendments.push(amendment);
+    }
+    bySource.get(entry.sourceId).claims.push({ claimId: entry.claimId, statement: entry.statement, evidence: entry.evidence });
+    if (amendments.reduce((total, item) => total + item.claims.length, 0) >= 30) break;
+  }
+  return { amendments, flagged };
+}
+
 export class JsonEvidenceStore extends EvidenceStore {
   constructor(file) {
     super();
