@@ -11,10 +11,97 @@ function roleRunId(runId, role, count) {
   return `${runId}:${role.toLowerCase()}:${count}`;
 }
 
+// Page routes are URL slugs; customer page names are display names and
+// routinely contain spaces, punctuation, or non-Latin text. The two were
+// conflated on the strategy path (LANFENG pilot finding F-strategy-pages):
+// the handler demanded slugs, the Architect's brief and tool schema asked
+// for the customer's names verbatim, and the rejection named neither the
+// offending entry nor the required form — so an Architect strategy whose
+// pages came from a real brief could never land (10 submissions, 0 landed;
+// the deterministic template hierarchy always survived, which is exactly
+// the route divergence the independent review flagged). The handler now
+// slugifies deterministically and preserves the name→slug mapping on the
+// strategy, so routes are slugs while display names stay available for
+// headings and navigation.
+export const PAGE_SLUG_GRAMMAR = /^[A-Za-z][A-Za-z0-9-]{0,63}$/;
+export const STRATEGY_LOCALES = Object.freeze(["zh-CN", "en", "en-US", "ja", "de", "fr"]);
+
+export function slugifyPageName(name) {
+  const raw = String(name ?? "");
+  let slug = raw
+    .normalize("NFKD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+  if (slug.length > 64) slug = slug.slice(0, 64).replace(/-+$/g, "");
+  if (!slug) {
+    // A name with no Latin letters or digits at all (e.g. a Chinese-only
+    // page name) still needs a stable route: derive it from the name
+    // itself so the same name always yields the same slug.
+    slug = `page-${crypto.createHash("sha256").update(raw).digest("hex").slice(0, 8)}`;
+  } else if (!/^[a-z]/.test(slug)) {
+    slug = `page-${slug}`.slice(0, 64).replace(/-+$/g, "");
+  }
+  return slug;
+}
+
+export function slugifyPageHierarchy(pageNames = []) {
+  const seen = new Set();
+  for (const name of pageNames) {
+    if (seen.has(name)) {
+      throw new PolicyError(`Architect strategy contains a duplicate page name: "${name}" (each page name may appear only once)`, "SCHEMA_REJECTED");
+    }
+    seen.add(name);
+  }
+  const used = new Set();
+  const pageDisplayNames = {};
+  const pageHierarchy = pageNames.map((name) => {
+    let slug = slugifyPageName(name);
+    if (used.has(slug)) {
+      // Distinct names that slugify alike (e.g. "About Us" and
+      // "About-Us") keep distinct routes via a deterministic numeric
+      // suffix; they are never silently merged into one page.
+      let suffix = 2;
+      let candidate = `${slug.slice(0, 64 - String(suffix).length - 1)}-${suffix}`;
+      while (used.has(candidate)) {
+        suffix += 1;
+        candidate = `${slug.slice(0, 64 - String(suffix).length - 1)}-${suffix}`;
+      }
+      slug = candidate;
+    }
+    used.add(slug);
+    pageDisplayNames[slug] = name;
+    return slug;
+  });
+  for (let index = 0; index < pageHierarchy.length; index += 1) {
+    if (!PAGE_SLUG_GRAMMAR.test(pageHierarchy[index])) {
+      throw new PolicyError(`Architect strategy page "${pageNames[index]}" cannot be routed: its slug "${pageHierarchy[index]}" does not match the required form ${PAGE_SLUG_GRAMMAR} (a letter, then letters, digits or hyphens, at most 64 characters)`, "SCHEMA_REJECTED");
+    }
+  }
+  return { pageHierarchy, pageDisplayNames };
+}
+
+export function validateArchitectStrategy(strategy) {
+  const { pageHierarchy, pageDisplayNames } = slugifyPageHierarchy(Array.isArray(strategy?.pageHierarchy) ? strategy.pageHierarchy : []);
+  const locales = Array.isArray(strategy?.locales) ? strategy.locales : [];
+  const unsupportedLocales = locales.filter((locale) => !STRATEGY_LOCALES.includes(locale));
+  if (unsupportedLocales.length) {
+    throw new PolicyError(`Architect strategy contains unsupported locale(s): ${unsupportedLocales.map((locale) => `"${locale}"`).join(", ")} (supported locales: ${STRATEGY_LOCALES.join(", ")})`, "SCHEMA_REJECTED");
+  }
+  const blocks = Array.isArray(strategy?.blocks) ? strategy.blocks : [];
+  const duplicateBlocks = [...new Set(blocks.filter((block, index) => blocks.indexOf(block) !== index))];
+  if (duplicateBlocks.length) {
+    throw new PolicyError(`Architect strategy contains duplicate block identifier(s): ${duplicateBlocks.map((block) => `"${block}"`).join(", ")} (each block may appear only once)`, "SCHEMA_REJECTED");
+  }
+  return { pageHierarchy, pageDisplayNames };
+}
+
 function promptForArchitect(run) {
   return JSON.stringify({
     task: "Create a website strategy for this customer request.",
     output: "Call submit_site_strategy with audience, businessGoal, primaryConversion, pageHierarchy, blocks, locales, designDirection, optional bounded designTokens, openQuestions, evidenceRefs, qaChecks, and tradeoffs. Do not use plain text instead of the tool.",
+    pageNameContract: "pageHierarchy entries are the customer's page names exactly as the customer states them in the brief — display names, which may contain spaces, punctuation, or non-Latin text (for example \"About Us\" or \"Factory & Quality\"). Do NOT convert them into URL slugs yourself and do not substitute different page names to make them look slug-like: the server deterministically converts each name into its route slug (lowercase; each run of non-alphanumerics becomes a single hyphen — \"Factory & Quality\" becomes \"factory-quality\") and records the name-to-slug mapping on the strategy. Pass the brief's page names verbatim, in the brief's order.",
     requirement: run.inputSnapshot,
   });
 }
@@ -497,14 +584,14 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       });
       state.strategy = result.artifact?.output || submittedStrategy || result.output;
       if (!state.strategy) throw new PolicyError("Architect did not submit a SiteStrategy artifact", "AGENT_OUTPUT_MISSING");
-      const allowedPages = /^[A-Za-z][A-Za-z0-9-]{0,63}$/;
-      const locales = new Set(["zh-CN", "en", "en-US", "ja", "de", "fr"]);
-      if (state.strategy.pageHierarchy.some((page) => !allowedPages.test(page)) || state.strategy.locales.some((locale) => !locales.has(locale))) {
-        throw new PolicyError("Architect strategy contains an unsupported page or locale", "SCHEMA_REJECTED");
-      }
-      if (new Set(state.strategy.pageHierarchy).size !== state.strategy.pageHierarchy.length || new Set(state.strategy.blocks).size !== state.strategy.blocks.length) {
-        throw new PolicyError("Architect strategy contains duplicate page or block identifiers", "SCHEMA_REJECTED");
-      }
+      // The Architect submits the customer's page names verbatim; the
+      // handler slugifies them deterministically and keeps the
+      // name→slug mapping on the strategy (finding F-strategy-pages).
+      // Residual rejections (duplicate names, unsupported locales,
+      // duplicate blocks) name the offending entry and the required
+      // form so a corrective re-delegation can actually correct.
+      const { pageHierarchy, pageDisplayNames } = validateArchitectStrategy(state.strategy);
+      state.strategy = { ...state.strategy, pageHierarchy, pageDisplayNames };
       const questionFields = new Set(STRATEGY_QUESTION_FIELDS);
       if (state.strategy.openQuestions.some((question) => !questionFields.has(question.field))) throw new PolicyError("Architect asked for an unsupported customer field", "SCHEMA_REJECTED");
       const baseline = run.strategy || planStrategy(store.projects.get(run.projectId));
@@ -515,6 +602,7 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
         businessGoal: state.strategy.businessGoal,
         primaryConversion: state.strategy.primaryConversion,
         pageHierarchy: state.strategy.pageHierarchy,
+        pageDisplayNames: state.strategy.pageDisplayNames,
         blocks: state.strategy.blocks,
         locales: state.strategy.locales,
         designDirection: state.strategy.designDirection,
