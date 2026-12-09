@@ -15,7 +15,7 @@ import {
 import { SitePilotStore, normalizeDesignTokens } from "../src/core.js";
 import { createServer } from "../src/server.js";
 import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from "../src/agent-tools.js";
-import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, validateCodePatchFileEntry, describeCodePatchRequirements, slugifyPageName, slugifyPageHierarchy, validateArchitectStrategy, validateArchitectBlocks, PAGE_SLUG_GRAMMAR } from "../src/agent-supervisor.js";
+import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, validateCodePatchFileEntry, describeCodePatchRequirements, slugifyPageName, slugifyPageHierarchy, validateArchitectStrategy, validateArchitectBlocks, PAGE_SLUG_GRAMMAR, promptForReview, findEditorialFraming } from "../src/agent-supervisor.js";
 import { BlockRegistry } from "../src/registry.js";
 import { computePayloadRequestHash } from "../src/payload-adapter.js";
 
@@ -1671,6 +1671,50 @@ test("ContentModel schema, prompt requirements and validator agree (F-content-2 
   assert.equal(crossLingual.answered.length, 1);
   assert.equal(crossLingual.answered[0].claimId, "claim_spec_provenance");
   assert.ok(crossLingual.answered[0].topics.includes("spec-provenance"));
+});
+
+test("ContentModel rejects editorial/provenance framing in buyer-facing fields only (visual-fix review finding 5)", () => {
+  const context = {
+    strategy: { pageHierarchy: ["home"] },
+    designDraft: { id: "design_1", designHash: "a".repeat(64), pageTree: [{ page: "home", components: [{ name: "Content", instanceId: "home:content:0" }] }] },
+    pagePlan: { routes: [{ page: "home" }] },
+    allowedClaimRefs: ["claim_1"],
+  };
+  const base = { title: "Home", heroTitle: "Outdoor gear for importers", claimRefs: ["claim_1"] };
+  // The exact shipped sentence class: provenance framing in the hero description.
+  assert.throws(
+    () => validateContentModel({ home: { ...base, description: "These parameters are the manufacturer's own specifications, shown for each product line." } }, context),
+    (error) => error.code === "SCHEMA_REJECTED" && /editorial framing/.test(error.message) && /spec-provenance/.test(error.message),
+  );
+  // The SEO-field variant of the same framing.
+  assert.throws(
+    () => validateContentModel({ home: { ...base, metaDescription: "Manufacturer-stated specifications for folding chairs and tables." } }, context),
+    (error) => error.code === "SCHEMA_REJECTED" && /spec-provenance-stated/.test(error.message),
+  );
+  // Production notes are internal too: no placeholders / to-be-supplied in the hero.
+  assert.throws(
+    () => validateContentModel({ home: { ...base, heroTitle: "Product photos to be supplied soon" } }, context),
+    (error) => error.code === "SCHEMA_REJECTED" && /production-note/.test(error.message),
+  );
+  // The same provenance sentence inside a specifications BLOCK is its
+  // legitimate context and is not screened.
+  const withBlock = validateContentModel({ home: { ...base, blocks: { "home:content:0": { description: "All parameters are the manufacturer's own specifications, as supplied with the products." } } } }, context);
+  assert.equal(withBlock.home.blocks["home:content:0"].description.includes("manufacturer's own specifications"), true);
+  // Plain factual buyer copy passes, and the brief states the same rules.
+  assert.equal(validateContentModel({ home: { ...base, description: "Folding camping chairs with an aviation aluminum frame and a 150 kg load capacity." } }, context).home.description.includes("150 kg"), true);
+  assert.equal(findEditorialFraming("Send an inquiry"), null);
+  assert.match(describeContentModelRequirements(["home"]).copyRules, /buyer-facing fields/i);
+});
+
+test("Review brief carries recorded customer decisions as brief amendments (visual-fix leg blocker)", () => {
+  const run = { inputSnapshot: { goal: "Build the site", locale: ["en", "zh-CN"] } };
+  const amendments = [{ amendmentId: "source_decisions", sourceName: "decisions11.md", recordedAt: "2026-12-09T00:00:00.000Z", claims: [{ claimId: "claim_locale", statement: "This delivery is English-only.", evidence: [{ quote: "本次交付为纯英文版", locator: "document:decisions11.md" }] }] }];
+  const brief = JSON.parse(promptForReview(run, { candidateId: "candidate_1", candidateHash: "h", qualityReportHash: "q", sourceId: "candidate:candidate_1", briefAmendments: amendments }));
+  assert.deepEqual(brief.briefAmendments, amendments);
+  assert.match(brief.amendmentsRule, /ONE current brief/);
+  assert.match(brief.amendmentsRule, /never waive the evidence red lines/);
+  const bare = JSON.parse(promptForReview(run, { candidateId: "candidate_1" }));
+  assert.deepEqual(bare.briefAmendments, [], "no recorded decisions means an empty digest, not an invented one");
 });
 
 test("Coding accepts the run-root workspace the generate endpoint records for a first candidate (LANFENG rerun2 regression)", async (t) => {

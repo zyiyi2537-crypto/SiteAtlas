@@ -128,6 +128,42 @@ ${nav}
 `;
 }
 
+// The inquiry form's field set is ONE product-owned spec
+// (LANFENG pilot, visual-fix leg): the delivered child rendered the
+// decided six-field form on the Contact page but a four-field variant
+// on every other page, because the scaffold component hard-coded four
+// fields while the coding agent rewrote only the Contact page's form
+// from the content model. The form is a shared product mechanism, not
+// per-page agent content: the scaffold component renders from this
+// spec, the submit route's Payload form definition and field limits
+// derive from it, and applyInquiryFormFields (below) normalizes any
+// delivered page's inquiry form back to it at patch execution — so
+// every page a visitor lands on renders the same decided fields.
+export const INQUIRY_FORM_FIELDS = Object.freeze([
+  { name: "companyName", label: "Company", kind: "text", autoComplete: "organization", required: false, maxLength: 200 },
+  { name: "contactPerson", label: "Contact person", kind: "text", autoComplete: "name", required: false, maxLength: 120 },
+  { name: "email", label: "Email", kind: "email", autoComplete: "email", required: true, maxLength: 200 },
+  { name: "countryRegion", label: "Country / region", kind: "text", autoComplete: undefined, required: false, maxLength: 120 },
+  { name: "productLine", label: "Product line", kind: "text", autoComplete: undefined, required: false, maxLength: 200 },
+  { name: "message", label: "Message", kind: "textarea", autoComplete: undefined, required: true, maxLength: 4000 },
+]);
+
+export function inquiryFormFieldsMarkup() {
+  return INQUIRY_FORM_FIELDS.map((field) => {
+    const id = `sitepilot-${field.name}`;
+    const required = field.required ? " required" : "";
+    const autoComplete = field.autoComplete ? ` autoComplete="${field.autoComplete}"` : "";
+    const control = field.kind === "textarea"
+      ? `<textarea id="${id}" name="${field.name}"${required} rows={5} />`
+      : `<input id="${id}" name="${field.name}" type="${field.kind}"${required}${autoComplete} />`;
+    return `<label htmlFor="${id}">${field.label}${control}</label>`;
+  }).join("");
+}
+
+export function inquiryFormInnerMarkup() {
+  return `${inquiryFormFieldsMarkup()}<button type="submit">Send inquiry</button>`;
+}
+
 // The inquiry form's submit path (LANFENG pilot review #2, finding
 // 4): the generated contact form previously had no action or handler,
 // so the site's sole conversion goal went nowhere. The generator now
@@ -149,16 +185,8 @@ import { getPayload } from "payload";
 export const dynamic = "force-dynamic";
 
 const FORM_TITLE = "Website Inquiry";
-const FIELD_LIMITS = { companyName: 200, contactPerson: 120, name: 120, email: 200, countryRegion: 120, productLine: 200, message: 4000 };
-const FORM_FIELDS = [
-  { blockType: "text", name: "companyName", label: "Company", required: false, width: 100 },
-  { blockType: "text", name: "contactPerson", label: "Contact person", required: false, width: 100 },
-  { blockType: "text", name: "name", label: "Name", required: false, width: 100 },
-  { blockType: "email", name: "email", label: "Email", required: true, width: 100 },
-  { blockType: "text", name: "countryRegion", label: "Country / region", required: false, width: 100 },
-  { blockType: "text", name: "productLine", label: "Product line", required: false, width: 100 },
-  { blockType: "textarea", name: "message", label: "Message", required: true, width: 100 },
-];
+const FIELD_LIMITS = ${JSON.stringify({ name: 120, ...Object.fromEntries(INQUIRY_FORM_FIELDS.map((field) => [field.name, field.maxLength])) })};
+const FORM_FIELDS = ${JSON.stringify(INQUIRY_FORM_FIELDS.map((field) => ({ blockType: field.kind, name: field.name, label: field.label, required: field.required, width: 100 })), null, 2)};
 
 function bounded(value, max) {
   return typeof value === "string" ? value.trim().slice(0, max) : "";
@@ -241,6 +269,25 @@ export function applyInquiryFormAction(source) {
     if (/\baction\s*=/.test(attrs)) return match;
     const method = /\bmethod\s*=/.test(attrs) ? "" : " method=\"post\"";
     return `<form${attrs}${method} action="/inquiry">`;
+  });
+}
+
+// Deterministically normalize the inquiry form's FIELD SET on a page
+// shell (companion to applyInquiryFormAction, same rationale): the
+// field set is decided once (INQUIRY_FORM_FIELDS) and embodied in the
+// submit route, but a code patch rewrites each page's form
+// independently, so the delivered LANFENG child carried the decided
+// six fields on Contact and a four-field variant everywhere else
+// (visual-fix leg, review finding 3). Any form marked as the site's
+// inquiry form (data-sitepilot-form="inquiry", or posting to
+// /inquiry) has its inner controls replaced with the canonical spec
+// rendering — the form tag, its action and the page around it are the
+// patch's; the fields are the product's. Idempotent: a form already
+// carrying the canonical rendering is returned byte-identical.
+export function applyInquiryFormFields(source) {
+  return String(source).replace(/<form\b([^>]*)>([\s\S]*?)<\/form>/gi, (match, attrs) => {
+    if (!/data-sitepilot-form\s*=\s*"inquiry"/.test(attrs) && !/\baction\s*=\s*"\/inquiry"/.test(attrs)) return match;
+    return `<form${attrs}>${inquiryFormInnerMarkup()}</form>`;
   });
 }
 
@@ -378,7 +425,7 @@ function pageSource(route, plan, content) {
       Hero: `<section className="sp-hero" ${marker} aria-labelledby="sitepilot-hero-title"><h1 className="sp-hero-title" id="sitepilot-hero-title">${route.displayName || route.page}</h1><p data-copy="hero">To be supplied.</p><a className="sp-button" href="#contact">Send an inquiry</a></section>`,
       ProductGrid: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-products-title"><h2 id="sitepilot-products-title">Products</h2><div className="sp-grid" data-grid="products"><article className="sp-card"><h3>Product lines</h3><p>Product information to be supplied.</p></article></div></section>`,
       TechnicalProof: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-proof-title"><h2 id="sitepilot-proof-title">Specifications</h2><ul className="sp-spec-list"><li data-proof="pending">Specifications to be supplied.</li></ul></section>`,
-      ContactForm: `<section className="sp-section" ${marker} id="contact" aria-labelledby="sitepilot-contact-title"><h2 id="sitepilot-contact-title">Contact</h2><form className="sp-form" method="post" action="/inquiry" data-sitepilot-form="inquiry"><label htmlFor="sitepilot-name">Name<input id="sitepilot-name" name="name" type="text" autoComplete="name" /></label><label htmlFor="sitepilot-email">Email<input id="sitepilot-email" name="email" type="email" required autoComplete="email" /></label><label htmlFor="sitepilot-company">Company<input id="sitepilot-company" name="companyName" type="text" autoComplete="organization" /></label><label htmlFor="sitepilot-message">Message<textarea id="sitepilot-message" name="message" required rows={5} /></label><button type="submit">Send inquiry</button></form></section>`,
+      ContactForm: `<section className="sp-section" ${marker} id="contact" aria-labelledby="sitepilot-contact-title"><h2 id="sitepilot-contact-title">Contact</h2><form className="sp-form" method="post" action="/inquiry" data-sitepilot-form="inquiry">${inquiryFormInnerMarkup()}</form></section>`,
       FAQ: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-faq-title"><h2 id="sitepilot-faq-title">FAQ</h2><details><summary>Frequently asked question</summary><p>To be supplied.</p></details></section>`,
       CTA: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-cta-title"><h2 id="sitepilot-cta-title">Contact us</h2><a className="sp-button" href="#contact">Send an inquiry</a></section>`,
     };

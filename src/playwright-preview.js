@@ -3,7 +3,7 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 import { PolicyError } from "./core.js";
-import { findScaffoldText } from "./code-generator.js";
+import { findScaffoldText, INQUIRY_FORM_FIELDS } from "./code-generator.js";
 
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
 
@@ -37,6 +37,18 @@ export function evaluateVisualChecks(observations = []) {
       failures.push(`${at}: page renders without applied styling (sheetRules=${styles.sheetRules ?? 0}, bodyBackground=${styles.bodyBackground || "unknown"})`);
     }
     if ((state.formActions || []).some((action) => !action)) failures.push(`${at}: a form has no submit action`);
+    // Field-set consistency (visual-fix leg, review finding 3): the
+    // inquiry form is one shared component rendered from the product's
+    // decided spec, so every rendered form must carry exactly the
+    // spec's field names — a page rendering a variant (the delivered
+    // child had four fields on four pages, six on Contact) fails here
+    // instead of at independent review. Observations captured before
+    // formFields existed carry no data and are not judged on it.
+    const decidedFields = INQUIRY_FORM_FIELDS.map((field) => field.name).sort();
+    for (const fields of state.formFields || []) {
+      const rendered = [...new Set(fields)].sort();
+      if (JSON.stringify(rendered) !== JSON.stringify(decidedFields)) failures.push(`${at}: inquiry form fields differ from the decided field set (rendered: ${rendered.join(", ") || "none"}; decided: ${decidedFields.join(", ")})`);
+    }
   }
   return { passed: failures.length === 0, details: failures.length ? `visual: ${failures.slice(0, 6).join("; ")}` : "visual: shared layout, wordmark, applied styling, no scaffold text, form submit actions present" };
 }
@@ -96,6 +108,7 @@ export class PlaywrightPreviewAdapter {
           wordmark: document.querySelector("[data-sitepilot-wordmark]")?.textContent?.trim() || "",
           chromeImgAlts: [...document.querySelectorAll("header img, footer img")].map((img) => img.getAttribute("alt") || img.getAttribute("src") || ""),
           formActions: [...document.forms].map((form) => form.getAttribute("action") || ""),
+          formFields: [...document.forms].map((form) => [...form.querySelectorAll("input,select,textarea")].filter((el) => el.type !== "hidden").map((el) => el.getAttribute("name")).filter(Boolean)),
           bodyText: (document.body?.innerText || "").slice(0, 50_000),
           styles: (() => {
             let sheetRules = 0;

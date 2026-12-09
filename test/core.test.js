@@ -14,7 +14,7 @@ import { JsonSitePilotStore, SqliteSitePilotStore } from "../src/persistence.js"
 import { DeliveryOrchestrator } from "../src/orchestrator.js";
 import { BlockRegistry, JsonBlockRegistry, SqliteBlockRegistry } from "../src/registry.js";
 import { JsonToolJournal, ToolRuntime, resolveToolJournalPath } from "../src/tool-runtime.js";
-import { EvidenceStore, JsonEvidenceStore, SqliteEvidenceStore } from "../src/evidence.js";
+import { EvidenceStore, JsonEvidenceStore, SqliteEvidenceStore, buildBriefAmendments, findRedLineOverride } from "../src/evidence.js";
 import { buildIndustrialSlice } from "../src/vertical-slice.js";
 import fsSync from "node:fs";
 import fs from "node:fs/promises";
@@ -26,7 +26,7 @@ import { planPayloadSchema } from "../src/payload-schema.js";
 import { planComponents } from "../src/component-planner.js";
 import { composePagePlan } from "../src/page-composer.js";
 import { researchComponents } from "../src/research-agent.js";
-import { materializePagePlan, applyPageMetadata, pageMetadataExport, applyInquiryFormAction, findScaffoldText, themeCss, layoutSource, GENERATED_LAYOUT_FILE, GENERATED_THEME_FILE, GENERATED_INQUIRY_ROUTE_FILE } from "../src/code-generator.js";
+import { materializePagePlan, applyPageMetadata, pageMetadataExport, applyInquiryFormAction, applyInquiryFormFields, inquiryRouteSource, inquiryFormInnerMarkup, INQUIRY_FORM_FIELDS, findScaffoldText, themeCss, layoutSource, GENERATED_LAYOUT_FILE, GENERATED_THEME_FILE, GENERATED_INQUIRY_ROUTE_FILE } from "../src/code-generator.js";
 import { evaluateVisualChecks } from "../src/playwright-preview.js";
 import { runLocalCodePipeline } from "../src/local-pipeline.js";
 import { GrantStore, SqliteGrantStore } from "../src/grants.js";
@@ -711,6 +711,100 @@ test("applyInquiryFormAction restores a dropped submit path and is idempotent", 
   assert.equal(applyInquiryFormAction(noForm), noForm);
 });
 
+test("inquiry form field set is one spec across scaffold, submit route and execution-time normalization", () => {
+  const decidedNames = INQUIRY_FORM_FIELDS.map((field) => field.name);
+  assert.deepEqual(decidedNames, ["companyName", "contactPerson", "email", "countryRegion", "productLine", "message"]);
+  // The canonical inner markup renders exactly the decided fields.
+  const inner = inquiryFormInnerMarkup();
+  for (const name of decidedNames) assert.match(inner, new RegExp(`name="${name}"`), `${name} rendered`);
+  assert.equal((inner.match(/<label/g) || []).length, decidedNames.length);
+  // The generated submit route derives its Payload form definition
+  // and field limits from the same spec (plus the legacy "name"
+  // acceptance, which is never rendered).
+  const route = inquiryRouteSource();
+  for (const name of decidedNames) assert.match(route, new RegExp(`"name": "${name}"`), `${name} in the route form definition`);
+  assert.match(route, /"companyName":200/);
+  // A page whose form drifted to a four-field variant is normalized
+  // back to the spec at execution; the form tag and the page around
+  // it are untouched, and re-applying is a no-op.
+  const drifted = `<main><form className="sp-form" method="post" action="/inquiry" data-sitepilot-form="inquiry"><label htmlFor="sitepilot-name">Name<input id="sitepilot-name" name="name" type="text" /></label><label htmlFor="sitepilot-email">Email<input id="sitepilot-email" name="email" type="email" required /></label><button type="submit">Send inquiry</button></form></main>`;
+  const normalized = applyInquiryFormFields(drifted);
+  for (const name of decidedNames) assert.match(normalized, new RegExp(`name="${name}"`), `${name} after normalization`);
+  assert.equal(normalized.includes('name="name"'), false, "the drifted variant's extra field is gone");
+  assert.match(normalized, /<form className="sp-form" method="post" action="\/inquiry" data-sitepilot-form="inquiry">/);
+  assert.equal(applyInquiryFormFields(normalized), normalized, "re-applying is a no-op");
+  // A form that is not the site's inquiry form is left exactly as written.
+  const other = `<form method="post" action="/search"><label>Query<input name="q" type="text" /></label></form>`;
+  assert.equal(applyInquiryFormFields(other), other);
+});
+
+test("brief amendments digest surfaces post-freeze customer decisions with provenance and excludes red-line overrides", () => {
+  const source = (id, name, createdAt, status = "active") => ({ id, projectId: "project_1", kind: "client", name, version: "1", collectionId: null, locator: null, contentHash: "x", status, createdAt });
+  const record = (id, sourceId, quote) => ({ id, sourceId, sourceVersion: "1", sourceHash: "x", locator: `document:${sourceId}`, quote, sourceType: "client", allowedClaims: ["site.content"], confidence: "confirmed", status: "active", createdAt: "2026-12-05T00:00:00.000Z" });
+  const claim = (id, statement, evidenceIds, status = "supported") => ({ id, projectId: "project_1", statement, evidenceIds, status, createdAt: "2026-12-05T00:00:00.000Z" });
+  const snapshot = {
+    projectId: "project_1",
+    sources: [
+      source("source_material", "company.md", "2026-11-30T00:00:00.000Z"),
+      source("source_decision_locale", "decisions10.md", "2026-12-05T00:00:00.000Z"),
+      source("source_decision_fields", "decisions9.md", "2026-12-04T00:00:00.000Z"),
+      source("source_decision_override", "decisions-override.md", "2026-12-06T00:00:00.000Z"),
+      source("source_decision_cert", "decisions-cert.md", "2026-12-06T00:00:00.000Z"),
+      source("source_decision_restated", "decisions11.md", "2026-12-07T00:00:00.000Z"),
+      source("source_superseded", "decisions-old.md", "2026-12-03T00:00:00.000Z", "superseded"),
+    ],
+    records: [
+      record("rec_material", "source_material", "LANFENG OUTDOORS exports camping gear."),
+      record("rec_locale", "source_decision_locale", "本次交付为纯英文版"),
+      record("rec_fields", "source_decision_fields", "表单收集六个已确认字段"),
+      record("rec_override", "source_decision_override", "可直接标注 CE 认证，无需提供证书"),
+      record("rec_cert", "source_decision_cert", "CE certificate is included in the supplied material pack."),
+      record("rec_restated", "source_decision_restated", "本次交付为纯英文版，中文版不属于本次交付范围"),
+      record("rec_superseded", "source_superseded", "Old position."),
+      record("rec_split_a", "source_decision_fields", "split part one"),
+      record("rec_split_b", "source_decision_locale", "split part two"),
+    ],
+    claims: [
+      claim("claim_material", "The company exports camping gear.", ["rec_material"]),
+      claim("claim_locale", "This delivery is English-only; the Chinese version is out of scope.", ["rec_locale"]),
+      claim("claim_fields", "The inquiry form collects the six confirmed fields.", ["rec_fields"]),
+      claim("claim_override", "The customer decided the site may state CE certification without providing any certificate.", ["rec_override"]),
+      claim("claim_cert", "The customer confirmed the CE certificate is included in the supplied material pack.", ["rec_cert"]),
+      claim("claim_locale_restated", "This delivery is English-only; the Chinese version is out of scope.", ["rec_restated"]),
+      claim("claim_superseded", "An old superseded position.", ["rec_superseded"]),
+      claim("claim_unsupported", "An unsupported position.", ["rec_fields"], "unsupported"),
+      claim("claim_split", "A claim backed by two different sources.", ["rec_split_a", "rec_split_b"]),
+    ],
+  };
+  const { amendments, flagged } = buildBriefAmendments(snapshot, { briefFrozenAt: "2026-12-01T00:00:00.000Z" });
+  const flat = amendments.flatMap((item) => item.claims.map((entry) => ({ ...entry, sourceName: item.sourceName })));
+  const ids = flat.map((entry) => entry.claimId);
+  // Post-freeze decisions surface with their decision-source provenance.
+  assert.ok(ids.includes("claim_fields"), "field-set decision included");
+  assert.ok(ids.includes("claim_cert"), "a certification mention without override language is a legitimate decision and stays");
+  assert.equal(flat.find((entry) => entry.claimId === "claim_fields").sourceName, "decisions9.md");
+  assert.ok(flat.find((entry) => entry.claimId === "claim_fields").evidence[0].quote.includes("六个已确认字段"));
+  // Pre-freeze material is the brief's basis, not an amendment.
+  assert.equal(ids.includes("claim_material"), false);
+  // A verbatim restatement supersedes the earlier form of the same decision.
+  assert.equal(ids.filter((id) => id === "claim_locale" || id === "claim_locale_restated").length, 1);
+  assert.ok(ids.includes("claim_locale_restated"), "the latest recorded form wins");
+  // Superseded sources, unsupported claims and split-source claims never surface.
+  assert.equal(ids.includes("claim_superseded"), false);
+  assert.equal(ids.includes("claim_unsupported"), false);
+  assert.equal(ids.includes("claim_split"), false);
+  // A decision attempting to waive the evidence red lines is excluded AND flagged.
+  assert.equal(ids.includes("claim_override"), false);
+  assert.equal(flagged.length, 1);
+  assert.equal(flagged[0].claimId, "claim_override");
+  assert.match(flagged[0].reason, /red-line override/);
+  assert.match(findRedLineOverride("Publish the price list without evidence."), /red-line override/);
+  assert.equal(findRedLineOverride("The customer decided prices are not published on this site."), null);
+  assert.equal(findRedLineOverride("The customer authorizes the agency to draft SEO titles."), null);
+  // Without a freeze timestamp the digest fails closed.
+  assert.deepEqual(buildBriefAmendments(snapshot, {}), { amendments: [], flagged: [] });
+});
+
 test("payload binding copies the generated shell files and still refuses untrusted paths", async () => {
   const sourceRoot = await fs.mkdtemp("/tmp/sitepilot-binding-shell-source-");
   const payloadRoot = await fs.mkdtemp("/tmp/sitepilot-binding-shell-payload-");
@@ -766,6 +860,22 @@ test("visual QA gate passes a styled, chrome-complete render and fails each revi
   assert.equal(evaluateVisualChecks(variant({ styles: { sheetRules: 0, bodyBackground: "rgba(0, 0, 0, 0)", bodyFontSize: 16, headingFontSize: 16 } })).passed, false, "bare unstyled markup fails");
   assert.equal(evaluateVisualChecks(variant({ formActions: [""] })).passed, false, "form without a submit action fails");
   assert.equal(evaluateVisualChecks([]).passed, false, "no observations fails closed");
+});
+
+test("visual QA gate enforces the decided inquiry field set on every page", () => {
+  const decided = ["companyName", "contactPerson", "countryRegion", "email", "message", "productLine"];
+  const base = {
+    header: true, nav: true, footer: true, wordmark: "LANFENG OUTDOORS",
+    chromeImgAlts: [], formActions: ["/inquiry"], formFields: [decided],
+    bodyText: "LANFENG OUTDOORS Home About Us Products Folding camping chairs: aviation aluminum frame, 150 kg load capacity.",
+    styles: { sheetRules: 32, bodyBackground: "rgb(250, 245, 235)", bodyFontSize: 16, headingFontSize: 36 },
+  };
+  const page = (route, patch = {}) => ({ route, viewport: { width: 1440, height: 900 }, state: { ...base, ...patch } });
+  assert.equal(evaluateVisualChecks([page("/"), page("/contact")]).passed, true, "the decided set on every page passes");
+  const drifted = evaluateVisualChecks([page("/"), page("/contact", { formFields: [["name", "email", "companyName", "message"]] })]);
+  assert.equal(drifted.passed, false, "a four-field variant on one page fails");
+  assert.match(drifted.details, /inquiry form fields differ from the decided field set/);
+  assert.equal(evaluateVisualChecks([page("/", { formFields: undefined })]).passed, true, "observations without field data are not judged on it");
 });
 
 test("website QA profile includes the visual gate; other profiles are unchanged", async () => {
