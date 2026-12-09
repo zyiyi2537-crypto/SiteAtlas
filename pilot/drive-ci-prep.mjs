@@ -11,8 +11,12 @@
 // pilot run log. Env: PILOT_DB_FILE, SITEPILOT_WORKTREE_ROOT, PILOT_OUT_DIR.
 import fs from "node:fs/promises";
 import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { SqliteSitePilotStore } from "../src/persistence.js";
 import { bindGeneratedCandidateToPayloadWorktree } from "../src/payload-binding.js";
+
+const execFileP = promisify(execFile);
 
 const DB = process.env.PILOT_DB_FILE;
 const OUT = process.env.PILOT_OUT_DIR;
@@ -49,12 +53,39 @@ if (run.codePatchExecution && latest && !latest.codeArtifact?.payloadWorktree) {
   store.persist?.();
   info.bound = true;
   info.boundFiles = bound.files?.length ?? null;
+} else if (latest && !latest.codeArtifact?.payloadWorktree && run.payloadWorktree && !run.codePatchExecution && latest.designDraftId && latest.designDraftId === run.designDraftId) {
+  // Fresh-generate bind (correction-cycle case): the run already
+  // carries a payload worktree from a previous lineage, so the CI
+  // driver's round-1 payload-prepare refuses (WORKTREE_ALREADY_EXISTS)
+  // and the freshly generated candidate on the CURRENT design has no
+  // binding. The product has no re-prepare/rebind path for this case
+  // (recorded as a pilot finding), so — same workaround class as the
+  // round-2 bind above — reset the existing worktree to its pinned
+  // base commit (removing the previous candidate's bound files,
+  // including routes the revised plan dropped) and bind the fresh
+  // candidate into it with the product's own bind function.
+  info.round = 2;
+  info.freshGenerateBind = true;
+  const repoPath = path.join(process.env.SITEPILOT_WORKTREE_ROOT, run.payloadWorktree.repositoryPathRef);
+  await execFileP("git", ["-C", repoPath, "checkout", "--", "."], { timeout: 120000 });
+  await execFileP("git", ["-C", repoPath, "clean", "-fd"], { timeout: 120000 });
+  info.worktreeReset = true;
+  const bound = await bindGeneratedCandidateToPayloadWorktree({
+    sourceRoot: latest.codeArtifact.workspace,
+    files: latest.codeArtifact.files,
+    payloadRoot: process.env.SITEPILOT_WORKTREE_ROOT,
+    payloadWorktree: run.payloadWorktree,
+  });
+  latest.codeArtifact = { ...latest.codeArtifact, payloadWorktree: bound };
+  store.persist?.();
+  info.bound = true;
+  info.boundFiles = bound.files?.length ?? null;
 } else if (latest?.codeArtifact?.payloadWorktree) {
   info.round = 2; // already bound (idempotent re-run)
 } else {
   info.round = 1;
 }
-if (info.round === 2 && latest?.codeArtifact?.payloadWorktree && process.env.SITEPILOT_PAYLOAD_SOURCE_ROOT && process.env.SITEPILOT_SANDBOX_IMAGE && process.env.SITEPILOT_PNPM_STORE_ROOT) {
+if (info.round === 2 && latest?.codeArtifact?.payloadWorktree && latest?.payloadBuild?.passed === true && process.env.SITEPILOT_PAYLOAD_SOURCE_ROOT && process.env.SITEPILOT_SANDBOX_IMAGE && process.env.SITEPILOT_PNPM_STORE_ROOT) {
   // The state tar excludes build output (.next), so a restored
   // worktree for an already-built candidate has no site for
   // `next start` to serve, and the server's build endpoint is
