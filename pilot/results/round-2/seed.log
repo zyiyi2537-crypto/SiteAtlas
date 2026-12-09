@@ -1,25 +1,25 @@
-[seed] payloadcms-payload: 62 chunks in 210.0s
-[seed] siteatlas-component-library-01: 69 chunks in 226.9s
-[seed] lanfeng-material-01: 10 chunks in 8.9s
+[seed] payloadcms-payload: 62 chunks in 197.5s
+[seed] siteatlas-component-library-01: 69 chunks in 213.5s
+[seed] lanfeng-material-01: 13 chunks in 10.9s
 {
   "repositories": {
     "payloadcms-payload": {
       "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
       "files": 49,
       "chunks": 62,
-      "seconds": 210.0
+      "seconds": 197.5
     },
     "siteatlas-component-library-01": {
       "commit": "6dad65ba09449e5d2bf69ab340289de95235190e",
       "files": 32,
       "chunks": 69,
-      "seconds": 226.9
+      "seconds": 213.5
     },
     "lanfeng-material-01": {
       "commit": "addeb3b06c8cf0f3be0ef425f54500e1d3ce8de0",
-      "files": 10,
-      "chunks": 10,
-      "seconds": 8.9
+      "files": 13,
+      "chunks": 13,
+      "seconds": 10.9
     }
   },
   "embedding": "BAAI/bge-m3 @ local openai-compatible"

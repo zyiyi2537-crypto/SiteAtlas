@@ -1,83 +1,83 @@
 {
-  "startedAt": "2026-12-08T16:56:16.153Z",
+  "startedAt": "2026-12-09T07:16:44.256Z",
   "round": 2,
   "steps": [
     {
       "name": "health",
       "ok": true,
-      "ms": 43,
+      "ms": 33,
       "http": 200,
       "note": "{\"status\":\"ok\",\"service\":\"sitepilot\"}"
     },
     {
       "name": "run-state",
       "ok": true,
-      "ms": 15,
+      "ms": 17,
       "http": 200,
-      "note": "checkpoint=content_approved hasPlan=true hasDesign=true hasWorktree=true"
+      "note": "checkpoint=candidate_ready hasPlan=true hasDesign=true hasWorktree=true"
     },
     {
       "name": "candidate-state",
       "ok": true,
       "ms": 4,
-      "note": "candidate=candidate_ca773558ec51404b8356d9937190f49c hash=423f72a28825 hasPayloadWorktree=true"
+      "note": "candidate=candidate_0bdcb56a9907491087aba17c1363cef2 hash=f4c634f618d6 hasPayloadWorktree=true"
     },
     {
       "name": "payload-build",
       "ok": true,
-      "ms": 71166,
+      "ms": 88078,
       "http": 201,
       "note": "passed=true state=sandbox_build_passed"
     },
     {
       "name": "serve-site-for-qa",
       "ok": true,
-      "ms": 3887,
+      "ms": 3560,
       "note": "serving project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e at http://127.0.0.1:39993/ (api/users/me -> 200, mongoReady=true)"
     },
     {
       "name": "payload-preview-start",
       "ok": false,
-      "ms": 20576,
+      "ms": 20501,
       "error": "HTTP 503: {\"code\":\"SANDBOX_REQUIRED\",\"message\":\"Payload preview did not become ready\"}"
     },
     {
       "name": "qa-industrial",
       "ok": true,
-      "ms": 6359,
+      "ms": 5844,
       "http": 200,
-      "note": "passed=false links:pass locale:pass responsive:pass product-fields:FAIL form:pass seo:pass"
+      "note": "passed=false links:pass locale:pass responsive:pass product-fields:FAIL form:pass seo:FAIL"
     },
     {
       "name": "qa-website",
       "ok": true,
-      "ms": 6013,
+      "ms": 4627,
       "http": 200,
-      "note": "passed=true links:pass locale:pass responsive:pass form:pass seo:pass"
+      "note": "passed=false links:pass locale:pass responsive:pass form:pass seo:FAIL"
     },
     {
       "name": "payload-preview-stop",
       "ok": true,
-      "ms": 21,
+      "ms": 42,
       "http": 200,
-      "note": "{\"candidateId\":\"candidate_ca773558ec51404b8356d9937190f49c\",\"stopped\":true}"
+      "note": "{\"candidateId\":\"candidate_0bdcb56a9907491087aba17c1363cef2\",\"stopped\":true}"
     },
     {
       "name": "serve-cleanup",
       "ok": true,
-      "ms": 206,
+      "ms": 168,
       "note": "pilot-qa containers removed"
     }
   ],
-  "runCheckpoint": "content_approved",
+  "runCheckpoint": "candidate_ready",
   "runWorktreeRef": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e",
   "candidate": {
-    "id": "candidate_ca773558ec51404b8356d9937190f49c",
-    "hash": "423f72a2882581b65a2c6fcd9d64907be3d577430f25cbc52c22a6b66c26bf17"
+    "id": "candidate_0bdcb56a9907491087aba17c1363cef2",
+    "hash": "f4c634f618d6a8030b1e333afd1416267673b6ff6d6c57557f0cab9d95ba32e3"
   },
   "build": {
     "passed": true,
-    "reportHash": "f73dc15bed5c8b76c97e3adcb0e60874dc349d6d2d643907c31d220f2bf20148",
+    "reportHash": "c89be98c9785d436f62aa03287bda18e4b01d5764bd7f0b6967ac970b03d651a",
     "buildState": "sandbox_build_passed"
   },
   "previewFallback": {
@@ -85,8 +85,8 @@
     "reason": "product payload preview did not become ready (pilot finding F-preview); QA runs against the same built worktree served by the pilot harness and registered through the product's own SITEPILOT_QA_PREVIEWS mechanism"
   },
   "qa_industrial": {
-    "candidateId": "candidate_ca773558ec51404b8356d9937190f49c",
-    "candidateHash": "423f72a2882581b65a2c6fcd9d64907be3d577430f25cbc52c22a6b66c26bf17",
+    "candidateId": "candidate_0bdcb56a9907491087aba17c1363cef2",
+    "candidateHash": "f4c634f618d6a8030b1e333afd1416267673b6ff6d6c57557f0cab9d95ba32e3",
     "qaPreviewId": "lanfeng-built-site",
     "results": [
       {
@@ -116,18 +116,18 @@
       },
       {
         "check": "seo",
-        "passed": true,
+        "passed": false,
         "details": "Title, description and H1"
       }
     ],
     "passed": false,
-    "reportHash": "4cafce17b7dc41516901a1d860481f1277f8a185a41c3cead3a90a1feb4bd375",
+    "reportHash": "31efe8d4e3f02d27fca07307b3cd69b546adc9c01569a5170e6a942f6cc4fe94",
     "deliveryPreviewMoved": false,
     "testMode": "read-only"
   },
   "qa_website": {
-    "candidateId": "candidate_ca773558ec51404b8356d9937190f49c",
-    "candidateHash": "423f72a2882581b65a2c6fcd9d64907be3d577430f25cbc52c22a6b66c26bf17",
+    "candidateId": "candidate_0bdcb56a9907491087aba17c1363cef2",
+    "candidateHash": "f4c634f618d6a8030b1e333afd1416267673b6ff6d6c57557f0cab9d95ba32e3",
     "qaPreviewId": "lanfeng-built-site",
     "results": [
       {
@@ -152,14 +152,14 @@
       },
       {
         "check": "seo",
-        "passed": true,
+        "passed": false,
         "details": "Title, description and H1"
       }
     ],
-    "passed": true,
-    "reportHash": "fc60268a4a11e1079135c9039198ff30b2565fb227c6d7c5ed11b11151c3d64f",
+    "passed": false,
+    "reportHash": "a1b1886d60c99a351bd06d22a5bfa7ff99ccfd8160a1f69f2aa090175e6d0a7f",
     "deliveryPreviewMoved": false,
     "testMode": "read-only"
   },
-  "finishedAt": "2026-12-08T16:58:04.456Z"
+  "finishedAt": "2026-12-09T07:18:47.139Z"
 }
