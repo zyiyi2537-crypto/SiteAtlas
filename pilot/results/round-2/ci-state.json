@@ -1,12 +1,14 @@
 {
   "runId": "run_1da27964d25a4c7d88a32e375e45c731",
   "projectId": "project_1bc481d1e62c4124a622de55f546d44c",
-  "checkpoint": "candidate_ready",
+  "checkpoint": "content_approved",
   "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
   "hasPayloadWorktree": true,
-  "codePatchExecution": null,
-  "latestCandidateId": "candidate_d8aae2a7352443aaad9a7ad923cc95d4",
-  "latestCandidateHash": "1525b03eb6ccb8574c78e8060079df105dbe002e230adcafdbcad302d509053e",
+  "codePatchExecution": {
+    "childCandidateId": "candidate_fca390b175bc419a95adf56e4918eaa2"
+  },
+  "latestCandidateId": "candidate_fca390b175bc419a95adf56e4918eaa2",
+  "latestCandidateHash": "6a11803e540fc95f2d9b93be7d41cc9f2698bdcc63d6f7a92a05b55f918e847f",
   "worktreeRef": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e",
   "routes": [
     "/",
@@ -18,7 +20,5 @@
   "latestCandidateHasPayloadWorktree": false,
   "round": 2,
   "bound": true,
-  "freshGenerateBind": true,
-  "worktreeReset": true,
   "boundFiles": null
 }
