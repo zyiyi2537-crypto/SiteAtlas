@@ -82,6 +82,26 @@ export function slugifyPageHierarchy(pageNames = []) {
   return { pageHierarchy, pageDisplayNames };
 }
 
+export function validateArchitectBlocks(strategy, approvedBlockNames = []) {
+  // The page plan can only compose blocks from the approved component
+  // library, but that contract used to surface only at page-plan time —
+  // after the supervisor session had ended, when nothing could correct
+  // the strategy (LANFENG pilot correction cycle, 2026-12-09: the
+  // Architect invented section-level block names and the landed strategy
+  // was unusable). Validating at submission time, with the approved set
+  // named, lets the supervisor's corrective re-delegation fix it in
+  // session. When no library is seeded for the strategy's locales the
+  // approved set is empty and there is no contract to enforce here; the
+  // page-plan gate remains the boundary in that case.
+  if (!approvedBlockNames.length) return;
+  const approved = new Set(approvedBlockNames);
+  const blocks = Array.isArray(strategy?.blocks) ? strategy.blocks : [];
+  const unapproved = blocks.filter((block) => !approved.has(block));
+  if (unapproved.length) {
+    throw new PolicyError(`Architect strategy contains block(s) outside the approved component library: ${unapproved.map((block) => `"${block}"`).join(", ")} (approved blocks for these locales: ${approvedBlockNames.join(", ")} — choose blocks only from this list)`, "SCHEMA_REJECTED");
+  }
+}
+
 export function validateArchitectStrategy(strategy) {
   const { pageHierarchy, pageDisplayNames } = slugifyPageHierarchy(Array.isArray(strategy?.pageHierarchy) ? strategy.pageHierarchy : []);
   const locales = Array.isArray(strategy?.locales) ? strategy.locales : [];
@@ -97,11 +117,12 @@ export function validateArchitectStrategy(strategy) {
   return { pageHierarchy, pageDisplayNames };
 }
 
-function promptForArchitect(run) {
+function promptForArchitect(run, approvedBlocks = []) {
   return JSON.stringify({
     task: "Create a website strategy for this customer request.",
     output: "Call submit_site_strategy with audience, businessGoal, primaryConversion, pageHierarchy, blocks, locales, designDirection, optional bounded designTokens, openQuestions, evidenceRefs, qaChecks, and tradeoffs. Do not use plain text instead of the tool.",
     pageNameContract: "pageHierarchy entries are the customer's page names exactly as the customer states them in the brief — display names, which may contain spaces, punctuation, or non-Latin text (for example \"About Us\" or \"Factory & Quality\"). Do NOT convert them into URL slugs yourself and do not substitute different page names to make them look slug-like: the server deterministically converts each name into its route slug (lowercase; each run of non-alphanumerics becomes a single hyphen — \"Factory & Quality\" becomes \"factory-quality\") and records the name-to-slug mapping on the strategy. Pass the brief's page names verbatim, in the brief's order.",
+    ...(approvedBlocks.length ? { blockContract: `blocks must be chosen only from the approved component library for this project: ${approvedBlocks.join(", ")}. Do not invent block or section names — the page plan can compose only these approved blocks, and a strategy naming any other block is rejected with the approved list repeated in the error.` } : {}),
     requirement: run.inputSnapshot,
   });
 }
@@ -563,12 +584,14 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
     handler: async (input) => {
       if (++state.delegations > maxDelegations) throw new PolicyError("Supervisor delegation budget exhausted", "BUDGET_EXHAUSTED");
       let submittedStrategy = null;
+      const projectLocales = store.projects.get(run.projectId)?.locale || [];
+      const approvedBlocks = typeof registry?.select === "function" ? registry.select({ locales: projectLocales }).map((block) => block.name) : [];
       const result = await runtime.runRole({
         role: "Architect",
         runId: run.id,
         agentRunId: roleRunId(run.id, "Architect", state.delegations),
         inputSnapshotId,
-        prompt: promptForArchitect(run),
+        prompt: promptForArchitect(run, approvedBlocks),
         grant: { level: "L0" },
         artifactType: "SiteStrategy",
         tools: [createPiTool({
@@ -592,6 +615,13 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       // form so a corrective re-delegation can actually correct.
       const { pageHierarchy, pageDisplayNames } = validateArchitectStrategy(state.strategy);
       state.strategy = { ...state.strategy, pageHierarchy, pageDisplayNames };
+      // Blocks are validated against the same registry selection the
+      // page-plan composer will use (the strategy's own locales), so an
+      // unapproved block is rejected here — where the supervisor can
+      // still correct it — instead of at page-plan time.
+      if (typeof registry?.select === "function") {
+        validateArchitectBlocks(state.strategy, registry.select({ locales: state.strategy.locales || [] }).map((block) => block.name));
+      }
       const questionFields = new Set(STRATEGY_QUESTION_FIELDS);
       if (state.strategy.openQuestions.some((question) => !questionFields.has(question.field))) throw new PolicyError("Architect asked for an unsupported customer field", "SCHEMA_REJECTED");
       const baseline = run.strategy || planStrategy(store.projects.get(run.projectId));

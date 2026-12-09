@@ -15,7 +15,8 @@ import {
 import { SitePilotStore } from "../src/core.js";
 import { createServer } from "../src/server.js";
 import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from "../src/agent-tools.js";
-import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, validateCodePatchFileEntry, describeCodePatchRequirements, slugifyPageName, slugifyPageHierarchy, validateArchitectStrategy, PAGE_SLUG_GRAMMAR } from "../src/agent-supervisor.js";
+import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, validateCodePatchFileEntry, describeCodePatchRequirements, slugifyPageName, slugifyPageHierarchy, validateArchitectStrategy, validateArchitectBlocks, PAGE_SLUG_GRAMMAR } from "../src/agent-supervisor.js";
+import { BlockRegistry } from "../src/registry.js";
 import { computePayloadRequestHash } from "../src/payload-adapter.js";
 
 const apiToken = "a".repeat(32);
@@ -1317,6 +1318,74 @@ test("An Architect strategy carrying the brief's display names lands with slug r
     "factory-quality": "Factory & Quality",
     contact: "Contact",
   });
+});
+
+test("Strategy blocks are validated against the approved library at submission time (F-strategy-blocks)", async () => {
+  // Unit: the rejection names the unapproved blocks AND the approved set;
+  // an empty approved set (no library seeded) enforces nothing here.
+  assert.throws(
+    () => validateArchitectBlocks({ blocks: ["Hero", "MegaMenu", "InquiryCTA"] }, ["Hero", "ProductGrid", "ContactForm"]),
+    (error) => error.code === "SCHEMA_REJECTED" && error.message.includes('"MegaMenu"') && error.message.includes('"InquiryCTA"') && error.message.includes("Hero, ProductGrid, ContactForm"),
+  );
+  validateArchitectBlocks({ blocks: ["Hero", "ProductGrid"] }, ["Hero", "ProductGrid", "ContactForm"]);
+  validateArchitectBlocks({ blocks: ["Anything"] }, []);
+
+  // End to end: with a seeded library, an Architect that invents block
+  // names is rejected at the delegation boundary and the supervisor's
+  // corrective re-delegation — now briefed with the approved list —
+  // lands a strategy built only from approved blocks.
+  const registry = new BlockRegistry();
+  for (const name of ["Hero", "ProductGrid", "ContactForm"]) {
+    const block = registry.register({ name, kind: "section", repository: "payloadcms-payload", commit: "a".repeat(40), path: `src/${name}.tsx`, license: "MIT" });
+    registry.transition(block.id, "approved", { reviewerId: "reviewer", licenseVerified: true, testsPassed: true });
+  }
+  const store = new SitePilotStore();
+  const project = store.createProject({ goal: "Build an exporter website", industry: "industrial", locale: ["en"] });
+  const run = store.createRun(project.id);
+  const baseStrategy = {
+    audience: "Importers",
+    businessGoal: "Showcase products and collect inquiries",
+    primaryConversion: "Submit an inquiry",
+    pageHierarchy: ["Home", "About Us", "Contact"],
+    locales: ["en"],
+    designDirection: "商务稳重",
+    openQuestions: [],
+    evidenceRefs: [],
+    qaChecks: ["forms"],
+    tradeoffs: [],
+  };
+  const decision = { whyNow: "需要先形成官网策略", expectedObservation: "得到页面和区块计划", stopIf: ["需求目标冲突"], risk: "low" };
+  const faux = fauxProvider({ models: [{ id: "test-model" }] });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_architect", decision), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_site_strategy", { ...baseStrategy, blocks: ["Hero", "MegaMenu", "InquiryCTA"] }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("delegate_architect", decision), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_site_strategy", { ...baseStrategy, blocks: ["Hero", "ProductGrid", "ContactForm"] }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("request_customer_input", { ...decision, questions: [{ field: "codeAtlasSource", question: "请选择仓库和固定 commit。", reason: "组件检索需要固定来源。" }] }), { stopReason: "toolUse" }),
+  ]);
+  const server = createServer(
+    store,
+    { apiToken, reviewerToken, reviewerId: "reviewer" },
+    undefined,
+    registry,
+    null,
+    null,
+    null,
+    null,
+    undefined,
+    null,
+    null,
+    (config) => ({ endpoint: config.baseUrl, modelVersion: config.model, apiMode: config.apiMode, testConnection: async () => ({}) }),
+    () => ({ model: faux.getModel(), streamFn: (model, context, options) => models.streamSimple(model, context, options) }),
+  );
+  assert.equal((await request(server, "POST", "/model/config", apiToken, { baseUrl: "https://model.example/v1", model: "test-model", apiMode: "chat_completions", apiKey: "test-secret" })).status, 200);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, {});
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "needs_input");
+  assert.deepEqual(run.strategy.pageHierarchy, ["home", "about-us", "contact"]);
+  assert.deepEqual(run.strategy.blocks, ["Hero", "ProductGrid", "ContactForm"]);
 });
 
 // ---------------------------------------------------------------------------
