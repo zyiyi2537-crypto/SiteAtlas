@@ -26,7 +26,8 @@ import { planPayloadSchema } from "../src/payload-schema.js";
 import { planComponents } from "../src/component-planner.js";
 import { composePagePlan } from "../src/page-composer.js";
 import { researchComponents } from "../src/research-agent.js";
-import { materializePagePlan, applyPageMetadata, pageMetadataExport } from "../src/code-generator.js";
+import { materializePagePlan, applyPageMetadata, pageMetadataExport, applyInquiryFormAction, findScaffoldText, themeCss, layoutSource, GENERATED_LAYOUT_FILE, GENERATED_THEME_FILE, GENERATED_INQUIRY_ROUTE_FILE } from "../src/code-generator.js";
+import { evaluateVisualChecks } from "../src/playwright-preview.js";
 import { runLocalCodePipeline } from "../src/local-pipeline.js";
 import { GrantStore, SqliteGrantStore } from "../src/grants.js";
 import { bindGeneratedCandidateToPayloadWorktree, verifyPayloadCandidateBinding } from "../src/payload-binding.js";
@@ -578,6 +579,169 @@ test("applyPageMetadata inserts, refreshes and strips the product metadata expor
   assert.match(stripped, /export default function HomePage/);
   const patchedShape = "export default function Page() { return <main>Updated</main>; }\n";
   assert.equal(applyPageMetadata(patchedShape, content), `export const metadata = {"title":"Title One","description":"Description One"};\n${patchedShape}`);
+});
+
+test("code generator emits the shared site shell: layout, theme stylesheet, inquiry route (review #2 findings 2/4/5)", async () => {
+  const commit = "f".repeat(40);
+  const registry = new BlockRegistry();
+  for (const name of ["Hero", "ProductGrid", "TechnicalProof", "ContactForm"]) {
+    const block = registry.register({ name, kind: "section", repository: "payload", commit, path: `src/${name}.tsx`, license: "MIT", supportedLocales: ["en", "zh-CN"] });
+    registry.transition(block.id, "approved", { reviewerId: "reviewer", licenseVerified: true, testsPassed: true });
+  }
+  const plan = composePagePlan({
+    registry,
+    strategy: {
+      pageHierarchy: ["home", "about-us", "contact"],
+      pageDisplayNames: { home: "Home", "about-us": "About Us", contact: "Contact" },
+      siteName: "LANFENG OUTDOORS",
+      blocks: ["Hero", "ProductGrid", "TechnicalProof", "ContactForm"],
+      locales: ["en", "zh-CN"],
+    },
+  });
+  assert.equal(plan.siteName, "LANFENG OUTDOORS");
+  assert.equal(plan.routes[1].displayName, "About Us");
+  const writes = {};
+  await materializePagePlan({
+    plan, grant: { level: "L2" },
+    worktree: { applyPatch: async (files) => { Object.assign(writes, files); return { files: Object.keys(files) }; } },
+    designDraft: {
+      id: "design_1", designHash: "a".repeat(64), parentId: null,
+      designTokens: { color: { primary: "#14532d", surface: "#faf5eb", text: "#1c2a21" }, spacing: { unit: 4, section: 64 }, typography: { body: "Inter, system-ui, sans-serif", heading: "Georgia, serif" } },
+      pageTree: plan.routes.map((route) => ({ page: route.page, route: route.route, components: route.components.map((component, index) => ({ instanceId: `${route.page}:${index}`, registryId: component.registryId, name: component.name, source: component.source, props: {} })) })),
+    },
+  });
+  // Shared layout: wordmark, navigation from the plan's display names,
+  // footer, theme import, document language from the plan's locales.
+  const layout = writes[GENERATED_LAYOUT_FILE];
+  assert.ok(layout, "layout emitted");
+  assert.match(layout, /data-sitepilot-wordmark="true" href="\/">\{"LANFENG OUTDOORS"\}/);
+  assert.match(layout, /<a href="\/about-us">\{"About Us"\}/);
+  assert.match(layout, /<a href="\/contact">\{"Contact"\}/);
+  assert.match(layout, /<footer className="sp-footer">/);
+  assert.match(layout, /import "\.\/sitepilot-theme\.css";/);
+  assert.match(layout, /<html lang="en">/);
+  assert.match(layout, /export const metadata = \{ title: "LANFENG OUTDOORS" \};/);
+  // Theme stylesheet: the brief's tokens are real CSS in the
+  // deliverable, and the classes the markup uses are defined.
+  const css = writes[GENERATED_THEME_FILE];
+  assert.ok(css, "theme stylesheet emitted");
+  assert.match(css, /--sp-primary: #14532d;/);
+  assert.match(css, /--sp-surface: #faf5eb;/);
+  assert.match(css, /--sp-text: #1c2a21;/);
+  assert.match(css, /font-family: var\(--sp-font-heading\)/);
+  assert.match(css, /\.sp-header \{/);
+  assert.match(css, /\.sp-form \{/);
+  // Inquiry submit route: stores into the site's own Payload
+  // form-submissions collection, like the template's Form block.
+  const route = writes[GENERATED_INQUIRY_ROUTE_FILE];
+  assert.ok(route, "inquiry route emitted");
+  assert.match(route, /export async function POST/);
+  assert.match(route, /collection: "form-submissions"/);
+  assert.match(route, /getPayload/);
+  // Page shells are styled markup, and the scaffold form already
+  // carries the submit path.
+  const home = writes["src/app/(frontend)/page.tsx"];
+  assert.match(home, /<main className="sp-main" data-sitepilot-page="home">/);
+  assert.match(home, /className="sp-hero"/);
+  const contact = writes["src/app/(frontend)/contact/page.tsx"];
+  assert.match(contact, /<form className="sp-form" method="post" action="\/inquiry" data-sitepilot-form="inquiry">/);
+  // No scaffold / pipeline meta-language anywhere in the generated
+  // candidate (the review #2 findings 1 and 6 strings included).
+  for (const [file, content] of Object.entries(writes)) {
+    assert.deepEqual(findScaffoldText(content), [], `${file} must not contain scaffold text`);
+  }
+  // Manifest records the identity + theme the QA/review surfaces read.
+  const manifest = JSON.parse(writes["src/generated/sitepilot-manifest.json"]);
+  assert.equal(manifest.siteIdentity.wordmark, "LANFENG OUTDOORS");
+  assert.deepEqual(manifest.siteIdentity.nav.map((item) => item.label), ["Home", "About Us", "Contact"]);
+  assert.equal(manifest.theme.color.primary, "#14532d");
+  // Without any site name, the layout still ships (nav + footer) but
+  // invents no wordmark and no default title.
+  const bare = layoutSource({ plan, wordmark: null, lang: "en" });
+  assert.equal(bare.includes("data-sitepilot-wordmark"), false);
+  assert.equal(bare.includes("export const metadata"), false);
+  assert.match(bare, /<footer className="sp-footer">/);
+  // Default tokens (template blue) are used only when no design draft
+  // carries tokens — the palette always comes from normalized tokens.
+  assert.match(themeCss(undefined), /--sp-primary: #155eef;/);
+});
+
+test("applyInquiryFormAction restores a dropped submit path and is idempotent", () => {
+  const bare = `<form className="sp-form"><label>Email<input name="email" /></label><button type="submit">Send</button></form>`;
+  const fixed = applyInquiryFormAction(bare);
+  assert.match(fixed, /<form className="sp-form" method="post" action="\/inquiry">/);
+  assert.equal(applyInquiryFormAction(fixed), fixed, "re-applying is a no-op");
+  const own = `<form method="post" action="/custom-endpoint"><button type="submit">Send</button></form>`;
+  assert.equal(applyInquiryFormAction(own), own, "a form with its own action is left exactly as written");
+  const noForm = `<main><p>No form here.</p></main>`;
+  assert.equal(applyInquiryFormAction(noForm), noForm);
+});
+
+test("payload binding copies the generated shell files and still refuses untrusted paths", async () => {
+  const sourceRoot = await fs.mkdtemp("/tmp/sitepilot-binding-shell-source-");
+  const payloadRoot = await fs.mkdtemp("/tmp/sitepilot-binding-shell-payload-");
+  const repositoryPathRef = "project_1/run_1/worktree_1";
+  const projectPathRef = `${repositoryPathRef}/templates/website`;
+  await fs.mkdir(path.join(sourceRoot, "src/app/(frontend)/inquiry"), { recursive: true });
+  await fs.mkdir(path.join(sourceRoot, "src/generated"), { recursive: true });
+  await fs.mkdir(path.join(payloadRoot, projectPathRef), { recursive: true });
+  await fs.writeFile(path.join(sourceRoot, "src/app/(frontend)/page.tsx"), "export default function Home() { return null; }\n");
+  await fs.writeFile(path.join(sourceRoot, "src/app/(frontend)/layout.tsx"), "export default function Layout() { return null; }\n");
+  await fs.writeFile(path.join(sourceRoot, "src/app/(frontend)/sitepilot-theme.css"), "body { margin: 0; }\n");
+  await fs.writeFile(path.join(sourceRoot, "src/app/(frontend)/inquiry/route.ts"), "export async function POST() { return null; }\n");
+  await fs.writeFile(path.join(sourceRoot, "src/app/(frontend)/globals.css"), "/* not a generated file: must not copy */\n");
+  await fs.writeFile(path.join(sourceRoot, "src/generated/sitepilot-manifest.json"), "{\"routes\":[]}\n");
+  await fs.writeFile(path.join(sourceRoot, "SOURCES.md"), "- fixed\n");
+  const bound = await bindGeneratedCandidateToPayloadWorktree({
+    sourceRoot,
+    files: ["src/app/(frontend)/page.tsx", "src/app/(frontend)/layout.tsx", "src/app/(frontend)/sitepilot-theme.css", "src/app/(frontend)/inquiry/route.ts", "src/app/(frontend)/globals.css", "src/generated/sitepilot-manifest.json", "SOURCES.md"],
+    payloadRoot,
+    payloadWorktree: { baseCommit: "a".repeat(40), repositoryPathRef, pathRef: projectPathRef },
+  });
+  assert.deepEqual(bound.boundFiles.map((file) => file.sourcePath), [
+    "SOURCES.md",
+    "src/app/(frontend)/inquiry/route.ts",
+    "src/app/(frontend)/layout.tsx",
+    "src/app/(frontend)/page.tsx",
+    "src/app/(frontend)/sitepilot-theme.css",
+    "src/generated/sitepilot-manifest.json",
+  ]);
+  await assert.rejects(() => fs.access(path.join(payloadRoot, projectPathRef, "src/app/(frontend)/globals.css")));
+  await fs.rm(sourceRoot, { recursive: true, force: true });
+  await fs.rm(payloadRoot, { recursive: true, force: true });
+});
+
+test("visual QA gate passes a styled, chrome-complete render and fails each review #2 defect class", () => {
+  const good = {
+    route: "/", viewport: { width: 1440, height: 900 },
+    state: {
+      header: true, nav: true, footer: true, wordmark: "LANFENG OUTDOORS",
+      chromeImgAlts: [], formActions: ["/inquiry"],
+      bodyText: "LANFENG OUTDOORS Home About Us Products Folding camping chairs: aviation aluminum frame, 150 kg load capacity.",
+      styles: { sheetRules: 32, bodyBackground: "rgb(250, 245, 235)", bodyFontSize: 16, headingFontSize: 36 },
+    },
+  };
+  assert.equal(evaluateVisualChecks([good]).passed, true);
+  const variant = (patch) => [{ ...good, state: { ...good.state, ...patch } }];
+  assert.equal(evaluateVisualChecks(variant({ footer: false })).passed, false, "missing footer fails");
+  assert.equal(evaluateVisualChecks(variant({ nav: false })).passed, false, "missing navigation fails");
+  assert.equal(evaluateVisualChecks(variant({ wordmark: "" })).passed, false, "missing wordmark fails");
+  assert.equal(evaluateVisualChecks(variant({ chromeImgAlts: ["Payload Logo"] })).passed, false, "template placeholder logo fails");
+  assert.equal(evaluateVisualChecks(variant({ bodyText: "Product overview Approved product information will appear here." })).passed, false, "scaffold sentence fails");
+  assert.equal(evaluateVisualChecks(variant({ bodyText: "Technical proof pending" })).passed, false, "template boilerplate framing fails");
+  assert.equal(evaluateVisualChecks(variant({ styles: { sheetRules: 0, bodyBackground: "rgba(0, 0, 0, 0)", bodyFontSize: 16, headingFontSize: 16 } })).passed, false, "bare unstyled markup fails");
+  assert.equal(evaluateVisualChecks(variant({ formActions: [""] })).passed, false, "form without a submit action fails");
+  assert.equal(evaluateVisualChecks([]).passed, false, "no observations fails closed");
+});
+
+test("website QA profile includes the visual gate; other profiles are unchanged", async () => {
+  const checks = { links: { passed: true }, locale: { passed: true }, responsive: { passed: true }, form: { passed: true }, seo: { passed: true }, visual: { passed: false, details: "visual: missing footer" } };
+  const adapter = new QualityAdapter({ preview: { inspect: async () => ({ checks }) } });
+  const report = await adapter.run({ candidateId: "candidate_1", candidateHash: "hash_1", qaPreviewId: "qa_1", checkProfile: "website" });
+  assert.equal(report.passed, false);
+  assert.deepEqual(report.results.map((result) => result.check), ["links", "locale", "responsive", "form", "seo", "visual"]);
+  const industrial = await adapter.run({ candidateId: "candidate_1", candidateHash: "hash_1", qaPreviewId: "qa_1", checkProfile: "industrial" });
+  assert.equal(industrial.results.some((result) => result.check === "visual"), false);
 });
 
 test("code generator records frozen CodeAtlas source files", async () => {

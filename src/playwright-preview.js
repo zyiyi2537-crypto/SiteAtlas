@@ -3,8 +3,43 @@ import path from "node:path";
 import { chromium } from "playwright-core";
 
 import { PolicyError } from "./core.js";
+import { findScaffoldText } from "./code-generator.js";
 
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
+
+// The visual gate (LANFENG pilot review #2, findings 1, 2, 4, 5, 6):
+// the structural checks all passed on a candidate that rendered as
+// unstyled bare markup with the template's placeholder logo, no site
+// navigation, a form with no submit path, and a scaffold sentence
+// still on the home page — none of the five structural checks looks
+// at what a visitor actually sees. This evaluation runs over the
+// rendered-DOM observations inspect() captures and fails when any
+// route: lacks the shared layout's header/nav/footer; lacks the
+// site wordmark or still shows the template's placeholder branding;
+// renders any scaffold/pipeline meta-language (code-generator's
+// SCAFFOLD_MARKERS); shows no applied styling (no stylesheet rules,
+// transparent body background, heading indistinguishable from body
+// text — the bare-markup signature); or renders a form without a
+// submit action. It is a pure function over observations so the
+// gate's logic is unit-testable without a browser.
+export function evaluateVisualChecks(observations = []) {
+  const failures = [];
+  if (!observations.length) return { passed: false, details: "visual: no observations" };
+  for (const item of observations) {
+    const at = `${item.route} @ ${item.viewport?.width}x${item.viewport?.height}`;
+    const state = item.state || {};
+    if (!state.header || !state.nav || !state.footer) failures.push(`${at}: shared layout incomplete (header=${Boolean(state.header)} nav=${Boolean(state.nav)} footer=${Boolean(state.footer)})`);
+    if (!state.wordmark) failures.push(`${at}: site wordmark missing from the header`);
+    const scaffold = findScaffoldText(`${state.bodyText || ""}\n${(state.chromeImgAlts || []).join("\n")}`);
+    if (scaffold.length) failures.push(`${at}: scaffold/template text rendered: ${scaffold.join(" | ")}`);
+    const styles = state.styles || {};
+    if (!(styles.sheetRules > 0) || styles.bodyBackground === "rgba(0, 0, 0, 0)" || !(styles.headingFontSize > 0) || styles.headingFontSize === styles.bodyFontSize) {
+      failures.push(`${at}: page renders without applied styling (sheetRules=${styles.sheetRules ?? 0}, bodyBackground=${styles.bodyBackground || "unknown"})`);
+    }
+    if ((state.formActions || []).some((action) => !action)) failures.push(`${at}: a form has no submit action`);
+  }
+  return { passed: failures.length === 0, details: failures.length ? `visual: ${failures.slice(0, 6).join("; ")}` : "visual: shared layout, wordmark, applied styling, no scaffold text, form submit actions present" };
+}
 
 export class PlaywrightPreviewAdapter {
   constructor({ previews = {}, executablePath = "/usr/bin/google-chrome", artifactRoot } = {}) {
@@ -52,6 +87,31 @@ export class PlaywrightPreviewAdapter {
           forms: [...document.forms].map((form) => ({ controls: [...form.querySelectorAll("input,select,textarea")].filter((el) => el.type !== "hidden").map((el) => ({ labelled: Boolean(el.labels?.length || el.getAttribute("aria-label") || el.getAttribute("aria-labelledby")) })) })),
           description: Boolean(document.querySelector('meta[name="description"]')?.content),
           heading: Boolean(document.querySelector("h1")),
+          // Visual-gate observations (see evaluateVisualChecks): the
+          // generated shell's chrome, wordmark, applied styling and
+          // rendered text, captured from the live DOM.
+          header: Boolean(document.querySelector("header")),
+          nav: Boolean(document.querySelector("header nav")),
+          footer: Boolean(document.querySelector("footer")),
+          wordmark: document.querySelector("[data-sitepilot-wordmark]")?.textContent?.trim() || "",
+          chromeImgAlts: [...document.querySelectorAll("header img, footer img")].map((img) => img.getAttribute("alt") || img.getAttribute("src") || ""),
+          formActions: [...document.forms].map((form) => form.getAttribute("action") || ""),
+          bodyText: (document.body?.innerText || "").slice(0, 50_000),
+          styles: (() => {
+            let sheetRules = 0;
+            for (const sheet of document.styleSheets) {
+              try { sheetRules += sheet.cssRules?.length || 0; } catch { /* cross-origin sheet: not countable, not required */ }
+            }
+            const body = getComputedStyle(document.body);
+            const h1 = document.querySelector("h1");
+            const heading = h1 ? getComputedStyle(h1) : null;
+            return {
+              sheetRules,
+              bodyBackground: body.backgroundColor,
+              bodyFontSize: Number.parseFloat(body.fontSize) || 0,
+              headingFontSize: heading ? Number.parseFloat(heading.fontSize) || 0 : 0,
+            };
+          })(),
         }));
         const brokenLinks = [];
         const internalLinks = [...new Set(state.links.filter((link) => link && !link.startsWith("#") && !link.startsWith("mailto:") && !link.startsWith("tel:")).map((link) => new URL(link, origin)).filter((url) => url.origin === origin).map((url) => `${url.origin}${url.pathname}${url.search}`))];
@@ -76,6 +136,7 @@ export class PlaywrightPreviewAdapter {
       responsive: { passed: all((item) => !item.state.overflow && !item.errors.length), details: "Viewport overflow and page errors" },
       form: { passed: all((item) => item.state.forms.length > 0 && item.state.forms.every((form) => form.controls.length > 0 && form.controls.every((control) => control.labelled))), details: "Form controls and labels" },
       seo: { passed: all((item) => item.state.title && item.state.description && item.state.heading), details: "Title, description and H1" },
+      visual: evaluateVisualChecks(observations),
     };
     return { checks, observations };
   }

@@ -3,7 +3,10 @@ import crypto from "node:crypto";
 import { PolicyError } from "./core.js";
 
 const PROFILES = Object.freeze({
-  website: ["links", "locale", "responsive", "form", "seo"],
+  // The website profile carries the visual gate (LANFENG pilot review
+  // #2): structural checks alone passed an unstyled, chrome-less
+  // render. Industrial/saas profiles are unchanged.
+  website: ["links", "locale", "responsive", "form", "seo", "visual"],
   industrial: ["links", "locale", "responsive", "product-fields", "form", "seo"],
   saas: ["links", "locale", "responsive", "pricing-evidence", "form", "seo"],
 });

@@ -2,7 +2,7 @@ import { designContentBlocks, validateBlockContent, resolvePayloadCopy } from ".
 import crypto from "node:crypto";
 import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from "./agent-tools.js";
 import { createArtifact } from "./agent-roles.js";
-import { PolicyError, SitePilotStore, normalizeDesignTokens, planStrategy } from "./core.js";
+import { PolicyError, SitePilotStore, normalizeDesignTokens, normalizeSiteName, planStrategy } from "./core.js";
 import { planComponents } from "./component-planner.js";
 import { ToolRuntime } from "./tool-runtime.js";
 import { validateUnifiedDiff } from "./code-patch.js";
@@ -114,13 +114,26 @@ export function validateArchitectStrategy(strategy) {
   if (duplicateBlocks.length) {
     throw new PolicyError(`Architect strategy contains duplicate block identifier(s): ${duplicateBlocks.map((block) => `"${block}"`).join(", ")} (each block may appear only once)`, "SCHEMA_REJECTED");
   }
-  return { pageHierarchy, pageDisplayNames };
+  // The site wordmark (LANFENG pilot review #2, finding 2/5): generated
+  // sites rendered the pinned template's placeholder logo because no
+  // stage of the pipeline carried the site's own name. The strategy is
+  // where the brand fact belongs: the Architect submits the brief's
+  // text wordmark, the handler validates it as bounded plain text, and
+  // the generator renders it in the shared layout header/footer.
+  let siteName = null;
+  try {
+    siteName = normalizeSiteName(strategy?.siteName);
+  } catch (error) {
+    throw new PolicyError(`Architect strategy siteName is invalid: ${error.message}`, "SCHEMA_REJECTED");
+  }
+  return { pageHierarchy, pageDisplayNames, siteName };
 }
 
 function promptForArchitect(run, approvedBlocks = []) {
   return JSON.stringify({
     task: "Create a website strategy for this customer request.",
-    output: "Call submit_site_strategy with audience, businessGoal, primaryConversion, pageHierarchy, blocks, locales, designDirection, optional bounded designTokens, openQuestions, evidenceRefs, qaChecks, and tradeoffs. Do not use plain text instead of the tool.",
+    output: "Call submit_site_strategy with audience, businessGoal, primaryConversion, pageHierarchy, blocks, locales, designDirection, optional siteName, optional bounded designTokens, openQuestions, evidenceRefs, qaChecks, and tradeoffs. Do not use plain text instead of the tool.",
+    siteNameContract: "If the brief states the site's brand name / text wordmark (for example an English brand name the customer gives for the site header), submit it verbatim as siteName: plain text, at most 80 characters, no markup. The generator renders it as the site's wordmark in the shared header and footer. Omit siteName only when the brief states no brand name at all.",
     pageNameContract: "pageHierarchy entries are the customer's page names exactly as the customer states them in the brief — display names, which may contain spaces, punctuation, or non-Latin text (for example \"About Us\" or \"Factory & Quality\"). Do NOT convert them into URL slugs yourself and do not substitute different page names to make them look slug-like: the server deterministically converts each name into its route slug (lowercase; each run of non-alphanumerics becomes a single hyphen — \"Factory & Quality\" becomes \"factory-quality\") and records the name-to-slug mapping on the strategy. Pass the brief's page names verbatim, in the brief's order.",
     ...(approvedBlocks.length ? { blockContract: `blocks must be chosen only from the approved component library for this project: ${approvedBlocks.join(", ")}. Do not invent block or section names — the page plan can compose only these approved blocks, and a strategy naming any other block is rejected with the approved list repeated in the error.` } : {}),
     designTokenContract: "If you submit designTokens: color values must be #rrggbb hex strings, and typography.body / typography.heading must be CSS font-family lists — not prose descriptions of the typeface. A font-family list uses only letters, digits, spaces, commas, quotes, hyphens and underscores (at most 120 characters), for example heading: \"Georgia, 'Noto Serif SC', serif\" and body: \"Inter, 'Noto Sans SC', system-ui, sans-serif\". A heading such as \"Stable serif or business sans-serif (medium weight)\" is rejected: it is prose, and parentheses are not allowed characters.",
@@ -614,8 +627,8 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       // Residual rejections (duplicate names, unsupported locales,
       // duplicate blocks) name the offending entry and the required
       // form so a corrective re-delegation can actually correct.
-      const { pageHierarchy, pageDisplayNames } = validateArchitectStrategy(state.strategy);
-      state.strategy = { ...state.strategy, pageHierarchy, pageDisplayNames };
+      const { pageHierarchy, pageDisplayNames, siteName } = validateArchitectStrategy(state.strategy);
+      state.strategy = { ...state.strategy, pageHierarchy, pageDisplayNames, ...(siteName ? { siteName } : {}) };
       // Blocks are validated against the same registry selection the
       // page-plan composer will use (the strategy's own locales), so an
       // unapproved block is rejected here — where the supervisor can
@@ -634,6 +647,7 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
         primaryConversion: state.strategy.primaryConversion,
         pageHierarchy: state.strategy.pageHierarchy,
         pageDisplayNames: state.strategy.pageDisplayNames,
+        ...(state.strategy.siteName ? { siteName: state.strategy.siteName } : {}),
         blocks: state.strategy.blocks,
         locales: state.strategy.locales,
         designDirection: state.strategy.designDirection,

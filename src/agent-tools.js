@@ -115,6 +115,7 @@ const schemas = {
     blocks: Type.Array(Type.String({ minLength: 1, maxLength: 64, description: "Component block name from the approved component library list given in the brief (blockContract). Do not invent block or section names: the page plan can compose only approved library blocks, and any other name is rejected with the approved list repeated in the error." }), { minItems: 1, maxItems: 20 }),
     locales: Type.Array(Type.String({ minLength: 2, maxLength: 16 }), { minItems: 1, maxItems: 8 }),
     designDirection: Type.String({ minLength: 1, maxLength: 600 }),
+    siteName: Type.Optional(Type.String({ minLength: 1, maxLength: 80, description: "The site's brand name / text wordmark exactly as the brief states it (e.g. \"LANFENG OUTDOORS\"): plain text, no markup. The generator renders it as the wordmark in the generated site's shared header and footer. Omit only when the brief states no brand name." })),
     designTokens: Type.Optional(Type.Object({
       color: Type.Optional(Type.Object({
         primary: Type.Optional(Type.String({ minLength: 1, maxLength: 32 })),

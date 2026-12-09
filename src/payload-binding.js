@@ -6,6 +6,16 @@ import { PolicyError } from "./core.js";
 
 const MAX_FILE_BYTES = 2 * 1024 * 1024;
 const ROUTE_FILE = /^src\/app\/\(frontend\)\/(?:[A-Za-z][A-Za-z0-9-]*\/)?page\.tsx$/;
+// The generated site's shared shell files (LANFENG pilot review #2,
+// findings 2, 4 and 5): the frontend root layout, its theme
+// stylesheet, and the inquiry submit route handler are candidate
+// files like the pages — the binding copies exactly these generated
+// paths into the Payload worktree and nothing else.
+const SHELL_FILES = new Set([
+  "src/app/(frontend)/layout.tsx",
+  "src/app/(frontend)/sitepilot-theme.css",
+  "src/app/(frontend)/inquiry/route.ts",
+]);
 const MANIFEST_FILE = "src/generated/sitepilot-manifest.json";
 const SOURCES_FILE = "SOURCES.md";
 
@@ -26,7 +36,7 @@ function inside(root, target, label) {
 }
 
 function allowedGeneratedFile(file) {
-  return ROUTE_FILE.test(file) || file === MANIFEST_FILE || file === SOURCES_FILE;
+  return ROUTE_FILE.test(file) || SHELL_FILES.has(file) || file === MANIFEST_FILE || file === SOURCES_FILE;
 }
 
 async function readBounded(root, file) {

@@ -26,6 +26,11 @@ export function composePagePlan({ strategy, registry, projectId, runId } = {}) {
     const name = pageName(page);
     return {
       page: name,
+      // The customer's own page name (strategy.pageDisplayNames, kept by
+      // the F-strategy-pages slugification) rides on the route so the
+      // generator can build the shared layout's navigation from it
+      // (LANFENG pilot review #2, finding 2); the slug stays the route.
+      displayName: typeof strategy.pageDisplayNames?.[name] === "string" && strategy.pageDisplayNames[name].trim() ? strategy.pageDisplayNames[name].trim() : name,
       route: name === "home" ? "/" : `/${name}`,
       file: name === "home" ? "src/app/(frontend)/page.tsx" : `src/app/(frontend)/${name}/page.tsx`,
       components: blockNames.map((blockName) => ({
@@ -43,6 +48,8 @@ export function composePagePlan({ strategy, registry, projectId, runId } = {}) {
     planVersion: "page-plan-v1",
     projectId: projectId || null,
     runId: runId || null,
+    siteName: typeof strategy.siteName === "string" && strategy.siteName.trim() ? strategy.siteName.trim() : null,
+    locales: Array.isArray(strategy.locales) ? [...strategy.locales] : [],
     routes,
     files: routes.map((route) => route.file),
     sourceManifestHash: crypto.createHash("sha256").update(JSON.stringify(routes)).digest("hex"),
