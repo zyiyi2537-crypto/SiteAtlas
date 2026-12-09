@@ -1,39 +1,170 @@
 {
-  "startedAt": "2026-12-09T15:30:11.373Z",
+  "startedAt": "2026-12-09T16:47:18.531Z",
   "round": 2,
   "steps": [
     {
       "name": "health",
       "ok": true,
-      "ms": 29,
+      "ms": 28,
       "http": 200,
       "note": "{\"status\":\"ok\",\"service\":\"sitepilot\"}"
     },
     {
       "name": "run-state",
       "ok": true,
-      "ms": 18,
+      "ms": 20,
       "http": 200,
       "note": "checkpoint=content_approved hasPlan=true hasDesign=true hasWorktree=true"
     },
     {
       "name": "candidate-state",
       "ok": true,
-      "ms": 9,
-      "note": "candidate=candidate_fca390b175bc419a95adf56e4918eaa2 hash=6a11803e540f hasPayloadWorktree=true"
+      "ms": 6,
+      "note": "candidate=candidate_8398e3256d9a4025ae8624908fdf1ae3 hash=97964569f595 hasPayloadWorktree=true"
     },
     {
       "name": "payload-build",
+      "ok": true,
+      "ms": 120031,
+      "http": 201,
+      "note": "passed=true state=sandbox_build_passed"
+    },
+    {
+      "name": "serve-site-for-qa",
+      "ok": true,
+      "ms": 4944,
+      "note": "serving project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e at http://127.0.0.1:39993/ (api/users/me -> 200, mongoReady=true)"
+    },
+    {
+      "name": "payload-preview-start",
       "ok": false,
-      "ms": 69391,
-      "error": "HTTP 400: {\"code\":1,\"message\":\"Command failed: docker run --rm --network sitepilot-font-egress-f298afb7e3f6 --read-only --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 --memory 4g --cpus 2 --user 1001:1001 --workdir /workspace --mount type=bind,src=/pilot-worktrees/project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e,dst=/workspace --mount type=bind,src=/.runtime/pnpm-store,dst=/pnpm/store --tmpfs /tmp:rw,nosuid,nodev,size=128m --env HOME=/tmp --env CI=1 --env npm_config_store_dir=/pnpm/store --env HTTPS_PROXY=http://sitepilot-font-proxy-f298afb7e3f6:8080 --env https_proxy=http://sitepilot-font-proxy-f298afb7e3f6:8080 --env HTTP_PROXY=http://sitepilot-font-proxy-f298afb7e3f6:8080 --env http_proxy=http://sitepilot-font-proxy-f298afb7e3f6:8080 localhost:5000/sitepilot-payload@sha256:33418fb806284e0f8109dbd74d4f29f9a0a2e6a2f5a259c93d061e2803e6b3b8 pnpm --filter website build -- --webpack --experimental-build-mode compile\\n$ cross-env NODE_OPTIONS=--no-deprecation payload build -- --webpack --experimental-build-mode compile\\nFailed to compile.\\n\\n./src/app/(frontend)/about-us/page.tsx\\nModule parse failed: Identifier 'metadata' has already been declared (7:13)\\nFile was processed with these loaders:\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-flight-loader/index.js\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-swc-loader.js\\nYou may need an additional loader to handle the result of these loaders.\\n|     description: \\\"宁波岚峰户外用品有限公司 (LANFENG OUTDOORS) exports outdoor camping gear to importers and retail-chain buyers across North America and Europe.\\\"\\n| };\\n> export const metadata = {\\n|     \\\"title\\\": \\\"About Us — LANFENG OUTDOORS\\\",\\n|     \\\"description\\\": \\\"宁波岚峰户外用品有限公司 (LANFENG OUTDOORS) exports outdoor camping gear to importers and retail-chain buyers across North America and Europe.\\\"\\n\\nImport trace for requested module:\\n./src/app/(frontend)/about-us/page.tsx\\n\\n./src/app/(frontend)/contact/page.tsx\\nModule parse failed: Identifier 'metadata' has already been declared (7:13)\\nFile was processed with these loaders:\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-flight-loader/index.js\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-swc-loader.js\\nYou may need an additional loader to handle the result of these loaders.\\n|     description: \\\"Send an inquiry to LANFENG OUTDOORS about our camping gear product lines — company, contact person, email, country/region, product line and message.\\\"\\n| };\\n> export const metadata = {\\n|     \\\"title\\\": \\\"Contact — Send an Inquiry | LANFENG OUTDOORS\\\",\\n|     \\\"description\\\": \\\"Send an inquiry to LANFENG OUTDOORS about our camping gear product lines — company, contact person, email, country/region, product line and message.\\\"\\n\\nImport trace for requested module:\\n./src/app/(frontend)/contact/page.tsx\\n\\n./src/app/(frontend)/factory-quality/page.tsx\\nModule parse failed: Identifier 'metadata' has already been declared (7:13)\\nFile was processed with these loaders:\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-flight-loader/index.js\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-swc-loader.js\\nYou may need an additional loader to handle the result of these loaders.\\n|     description: \\\"A reserved section for verified factory and quality information from LANFENG OUTDOORS; details to be supplied.\\\"\\n| };\\n> export const metadata = {\\n|     \\\"title\\\": \\\"Factory & Quality — LANFENG OUTDOORS\\\",\\n|     \\\"description\\\": \\\"A reserved section for verified factory and quality information from LANFENG OUTDOORS; details to be supplied.\\\"\\n\\nImport trace for requested module:\\n./src/app/(frontend)/factory-quality/page.tsx\\n\\n./src/app/(frontend)/page.tsx\\nModule parse failed: Identifier 'metadata' has already been declared (7:13)\\nFile was processed with these loaders:\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-flight-loader/index.js\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-swc-loader.js\\nYou may need an additional loader to handle the result of these loaders.\\n|     description: \\\"Folding camping chairs, aluminum roll-top camp tables and camping lanterns for importers and retail chains in North America and Europe. Send an inquiry.\\\"\\n| };\\n> export const metadata = {\\n|     \\\"title\\\": \\\"LANFENG OUTDOORS — Outdoor Camping Gear Export Supplier\\\",\\n|     \\\"description\\\": \\\"Folding camping chairs, aluminum roll-top camp tables and camping lanterns for importers and retail chains in North America and Europe. Send an inquiry.\\\"\\n\\nImport trace for requested module:\\n./src/app/(frontend)/page.tsx\\n\\n./src/app/(frontend)/products/page.tsx\\nModule parse failed: Identifier 'metadata' has already been declared (7:13)\\nFile was processed with these loaders:\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-flight-loader/index.js\\n * ../../node_modules/.pnpm/next@16.3.3_@opentelemetry+api@1.9.1_@playwright+test@1.63.0_@types+node@24.12.3_react-_24e8d7204b2e46e19bc9c79c8dc5f6be/node_modules/next/dist/build/webpack/loaders/next-swc-loader.js\\nYou may need an additional loader to handle the result of these loaders.\\n|     description: \\\"Three camping gear lines: folding chairs with aviation aluminum frames, aluminum roll-top tables and Type-C camping lanterns. Manufacturer's own specifications.\\\"\\n| };\\n> export const metadata = {\\n|     \\\"title\\\": \\\"Products — Camping Chairs, Camp Tables, Lanterns | LANFENG OUTDOORS\\\",\\n|     \\\"description\\\": \\\"Three camping gear lines: folding chairs with aviation aluminum frames, aluminum roll-top tables and Type-C camping lanterns. Manufacturer's own specifications.\\\"\\n\\nImport trace for requested module:\\n./src/app/(frontend)/products/page.tsx\\n\\n\\n> Build failed because of webpack errors\\n\\n--- sandbox stdout (last 4000 chars) ---\\n[15:30:51] \\u001b[32mINFO\\u001b[39m: \\u001b[36mGenerating import map\\u001b[39m\\n[15:30:51] \\u001b[32mINFO\\u001b[39m: \\u001b[36mNo new imports found, skipping writing import map\\u001b[39m\\n[15:30:51] \\u001b[32mINFO\\u001b[39m: \\u001b[36mCompiling TS types for Collections and Globals...\\u001b[39m\\n▲ Next.js 16.3.3 (webpack)\\n✓ Running next.config.ts took 27ms\\n⚠ No build cache found. Please configure build caching for faster rebuilds. Read more: https://nextjs.org/docs/messages/no-cache\\nAttention: Next.js now collects completely anonymous telemetry regarding usage.\\nThis information is used to shape Next.js' roadmap and prioritize features.\\nYou can learn more, including how to opt-out if you'd not like to participate in this anonymous program, by visiting the following URL:\\nhttps://nextjs.org/telemetry\\n\\n\\n  Creating an optimize"
+      "ms": 20669,
+      "error": "HTTP 503: {\"code\":\"SANDBOX_REQUIRED\",\"message\":\"Payload preview did not become ready\"}"
+    },
+    {
+      "name": "qa-industrial",
+      "ok": true,
+      "ms": 5210,
+      "http": 200,
+      "note": "passed=false links:pass locale:pass responsive:pass product-fields:FAIL form:pass seo:pass"
+    },
+    {
+      "name": "qa-website",
+      "ok": true,
+      "ms": 4633,
+      "http": 200,
+      "note": "passed=true links:pass locale:pass responsive:pass form:pass seo:pass visual:pass"
+    },
+    {
+      "name": "payload-preview-stop",
+      "ok": true,
+      "ms": 89,
+      "http": 200,
+      "note": "{\"candidateId\":\"candidate_8398e3256d9a4025ae8624908fdf1ae3\",\"stopped\":true}"
+    },
+    {
+      "name": "serve-cleanup",
+      "ok": true,
+      "ms": 167,
+      "note": "pilot-qa containers removed"
     }
   ],
   "runCheckpoint": "content_approved",
   "runWorktreeRef": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e",
   "candidate": {
-    "id": "candidate_fca390b175bc419a95adf56e4918eaa2",
-    "hash": "6a11803e540fc95f2d9b93be7d41cc9f2698bdcc63d6f7a92a05b55f918e847f"
+    "id": "candidate_8398e3256d9a4025ae8624908fdf1ae3",
+    "hash": "97964569f595f818dd760eb85eccb59db2d9376631c0c78ceafd9da812bbaf5a"
   },
-  "aborted": "payload-build failed"
+  "build": {
+    "passed": true,
+    "reportHash": "3a865b8344c7050afceefee09623d0410fc5ff5264d683b25ab9e5f7dc20e405",
+    "buildState": "sandbox_build_passed"
+  },
+  "previewFallback": {
+    "qaPreviewId": "lanfeng-built-site",
+    "reason": "product payload preview did not become ready (pilot finding F-preview); QA runs against the same built worktree served by the pilot harness and registered through the product's own SITEPILOT_QA_PREVIEWS mechanism"
+  },
+  "qa_industrial": {
+    "candidateId": "candidate_8398e3256d9a4025ae8624908fdf1ae3",
+    "candidateHash": "97964569f595f818dd760eb85eccb59db2d9376631c0c78ceafd9da812bbaf5a",
+    "qaPreviewId": "lanfeng-built-site",
+    "results": [
+      {
+        "check": "links",
+        "passed": true,
+        "details": "HTTP responses and link targets"
+      },
+      {
+        "check": "locale",
+        "passed": true,
+        "details": "HTML language"
+      },
+      {
+        "check": "responsive",
+        "passed": true,
+        "details": "Viewport overflow and page errors"
+      },
+      {
+        "check": "product-fields",
+        "passed": false,
+        "details": "check produced no signed result"
+      },
+      {
+        "check": "form",
+        "passed": true,
+        "details": "Form controls and labels"
+      },
+      {
+        "check": "seo",
+        "passed": true,
+        "details": "Title, description and H1"
+      }
+    ],
+    "passed": false,
+    "reportHash": "c4158d3146feb66c904ec3f07f0d4c68c2956f4e385701ef7ed40678e110e219",
+    "deliveryPreviewMoved": false,
+    "testMode": "read-only"
+  },
+  "qa_website": {
+    "candidateId": "candidate_8398e3256d9a4025ae8624908fdf1ae3",
+    "candidateHash": "97964569f595f818dd760eb85eccb59db2d9376631c0c78ceafd9da812bbaf5a",
+    "qaPreviewId": "lanfeng-built-site",
+    "results": [
+      {
+        "check": "links",
+        "passed": true,
+        "details": "HTTP responses and link targets"
+      },
+      {
+        "check": "locale",
+        "passed": true,
+        "details": "HTML language"
+      },
+      {
+        "check": "responsive",
+        "passed": true,
+        "details": "Viewport overflow and page errors"
+      },
+      {
+        "check": "form",
+        "passed": true,
+        "details": "Form controls and labels"
+      },
+      {
+        "check": "seo",
+        "passed": true,
+        "details": "Title, description and H1"
+      },
+      {
+        "check": "visual",
+        "passed": true,
+        "details": "visual: shared layout, wordmark, applied styling, no scaffold text, form submit actions present"
+      }
+    ],
+    "passed": true,
+    "reportHash": "32105cc660521198cca82a98122e0c46f533a8350233709610e38e144a8c983b",
+    "deliveryPreviewMoved": false,
+    "testMode": "read-only"
+  },
+  "finishedAt": "2026-12-09T16:49:54.339Z"
 }

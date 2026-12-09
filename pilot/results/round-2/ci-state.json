@@ -5,10 +5,10 @@
   "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
   "hasPayloadWorktree": true,
   "codePatchExecution": {
-    "childCandidateId": "candidate_fca390b175bc419a95adf56e4918eaa2"
+    "childCandidateId": "candidate_8398e3256d9a4025ae8624908fdf1ae3"
   },
-  "latestCandidateId": "candidate_fca390b175bc419a95adf56e4918eaa2",
-  "latestCandidateHash": "6a11803e540fc95f2d9b93be7d41cc9f2698bdcc63d6f7a92a05b55f918e847f",
+  "latestCandidateId": "candidate_8398e3256d9a4025ae8624908fdf1ae3",
+  "latestCandidateHash": "97964569f595f818dd760eb85eccb59db2d9376631c0c78ceafd9da812bbaf5a",
   "worktreeRef": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e",
   "routes": [
     "/",
