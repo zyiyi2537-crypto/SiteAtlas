@@ -15,7 +15,7 @@ import {
 import { SitePilotStore } from "../src/core.js";
 import { createServer } from "../src/server.js";
 import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from "../src/agent-tools.js";
-import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, validateCodePatchFileEntry, describeCodePatchRequirements } from "../src/agent-supervisor.js";
+import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, validateCodePatchFileEntry, describeCodePatchRequirements, slugifyPageName, slugifyPageHierarchy, validateArchitectStrategy, PAGE_SLUG_GRAMMAR } from "../src/agent-supervisor.js";
 import { computePayloadRequestHash } from "../src/payload-adapter.js";
 
 const apiToken = "a".repeat(32);
@@ -1210,6 +1210,113 @@ test("Customer question tool schemas enumerate exactly the fields the handlers a
   assert.equal(result.status, 200, JSON.stringify(result.body));
   assert.equal(result.body.status, "needs_input");
   assert.deepEqual(result.body.questions.map((question) => question.field), ["productFacts"]);
+});
+
+// ---------------------------------------------------------------------------
+// F-strategy-pages regressions (LANFENG pilot correction cycle, 2026-12-09):
+// the strategy handler demanded URL slugs while the Architect's brief and
+// tool schema asked for the customer's page names verbatim, and the
+// rejection named neither the entry nor the required form — the Architect
+// submitted display-name hierarchies 10 times across the pilot and none
+// ever landed, so the template hierarchy (the review's finding 1) always
+// survived. The handler now slugifies deterministically and preserves the
+// name→slug mapping on the strategy.
+// ---------------------------------------------------------------------------
+
+test("Page names slugify deterministically and collisions never merge (F-strategy-pages)", () => {
+  assert.equal(slugifyPageName("Home"), "home");
+  assert.equal(slugifyPageName("About Us"), "about-us");
+  assert.equal(slugifyPageName("Factory & Quality"), "factory-quality");
+  assert.equal(slugifyPageName("Products"), "products");
+  assert.equal(slugifyPageName("product-detail"), "product-detail");
+  assert.equal(slugifyPageName("Café & Bar"), "cafe-bar");
+  assert.equal(slugifyPageName("3D Printing"), "page-3d-printing");
+  // A name with no Latin letters or digits gets a stable hash-derived
+  // route, identical across calls.
+  assert.match(slugifyPageName("关于我们"), /^page-[0-9a-f]{8}$/);
+  assert.equal(slugifyPageName("关于我们"), slugifyPageName("关于我们"));
+  for (const name of ["Home", "About Us", "Factory & Quality", "关于我们", "3D Printing"]) {
+    assert.match(slugifyPageName(name), PAGE_SLUG_GRAMMAR);
+  }
+  // Distinct names that slugify alike keep distinct routes and all
+  // three display names survive in the mapping.
+  const { pageHierarchy, pageDisplayNames } = slugifyPageHierarchy(["About Us", "About-Us", "about us"]);
+  assert.deepEqual(pageHierarchy, ["about-us", "about-us-2", "about-us-3"]);
+  assert.deepEqual(pageDisplayNames, { "about-us": "About Us", "about-us-2": "About-Us", "about-us-3": "about us" });
+});
+
+test("Strategy rejections name the offending entry and the required form (F-strategy-pages)", () => {
+  assert.throws(
+    () => slugifyPageHierarchy(["Home", "Products", "Home"]),
+    (error) => error.code === "SCHEMA_REJECTED" && error.message.includes('"Home"') && error.message.includes("duplicate page name"),
+  );
+  assert.throws(
+    () => validateArchitectStrategy({ pageHierarchy: ["home"], blocks: [], locales: ["en", "xx"] }),
+    (error) => error.code === "SCHEMA_REJECTED" && error.message.includes('"xx"') && error.message.includes("zh-CN"),
+  );
+  assert.throws(
+    () => validateArchitectStrategy({ pageHierarchy: ["home"], blocks: ["Hero", "Hero"], locales: ["en"] }),
+    (error) => error.code === "SCHEMA_REJECTED" && error.message.includes('"Hero"') && error.message.includes("duplicate block"),
+  );
+});
+
+test("An Architect strategy carrying the brief's display names lands with slug routes (F-strategy-pages)", async () => {
+  const store = new SitePilotStore();
+  const project = store.createProject({ goal: "Build an exporter website for importers", industry: "industrial", locale: ["en"] });
+  const run = store.createRun(project.id);
+  // The exact submission the correction cycle's Architect made four
+  // times: the brief's page names verbatim, locales en + zh-CN.
+  const strategy = {
+    audience: "North American and European importers",
+    businessGoal: "Showcase products and collect inquiries",
+    primaryConversion: "Submit an inquiry",
+    pageHierarchy: ["Home", "About Us", "Products", "Factory & Quality", "Contact"],
+    blocks: ["Hero", "ProductGrid", "ContactForm"],
+    locales: ["en", "zh-CN"],
+    designDirection: "商务稳重，深绿加米白",
+    openQuestions: [],
+    evidenceRefs: [],
+    qaChecks: ["forms", "locale-links"],
+    tradeoffs: [],
+  };
+  const decision = { whyNow: "需要先形成官网策略", expectedObservation: "得到页面和区块计划", stopIf: ["需求目标冲突"], risk: "low" };
+  const faux = fauxProvider({ models: [{ id: "test-model" }] });
+  const models = createModels();
+  models.setProvider(faux.provider);
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_architect", decision), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_site_strategy", strategy), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("request_customer_input", { ...decision, questions: [{ field: "codeAtlasSource", question: "请选择仓库和固定 commit。", reason: "组件检索需要固定来源。" }] }), { stopReason: "toolUse" }),
+  ]);
+  const server = createServer(
+    store,
+    { apiToken, reviewerToken, reviewerId: "reviewer" },
+    undefined,
+    undefined,
+    null,
+    null,
+    null,
+    null,
+    undefined,
+    null,
+    null,
+    (config) => ({ endpoint: config.baseUrl, modelVersion: config.model, apiMode: config.apiMode, testConnection: async () => ({}) }),
+    () => ({ model: faux.getModel(), streamFn: (model, context, options) => models.streamSimple(model, context, options) }),
+  );
+  assert.equal((await request(server, "POST", "/model/config", apiToken, { baseUrl: "https://model.example/v1", model: "test-model", apiMode: "chat_completions", apiKey: "test-secret" })).status, 200);
+  const result = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, {});
+  assert.equal(result.status, 200, JSON.stringify(result.body));
+  assert.equal(result.body.status, "needs_input");
+  // All five of the brief's routes land, as slugs, in the brief's order…
+  assert.deepEqual(run.strategy.pageHierarchy, ["home", "about-us", "products", "factory-quality", "contact"]);
+  // …and the customer's display names are preserved on the strategy.
+  assert.deepEqual(run.strategy.pageDisplayNames, {
+    home: "Home",
+    "about-us": "About Us",
+    products: "Products",
+    "factory-quality": "Factory & Quality",
+    contact: "Contact",
+  });
 });
 
 // ---------------------------------------------------------------------------
