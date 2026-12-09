@@ -10,7 +10,7 @@ import { composePagePlan } from "./page-composer.js";
 import { createRetrievalAdapterFromEnvironment } from "./codeatlas.js";
 import { PayloadHttpSandboxBackend, PayloadSandboxAdapter, computePayloadRequestHash } from "./payload-adapter.js";
 import { WorktreePolicy } from "./core.js";
-import { materializePagePlan, applyPageMetadata } from "./code-generator.js";
+import { materializePagePlan, applyPageMetadata, applyInquiryFormAction } from "./code-generator.js";
 import { validateGeneratedCandidate } from "./local-build.js";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -1316,7 +1316,8 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             if (!actualSource.startsWith(`${sourceRoot}${path.sep}`)) throw new PolicyError("Candidate source resolves outside its worktree", "POLICY_DENIED");
             const original = (await fs.readFile(actualSource)).toString("utf8");
             const filePlan = patchByPath.get(entry.path);
-            const content = filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original;
+            const patched = filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original;
+            const content = applyInquiryFormAction(patched);
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("Repair target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1403,6 +1404,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           const carriedContent = candidate.contentModel || (run.contentModel?.candidateId === candidate.id ? run.contentModel : null);
           const routePageByFile = new Map((run.pagePlan?.routes || []).map((route) => [route.file, route.page]));
           const metadataApplied = [];
+          const formActionApplied = [];
           for (const entry of source.sourceManifest) {
             const sourcePath = path.resolve(sourceRoot, entry.path);
             const actualSource = await fs.realpath(sourcePath);
@@ -1416,6 +1418,9 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
               if (applied !== content) metadataApplied.push(entry.path);
               content = applied;
             }
+            const withAction = applyInquiryFormAction(content);
+            if (withAction !== content) formActionApplied.push(entry.path);
+            content = withAction;
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("CodePatch target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1439,6 +1444,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           run.codePatchExecution = execution;
           run.checkpoint = child.contentModel ? "content_review_required" : "candidate_ready";
           if (metadataApplied.length) store.event(run.id, "code-patch.metadata-applied", { candidateId: candidate.id, childCandidateId: child.id, files: metadataApplied });
+          if (formActionApplied.length) store.event(run.id, "code-patch.form-action-applied", { candidateId: candidate.id, childCandidateId: child.id, files: formActionApplied });
           store.event(run.id, "code-patch.executed", execution);
           store.event(run.id, "candidate.code-revision.created", { parentCandidateId: candidate.id, candidateId: child.id, patchHash: patch.codePatchHash, newHead });
           store.persist?.();

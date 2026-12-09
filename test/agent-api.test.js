@@ -1261,6 +1261,20 @@ test("Strategy rejections name the offending entry and the required form (F-stra
   );
 });
 
+test("Strategy siteName is validated as a bounded plain-text wordmark (review #2 shell identity)", () => {
+  const base = { pageHierarchy: ["Home"], blocks: [], locales: ["en"] };
+  assert.equal(validateArchitectStrategy({ ...base, siteName: "  LANFENG OUTDOORS  " }).siteName, "LANFENG OUTDOORS");
+  assert.equal(validateArchitectStrategy(base).siteName, null, "no siteName in the brief: strategy carries none, nothing invented");
+  assert.throws(
+    () => validateArchitectStrategy({ ...base, siteName: "<img src=x>" }),
+    (error) => error.code === "SCHEMA_REJECTED" && error.message.includes("siteName"),
+  );
+  assert.throws(
+    () => validateArchitectStrategy({ ...base, siteName: "x".repeat(81) }),
+    (error) => error.code === "SCHEMA_REJECTED" && error.message.includes("siteName"),
+  );
+});
+
 test("An Architect strategy carrying the brief's display names lands with slug routes (F-strategy-pages)", async () => {
   const store = new SitePilotStore();
   const project = store.createProject({ goal: "Build an exporter website for importers", industry: "industrial", locale: ["en"] });

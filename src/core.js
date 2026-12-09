@@ -123,8 +123,20 @@ function normalizePageTree(pageTree = []) {
   return pages;
 }
 
-function designHash({ pageTree, designTokens, blockRegistryVersion, openQuestions, inputSnapshotHash }) {
-  return hash({ pageTree, designTokens, blockRegistryVersion, openQuestions, inputSnapshotHash });
+function designHash({ pageTree, designTokens, blockRegistryVersion, openQuestions, inputSnapshotHash, siteName = null }) {
+  return hash({ pageTree, designTokens, blockRegistryVersion, openQuestions, inputSnapshotHash, siteName });
+}
+
+// The site wordmark carried by a design draft (LANFENG pilot review
+// #2): the same bounded plain-text rule the strategy handler applies,
+// so a draft created at the operator gate and a strategy submitted by
+// the Architect validate identically.
+export function normalizeSiteName(value) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== "string" || !value.trim() || value.trim().length > 80 || /[<>{}]/.test(value)) {
+    throw new PolicyError("Site name must be a plain-text wordmark of at most 80 characters (the brand name as the brief states it; no markup or logo file reference)", "SCHEMA_REJECTED");
+  }
+  return value.trim();
 }
 
 export class PolicyError extends Error {
@@ -252,6 +264,7 @@ export class SitePilotStore {
       if (!parent || parent.runId !== runId) throw new PolicyError("Parent design draft does not belong to run", "POLICY_DENIED");
     }
     const designTokens = normalizeDesignTokens(input.designTokens ?? run.strategy?.designTokens);
+    const siteName = normalizeSiteName(input.siteName ?? run.strategy?.siteName);
     const openQuestions = Array.isArray(input.openQuestions) ? input.openQuestions.slice(0, 3).map((item) => ({
       field: String(item.field || "design"), question: String(item.question || "待确认设计细节"),
     })) : [];
@@ -261,7 +274,8 @@ export class SitePilotStore {
       id: id("design"), runId, parentId: input.parentId || null,
       goalRevisionId: run.revisedFromRunId || run.id,
       inputSnapshotHash, pageTree, designTokens, blockRegistryVersion,
-      openQuestions, status: "draft", designHash: designHash({ pageTree, designTokens, blockRegistryVersion, openQuestions, inputSnapshotHash }),
+      ...(siteName ? { siteName } : {}),
+      openQuestions, status: "draft", designHash: designHash({ pageTree, designTokens, blockRegistryVersion, openQuestions, inputSnapshotHash, siteName }),
       createdAt: new Date().toISOString(), feedback: input.feedback ? String(input.feedback).slice(0, 2000) : null,
     });
     this.designs.set(draft.id, draft);
@@ -343,6 +357,7 @@ export class SitePilotStore {
     }
     const next = this.createDesignDraft(previous.runId, {
       parentId: previous.id, pageTree, designTokens,
+      ...(previous.siteName ? { siteName: previous.siteName } : {}),
       blockRegistryVersion: previous.blockRegistryVersion, openQuestions: previous.openQuestions, feedback: input.feedback,
     });
     const patch = deepFreeze({
