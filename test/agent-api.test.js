@@ -18,6 +18,7 @@ import { createPiTool, CUSTOMER_QUESTION_FIELDS, STRATEGY_QUESTION_FIELDS } from
 import { validateContentModel, describeContentModelRequirements, partitionAnsweredQuestions, CONTENT_PAGE_REQUIRED_FIELDS, CONTENT_PAGE_OPTIONAL_FIELDS, validateCodePatchPlan, validateCodePatchFileEntry, describeCodePatchRequirements, slugifyPageName, slugifyPageHierarchy, validateArchitectStrategy, validateArchitectBlocks, PAGE_SLUG_GRAMMAR, promptForReview, findEditorialFraming } from "../src/agent-supervisor.js";
 import { BlockRegistry } from "../src/registry.js";
 import { computePayloadRequestHash } from "../src/payload-adapter.js";
+import { inquiryRouteSource, GENERATED_INQUIRY_ROUTE_FILE } from "../src/code-generator.js";
 
 const apiToken = "a".repeat(32);
 const reviewerToken = "b".repeat(32);
@@ -371,16 +372,21 @@ test("Review changes_requested creates bounded repair candidates and stops after
   const sourcePath = "src/app/home.tsx";
   const manifestPath = "src/generated/sitepilot-manifest.json";
   const source = "export default function Page() { return <main data-sitepilot-page=\"home\">Needs repair</main>; }\n";
+  // A stale generated inquiry route (pre-fix shape): execution must
+  // regenerate it from the current product spec, never inherit it.
+  const staleRoute = "export async function POST() { return Response.json({ ok: false }, { status: 400 }); }\n";
   const routes = [{ page: "home", route: "/", file: sourcePath }];
   const manifest = { routes, sourceManifestHash: hash(routes), design: { designHash: design.designHash } };
   await fs.mkdir(path.dirname(path.join(workspace, sourcePath)), { recursive: true });
   await fs.mkdir(path.dirname(path.join(workspace, manifestPath)), { recursive: true });
+  await fs.mkdir(path.dirname(path.join(workspace, GENERATED_INQUIRY_ROUTE_FILE)), { recursive: true });
   await fs.writeFile(path.join(workspace, sourcePath), source);
   await fs.writeFile(path.join(workspace, manifestPath), `${JSON.stringify(manifest)}\n`);
+  await fs.writeFile(path.join(workspace, GENERATED_INQUIRY_ROUTE_FILE), staleRoute);
   const candidate = store.createCandidate(run.id, {
     designDraftId: design.id,
     build: { passed: true },
-    codeArtifact: { workspace, files: [sourcePath, manifestPath], head: "local-uncommitted", designDraftId: design.id, designHash: design.designHash },
+    codeArtifact: { workspace, files: [sourcePath, manifestPath, GENERATED_INQUIRY_ROUTE_FILE], head: "local-uncommitted", designDraftId: design.id, designHash: design.designHash },
   });
   store.markQuality(candidate.id, { passed: true, reportHash: "qa_repair_1", results: [{ check: "links", passed: true }] });
   const decision = {
@@ -416,6 +422,7 @@ test("Review changes_requested creates bounded repair candidates and stops after
     expectedHead: hash([
       { path: manifestPath, size: Buffer.byteLength(`${JSON.stringify(manifest)}\n`), sha256: crypto.createHash("sha256").update(`${JSON.stringify(manifest)}\n`).digest("hex") },
       { path: sourcePath, size: Buffer.byteLength(source), sha256: crypto.createHash("sha256").update(source).digest("hex") },
+      { path: GENERATED_INQUIRY_ROUTE_FILE, size: Buffer.byteLength(staleRoute), sha256: crypto.createHash("sha256").update(staleRoute).digest("hex") },
     ].sort((left, right) => left.path.localeCompare(right.path))),
     reviewDecisionHash: hash(decision),
     files: [{ path: sourcePath, operation: "modify", summary: "修复首页标记", findingIndexes: [0], diff }],
@@ -447,6 +454,7 @@ test("Review changes_requested creates bounded repair candidates and stops after
   assert.equal(run.reviewCycle.status, "awaiting_qa");
   assert.equal(run.reviewCycle.repairRound, 1);
   assert.equal(await fs.readFile(path.join(child.codeArtifact.workspace, sourcePath), "utf8"), "export default function Page() { return <main data-sitepilot-page=\"home\">Repaired</main>; }\n");
+  assert.equal(await fs.readFile(path.join(child.codeArtifact.workspace, GENERATED_INQUIRY_ROUTE_FILE), "utf8"), inquiryRouteSource(), "stale inquiry route is regenerated from the current spec at execution");
 
   run.reviewCycle = { ...run.reviewCycle, status: "awaiting_repair", repairRound: 3, round: 3, parentCandidateId: child.id, parentCandidateHash: child.candidateHash };
   child.independentReview = { ...decision, candidateId: child.id, candidateHash: child.candidateHash, qualityReportHash: "qa_repair_2", decisionHash: hash({ ...decision, candidateId: child.id, candidateHash: child.candidateHash, qualityReportHash: "qa_repair_2" }) };
