@@ -194,6 +194,21 @@ function promptForCoding(run, strategy, research, context = {}, sessionNote = nu
       pageTree: context.designDraft.pageTree,
     } : null,
     contentModel: context.contentModel ? { contentHash: context.contentModel.contentHash, status: context.contentModel.status, contentByPage: context.contentModel.contentByPage } : null,
+    // Exact plan binding values (LANFENG correction cycle): the
+    // brief previously told Coding to copy pagePlanHash from the
+    // candidate/contentModel objects, neither of which carries it —
+    // finalization died on STALE_REVISION after every file had been
+    // accepted. The server states the binding once, verbatim.
+    binding: {
+      candidateId: context.candidateId,
+      candidateHash: context.candidateHash,
+      designDraftId: context.designDraftId,
+      designHash: context.designHash,
+      pagePlanHash: context.pagePlanHash,
+      contentHash: context.repairDecision ? (context.contentModel?.contentHash || null) : context.contentModel?.contentHash,
+      expectedHead: context.expectedHead,
+      ...(context.repairDecision ? { reviewDecisionHash: context.repairDecisionHash } : {}),
+    },
     repairReview: context.repairDecision ? {
       reviewDecisionHash: context.repairDecisionHash,
       findings: context.repairDecision.findings,
@@ -251,7 +266,7 @@ export function describeCodePatchRequirements(patchableFiles = [], repairDecisio
     } : {}),
     submission: "Two routes to a plan. (1) PREFERRED: call submit_code_patch_file once per file with {path, operation: \"modify\", summary, sourceRefs, diff} — each entry is validated immediately (an error names the exact file and rule; fix and resubmit that file) and kept server-side, including across a corrective re-run. Finish with ONE submit_code_patch_plan call carrying status proposed, the binding fields and the decision fields, and NO files field: the server assembles the plan from your submitted files and validates it whole. (2) Or put all file entries in the single submit_code_patch_plan call's files array. Either way the session must end with an accepted submit_code_patch_plan — per-file submissions alone are not a plan, and ending in prose submits nothing.",
     planFields: {
-      binding: "candidateId, candidateHash, designDraftId, designHash, pagePlanHash, contentHash and expectedHead must each be copied exactly from the candidate/contentModel objects in this brief; a mismatch is rejected as a stale revision.",
+      binding: "candidateId, candidateHash, designDraftId, designHash, pagePlanHash, contentHash and expectedHead (plus reviewDecisionHash for a repair plan) must each be copied exactly from the binding object in this brief; a mismatch is rejected as a stale revision.",
       decision: "whyNow and expectedObservation are each 8-300 characters; stopIf holds at most 5 short strings; risk is one of low, medium, high; expectedTests holds 1-12 strings; risks holds at most 8 strings.",
       files: "status proposed requires 1-20 file entries with unique paths. Each entry: path (exactly one of patchableFiles), operation (\"modify\" — the only operation; creating, deleting or renaming files is not possible at this stage), summary (up to 500 characters), sourceRefs (IDs from sourcePackage.sourceRefs; may be empty), diff (one bounded unified diff for that file: first line --- a/<path>, second +++ b/<path>, then @@ -<start>,<count> +<start>,<count> @@ hunks whose context and removal lines match the inspected file content exactly).",
       needsInput: "If a customer fact genuinely blocks the patch, submit status needs_input instead: no file entries, and 1-3 questions ({field, question, reason?}). Do not end the session in prose — a session that ends without a submit_code_patch_plan call has submitted nothing.",
