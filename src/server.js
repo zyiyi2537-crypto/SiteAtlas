@@ -1327,16 +1327,18 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             if (!actualSource.startsWith(`${sourceRoot}${path.sep}`)) throw new PolicyError("Candidate source resolves outside its worktree", "POLICY_DENIED");
             const original = (await fs.readFile(actualSource)).toString("utf8");
             const filePlan = patchByPath.get(entry.path);
-            const patched = filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original;
             // The inquiry submit route is a product mechanism, not
             // agent-owned content (same rationale as the form-field
             // normalization): regenerate it from the current spec at
             // execution so a child never inherits a stale route —
             // the LANFENG correction child carried the pre-fix route
             // (legacy name field, raw-JSON errors) under a fixed form.
+            // An agent diff against the mechanism file is discarded,
+            // not applied: its context need not match the generated
+            // source, and the regenerated route supersedes it.
             const content = entry.path === GENERATED_INQUIRY_ROUTE_FILE
               ? inquiryRouteSource()
-              : applyInquiryFormFields(applyInquiryFormAction(patched));
+              : applyInquiryFormFields(applyInquiryFormAction(filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original));
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("Repair target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1432,7 +1434,12 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             if (!actualSource.startsWith(`${sourceRoot}${path.sep}`)) throw new PolicyError("Candidate source resolves outside its worktree", "POLICY_DENIED");
             const original = (await fs.readFile(actualSource)).toString("utf8");
             const filePlan = patchByPath.get(entry.path);
-            let content = filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original;
+            // Mechanism file: agent diffs against the generated
+            // inquiry route are discarded, not applied (see the
+            // regeneration below); its context need not match.
+            let content = entry.path === GENERATED_INQUIRY_ROUTE_FILE
+              ? original
+              : filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original;
             const page = routePageByFile.get(entry.path);
             if (page && carriedContent?.contentByPage?.[page]) {
               const applied = applyPageMetadata(content, carriedContent.contentByPage[page]);
