@@ -1886,3 +1886,16 @@ test("Repair finding references: brief carries the index-by-path map and denials
   const accepted = validateCodePatchFileEntry({ path: "src/app/(frontend)/products/page.tsx", operation: "modify", summary: "fix", sourceRefs: [], findingIndexes: [0, 3], diff }, context);
   assert.deepEqual(accepted.findingIndexes, [0, 3]);
 });
+
+test("Repair entries for paths without findings fail fast at submission (F-repair-finding-refs)", () => {
+  const repairDecision = {
+    status: "changes_requested",
+    findings: [{ severity: "high", path: "src/app/(frontend)/products/page.tsx", message: "Publish specs", evidence: "products.md" }],
+  };
+  const context = { sourceFiles: ["src/app/(frontend)/page.tsx", "src/app/(frontend)/products/page.tsx"], sourceRefs: [], repairDecision };
+  const diff = "--- a/src/app/(frontend)/page.tsx\n+++ b/src/app/(frontend)/page.tsx\n@@ -1,1 +1,1 @@\n-old\n+new\n";
+  assert.throws(
+    () => validateCodePatchFileEntry({ path: "src/app/(frontend)/page.tsx", operation: "modify", summary: "consistency", sourceRefs: [], findingIndexes: [], diff }, context),
+    /not bound to a Review finding: src\/app\/\(frontend\)\/page\.tsx carries no finding/,
+  );
+});

@@ -257,7 +257,7 @@ export function describeCodePatchRequirements(patchableFiles = [], repairDecisio
       : "Apply the approved contentModel to the site: for each page file in patchableFiles, replace the scaffold/placeholder copy with that page's approved copy from contentModel.contentByPage, preserving the file's structure, imports, component bindings and data-sitepilot markers. The generated source snapshots (src/generated/sources/*), the manifest JSON and SOURCES.md are component-binding and evidence records — patch them only when applying the content genuinely requires it. Copy for a page comes only from the approved contentModel; do not invent copy, facts, prices or claims that are not in it.",
     ...(repairDecision ? {
       findingReferences: {
-        rule: "Every Review finding must be referenced by findingIndexes on the entry for its OWN path — a file entry may only reference findings whose path equals that file's path (findings without a path may be referenced on any entry). Referencing a finding on another file's entry is rejected. Submit one entry per finding path, each carrying exactly that path's finding indexes.",
+        rule: "Every Review finding must be referenced by findingIndexes on the entry for its OWN path — a file entry may only reference findings whose path equals that file's path (findings without a path may be referenced on any entry). Referencing a finding on another file's entry is rejected, and so is an entry for a path that carries no finding: submit entries ONLY for the finding paths below, one per path, each carrying exactly that path's finding indexes. Cross-page consistency is handled by product mechanisms at execution, not by extra file entries.",
         indexByPath: repairDecision.findings.reduce((map, finding, index) => {
           if (finding.path) (map[finding.path] ||= []).push(index);
           return map;
@@ -359,6 +359,14 @@ export function validateCodePatchFileEntry(file, context = {}) {
   }
   if (context.repairDecision) {
     const findings = findingIndexes.map((index) => context.repairDecision.findings[index]);
+    // Fail fast per file (LANFENG correction cycle): a repair entry
+    // for a path carrying no finding is rejected by the server's
+    // repair-patch normalization after the whole phase; reject it at
+    // submission time with the reason instead.
+    const pathFindings = context.repairDecision.findings.filter((finding) => typeof finding?.path === "string");
+    if (pathFindings.length && !pathFindings.some((finding) => finding.path === normalizedPath) && !findings.some((finding) => !finding?.path)) {
+      throw new PolicyError(`Repair patch is not bound to a Review finding: ${normalizedPath} carries no finding — submit entries only for finding paths (${[...new Set(pathFindings.map((finding) => finding.path))].join(", ")})`, "POLICY_DENIED");
+    }
     if (findings.some((finding) => finding.path && finding.path !== normalizedPath)) {
       // Actionable denial (LANFENG correction cycle): the bare
       // "finding does not match" message left the Coding child unable
