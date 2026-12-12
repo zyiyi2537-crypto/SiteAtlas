@@ -1254,14 +1254,22 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
     },
   });
 
+  // Bounded single-stage phases (coding/repair/qa/review) are bound
+  // server-side to an exact candidate and its artifacts; the
+  // Supervisor has nothing to ask the customer in them. Offering
+  // request_customer_input there let the Supervisor ask the customer
+  // for the candidate source manifest and ReviewDecision instead of
+  // delegating (LANFENG correction cycle: repair phase ended
+  // needs_input without Coding ever running). Customer questions in
+  // these stages surface through the child's own needs_input plan.
   const supervisorTools = contentOnly
     ? [...(delegateContentCMS ? [delegateContentCMS] : []), requestInput, completePlan]
     : codingOnly || repairOnly
-      ? [...(delegateCoding ? [delegateCoding] : []), requestInput, completePlan]
+      ? [...(delegateCoding ? [delegateCoding] : []), completePlan]
       : qaOnly
-        ? [...(delegateQA ? [delegateQA] : []), requestInput, completePlan]
+        ? [...(delegateQA ? [delegateQA] : []), completePlan]
       : reviewOnly
-        ? [...(delegateReview ? [delegateReview] : []), requestInput, completePlan]
+        ? [...(delegateReview ? [delegateReview] : []), completePlan]
       : [delegateArchitect, ...(delegateResearch ? [delegateResearch] : []), ...(delegateContentCMS ? [delegateContentCMS] : []), requestInput, completePlan];
   const result = await runtime.runRole({
     role: "Supervisor",
@@ -1274,10 +1282,11 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
       task: contentOnly ? "Coordinate the ContentCMS draft stage for the current candidate." : repairOnly ? "Coordinate the bounded Coding repair stage for the current candidate and its Review findings." : codingOnly ? "Coordinate the bounded Coding proposal stage for the current candidate." : qaOnly ? "Coordinate the bounded QA stage for the current candidate preview." : reviewOnly ? "Coordinate the independent Review stage for the current candidate." : "Coordinate the first SitePilot creation slice.",
       goal: run.inputSnapshot.goal,
       currentArtifacts: [],
+      ...(repairOnly ? { stageBinding: { candidateId: coding.candidateId, candidateHash: coding.candidateHash, reviewDecisionHash: coding.reviewDecisionHash, findings: coding.repairDecision.findings.length, note: "The server holds the exact candidate source manifest and the full ReviewDecision; delegate_coding hands both to Coding. They are never customer inputs — do not ask for them." } } : {}),
       availableDelegations: supervisorTools.map((tool) => tool.name),
       rules: [
         ...(contentOnly ? ["Do not rerun Architect or Research; their frozen artifacts are already available.", "Delegate ContentCMS for this candidate, or request customer input if evidence is insufficient."] : repairOnly ? ["Do not rerun Architect, Research, ContentCMS, or Review. Delegate Coding against the exact ReviewDecision and address every finding.", "Coding may only submit a structured repair CodePatch; it cannot write files, execute commands, request grants, or approve delivery."] : codingOnly ? ["Do not rerun Architect, Research, or ContentCMS; their frozen artifacts and content approval are already available.", "Delegate Coding for this candidate, then stop for reviewer approval. Coding must only submit a structured CodePatch plan."] : qaOnly ? ["Do not rerun any creation role. Delegate QA for this exact candidate preview, then stop.", "QA is read-only and cannot write files, request grants, modify CMS data, or approve delivery."] : reviewOnly ? ["Do not rerun any creation role. Delegate Review for this exact QA-passed candidate, then stop.", "Review is read-only and cannot approve delivery or invoke L1/L2 tools."] : ["Delegate Architect before Research.", "Research can only use the repository and full commit supplied by the server.", "If a strategy exists, delegate research when the tool is available.", "If Research is unavailable, ask for a CodeAtlas repository ID and full commit before completing."]),
-        "Ask the customer when a missing fact blocks a reliable strategy or content model.",
+        ...(codingOnly || repairOnly || qaOnly || reviewOnly ? ["This bounded stage is bound server-side to its exact candidate and artifacts; delegate the stage tool — there is no customer question to ask at this level."] : ["Ask the customer when a missing fact blocks a reliable strategy or content model."]),
         ...(contentCms ? ["ContentCMS may submit only a validated proposed ContentModel; it must stop for missing customer facts or Claim references.", "Customer questions that the approved Claim set already answers are suppressed by the tools and cited back to you; never re-ask a fact a supported Claim already covers."] : []),
         ...(codingOnly || repairOnly ? ["Coding may inspect only the server-provided candidate source manifest and may provide only bounded unified diffs for existing manifest paths; it may not write files or execute commands."] : []),
         ...(qaOnly ? ["QA may call only the server-provided quality adapter for the exact candidate and preview; it may not write files, execute commands, create CMS drafts, request grants, or publish."] : []),
