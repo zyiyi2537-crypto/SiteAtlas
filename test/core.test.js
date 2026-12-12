@@ -713,17 +713,33 @@ test("applyInquiryFormAction restores a dropped submit path and is idempotent", 
 
 test("inquiry form field set is one spec across scaffold, submit route and execution-time normalization", () => {
   const decidedNames = INQUIRY_FORM_FIELDS.map((field) => field.name);
-  assert.deepEqual(decidedNames, ["companyName", "contactPerson", "email", "countryRegion", "productLine", "message"]);
-  // The canonical inner markup renders exactly the decided fields.
+  assert.deepEqual(decidedNames, ["companyName", "contactPerson", "email", "countryRegion", "productLine", "message", "consent"]);
+  // The canonical inner markup renders exactly the decided fields,
+  // the customer-approved privacy note, and the receipt/error status
+  // region the submit route's ?inquiry= outcome renders into.
   const inner = inquiryFormInnerMarkup();
   for (const name of decidedNames) assert.match(inner, new RegExp(`name="${name}"`), `${name} rendered`);
   assert.equal((inner.match(/<label/g) || []).length, decidedNames.length);
+  assert.match(inner, /<input id="sitepilot-consent" name="consent" type="checkbox" value="yes" required \/> I agree that my details may be used to respond to my inquiry\./);
+  assert.match(inner, /<p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry\.<\/p>/);
+  assert.match(inner, /<div data-sitepilot-inquiry-status hidden role="status"><\/div>/);
+  assert.match(inner, /Thank you\. Your inquiry has been received\./);
+  assert.match(inner, /Your inquiry could not be sent\. Please check the form and try again\./);
   // The generated submit route derives its Payload form definition
-  // and field limits from the same spec (plus the legacy "name"
-  // acceptance, which is never rendered).
+  // and field limits from the same spec — exactly the decided set,
+  // with no legacy "name" acceptance (correction cycle, finding 3),
+  // consent required before storage, browser outcomes redirected
+  // back to the form as ?inquiry=received|error instead of raw JSON
+  // (finding 2), and drifted form definitions reconciled to the spec.
   const route = inquiryRouteSource();
   for (const name of decidedNames) assert.match(route, new RegExp(`"name": "${name}"`), `${name} in the route form definition`);
   assert.match(route, /"companyName":200/);
+  assert.equal(route.includes('"name":120'), false, "legacy name field limit is gone");
+  assert.equal(route.includes('"name": "name"'), false, "legacy name field is not in the form definition");
+  assert.match(route, /consentGiven/);
+  assert.match(route, /backToForm\(request, "received"\)/);
+  assert.match(route, /backToForm\(request, "error"\)/);
+  assert.match(route, /payload\.update\(\{ collection: "forms"/);
   // A page whose form drifted to a four-field variant is normalized
   // back to the spec at execution; the form tag and the page around
   // it are untouched, and re-applying is a no-op.
@@ -863,7 +879,7 @@ test("visual QA gate passes a styled, chrome-complete render and fails each revi
 });
 
 test("visual QA gate enforces the decided inquiry field set on every page", () => {
-  const decided = ["companyName", "contactPerson", "countryRegion", "email", "message", "productLine"];
+  const decided = ["companyName", "consent", "contactPerson", "countryRegion", "email", "message", "productLine"];
   const base = {
     header: true, nav: true, footer: true, wordmark: "LANFENG OUTDOORS",
     chromeImgAlts: [], formActions: ["/inquiry"], formFields: [decided],

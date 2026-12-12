@@ -139,6 +139,17 @@ ${nav}
 // derive from it, and applyInquiryFormFields (below) normalizes any
 // delivered page's inquiry form back to it at patch execution — so
 // every page a visitor lands on renders the same decided fields.
+// The consent checkbox and privacy note joined the spec in the
+// decisions-digest correction cycle (customer decision: agency-drafted
+// privacy wording approved for launch, consent must be ticked before
+// submitting); the stored submission records the consent value as
+// evidence. The status region + inline script are the receipt/error
+// feedback mechanism (same cycle, review finding: submissions
+// redirected to a receipt state no page ever rendered, and validation
+// failures returned raw JSON to the browser): the submit route
+// redirects browser submissions back to the submitting page with
+// ?inquiry=received|error, and this script surfaces that state in the
+// form itself, where the visitor can correct and retry.
 export const INQUIRY_FORM_FIELDS = Object.freeze([
   { name: "companyName", label: "Company", kind: "text", autoComplete: "organization", required: false, maxLength: 200 },
   { name: "contactPerson", label: "Contact person", kind: "text", autoComplete: "name", required: false, maxLength: 120 },
@@ -146,13 +157,34 @@ export const INQUIRY_FORM_FIELDS = Object.freeze([
   { name: "countryRegion", label: "Country / region", kind: "text", autoComplete: undefined, required: false, maxLength: 120 },
   { name: "productLine", label: "Product line", kind: "text", autoComplete: undefined, required: false, maxLength: 200 },
   { name: "message", label: "Message", kind: "textarea", autoComplete: undefined, required: true, maxLength: 4000 },
+  { name: "consent", label: "I agree that my details may be used to respond to my inquiry.", kind: "checkbox", autoComplete: undefined, required: true, maxLength: 10 },
 ]);
+
+export const INQUIRY_PRIVACY_NOTE = "We use the details you submit only to respond to your inquiry.";
+export const INQUIRY_RECEIPT_TEXT = "Thank you. Your inquiry has been received.";
+export const INQUIRY_ERROR_TEXT = "Your inquiry could not be sent. Please check the form and try again.";
+
+const INQUIRY_STATUS_SCRIPT = `(function () {
+  var state = new URLSearchParams(window.location.search).get("inquiry");
+  if (state !== "received" && state !== "error") return;
+  document.querySelectorAll("[data-sitepilot-inquiry-status]").forEach(function (el) {
+    el.textContent = state === "received" ? ${JSON.stringify(INQUIRY_RECEIPT_TEXT)} : ${JSON.stringify(INQUIRY_ERROR_TEXT)};
+    el.setAttribute("role", state === "received" ? "status" : "alert");
+    el.hidden = false;
+  });
+  var url = new URL(window.location.href);
+  url.searchParams.delete("inquiry");
+  window.history.replaceState(null, "", url.toString());
+})();`;
 
 export function inquiryFormFieldsMarkup() {
   return INQUIRY_FORM_FIELDS.map((field) => {
     const id = `sitepilot-${field.name}`;
     const required = field.required ? " required" : "";
     const autoComplete = field.autoComplete ? ` autoComplete="${field.autoComplete}"` : "";
+    if (field.kind === "checkbox") {
+      return `<label htmlFor="${id}"><input id="${id}" name="${field.name}" type="checkbox" value="yes"${required} /> ${field.label}</label>`;
+    }
     const control = field.kind === "textarea"
       ? `<textarea id="${id}" name="${field.name}"${required} rows={5} />`
       : `<input id="${id}" name="${field.name}" type="${field.kind}"${required}${autoComplete} />`;
@@ -161,7 +193,7 @@ export function inquiryFormFieldsMarkup() {
 }
 
 export function inquiryFormInnerMarkup() {
-  return `${inquiryFormFieldsMarkup()}<button type="submit">Send inquiry</button>`;
+  return `<div data-sitepilot-inquiry-status hidden role="status"></div>${inquiryFormFieldsMarkup()}<p data-sitepilot-privacy-note>${INQUIRY_PRIVACY_NOTE}</p><button type="submit">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(INQUIRY_STATUS_SCRIPT)} }} />`;
 }
 
 // The inquiry form's submit path (LANFENG pilot review #2, finding
@@ -175,6 +207,17 @@ export function inquiryFormInnerMarkup() {
 // makes no notification or auto-reply promise — it only stores the
 // submission and acknowledges receipt, which is exactly what the
 // contact copy is allowed to state.
+//
+// Decisions-digest correction cycle (review findings 2+3): the
+// accepted/stored field set is exactly the decided spec — the legacy
+// "name" acceptance is gone, and an existing form definition whose
+// fields drifted from the spec is reconciled back to it. Browser
+// submissions always end back on the submitting page with
+// ?inquiry=received|error, which the form's status region renders as
+// a receipt or a correct-and-retry error; raw JSON is only for API
+// clients that ask for it. Storage failures take the same error path
+// instead of an unhandled 500. Consent must be given before anything
+// is stored, and the consent value is stored with the submission.
 export function inquiryRouteSource() {
   return `// Generated by SitePilot: the inquiry form submit path. Submissions
 // are stored in this site's Payload form-submissions collection.
@@ -185,7 +228,7 @@ import { getPayload } from "payload";
 export const dynamic = "force-dynamic";
 
 const FORM_TITLE = "Website Inquiry";
-const FIELD_LIMITS = ${JSON.stringify({ name: 120, ...Object.fromEntries(INQUIRY_FORM_FIELDS.map((field) => [field.name, field.maxLength])) })};
+const FIELD_LIMITS = ${JSON.stringify(Object.fromEntries(INQUIRY_FORM_FIELDS.map((field) => [field.name, field.maxLength])))};
 const FORM_FIELDS = ${JSON.stringify(INQUIRY_FORM_FIELDS.map((field) => ({ blockType: field.kind, name: field.name, label: field.label, required: field.required, width: 100 })), null, 2)};
 
 function bounded(value, max) {
@@ -199,55 +242,87 @@ async function readSubmission(request) {
   return Object.fromEntries(form.entries());
 }
 
+function wantsJson(request) {
+  return (request.headers.get("accept") || "").includes("application/json");
+}
+
+// Browser submissions return to the page the form was submitted from
+// (same-origin referer pathname only; /contact as the fallback),
+// carrying the outcome in ?inquiry= for the form's status region.
+function backToForm(request, state) {
+  const url = new URL(request.url);
+  let pathname = "/contact";
+  try {
+    const referer = new URL(request.headers.get("referer") || "");
+    if (referer.origin === url.origin) pathname = referer.pathname;
+  } catch { /* no usable referer: keep the fallback */ }
+  url.pathname = pathname;
+  url.search = "?inquiry=" + state;
+  return NextResponse.redirect(url, 303);
+}
+
+function fail(request, status, error) {
+  if (wantsJson(request)) return NextResponse.json({ ok: false, error }, { status });
+  return backToForm(request, "error");
+}
+
 export async function POST(request) {
   let raw;
   try {
     raw = await readSubmission(request);
   } catch {
-    return NextResponse.json({ ok: false, error: "Submission could not be read." }, { status: 400 });
+    return fail(request, 400, "Submission could not be read.");
   }
   const values = {};
   for (const [field, max] of Object.entries(FIELD_LIMITS)) {
     const value = bounded(raw?.[field], max);
     if (value) values[field] = value;
   }
-  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(values.email || "") || !values.message) {
-    return NextResponse.json({ ok: false, error: "A valid email address and a message are required." }, { status: 400 });
+  const consentGiven = raw?.consent === true || ["yes", "on", "true"].includes(String(raw?.consent || "").trim().toLowerCase());
+  if (consentGiven) values.consent = "yes"; else delete values.consent;
+  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(values.email || "") || !values.message || !consentGiven) {
+    return fail(request, 400, "A valid email address, a message and consent are required.");
   }
-  const payload = await getPayload({ config });
-  const found = await payload.find({ collection: "forms", where: { title: { equals: FORM_TITLE } }, limit: 1, depth: 0 });
-  let form = found.docs[0];
-  if (!form) {
-    form = await payload.create({
-      collection: "forms",
-      data: {
-        title: FORM_TITLE,
-        fields: FORM_FIELDS,
-        submitButtonLabel: "Send inquiry",
-        confirmationType: "message",
-        confirmationMessage: {
-          root: {
-            type: "root",
-            children: [{ type: "paragraph", children: [{ type: "text", text: "Thank you. Your inquiry has been received.", detail: 0, format: 0, mode: "normal", style: "", version: 1 }], direction: "ltr", format: "", indent: 0, version: 1 }],
-            direction: "ltr",
-            format: "",
-            indent: 0,
-            version: 1,
+  try {
+    const payload = await getPayload({ config });
+    const found = await payload.find({ collection: "forms", where: { title: { equals: FORM_TITLE } }, limit: 1, depth: 0 });
+    let form = found.docs[0];
+    if (!form) {
+      form = await payload.create({
+        collection: "forms",
+        data: {
+          title: FORM_TITLE,
+          fields: FORM_FIELDS,
+          submitButtonLabel: "Send inquiry",
+          confirmationType: "message",
+          confirmationMessage: {
+            root: {
+              type: "root",
+              children: [{ type: "paragraph", children: [{ type: "text", text: ${JSON.stringify(INQUIRY_RECEIPT_TEXT)}, detail: 0, format: 0, mode: "normal", style: "", version: 1 }], direction: "ltr", format: "", indent: 0, version: 1 }],
+              direction: "ltr",
+              format: "",
+              indent: 0,
+              version: 1,
+            },
           },
         },
-      },
+      });
+    } else {
+      const existing = (form.fields || []).map((field) => field.name).sort();
+      const decided = FORM_FIELDS.map((field) => field.name).sort();
+      if (JSON.stringify(existing) !== JSON.stringify(decided)) {
+        form = await payload.update({ collection: "forms", id: form.id, data: { fields: FORM_FIELDS } });
+      }
+    }
+    await payload.create({
+      collection: "form-submissions",
+      data: { form: form.id, submissionData: Object.entries(values).map(([field, value]) => ({ field, value })) },
     });
+  } catch {
+    return fail(request, 500, "Your inquiry could not be stored. Please try again.");
   }
-  await payload.create({
-    collection: "form-submissions",
-    data: { form: form.id, submissionData: Object.entries(values).map(([field, value]) => ({ field, value })) },
-  });
-  const accept = request.headers.get("accept") || "";
-  if (accept.includes("application/json")) return NextResponse.json({ ok: true });
-  const url = new URL(request.url);
-  url.pathname = "/contact";
-  url.search = "?inquiry=received";
-  return NextResponse.redirect(url, 303);
+  if (wantsJson(request)) return NextResponse.json({ ok: true });
+  return backToForm(request, "received");
 }
 `;
 }
