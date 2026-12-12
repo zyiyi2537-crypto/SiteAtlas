@@ -10,7 +10,7 @@ import { composePagePlan } from "./page-composer.js";
 import { createRetrievalAdapterFromEnvironment } from "./codeatlas.js";
 import { PayloadHttpSandboxBackend, PayloadSandboxAdapter, computePayloadRequestHash } from "./payload-adapter.js";
 import { WorktreePolicy } from "./core.js";
-import { materializePagePlan, applyPageMetadata, applyInquiryFormAction, applyInquiryFormFields } from "./code-generator.js";
+import { materializePagePlan, applyPageMetadata, applyInquiryFormAction, applyInquiryFormFields, inquiryRouteSource, GENERATED_INQUIRY_ROUTE_FILE } from "./code-generator.js";
 import { validateGeneratedCandidate } from "./local-build.js";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -1328,7 +1328,15 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             const original = (await fs.readFile(actualSource)).toString("utf8");
             const filePlan = patchByPath.get(entry.path);
             const patched = filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original;
-            const content = applyInquiryFormFields(applyInquiryFormAction(patched));
+            // The inquiry submit route is a product mechanism, not
+            // agent-owned content (same rationale as the form-field
+            // normalization): regenerate it from the current spec at
+            // execution so a child never inherits a stale route —
+            // the LANFENG correction child carried the pre-fix route
+            // (legacy name field, raw-JSON errors) under a fixed form.
+            const content = entry.path === GENERATED_INQUIRY_ROUTE_FILE
+              ? inquiryRouteSource()
+              : applyInquiryFormFields(applyInquiryFormAction(patched));
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("Repair target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1417,6 +1425,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           const metadataApplied = [];
           const formActionApplied = [];
           const formFieldsApplied = [];
+          const inquiryRouteRefreshed = [];
           for (const entry of source.sourceManifest) {
             const sourcePath = path.resolve(sourceRoot, entry.path);
             const actualSource = await fs.realpath(sourcePath);
@@ -1436,6 +1445,14 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             const withFields = applyInquiryFormFields(content);
             if (withFields !== content) formFieldsApplied.push(entry.path);
             content = withFields;
+            // The inquiry submit route is a product mechanism, not
+            // agent-owned content: regenerate it from the current
+            // spec so a child never inherits a stale route under a
+            // normalized form (LANFENG correction cycle).
+            if (entry.path === GENERATED_INQUIRY_ROUTE_FILE && content !== inquiryRouteSource()) {
+              content = inquiryRouteSource();
+              inquiryRouteRefreshed.push(entry.path);
+            }
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("CodePatch target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1461,6 +1478,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           if (metadataApplied.length) store.event(run.id, "code-patch.metadata-applied", { candidateId: candidate.id, childCandidateId: child.id, files: metadataApplied });
           if (formActionApplied.length) store.event(run.id, "code-patch.form-action-applied", { candidateId: candidate.id, childCandidateId: child.id, files: formActionApplied });
           if (formFieldsApplied.length) store.event(run.id, "code-patch.form-fields-applied", { candidateId: candidate.id, childCandidateId: child.id, files: formFieldsApplied });
+          if (inquiryRouteRefreshed.length) store.event(run.id, "code-patch.inquiry-route-refreshed", { candidateId: candidate.id, childCandidateId: child.id, files: inquiryRouteRefreshed });
           store.event(run.id, "code-patch.executed", execution);
           store.event(run.id, "candidate.code-revision.created", { parentCandidateId: candidate.id, candidateId: child.id, patchHash: patch.codePatchHash, newHead });
           store.persist?.();
