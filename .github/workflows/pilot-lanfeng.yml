@@ -160,8 +160,27 @@ jobs:
             if [ -f pilot/state/worktree-gitdirs.tar.gz ]; then
               tar -xzf pilot/state/worktree-gitdirs.tar.gz -C payload-source/.git
             fi
+            # The gitfile inside each restored worktree records the
+            # absolute admin-dir path of the machine that created the
+            # bundle (operator VM or a previous runner), which does not
+            # exist here, and git cannot even open the worktree to
+            # repair itself ("gitfile does not point to a valid
+            # repository", correction-1 finding). Rewrite both linkage
+            # directions to this runner's locations — the admin dir id
+            # is the basename of the recorded gitdir path — then repair
+            # from the payload-source (main repo) side and verify the
+            # worktree HEAD resolves before anything depends on it.
             find /pilot-worktrees -maxdepth 5 -name .git -type f | while read -r gitfile; do
-              git -C "$(dirname "$gitfile")" worktree repair || true
+              wt="$(dirname "$gitfile")"
+              recorded="$(sed -n 's/^gitdir: //p' "$gitfile" | tr -d '\r')"
+              admin_id="$(basename "$recorded")"
+              admin_dir="$GITHUB_WORKSPACE/payload-source/.git/worktrees/$admin_id"
+              echo "gitdir: $admin_dir" > "$gitfile"
+              if [ -d "$admin_dir" ]; then
+                echo "$gitfile" > "$admin_dir/gitdir"
+              fi
+              git -C payload-source worktree repair "$wt" || true
+              git -C "$wt" rev-parse HEAD
             done
           fi
           ls -la "$RUNNER_TEMP/pilot-run"
