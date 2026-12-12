@@ -399,7 +399,10 @@ test("Review changes_requested creates bounded repair candidates and stops after
     stopIf: ["候选源码发生变化"],
     risk: "medium",
     summary: "请修复首页文案标记",
-    findings: [{ severity: "high", path: sourcePath, message: "页面需要修复", evidence: "Review source" }],
+    findings: [
+      { severity: "high", path: sourcePath, message: "页面需要修复", evidence: "Review source" },
+      { severity: "medium", path: GENERATED_INQUIRY_ROUTE_FILE, message: "询盘路由字段需对齐", evidence: "FIELD_LIMITS" },
+    ],
     questions: [],
   };
   candidate.independentReview = { ...decision, decisionHash: hash(decision) };
@@ -425,7 +428,13 @@ test("Review changes_requested creates bounded repair candidates and stops after
       { path: GENERATED_INQUIRY_ROUTE_FILE, size: Buffer.byteLength(staleRoute), sha256: crypto.createHash("sha256").update(staleRoute).digest("hex") },
     ].sort((left, right) => left.path.localeCompare(right.path))),
     reviewDecisionHash: hash(decision),
-    files: [{ path: sourcePath, operation: "modify", summary: "修复首页标记", findingIndexes: [0], diff }],
+    files: [
+      { path: sourcePath, operation: "modify", summary: "修复首页标记", findingIndexes: [0], diff },
+      // Mechanism-file entry whose diff context does not match the
+      // generated source: execution discards it and regenerates the
+      // route from spec instead of failing on context mismatch.
+      { path: GENERATED_INQUIRY_ROUTE_FILE, operation: "modify", summary: "对齐询盘字段", findingIndexes: [1], diff: `--- a/${GENERATED_INQUIRY_ROUTE_FILE}\n+++ b/${GENERATED_INQUIRY_ROUTE_FILE}\n@@ -1,1 +1,1 @@\n-const FIELD_LIMITS = { name: 120 };\n+const FIELD_LIMITS = {};\n` },
+    ],
     expectedTests: ["npm test"],
     risks: [],
   };
