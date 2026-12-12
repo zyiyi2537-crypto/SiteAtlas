@@ -1859,3 +1859,30 @@ test("Coding accepts the run-root workspace the generate endpoint records for a 
   assert.equal(denied.status, 422);
   assert.equal(denied.body.code, "POLICY_DENIED");
 });
+
+test("Repair finding references: brief carries the index-by-path map and denials name the valid indexes (F-repair-finding-refs)", () => {
+  const repairDecision = {
+    status: "changes_requested",
+    findings: [
+      { severity: "high", path: "src/app/(frontend)/products/page.tsx", message: "Publish specs", evidence: "products.md" },
+      { severity: "high", path: "src/app/(frontend)/contact/page.tsx", message: "Show receipt", evidence: "route redirects" },
+      { severity: "medium", path: "src/app/(frontend)/inquiry/route.ts", message: "Remove name field", evidence: "FIELD_LIMITS" },
+      { severity: "medium", path: "src/app/(frontend)/products/page.tsx", message: "Gap labels", evidence: "filler" },
+    ],
+  };
+  const requirements = describeCodePatchRequirements(["src/app/(frontend)/products/page.tsx"], repairDecision);
+  assert.deepEqual(requirements.findingReferences.indexByPath, {
+    "src/app/(frontend)/products/page.tsx": [0, 3],
+    "src/app/(frontend)/contact/page.tsx": [1],
+    "src/app/(frontend)/inquiry/route.ts": [2],
+  });
+  assert.match(requirements.findingReferences.rule, /OWN path/);
+  const context = { sourceFiles: ["src/app/(frontend)/products/page.tsx"], sourceRefs: [], repairDecision };
+  const diff = "--- a/src/app/(frontend)/products/page.tsx\n+++ b/src/app/(frontend)/products/page.tsx\n@@ -1,1 +1,1 @@\n-old\n+new\n";
+  assert.throws(
+    () => validateCodePatchFileEntry({ path: "src/app/(frontend)/products/page.tsx", operation: "modify", summary: "fix", sourceRefs: [], findingIndexes: [0, 1], diff }, context),
+    /valid here: 0, 3; finding 1 belongs to src\/app\/\(frontend\)\/contact\/page\.tsx/,
+  );
+  const accepted = validateCodePatchFileEntry({ path: "src/app/(frontend)/products/page.tsx", operation: "modify", summary: "fix", sourceRefs: [], findingIndexes: [0, 3], diff }, context);
+  assert.deepEqual(accepted.findingIndexes, [0, 3]);
+});
