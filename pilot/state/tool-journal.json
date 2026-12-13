@@ -75057,5 +75057,1415 @@
       "terminate": true
     },
     "finishedAt": "2026-12-13T04:56:37.616Z"
+  },
+  {
+    "id": "toolrun_f84e00f175be4bc3b6e73b969597a667",
+    "tool": "delegate_review",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:52",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:52:delegate_review:call_5f37d332c21d4bf3b9a826f5a1a06d80",
+    "requestHash": "44b15ea7335b0bc987a3d7550c974ab1d8500713184f7197f4cc162daac2dc79",
+    "requestedScope": {
+      "repository": null,
+      "expectedCommit": null
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:16:37.582Z",
+    "output": {
+      "status": "review_changes_requested",
+      "reviewDecision": {
+        "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+        "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+        "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6",
+        "status": "changes_requested",
+        "risk": "medium",
+        "expectedObservation": "A successful inquiry shows one confirmation message; public submissions have effective server-side or enforced upstream abuse controls.",
+        "whyNow": "The read-only QA checks pass, but source inspection found a duplicate success announcement and no visible abuse control in the public persistence handler.",
+        "summary": "The candidate matches the approved five-page, English-only scope and supplied content constraints; no prices or prohibited certification/testing claims were found. The supplied quality report and rerun both pass. Request changes for the Contact page's duplicate success announcement and for protection of the public inquiry-write endpoint (or evidence that an upstream control covers it).",
+        "findings": [
+          {
+            "severity": "low",
+            "path": "src/app/(frontend)/contact/page.tsx",
+            "message": "The Contact page renders a server-side success message for `inquiry=received` and also includes the shared script that reveals the hidden status region for the same query. A successful submission therefore displays and announces the confirmation twice. Keep a single status mechanism.",
+            "evidence": "ContactPage's `feedback` handles `state === \"received\"`; the form also has `data-sitepilot-inquiry-status`, which the inline script reveals for `received`."
+          },
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/inquiry/route.ts",
+            "message": "This public POST handler persists valid submissions, but the handler contains no visible request throttling or anti-abuse guard. Add an application-level control or provide evidence that an enforced upstream control covers this route before launch.",
+            "evidence": "The handler parses incoming form/JSON requests and calls `payload.create({ collection: \"form-submissions\", ... })` after validation; no rate/abuse control appears in this route."
+          }
+        ],
+        "questions": [],
+        "stopIf": [
+          "Do not treat inquiry success as single-announcement until the Contact page duplication is corrected.",
+          "Do not launch the public submission endpoint without an abuse control in this handler or verified upstream protection."
+        ]
+      }
+    },
+    "finishedAt": "2026-12-13T05:18:16.813Z"
+  },
+  {
+    "id": "toolrun_2197c76cf35744aaad21c92cccc81499",
+    "tool": "inspect_source_package",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:6",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:6:inspect_source_package:call_54831158a7a245a690cdf1da3f1ce439",
+    "requestHash": "893329c82f6cba55485e85e4f25db064f8695af742158d8be38c34b12e9d08e0",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:17:09.497Z",
+    "output": {
+      "sourceId": "candidate:candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6",
+      "fileManifest": [
+        {
+          "path": "SOURCES.md",
+          "size": 442,
+          "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea"
+        },
+        {
+          "path": "src/app/(frontend)/about-us/page.tsx",
+          "size": 4395,
+          "sha256": "6feb8224255f05097cfa79f0c13c4f2fe3b973559ab8132d9ef29833544ecb1d"
+        },
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "size": 5067,
+          "sha256": "ea1395867dcea328e69f363f3f1b4457c5480b80ff8d057e87424b41df6a6537"
+        },
+        {
+          "path": "src/app/(frontend)/factory-quality/page.tsx",
+          "size": 4047,
+          "sha256": "ded4f68780b7d5c1e1c09be32eb9e3796076f0a51b012ffcc1d8b53c3dc36799"
+        },
+        {
+          "path": "src/app/(frontend)/inquiry/route.ts",
+          "size": 5129,
+          "sha256": "77f1ce55503c49b7c122673b983d5d272b238f11b13427de79e288c434338fbf"
+        },
+        {
+          "path": "src/app/(frontend)/layout.tsx",
+          "size": 1362,
+          "sha256": "ed8e6e0153a8f73cf70d9fd67f342c632be6993f29db5db2c64529b240f72a1a"
+        },
+        {
+          "path": "src/app/(frontend)/page.tsx",
+          "size": 4398,
+          "sha256": "f9e9ce3907d9cbe6890cb5a7bac0d45754ed0d7542deb50a7ce7caf621353853"
+        },
+        {
+          "path": "src/app/(frontend)/products/page.tsx",
+          "size": 4823,
+          "sha256": "be055b40e87accc42a29a60aa4ccd3786e1cac182b0d23fb8c4c5169822229ce"
+        },
+        {
+          "path": "src/app/(frontend)/sitepilot-theme.css",
+          "size": 3003,
+          "sha256": "0b119d7c075792ebdbc4e3f622f8b489207678d4837009a32e59c5204cb80824"
+        },
+        {
+          "path": "src/generated/sitepilot-manifest.json",
+          "size": 15390,
+          "sha256": "629f1b3cc19696fe6c17ae6dddbd973fb00da011fa9cf45791411482ba15ca14"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx",
+          "size": 1163,
+          "sha256": "0131f04a4a104ad8599ca4481eb8a8be54aaeadaa5faa15831ac6689527987ea"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx",
+          "size": 5788,
+          "sha256": "c704a554e2fd65d4accb58192dc2348e1bf586c11786d59083eab284841b9b81"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx",
+          "size": 592,
+          "sha256": "2bf6439c4559e4b4468d4992c8d78b51ed0e214f0a00124cc19c83a89bcc96be"
+        }
+      ],
+      "files": [],
+      "readOnly": true
+    },
+    "finishedAt": "2026-12-13T05:17:09.671Z"
+  },
+  {
+    "id": "toolrun_34548dd82e114c099bb2af57ec21379a",
+    "tool": "inspect_source_package",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:6",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:6:inspect_source_package:call_dc62e10552354f1082dc2369b110792b",
+    "requestHash": "6646655d957863bed0a745da675d8899acaba47bc750c759cfb8e69b20236b4e",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:17:32.367Z",
+    "output": {
+      "sourceId": "candidate:candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6",
+      "fileManifest": [
+        {
+          "path": "SOURCES.md",
+          "size": 442,
+          "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea"
+        },
+        {
+          "path": "src/app/(frontend)/about-us/page.tsx",
+          "size": 4395,
+          "sha256": "6feb8224255f05097cfa79f0c13c4f2fe3b973559ab8132d9ef29833544ecb1d"
+        },
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "size": 5067,
+          "sha256": "ea1395867dcea328e69f363f3f1b4457c5480b80ff8d057e87424b41df6a6537"
+        },
+        {
+          "path": "src/app/(frontend)/factory-quality/page.tsx",
+          "size": 4047,
+          "sha256": "ded4f68780b7d5c1e1c09be32eb9e3796076f0a51b012ffcc1d8b53c3dc36799"
+        },
+        {
+          "path": "src/app/(frontend)/inquiry/route.ts",
+          "size": 5129,
+          "sha256": "77f1ce55503c49b7c122673b983d5d272b238f11b13427de79e288c434338fbf"
+        },
+        {
+          "path": "src/app/(frontend)/layout.tsx",
+          "size": 1362,
+          "sha256": "ed8e6e0153a8f73cf70d9fd67f342c632be6993f29db5db2c64529b240f72a1a"
+        },
+        {
+          "path": "src/app/(frontend)/page.tsx",
+          "size": 4398,
+          "sha256": "f9e9ce3907d9cbe6890cb5a7bac0d45754ed0d7542deb50a7ce7caf621353853"
+        },
+        {
+          "path": "src/app/(frontend)/products/page.tsx",
+          "size": 4823,
+          "sha256": "be055b40e87accc42a29a60aa4ccd3786e1cac182b0d23fb8c4c5169822229ce"
+        },
+        {
+          "path": "src/app/(frontend)/sitepilot-theme.css",
+          "size": 3003,
+          "sha256": "0b119d7c075792ebdbc4e3f622f8b489207678d4837009a32e59c5204cb80824"
+        },
+        {
+          "path": "src/generated/sitepilot-manifest.json",
+          "size": 15390,
+          "sha256": "629f1b3cc19696fe6c17ae6dddbd973fb00da011fa9cf45791411482ba15ca14"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx",
+          "size": 1163,
+          "sha256": "0131f04a4a104ad8599ca4481eb8a8be54aaeadaa5faa15831ac6689527987ea"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx",
+          "size": 5788,
+          "sha256": "c704a554e2fd65d4accb58192dc2348e1bf586c11786d59083eab284841b9b81"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx",
+          "size": 592,
+          "sha256": "2bf6439c4559e4b4468d4992c8d78b51ed0e214f0a00124cc19c83a89bcc96be"
+        }
+      ],
+      "files": [
+        {
+          "path": "SOURCES.md",
+          "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea",
+          "content": "- payloadcms-payload 31ba7ee8271998ad7aa8963111764cbacf37b157 templates/website/src/heros/RenderHero.tsx (CodeAtlas evidence; review required)\n- payloadcms-payload 31ba7ee8271998ad7aa8963111764cbacf37b157 templates/website/src/blocks/Content/Component.tsx (CodeAtlas evidence; review required)\n- payloadcms-payload 31ba7ee8271998ad7aa8963111764cbacf37b157 templates/website/src/blocks/Form/Component.tsx (CodeAtlas evidence; review required)\n"
+        },
+        {
+          "path": "src/app/(frontend)/about-us/page.tsx",
+          "sha256": "6feb8224255f05097cfa79f0c13c4f2fe3b973559ab8132d9ef29833544ecb1d",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e\nexport const metadata = {\"title\":\"About LANFENG OUTDOORS | Camping Gear Exporter\",\"description\":\"LANFENG OUTDOORS exports outdoor camping gear, including folding camping chairs, aluminum roll-top tables, and camping lanterns.\"};\nexport default function AboutUsPage() {\n  return (\n    <main className=\"sp-main\" data-sitepilot-page=\"about-us\">\n<section className=\"sp-hero\" data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><h1 className=\"sp-hero-title\" id=\"sitepilot-hero-title\">About LANFENG OUTDOORS</h1><p data-copy=\"hero\">宁波岚峰户外用品有限公司 (LANFENG OUTDOORS) is focused on North American and European outdoor-goods importers and retail-chain buyers.</p><a className=\"sp-button\" href=\"#contact\">Send an inquiry</a></section>\n<section className=\"sp-section\" data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">About Us</h2><div className=\"sp-grid\" data-grid=\"products\"><article className=\"sp-card\"><h3>Company overview</h3><p>宁波岚峰户外用品有限公司 operates under the LANFENG OUTDOORS brand and exports outdoor camping gear. Its target market is North American and European outdoor-goods importers and retail-chain buyers.</p></article></div></section>\n<section className=\"sp-section\" data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Company details</h2><ul className=\"sp-spec-list\"><li data-proof=\"pending\">Company history: Pending.</li><li data-proof=\"pending\">Founding year: Pending.</li></ul></section>\n<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n    </main>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "sha256": "ea1395867dcea328e69f363f3f1b4457c5480b80ff8d057e87424b41df6a6537",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e\nexport const metadata = {\"title\":\"Contact LANFENG OUTDOORS | Product Inquiries\",\"description\":\"Send LANFENG OUTDOORS an inquiry about folding camping chairs, aluminum roll-top tables, or camping lanterns.\"};\ntype ContactSearchParams = Record<string, string | string[] | undefined>;\ntype ContactPageProps = { searchParams?: Promise<ContactSearchParams> | ContactSearchParams };\nexport default async function ContactPage({ searchParams }: ContactPageProps) {\n  const params = await searchParams;\n  const state = Array.isArray(params?.inquiry) ? params.inquiry[0] : params?.inquiry;\n  const feedback = state === \"received\" ? \"Thank you. Your inquiry has been received.\" : state === \"invalid\" ? \"Please review the required email and message, then correct and resubmit the form.\" : state === \"failed\" ? \"We could not save your inquiry. Please try again.\" : null;\n  return (\n    <main className=\"sp-main\" data-sitepilot-page=\"contact\">\n<section className=\"sp-hero\" data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><h1 className=\"sp-hero-title\" id=\"sitepilot-hero-title\">Send an Inquiry to LANFENG OUTDOORS</h1><p data-copy=\"hero\">Use the inquiry form to ask about folding camping chairs, aluminum roll-top tables, or camping lanterns.</p><a className=\"sp-button\" href=\"#contact\">Send an inquiry</a></section>\n<section className=\"sp-section\" data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Product Inquiries</h2><div className=\"sp-grid\" data-grid=\"products\"><article className=\"sp-card\"><h3>Folding camping chairs, aluminum roll-top tables, and camping lanterns</h3><p>Use the inquiry form to ask about folding camping chairs, aluminum roll-top tables, or camping lanterns.</p></article></div></section>\n<section className=\"sp-section\" data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Product Inquiries</h2><ul className=\"sp-spec-list\"><li data-proof=\"pending\">Use the inquiry form to ask about folding camping chairs, aluminum roll-top tables, or camping lanterns.</li></ul></section>\n<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2>{feedback && <p className=\"sp-form-feedback\" role={state === \"received\" ? \"status\" : \"alert\"} aria-live=\"polite\">{feedback}</p>}<form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n    </main>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/factory-quality/page.tsx",
+          "sha256": "ded4f68780b7d5c1e1c09be32eb9e3796076f0a51b012ffcc1d8b53c3dc36799",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e\nexport const metadata = {\"title\":\"Factory & Quality | LANFENG OUTDOORS\",\"description\":\"LANFENG OUTDOORS is an exporter of outdoor camping gear.\"};\nexport default function FactoryQualityPage() {\n  return (\n    <main className=\"sp-main\" data-sitepilot-page=\"factory-quality\">\n<section className=\"sp-hero\" data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><h1 className=\"sp-hero-title\" id=\"sitepilot-hero-title\">Factory & Quality</h1><p data-copy=\"hero\">Factory and quality information: Pending.</p><a className=\"sp-button\" href=\"#contact\">Send an inquiry</a></section>\n<section className=\"sp-section\" data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Factory & Quality</h2><div className=\"sp-grid\" data-grid=\"products\"><article className=\"sp-card\"><h3>Factory information</h3><p>Factory scale, production capacity and factory photos: Pending.</p></article></div></section>\n<section className=\"sp-section\" data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Factory & Quality</h2><ul className=\"sp-spec-list\"><li data-proof=\"pending\">Quality-control process details: Pending.</li></ul></section>\n<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n    </main>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/inquiry/route.ts",
+          "sha256": "77f1ce55503c49b7c122673b983d5d272b238f11b13427de79e288c434338fbf",
+          "content": "// Generated by SitePilot: the inquiry form submit path. Submissions\n// are stored in this site's Payload form-submissions collection.\nimport { NextResponse } from \"next/server\";\nimport config from \"@payload-config\";\nimport { getPayload } from \"payload\";\n\nexport const dynamic = \"force-dynamic\";\n\nconst FORM_TITLE = \"Website Inquiry\";\nconst FIELD_LIMITS = {\"companyName\":200,\"contactPerson\":120,\"email\":200,\"countryRegion\":120,\"productLine\":200,\"message\":4000,\"consent\":10};\nconst FORM_FIELDS = [\n  {\n    \"blockType\": \"text\",\n    \"name\": \"companyName\",\n    \"label\": \"Company\",\n    \"required\": false,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"text\",\n    \"name\": \"contactPerson\",\n    \"label\": \"Contact person\",\n    \"required\": false,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"email\",\n    \"name\": \"email\",\n    \"label\": \"Email\",\n    \"required\": true,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"text\",\n    \"name\": \"countryRegion\",\n    \"label\": \"Country / region\",\n    \"required\": false,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"text\",\n    \"name\": \"productLine\",\n    \"label\": \"Product line\",\n    \"required\": false,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"textarea\",\n    \"name\": \"message\",\n    \"label\": \"Message\",\n    \"required\": true,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"checkbox\",\n    \"name\": \"consent\",\n    \"label\": \"I agree that my details may be used to respond to my inquiry.\",\n    \"required\": true,\n    \"width\": 100\n  }\n];\n\nfunction bounded(value, max) {\n  return typeof value === \"string\" ? value.trim().slice(0, max) : \"\";\n}\n\nasync function readSubmission(request) {\n  const type = request.headers.get(\"content-type\") || \"\";\n  if (type.includes(\"application/json\")) return await request.json();\n  const form = await request.formData();\n  return Object.fromEntries(form.entries());\n}\n\nfunction wantsJson(request) {\n  return (request.headers.get(\"accept\") || \"\").includes(\"application/json\");\n}\n\n// Browser submissions return to the page the form was submitted from\n// (same-origin referer pathname only; /contact as the fallback),\n// carrying the outcome in ?inquiry= for the form's status region.\nfunction backToForm(request, state) {\n  const url = new URL(request.url);\n  let pathname = \"/contact\";\n  try {\n    const referer = new URL(request.headers.get(\"referer\") || \"\");\n    if (referer.origin === url.origin) pathname = referer.pathname;\n  } catch { /* no usable referer: keep the fallback */ }\n  url.pathname = pathname;\n  url.search = \"?inquiry=\" + state;\n  return NextResponse.redirect(url, 303);\n}\n\nfunction fail(request, status, error) {\n  if (wantsJson(request)) return NextResponse.json({ ok: false, error }, { status });\n  return backToForm(request, \"error\");\n}\n\nexport async function POST(request) {\n  let raw;\n  try {\n    raw = await readSubmission(request);\n  } catch {\n    return fail(request, 400, \"Submission could not be read.\");\n  }\n  const values = {};\n  for (const [field, max] of Object.entries(FIELD_LIMITS)) {\n    const value = bounded(raw?.[field], max);\n    if (value) values[field] = value;\n  }\n  const consentGiven = raw?.consent === true || [\"yes\", \"on\", \"true\"].includes(String(raw?.consent || \"\").trim().toLowerCase());\n  if (consentGiven) values.consent = \"yes\"; else delete values.consent;\n  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(values.email || \"\") || !values.message || !consentGiven) {\n    return fail(request, 400, \"A valid email address, a message and consent are required.\");\n  }\n  try {\n    const payload = await getPayload({ config });\n    const found = await payload.find({ collection: \"forms\", where: { title: { equals: FORM_TITLE } }, limit: 1, depth: 0 });\n    let form = found.docs[0];\n    if (!form) {\n      form = await payload.create({\n        collection: \"forms\",\n        data: {\n          title: FORM_TITLE,\n          fields: FORM_FIELDS,\n          submitButtonLabel: \"Send inquiry\",\n          confirmationType: \"message\",\n          confirmationMessage: {\n            root: {\n              type: \"root\",\n              children: [{ type: \"paragraph\", children: [{ type: \"text\", text: \"Thank you. Your inquiry has been received.\", detail: 0, format: 0, mode: \"normal\", style: \"\", version: 1 }], direction: \"ltr\", format: \"\", indent: 0, version: 1 }],\n              direction: \"ltr\",\n              format: \"\",\n              indent: 0,\n              version: 1,\n            },\n          },\n        },\n      });\n    } else {\n      const existing = (form.fields || []).map((field) => field.name).sort();\n      const decided = FORM_FIELDS.map((field) => field.name).sort();\n      if (JSON.stringify(existing) !== JSON.stringify(decided)) {\n        form = await payload.update({ collection: \"forms\", id: form.id, data: { fields: FORM_FIELDS } });\n      }\n    }\n    await payload.create({\n      collection: \"form-submissions\",\n      data: { form: form.id, submissionData: Object.entries(values).map(([field, value]) => ({ field, value })) },\n    });\n  } catch {\n    return fail(request, 500, \"Your inquiry could not be stored. Please try again.\");\n  }\n  if (wantsJson(request)) return NextResponse.json({ ok: true });\n  return backToForm(request, \"received\");\n}\n"
+        }
+      ],
+      "readOnly": true
+    },
+    "finishedAt": "2026-12-13T05:17:32.515Z"
+  },
+  {
+    "id": "toolrun_4e0a98b2a88b498f8814036c17d3b6d3",
+    "tool": "inspect_source_package",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:6",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:6:inspect_source_package:call_0c1fa04fd3614f288f37a1830070c8df",
+    "requestHash": "afccdc502705cf53092a0c4688922115bbe7a2ed47f1ab256541930d27dedbee",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:17:32.847Z",
+    "output": {
+      "sourceId": "candidate:candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6",
+      "fileManifest": [
+        {
+          "path": "SOURCES.md",
+          "size": 442,
+          "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea"
+        },
+        {
+          "path": "src/app/(frontend)/about-us/page.tsx",
+          "size": 4395,
+          "sha256": "6feb8224255f05097cfa79f0c13c4f2fe3b973559ab8132d9ef29833544ecb1d"
+        },
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "size": 5067,
+          "sha256": "ea1395867dcea328e69f363f3f1b4457c5480b80ff8d057e87424b41df6a6537"
+        },
+        {
+          "path": "src/app/(frontend)/factory-quality/page.tsx",
+          "size": 4047,
+          "sha256": "ded4f68780b7d5c1e1c09be32eb9e3796076f0a51b012ffcc1d8b53c3dc36799"
+        },
+        {
+          "path": "src/app/(frontend)/inquiry/route.ts",
+          "size": 5129,
+          "sha256": "77f1ce55503c49b7c122673b983d5d272b238f11b13427de79e288c434338fbf"
+        },
+        {
+          "path": "src/app/(frontend)/layout.tsx",
+          "size": 1362,
+          "sha256": "ed8e6e0153a8f73cf70d9fd67f342c632be6993f29db5db2c64529b240f72a1a"
+        },
+        {
+          "path": "src/app/(frontend)/page.tsx",
+          "size": 4398,
+          "sha256": "f9e9ce3907d9cbe6890cb5a7bac0d45754ed0d7542deb50a7ce7caf621353853"
+        },
+        {
+          "path": "src/app/(frontend)/products/page.tsx",
+          "size": 4823,
+          "sha256": "be055b40e87accc42a29a60aa4ccd3786e1cac182b0d23fb8c4c5169822229ce"
+        },
+        {
+          "path": "src/app/(frontend)/sitepilot-theme.css",
+          "size": 3003,
+          "sha256": "0b119d7c075792ebdbc4e3f622f8b489207678d4837009a32e59c5204cb80824"
+        },
+        {
+          "path": "src/generated/sitepilot-manifest.json",
+          "size": 15390,
+          "sha256": "629f1b3cc19696fe6c17ae6dddbd973fb00da011fa9cf45791411482ba15ca14"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx",
+          "size": 1163,
+          "sha256": "0131f04a4a104ad8599ca4481eb8a8be54aaeadaa5faa15831ac6689527987ea"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx",
+          "size": 5788,
+          "sha256": "c704a554e2fd65d4accb58192dc2348e1bf586c11786d59083eab284841b9b81"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx",
+          "size": 592,
+          "sha256": "2bf6439c4559e4b4468d4992c8d78b51ed0e214f0a00124cc19c83a89bcc96be"
+        }
+      ],
+      "files": [
+        {
+          "path": "src/app/(frontend)/layout.tsx",
+          "sha256": "ed8e6e0153a8f73cf70d9fd67f342c632be6993f29db5db2c64529b240f72a1a",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e\nimport type { ReactNode } from \"react\";\nimport \"./sitepilot-theme.css\";\nexport const metadata = { title: \"LANFENG OUTDOORS\" };\nexport default function SitePilotSiteLayout({ children }: { children: ReactNode }) {\n  return (\n    <html lang=\"en\">\n      <body>\n        <header className=\"sp-header\">\n          <a className=\"sp-wordmark\" data-sitepilot-wordmark=\"true\" href=\"/\">{\"LANFENG OUTDOORS\"}</a>\n          <nav className=\"sp-nav\" aria-label=\"Primary\">\n            <a href=\"/\">{\"Home\"}</a>\n            <a href=\"/about-us\">{\"About Us\"}</a>\n            <a href=\"/products\">{\"Products\"}</a>\n            <a href=\"/factory-quality\">{\"Factory & Quality\"}</a>\n            <a href=\"/contact\">{\"Contact\"}</a>\n          </nav>\n        </header>\n        {children}\n        <footer className=\"sp-footer\">\n          <span className=\"sp-footer-name\">{\"LANFENG OUTDOORS\"}</span>\n          <nav className=\"sp-nav\" aria-label=\"Footer\">\n            <a href=\"/\">{\"Home\"}</a>\n            <a href=\"/about-us\">{\"About Us\"}</a>\n            <a href=\"/products\">{\"Products\"}</a>\n            <a href=\"/factory-quality\">{\"Factory & Quality\"}</a>\n            <a href=\"/contact\">{\"Contact\"}</a>\n          </nav>\n        </footer>\n      </body>\n    </html>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/page.tsx",
+          "sha256": "f9e9ce3907d9cbe6890cb5a7bac0d45754ed0d7542deb50a7ce7caf621353853",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e\nexport const metadata = {\"title\":\"Outdoor Camping Gear | LANFENG OUTDOORS\",\"description\":\"LANFENG OUTDOORS exports folding camping chairs, aluminum roll-top tables, and camping lanterns. Send an inquiry.\"};\nexport default function HomePage() {\n  return (\n    <main className=\"sp-main\" data-sitepilot-page=\"home\">\n<section className=\"sp-hero\" data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><h1 className=\"sp-hero-title\" id=\"sitepilot-hero-title\">Outdoor Camping Gear for Importers and Retail Buyers</h1><p data-copy=\"hero\">LANFENG OUTDOORS exports outdoor camping gear, including folding camping chairs, aluminum roll-top tables, and camping lanterns.</p><a className=\"sp-button\" href=\"#contact\">Send an inquiry</a></section>\n<section className=\"sp-section\" data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Products</h2><div className=\"sp-grid\" data-grid=\"products\"><article className=\"sp-card\"><h3>Folding camping chairs, aluminum roll-top tables, and camping lanterns</h3><p>LANFENG OUTDOORS exports outdoor camping gear, including folding camping chairs, aluminum roll-top tables, and camping lanterns.</p></article></div></section>\n<section className=\"sp-section\" data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Product range</h2><ul className=\"sp-spec-list\"><li data-proof=\"pending\">LANFENG OUTDOORS exports outdoor camping gear, including folding camping chairs, aluminum roll-top tables, and camping lanterns.</li></ul></section>\n<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n    </main>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/products/page.tsx",
+          "sha256": "be055b40e87accc42a29a60aa4ccd3786e1cac182b0d23fb8c4c5169822229ce",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e\nexport const metadata = {\"title\":\"Camping Chairs, Tables & Lanterns | LANFENG OUTDOORS\",\"description\":\"Explore folding camping chairs, aluminum roll-top tables, and camping lanterns from LANFENG OUTDOORS. Send a product inquiry.\"};\nexport default function ProductsPage() {\n  return (\n    <main className=\"sp-main\" data-sitepilot-page=\"products\">\n<section className=\"sp-hero\" data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><h1 className=\"sp-hero-title\" id=\"sitepilot-hero-title\">Camping Chairs, Tables, and Lanterns</h1><p data-copy=\"hero\">Explore folding camping chairs, aluminum roll-top tables, and camping lanterns from LANFENG OUTDOORS.</p><a className=\"sp-button\" href=\"#contact\">Send an inquiry</a></section>\n<section className=\"sp-section\" data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Products</h2><div className=\"sp-grid\" data-grid=\"products\"><article className=\"sp-card\"><div className=\"sp-image-placeholder\" role=\"img\" aria-label=\"Product image pending\">Product image: Pending</div><h3>Folding camping chair</h3><p className=\"sp-spec-list\">Aviation aluminum frame; load capacity: 150 kg; compact packed size.</p></article><article className=\"sp-card\"><div className=\"sp-image-placeholder\" role=\"img\" aria-label=\"Product image pending\">Product image: Pending</div><h3>Aluminum roll-top camp table</h3><p className=\"sp-spec-list\">Anodized aluminum surface; tool-free assembly.</p></article><article className=\"sp-card\"><div className=\"sp-image-placeholder\" role=\"img\" aria-label=\"Product image pending\">Product image: Pending</div><h3>Camping lantern</h3><p className=\"sp-spec-list\">Type-C fast charging; IPX5; three brightness levels.</p></article></div></section>\n<section className=\"sp-section\" data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Product information</h2><p data-proof=\"pending\">Additional product information: Pending.</p></section>\n<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n    </main>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/sitepilot-theme.css",
+          "sha256": "0b119d7c075792ebdbc4e3f622f8b489207678d4837009a32e59c5204cb80824",
+          "content": "/* Generated by SitePilot from the approved design tokens. */\n:root {\n  --sp-primary: #14532d;\n  --sp-surface: #faf5eb;\n  --sp-text: #1c2a21;\n  --sp-section: 64px;\n  --sp-unit: 4px;\n  --sp-font-body: system-ui;\n  --sp-font-heading: system-ui;\n}\n* { box-sizing: border-box; }\nbody { margin: 0; background: var(--sp-surface); color: var(--sp-text); font-family: var(--sp-font-body); line-height: 1.6; }\nh1, h2, h3 { font-family: var(--sp-font-heading); line-height: 1.25; }\na { color: var(--sp-primary); }\n.sp-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: calc(var(--sp-unit) * 4); padding: calc(var(--sp-unit) * 4) calc(var(--sp-unit) * 6); background: var(--sp-primary); color: var(--sp-surface); }\n.sp-header a { color: var(--sp-surface); text-decoration: none; }\n.sp-wordmark { font-family: var(--sp-font-heading); font-size: 1.25rem; font-weight: 700; letter-spacing: 0.02em; }\n.sp-nav { display: flex; flex-wrap: wrap; gap: calc(var(--sp-unit) * 5); }\n.sp-nav a { font-weight: 600; }\n.sp-nav a:hover { text-decoration: underline; }\n.sp-main { max-width: 72rem; margin: 0 auto; padding: 0 calc(var(--sp-unit) * 6); }\n.sp-section { padding: var(--sp-section) 0 0; }\n.sp-hero { padding: var(--sp-section) 0 0; }\n.sp-hero-title { font-size: 2.25rem; margin: 0 0 calc(var(--sp-unit) * 4); }\n.sp-hero p { max-width: 44rem; }\n.sp-button { display: inline-block; margin-top: calc(var(--sp-unit) * 4); padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 6); background: var(--sp-primary); color: var(--sp-surface); border-radius: calc(var(--sp-unit) * 1); text-decoration: none; font-weight: 600; }\n.sp-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: calc(var(--sp-unit) * 5); }\n.sp-card { border: 1px solid var(--sp-primary); border-radius: calc(var(--sp-unit) * 2); padding: calc(var(--sp-unit) * 5); background: var(--sp-surface); }\n.sp-spec-list { padding-left: 1.25rem; }\n.sp-form { display: grid; gap: calc(var(--sp-unit) * 4); max-width: 36rem; }\n.sp-form label { display: grid; gap: calc(var(--sp-unit) * 1); font-weight: 600; }\n.sp-form input, .sp-form textarea, .sp-form select { font: inherit; padding: calc(var(--sp-unit) * 2); border: 1px solid var(--sp-text); border-radius: calc(var(--sp-unit) * 1); background: var(--sp-surface); color: var(--sp-text); }\n.sp-form button { justify-self: start; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 6); background: var(--sp-primary); color: var(--sp-surface); border: 0; border-radius: calc(var(--sp-unit) * 1); font-weight: 600; cursor: pointer; }\n.sp-footer { margin-top: var(--sp-section); padding: calc(var(--sp-unit) * 6); background: var(--sp-primary); color: var(--sp-surface); display: flex; flex-wrap: wrap; gap: calc(var(--sp-unit) * 4); align-items: center; justify-content: space-between; }\n.sp-footer a { color: var(--sp-surface); text-decoration: none; }\n.sp-footer-name { font-family: var(--sp-font-heading); font-weight: 700; }\n"
+        },
+        {
+          "path": "src/generated/sitepilot-manifest.json",
+          "sha256": "629f1b3cc19696fe6c17ae6dddbd973fb00da011fa9cf45791411482ba15ca14",
+          "content": "{\n  \"planVersion\": \"page-plan-v1\",\n  \"projectId\": \"project_1bc481d1e62c4124a622de55f546d44c\",\n  \"runId\": \"run_1da27964d25a4c7d88a32e375e45c731\",\n  \"sourceManifestHash\": \"e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e\",\n  \"siteIdentity\": {\n    \"wordmark\": \"LANFENG OUTDOORS\",\n    \"lang\": \"en\",\n    \"nav\": [\n      {\n        \"page\": \"home\",\n        \"route\": \"/\",\n        \"label\": \"Home\"\n      },\n      {\n        \"page\": \"about-us\",\n        \"route\": \"/about-us\",\n        \"label\": \"About Us\"\n      },\n      {\n        \"page\": \"products\",\n        \"route\": \"/products\",\n        \"label\": \"Products\"\n      },\n      {\n        \"page\": \"factory-quality\",\n        \"route\": \"/factory-quality\",\n        \"label\": \"Factory & Quality\"\n      },\n      {\n        \"page\": \"contact\",\n        \"route\": \"/contact\",\n        \"label\": \"Contact\"\n      }\n    ]\n  },\n  \"theme\": {\n    \"color\": {\n      \"primary\": \"#14532d\",\n      \"surface\": \"#faf5eb\",\n      \"text\": \"#1c2a21\"\n    },\n    \"spacing\": {\n      \"unit\": 4,\n      \"section\": 64\n    },\n    \"typography\": {\n      \"body\": \"system-ui\",\n      \"heading\": \"system-ui\"\n    }\n  },\n  \"routes\": [\n    {\n      \"page\": \"home\",\n      \"displayName\": \"Home\",\n      \"route\": \"/\",\n      \"file\": \"src/app/(frontend)/page.tsx\",\n      \"components\": [\n        {\n          \"name\": \"Hero\",\n          \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/heros/RenderHero.tsx\"\n          }\n        },\n        {\n          \"name\": \"ProductGrid\",\n          \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"TechnicalProof\",\n          \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"ContactForm\",\n          \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Form/Component.tsx\"\n          }\n        }\n      ]\n    },\n    {\n      \"page\": \"about-us\",\n      \"displayName\": \"About Us\",\n      \"route\": \"/about-us\",\n      \"file\": \"src/app/(frontend)/about-us/page.tsx\",\n      \"components\": [\n        {\n          \"name\": \"Hero\",\n          \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/heros/RenderHero.tsx\"\n          }\n        },\n        {\n          \"name\": \"ProductGrid\",\n          \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"TechnicalProof\",\n          \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"ContactForm\",\n          \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Form/Component.tsx\"\n          }\n        }\n      ]\n    },\n    {\n      \"page\": \"products\",\n      \"displayName\": \"Products\",\n      \"route\": \"/products\",\n      \"file\": \"src/app/(frontend)/products/page.tsx\",\n      \"components\": [\n        {\n          \"name\": \"Hero\",\n          \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/heros/RenderHero.tsx\"\n          }\n        },\n        {\n          \"name\": \"ProductGrid\",\n          \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"TechnicalProof\",\n          \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"ContactForm\",\n          \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Form/Component.tsx\"\n          }\n        }\n      ]\n    },\n    {\n      \"page\": \"factory-quality\",\n      \"displayName\": \"Factory & Quality\",\n      \"route\": \"/factory-quality\",\n      \"file\": \"src/app/(frontend)/factory-quality/page.tsx\",\n      \"components\": [\n        {\n          \"name\": \"Hero\",\n          \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/heros/RenderHero.tsx\"\n          }\n        },\n        {\n          \"name\": \"ProductGrid\",\n          \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"TechnicalProof\",\n          \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"ContactForm\",\n          \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Form/Component.tsx\"\n          }\n        }\n      ]\n    },\n    {\n      \"page\": \"contact\",\n      \"displayName\": \"Contact\",\n      \"route\": \"/contact\",\n      \"file\": \"src/app/(frontend)/contact/page.tsx\",\n      \"components\": [\n        {\n          \"name\": \"Hero\",\n          \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/heros/RenderHero.tsx\"\n          }\n        },\n        {\n          \"name\": \"ProductGrid\",\n          \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"TechnicalProof\",\n          \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Content/Component.tsx\"\n          }\n        },\n        {\n          \"name\": \"ContactForm\",\n          \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n          \"source\": {\n            \"repository\": \"payloadcms-payload\",\n            \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n            \"path\": \"templates/website/src/blocks/Form/Component.tsx\"\n          }\n        }\n      ]\n    }\n  ],\n  \"sources\": [\n    {\n      \"repository\": \"payloadcms-payload\",\n      \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n      \"path\": \"templates/website/src/heros/RenderHero.tsx\",\n      \"file\": \"src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx\"\n    },\n    {\n      \"repository\": \"payloadcms-payload\",\n      \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n      \"path\": \"templates/website/src/blocks/Content/Component.tsx\",\n      \"file\": \"src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx\"\n    },\n    {\n      \"repository\": \"payloadcms-payload\",\n      \"commit\": \"31ba7ee8271998ad7aa8963111764cbacf37b157\",\n      \"path\": \"templates/website/src/blocks/Form/Component.tsx\",\n      \"file\": \"src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx\"\n    }\n  ],\n  \"design\": {\n    \"id\": \"design_f649b12e42b64967bb308da74efe1118\",\n    \"designHash\": \"839e29bbe9bf40e0a4bc0f348056bc02152317bff2742460e2bf5ef6c54e80c9\",\n    \"parentId\": \"design_b3fb83f42db04c598dc58cd46aeea725\",\n    \"designTokens\": {\n      \"color\": {\n        \"primary\": \"#14532d\",\n        \"surface\": \"#faf5eb\",\n        \"text\": \"#1c2a21\"\n      },\n      \"spacing\": {\n        \"unit\": 4,\n        \"section\": 64\n      },\n      \"typography\": {\n        \"body\": \"system-ui\",\n        \"heading\": \"system-ui\"\n      }\n    },\n    \"siteName\": \"LANFENG OUTDOORS\",\n    \"pageTree\": [\n      {\n        \"page\": \"home\",\n        \"route\": \"/\",\n        \"components\": [\n          {\n            \"instanceId\": \"home:block_afc757d82e9d4aacabbad147a85aae64:0\",\n            \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n            \"name\": \"Hero\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"home:block_48c53aad694745939e511827f376b776:1\",\n            \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n            \"name\": \"ProductGrid\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"home:block_c3c56ca441e646c6becc8322c9de5e53:2\",\n            \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n            \"name\": \"TechnicalProof\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"home:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3\",\n            \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n            \"name\": \"ContactForm\",\n            \"props\": {}\n          }\n        ]\n      },\n      {\n        \"page\": \"about-us\",\n        \"route\": \"/about-us\",\n        \"components\": [\n          {\n            \"instanceId\": \"about-us:block_afc757d82e9d4aacabbad147a85aae64:0\",\n            \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n            \"name\": \"Hero\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"about-us:block_48c53aad694745939e511827f376b776:1\",\n            \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n            \"name\": \"ProductGrid\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"about-us:block_c3c56ca441e646c6becc8322c9de5e53:2\",\n            \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n            \"name\": \"TechnicalProof\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"about-us:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3\",\n            \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n            \"name\": \"ContactForm\",\n            \"props\": {}\n          }\n        ]\n      },\n      {\n        \"page\": \"products\",\n        \"route\": \"/products\",\n        \"components\": [\n          {\n            \"instanceId\": \"products:block_afc757d82e9d4aacabbad147a85aae64:0\",\n            \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n            \"name\": \"Hero\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"products:block_48c53aad694745939e511827f376b776:1\",\n            \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n            \"name\": \"ProductGrid\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"products:block_c3c56ca441e646c6becc8322c9de5e53:2\",\n            \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n            \"name\": \"TechnicalProof\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"products:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3\",\n            \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n            \"name\": \"ContactForm\",\n            \"props\": {}\n          }\n        ]\n      },\n      {\n        \"page\": \"factory-quality\",\n        \"route\": \"/factory-quality\",\n        \"components\": [\n          {\n            \"instanceId\": \"factory-quality:block_afc757d82e9d4aacabbad147a85aae64:0\",\n            \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n            \"name\": \"Hero\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"factory-quality:block_48c53aad694745939e511827f376b776:1\",\n            \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n            \"name\": \"ProductGrid\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"factory-quality:block_c3c56ca441e646c6becc8322c9de5e53:2\",\n            \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n            \"name\": \"TechnicalProof\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"factory-quality:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3\",\n            \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n            \"name\": \"ContactForm\",\n            \"props\": {}\n          }\n        ]\n      },\n      {\n        \"page\": \"contact\",\n        \"route\": \"/contact\",\n        \"components\": [\n          {\n            \"instanceId\": \"contact:block_afc757d82e9d4aacabbad147a85aae64:0\",\n            \"registryId\": \"block_afc757d82e9d4aacabbad147a85aae64\",\n            \"name\": \"Hero\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"contact:block_48c53aad694745939e511827f376b776:1\",\n            \"registryId\": \"block_48c53aad694745939e511827f376b776\",\n            \"name\": \"ProductGrid\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"contact:block_c3c56ca441e646c6becc8322c9de5e53:2\",\n            \"registryId\": \"block_c3c56ca441e646c6becc8322c9de5e53\",\n            \"name\": \"TechnicalProof\",\n            \"props\": {}\n          },\n          {\n            \"instanceId\": \"contact:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3\",\n            \"registryId\": \"block_d6a2de0fd5af4b5cbaf8c8869435ea52\",\n            \"name\": \"ContactForm\",\n            \"props\": {}\n          }\n        ]\n      }\n    ]\n  }\n}\n"
+        }
+      ],
+      "readOnly": true
+    },
+    "finishedAt": "2026-12-13T05:17:32.994Z"
+  },
+  {
+    "id": "toolrun_3cd7a35e5fcf4421bc4c5b0be770b6a9",
+    "tool": "inspect_source_package",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:6",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:6:inspect_source_package:call_2a1f3282c1e545c899f45e61e9e4484f",
+    "requestHash": "e9d1ae6b641463107e42122cbfc3d35da5ba7b4b115baf54a253d3b16727a083",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:17:33.351Z",
+    "output": {
+      "sourceId": "candidate:candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6",
+      "fileManifest": [
+        {
+          "path": "SOURCES.md",
+          "size": 442,
+          "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea"
+        },
+        {
+          "path": "src/app/(frontend)/about-us/page.tsx",
+          "size": 4395,
+          "sha256": "6feb8224255f05097cfa79f0c13c4f2fe3b973559ab8132d9ef29833544ecb1d"
+        },
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "size": 5067,
+          "sha256": "ea1395867dcea328e69f363f3f1b4457c5480b80ff8d057e87424b41df6a6537"
+        },
+        {
+          "path": "src/app/(frontend)/factory-quality/page.tsx",
+          "size": 4047,
+          "sha256": "ded4f68780b7d5c1e1c09be32eb9e3796076f0a51b012ffcc1d8b53c3dc36799"
+        },
+        {
+          "path": "src/app/(frontend)/inquiry/route.ts",
+          "size": 5129,
+          "sha256": "77f1ce55503c49b7c122673b983d5d272b238f11b13427de79e288c434338fbf"
+        },
+        {
+          "path": "src/app/(frontend)/layout.tsx",
+          "size": 1362,
+          "sha256": "ed8e6e0153a8f73cf70d9fd67f342c632be6993f29db5db2c64529b240f72a1a"
+        },
+        {
+          "path": "src/app/(frontend)/page.tsx",
+          "size": 4398,
+          "sha256": "f9e9ce3907d9cbe6890cb5a7bac0d45754ed0d7542deb50a7ce7caf621353853"
+        },
+        {
+          "path": "src/app/(frontend)/products/page.tsx",
+          "size": 4823,
+          "sha256": "be055b40e87accc42a29a60aa4ccd3786e1cac182b0d23fb8c4c5169822229ce"
+        },
+        {
+          "path": "src/app/(frontend)/sitepilot-theme.css",
+          "size": 3003,
+          "sha256": "0b119d7c075792ebdbc4e3f622f8b489207678d4837009a32e59c5204cb80824"
+        },
+        {
+          "path": "src/generated/sitepilot-manifest.json",
+          "size": 15390,
+          "sha256": "629f1b3cc19696fe6c17ae6dddbd973fb00da011fa9cf45791411482ba15ca14"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx",
+          "size": 1163,
+          "sha256": "0131f04a4a104ad8599ca4481eb8a8be54aaeadaa5faa15831ac6689527987ea"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx",
+          "size": 5788,
+          "sha256": "c704a554e2fd65d4accb58192dc2348e1bf586c11786d59083eab284841b9b81"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx",
+          "size": 592,
+          "sha256": "2bf6439c4559e4b4468d4992c8d78b51ed0e214f0a00124cc19c83a89bcc96be"
+        }
+      ],
+      "files": [
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx",
+          "sha256": "0131f04a4a104ad8599ca4481eb8a8be54aaeadaa5faa15831ac6689527987ea",
+          "content": "import { cn } from '@/utilities/ui'\nimport React from 'react'\nimport RichText from '@/components/RichText'\n\nimport type { ContentBlock as ContentBlockProps } from '@/payload-types'\n\nimport { CMSLink } from '../../components/Link'\n\nexport const ContentBlock: React.FC<ContentBlockProps> = (props) => {\n  const { columns } = props\n\n  const colsSpanClasses = {\n    full: '12',\n    half: '6',\n    oneThird: '4',\n    twoThirds: '8',\n  }\n\n  return (\n    <div className=\"container my-16\">\n      <div className=\"grid grid-cols-4 lg:grid-cols-12 gap-y-8 gap-x-16\">\n        {columns &&\n          columns.length > 0 &&\n          columns.map((col, index) => {\n            const { enableLink, link, richText, size } = col\n\n            return (\n              <div\n                className={cn(`col-span-4 lg:col-span-${colsSpanClasses[size!]}`, {\n                  'md:col-span-2': size !== 'full',\n                })}\n                key={index}\n              >\n                {richText && <RichText data={richText} enableGutter={false} />}\n\n                {enableLink && <CMSLink {...link} />}\n              </div>\n            )\n          })}\n      </div>\n    </div>\n  )\n}"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx",
+          "sha256": "c704a554e2fd65d4accb58192dc2348e1bf586c11786d59083eab284841b9b81",
+          "content": "'use client'\nimport type { FormFieldBlock, Form as FormType } from '@payloadcms/plugin-form-builder/types'\n\nimport { useRouter } from 'next/navigation'\nimport React, { useCallback, useState } from 'react'\nimport { useForm, FormProvider } from 'react-hook-form'\nimport RichText from '@/components/RichText'\nimport { Button } from '@/components/ui/button'\nimport type { SerializedEditorState } from '@payloadcms/richtext-lexical/lexical'\n\nimport { fields } from './fields'\nimport { getClientSideURL } from '@/utilities/getURL'\n\nexport type FormBlockType = {\n  blockName?: string\n  blockType?: 'formBlock'\n  enableIntro: boolean\n  form: FormType\n  introContent?: SerializedEditorState\n}\n\nexport const FormBlock: React.FC<\n  {\n    id?: string\n  } & FormBlockType\n> = (props) => {\n  const {\n    enableIntro,\n    form: formFromProps,\n    form: { id: formID, confirmationMessage, confirmationType, redirect, submitButtonLabel } = {},\n    introContent,\n  } = props\n\n  const formMethods = useForm({\n    defaultValues: formFromProps.fields,\n  })\n  const {\n    control,\n    formState: { errors },\n    handleSubmit,\n    register,\n  } = formMethods\n\n  const [isLoading, setIsLoading] = useState(false)\n  const [hasSubmitted, setHasSubmitted] = useState<boolean>()\n  const [error, setError] = useState<{ message: string; status?: string } | undefined>()\n  const router = useRouter()\n\n  const onSubmit = useCallback(\n    (data: FormFieldBlock[]) => {\n      let loadingTimerID: ReturnType<typeof setTimeout>\n      const submitForm = async () => {\n        setError(undefined)\n\n        const dataToSend = Object.entries(data).map(([name, value]) => ({\n          field: name,\n          value,\n        }))\n\n        // delay loading indicator by 1s\n        loadingTimerID = setTimeout(() => {\n          setIsLoading(true)\n        }, 1000)\n\n        try {\n          const req = await fetch(`${getClientSideURL()}/api/form-submissions`, {\n            body: JSON.stringify({\n              form: formID,\n              submissionData: dataToSend,\n            }),\n            headers: {\n              'Content-Type': 'application/json',\n            },\n            method: 'POST',\n          })\n\n          const res = await req.json()\n\n          clearTimeout(loadingTimerID)\n\n          if (req.status >= 400) {\n            setIsLoading(false)\n\n            setError({\n              message: res.errors?.[0]?.message || 'Internal Server Error',\n              status: res.status,\n            })\n\n            return\n          }\n\n          setIsLoading(false)\n          setHasSubmitted(true)\n\n          if (confirmationType === 'redirect' && redirect) {\n            const { url } = redirect\n\n            const redirectUrl = url\n\n            if (redirectUrl) router.push(redirectUrl)\n          }\n        } catch (err) {\n          console.warn(err)\n          setIsLoading(false)\n          setError({\n            message: 'Something went wrong.',\n          })\n        }\n      }\n\n      void submitForm()\n    },\n    [router, formID, redirect, confirmationType],\n  )\n\n  return (\n    <div className=\"container lg:max-w-[48rem]\">\n      {enableIntro && introContent && !hasSubmitted && (\n        <RichText className=\"mb-8 lg:mb-12\" data={introContent} enableGutter={false} />\n      )}\n      <div className=\"p-4 lg:p-6 border border-border rounded-[0.8rem]\">\n        <FormProvider {...formMethods}>\n          {!isLoading && hasSubmitted && confirmationType === 'message' && (\n            <RichText data={confirmationMessage} />\n          )}\n          {isLoading && !hasSubmitted && <p>Loading, please wait...</p>}\n          {error && <div>{`${error.status || '500'}: ${error.message || ''}`}</div>}\n          {!hasSubmitted && (\n            <form id={formID} onSubmit={handleSubmit(onSubmit)} method=\"post\" action=\"/inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form>\n          )}\n        </FormProvider>\n      </div>\n    </div>\n  )\n}"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx",
+          "sha256": "2bf6439c4559e4b4468d4992c8d78b51ed0e214f0a00124cc19c83a89bcc96be",
+          "content": "import React from 'react'\n\nimport type { Page } from '@/payload-types'\n\nimport { HighImpactHero } from '@/heros/HighImpact'\nimport { LowImpactHero } from '@/heros/LowImpact'\nimport { MediumImpactHero } from '@/heros/MediumImpact'\n\nconst heroes = {\n  highImpact: HighImpactHero,\n  lowImpact: LowImpactHero,\n  mediumImpact: MediumImpactHero,\n}\n\nexport const RenderHero: React.FC<Page['hero']> = (props) => {\n  const { type } = props || {}\n\n  if (!type || type === 'none') return null\n\n  const HeroToRender = heroes[type]\n\n  if (!HeroToRender) return null\n\n  return <HeroToRender {...props} />\n}"
+        }
+      ],
+      "readOnly": true
+    },
+    "finishedAt": "2026-12-13T05:17:33.500Z"
+  },
+  {
+    "id": "toolrun_db5fd956b9054a57be46b2ad601f468f",
+    "tool": "run_quality_checks",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:6",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:6:run_quality_checks:call_2fb6333f644e49bf8ba5857a30ee0fce",
+    "requestHash": "aeed3eb9443e9dd274404512c8a94bba1a2e5d2baabd79bdaf9361f30bd9e142",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "unsafe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:17:33.810Z",
+    "output": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6",
+      "passed": true,
+      "results": [
+        {
+          "check": "links",
+          "passed": true,
+          "details": "HTTP responses and link targets"
+        },
+        {
+          "check": "locale",
+          "passed": true,
+          "details": "HTML language"
+        },
+        {
+          "check": "responsive",
+          "passed": true,
+          "details": "Viewport overflow and page errors"
+        },
+        {
+          "check": "form",
+          "passed": true,
+          "details": "Form controls and labels"
+        },
+        {
+          "check": "seo",
+          "passed": true,
+          "details": "Title, description and H1"
+        },
+        {
+          "check": "visual",
+          "passed": true,
+          "details": "visual: shared layout, wordmark, applied styling, no scaffold text, form submit actions present"
+        }
+      ],
+      "readOnly": true
+    },
+    "finishedAt": "2026-12-13T05:17:33.971Z"
+  },
+  {
+    "id": "toolrun_ee93713f27b141208021633fd1898e52",
+    "tool": "submit_review_decision",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:review:6",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:review:6:submit_review_decision:call_4f7b2b6f559740d5b7733e759f6142af",
+    "requestHash": "d4ac53e62f1d0368dbab0d962f2fab48f62517230c6de7c644dc9a1953092372",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:18:15.841Z",
+    "output": {
+      "accepted": true,
+      "reviewDecision": {
+        "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+        "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+        "qualityReportHash": "444b804290e89cd7c0019ee3a2f580b89182249538ece968c783db54d034eaf6",
+        "status": "changes_requested",
+        "risk": "medium",
+        "expectedObservation": "A successful inquiry shows one confirmation message; public submissions have effective server-side or enforced upstream abuse controls.",
+        "whyNow": "The read-only QA checks pass, but source inspection found a duplicate success announcement and no visible abuse control in the public persistence handler.",
+        "summary": "The candidate matches the approved five-page, English-only scope and supplied content constraints; no prices or prohibited certification/testing claims were found. The supplied quality report and rerun both pass. Request changes for the Contact page's duplicate success announcement and for protection of the public inquiry-write endpoint (or evidence that an upstream control covers it).",
+        "findings": [
+          {
+            "severity": "low",
+            "path": "src/app/(frontend)/contact/page.tsx",
+            "message": "The Contact page renders a server-side success message for `inquiry=received` and also includes the shared script that reveals the hidden status region for the same query. A successful submission therefore displays and announces the confirmation twice. Keep a single status mechanism.",
+            "evidence": "ContactPage's `feedback` handles `state === \"received\"`; the form also has `data-sitepilot-inquiry-status`, which the inline script reveals for `received`."
+          },
+          {
+            "severity": "medium",
+            "path": "src/app/(frontend)/inquiry/route.ts",
+            "message": "This public POST handler persists valid submissions, but the handler contains no visible request throttling or anti-abuse guard. Add an application-level control or provide evidence that an enforced upstream control covers this route before launch.",
+            "evidence": "The handler parses incoming form/JSON requests and calls `payload.create({ collection: \"form-submissions\", ... })` after validation; no rate/abuse control appears in this route."
+          }
+        ],
+        "questions": [],
+        "stopIf": [
+          "Do not treat inquiry success as single-announcement until the Contact page duplication is corrected.",
+          "Do not launch the public submission endpoint without an abuse control in this handler or verified upstream protection."
+        ]
+      },
+      "terminate": true
+    },
+    "finishedAt": "2026-12-13T05:18:15.987Z"
+  },
+  {
+    "id": "toolrun_3e1632067a7e40fca42698a05bc42b6b",
+    "tool": "delegate_coding",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:53",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:53:delegate_coding:call_3b5a5469e2dd4495be6d067e4fb2bede",
+    "requestHash": "3502014f7cc653fd910e639925be36bddf165d81581dce8a9e22cea180aa0aa3",
+    "requestedScope": {
+      "repository": null,
+      "expectedCommit": null
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:36:39.858Z",
+    "output": {
+      "status": "repair_patch_ready",
+      "codePatch": {
+        "status": "proposed",
+        "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+        "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+        "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
+        "designHash": "839e29bbe9bf40e0a4bc0f348056bc02152317bff2742460e2bf5ef6c54e80c9",
+        "pagePlanHash": "e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e",
+        "contentHash": null,
+        "expectedHead": "c0d47f09502613f2dc5ff0129939a37132025c641de42c957a867d2b8e1d9d4d",
+        "reviewDecisionHash": "f32c4be2d1c63d8ee0ffd81162641dfe82c2cf7f657946a1a412915f6f5d2242",
+        "whyNow": "Review found duplicate confirmations on Contact and no visible throttle on the public inquiry handler. Both affect the site's primary conversion path and can be addressed without changing the form fields or storage contract.",
+        "expectedObservation": "Contact shows one form-owned status or alert. Per instance, a rolling minute admits up to 60 POSTs for parsing and up to three valid submissions per normalized email. Excess requests do not reach Payload; JSON receives 429 with Retry-After and browsers redirect to the form error.",
+        "risk": "medium",
+        "stopIf": [
+          "Candidate, review hash or either inspected source revision changes.",
+          "The regenerated route lacks an effective anti-abuse guard for either POST format.",
+          "Throttled requests reach Payload or valid in-limit inquiries no longer persist.",
+          "Contact shows duplicate feedback or loses its form status region."
+        ],
+        "expectedTests": [
+          "Build the regenerated candidate and inspect the resulting Contact form and inquiry handler for the single status mechanism and effective throttling.",
+          "With the shared script enabled, verify received shows exactly one status, error one alert, and the outcome parameter is cleared without removing unrelated parameters.",
+          "Verify a plain Contact visit and unsupported inquiry states show no feedback. Preserve all form markers, fields, consent requirement and POST action.",
+          "With mocked Payload, verify in-limit form and JSON requests each store one valid inquiry and preserve the existing 303 success redirect or JSON success response.",
+          "Verify malformed bodies and missing email, message or consent give the existing error response without Payload access and still count toward the request limit.",
+          "In one instance and minute, mix form and JSON submissions for the same email with varied case and whitespace. The fourth must not reach Payload; a different address remains eligible.",
+          "Check throttled JSON returns 429, ok:false and a positive Retry-After in seconds. A throttled browser POST returns 303 to the same-origin form with inquiry=error, falling back to Contact.",
+          "With a controlled clock, verify the 61st POST within a minute is rejected before reading the body even with varied addresses; rejected requests do not extend the window. Verify both limits recover on expiry."
+        ],
+        "risks": [
+          "The route is regenerated at execution. Verify the resulting control before launch rather than assuming the proposed diff survives generation.",
+          "Limits are local to a running instance and reset on restart. Multiple workers do not share a quota; no upstream enforcement is assumed.",
+          "The overall budget is shared by all visitors to an instance. A traffic spike can delay legitimate inquiries, and the email limit can affect buyers sharing an address.",
+          "The bounded submission queue holds normalized emails in memory. Expired entries are pruned on the next validated attempt, not by a background timer.",
+          "The sole status region depends on the existing shared browser script. If scripts are disabled, the redirect alone will not display a confirmation."
+        ],
+        "files": [
+          {
+            "path": "src/app/(frontend)/contact/page.tsx",
+            "operation": "modify",
+            "summary": "Remove ContactPage’s query parsing and separate feedback paragraph for all outcomes. Keep the existing form, status region and shared script as the sole source of inquiry announcements.",
+            "sourceRefs": [
+              "56e289a691ebfbaf53173e4640273379fc991fbc1c3811f3e2c49cacba504027"
+            ],
+            "findingIndexes": [
+              0
+            ],
+            "diff": "--- a/src/app/(frontend)/contact/page.tsx\n+++ b/src/app/(frontend)/contact/page.tsx\n@@ -2,9 +2,4 @@\n export const metadata = {\"title\":\"Contact LANFENG OUTDOORS | Product Inquiries\",\"description\":\"Send LANFENG OUTDOORS an inquiry about folding camping chairs, aluminum roll-top tables, or camping lanterns.\"};\n-type ContactSearchParams = Record<string, string | string[] | undefined>;\n-type ContactPageProps = { searchParams?: Promise<ContactSearchParams> | ContactSearchParams };\n-export default async function ContactPage({ searchParams }: ContactPageProps) {\n-  const params = await searchParams;\n-  const state = Array.isArray(params?.inquiry) ? params.inquiry[0] : params?.inquiry;\n-  const feedback = state === \"received\" ? \"Thank you. Your inquiry has been received.\" : state === \"invalid\" ? \"Please review the required email and message, then correct and resubmit the form.\" : state === \"failed\" ? \"We could not save your inquiry. Please try again.\" : null;\n+export default function ContactPage() {\n   return (\n     <main className=\"sp-main\" data-sitepilot-page=\"contact\">\n@@ -13,5 +8,5 @@\n <section className=\"sp-section\" data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Product Inquiries</h2><ul className=\"sp-spec-list\"><li data-proof=\"pending\">Use the inquiry form to ask about folding camping chairs, aluminum roll-top tables, or camping lanterns.</li></ul></section>\n-<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2>{feedback && <p className=\"sp-form-feedback\" role={state === \"received\" ? \"status\" : \"alert\"} aria-live=\"polite\">{feedback}</p>}<form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n+<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n     </main>\n   );\n }\n"
+          },
+          {
+            "path": "src/app/(frontend)/inquiry/route.ts",
+            "operation": "modify",
+            "summary": "Throttle both form and JSON POSTs before parsing and again before Payload access. Use bounded per-instance rolling windows for total attempts and validated submissions, with a tighter limit per normalized email. Keep the browser error redirect and return 429 with Retry-After for JSON clients.",
+            "sourceRefs": [
+              "56e289a691ebfbaf53173e4640273379fc991fbc1c3811f3e2c49cacba504027"
+            ],
+            "findingIndexes": [
+              1
+            ],
+            "diff": "--- a/src/app/(frontend)/inquiry/route.ts\n+++ b/src/app/(frontend)/inquiry/route.ts\n@@ -95,7 +95,39 @@\n   return backToForm(request, \"error\");\n }\n \n+// Per-instance limits; do not rely on client-supplied forwarding headers.\n+const RATE_WINDOW_MS = 60_000;\n+const MAX_REQUESTS = 60;\n+const MAX_PER_EMAIL = 3;\n+type Attempt = { at: number; email: string | undefined };\n+const requests: Attempt[] = [];\n+const submissions: Attempt[] = [];\n+\n+function checkRateLimit(request: Request, email?: string) {\n+  const now = performance.now();\n+  const queue = email === undefined ? requests : submissions;\n+  while (queue.length && queue[0].at <= now - RATE_WINDOW_MS) queue.shift();\n+  let blockedBy = queue.length >= MAX_REQUESTS ? queue[0] : undefined;\n+  if (email !== undefined) {\n+    const matches = queue.filter((item) => item.email === email);\n+    if (matches.length >= MAX_PER_EMAIL) blockedBy = matches[0];\n+  }\n+  if (!blockedBy) {\n+    queue.push({ at: now, email });\n+    return null;\n+  }\n+\n+  const response = fail(request, 429, \"Too many requests. Please try again later.\");\n+  if (wantsJson(request)) {\n+    const seconds = Math.ceil((blockedBy.at + RATE_WINDOW_MS - now) / 1000);\n+    response.headers.set(\"Retry-After\", String(seconds));\n+  }\n+  return response;\n+}\n+\n export async function POST(request) {\n+  const requestLimit = checkRateLimit(request);\n+  if (requestLimit) return requestLimit;\n   let raw;\n   try {\n     raw = await readSubmission(request);\n@@ -113,4 +145,6 @@\n     return fail(request, 400, \"A valid email address, a message and consent are required.\");\n   }\n+  const senderLimit = checkRateLimit(request, values.email.toLowerCase());\n+  if (senderLimit) return senderLimit;\n   try {\n     const payload = await getPayload({ config });\n"
+          }
+        ],
+        "codePatchHash": "8991591ffbac714cd3877f47c4048281c6bd585d888d33d3ef3acae0c1365d33"
+      }
+    },
+    "finishedAt": "2026-12-13T05:40:05.526Z"
+  },
+  {
+    "id": "toolrun_43ddb3385cdd497eb50d2755af7ec8b8",
+    "tool": "inspect_source_package",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:coding:56",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:coding:56:inspect_source_package:call_6dbd7fc0c95c4a8280ef844882e88651",
+    "requestHash": "f79975095cfcae75e49aba3809d2a35f95a1882c74ebf12ce5613d6cb70ca447",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
+      "designHash": "839e29bbe9bf40e0a4bc0f348056bc02152317bff2742460e2bf5ef6c54e80c9",
+      "expectedHead": "c0d47f09502613f2dc5ff0129939a37132025c641de42c957a867d2b8e1d9d4d",
+      "reviewDecisionHash": "f32c4be2d1c63d8ee0ffd81162641dfe82c2cf7f657946a1a412915f6f5d2242"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:36:46.058Z",
+    "output": {
+      "sourceId": "candidate:candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "expectedHead": "c0d47f09502613f2dc5ff0129939a37132025c641de42c957a867d2b8e1d9d4d",
+      "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
+      "designHash": "839e29bbe9bf40e0a4bc0f348056bc02152317bff2742460e2bf5ef6c54e80c9",
+      "reviewDecisionHash": "f32c4be2d1c63d8ee0ffd81162641dfe82c2cf7f657946a1a412915f6f5d2242",
+      "reviewFindings": [
+        {
+          "severity": "low",
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "message": "The Contact page renders a server-side success message for `inquiry=received` and also includes the shared script that reveals the hidden status region for the same query. A successful submission therefore displays and announces the confirmation twice. Keep a single status mechanism.",
+          "evidence": "ContactPage's `feedback` handles `state === \"received\"`; the form also has `data-sitepilot-inquiry-status`, which the inline script reveals for `received`."
+        },
+        {
+          "severity": "medium",
+          "path": "src/app/(frontend)/inquiry/route.ts",
+          "message": "This public POST handler persists valid submissions, but the handler contains no visible request throttling or anti-abuse guard. Add an application-level control or provide evidence that an enforced upstream control covers this route before launch.",
+          "evidence": "The handler parses incoming form/JSON requests and calls `payload.create({ collection: \"form-submissions\", ... })` after validation; no rate/abuse control appears in this route."
+        }
+      ],
+      "fileManifest": [
+        {
+          "path": "SOURCES.md",
+          "size": 442,
+          "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea"
+        },
+        {
+          "path": "src/app/(frontend)/about-us/page.tsx",
+          "size": 4395,
+          "sha256": "6feb8224255f05097cfa79f0c13c4f2fe3b973559ab8132d9ef29833544ecb1d"
+        },
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "size": 5067,
+          "sha256": "ea1395867dcea328e69f363f3f1b4457c5480b80ff8d057e87424b41df6a6537"
+        },
+        {
+          "path": "src/app/(frontend)/factory-quality/page.tsx",
+          "size": 4047,
+          "sha256": "ded4f68780b7d5c1e1c09be32eb9e3796076f0a51b012ffcc1d8b53c3dc36799"
+        },
+        {
+          "path": "src/app/(frontend)/inquiry/route.ts",
+          "size": 5129,
+          "sha256": "77f1ce55503c49b7c122673b983d5d272b238f11b13427de79e288c434338fbf"
+        },
+        {
+          "path": "src/app/(frontend)/layout.tsx",
+          "size": 1362,
+          "sha256": "ed8e6e0153a8f73cf70d9fd67f342c632be6993f29db5db2c64529b240f72a1a"
+        },
+        {
+          "path": "src/app/(frontend)/page.tsx",
+          "size": 4398,
+          "sha256": "f9e9ce3907d9cbe6890cb5a7bac0d45754ed0d7542deb50a7ce7caf621353853"
+        },
+        {
+          "path": "src/app/(frontend)/products/page.tsx",
+          "size": 4823,
+          "sha256": "be055b40e87accc42a29a60aa4ccd3786e1cac182b0d23fb8c4c5169822229ce"
+        },
+        {
+          "path": "src/app/(frontend)/sitepilot-theme.css",
+          "size": 3003,
+          "sha256": "0b119d7c075792ebdbc4e3f622f8b489207678d4837009a32e59c5204cb80824"
+        },
+        {
+          "path": "src/generated/sitepilot-manifest.json",
+          "size": 15390,
+          "sha256": "629f1b3cc19696fe6c17ae6dddbd973fb00da011fa9cf45791411482ba15ca14"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx",
+          "size": 1163,
+          "sha256": "0131f04a4a104ad8599ca4481eb8a8be54aaeadaa5faa15831ac6689527987ea"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx",
+          "size": 5788,
+          "sha256": "c704a554e2fd65d4accb58192dc2348e1bf586c11786d59083eab284841b9b81"
+        },
+        {
+          "path": "src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx",
+          "size": 592,
+          "sha256": "2bf6439c4559e4b4468d4992c8d78b51ed0e214f0a00124cc19c83a89bcc96be"
+        }
+      ],
+      "files": [
+        {
+          "path": "src/app/(frontend)/contact/page.tsx",
+          "sha256": "ea1395867dcea328e69f363f3f1b4457c5480b80ff8d057e87424b41df6a6537",
+          "content": "// Generated by SitePilot from page-plan-v1; source manifest: e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e\nexport const metadata = {\"title\":\"Contact LANFENG OUTDOORS | Product Inquiries\",\"description\":\"Send LANFENG OUTDOORS an inquiry about folding camping chairs, aluminum roll-top tables, or camping lanterns.\"};\ntype ContactSearchParams = Record<string, string | string[] | undefined>;\ntype ContactPageProps = { searchParams?: Promise<ContactSearchParams> | ContactSearchParams };\nexport default async function ContactPage({ searchParams }: ContactPageProps) {\n  const params = await searchParams;\n  const state = Array.isArray(params?.inquiry) ? params.inquiry[0] : params?.inquiry;\n  const feedback = state === \"received\" ? \"Thank you. Your inquiry has been received.\" : state === \"invalid\" ? \"Please review the required email and message, then correct and resubmit the form.\" : state === \"failed\" ? \"We could not save your inquiry. Please try again.\" : null;\n  return (\n    <main className=\"sp-main\" data-sitepilot-page=\"contact\">\n<section className=\"sp-hero\" data-component=\"Hero\" data-source=\"payloadcms-payload:templates/website/src/heros/RenderHero.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-hero-title\"><h1 className=\"sp-hero-title\" id=\"sitepilot-hero-title\">Send an Inquiry to LANFENG OUTDOORS</h1><p data-copy=\"hero\">Use the inquiry form to ask about folding camping chairs, aluminum roll-top tables, or camping lanterns.</p><a className=\"sp-button\" href=\"#contact\">Send an inquiry</a></section>\n<section className=\"sp-section\" data-component=\"ProductGrid\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-products-title\"><h2 id=\"sitepilot-products-title\">Product Inquiries</h2><div className=\"sp-grid\" data-grid=\"products\"><article className=\"sp-card\"><h3>Folding camping chairs, aluminum roll-top tables, and camping lanterns</h3><p>Use the inquiry form to ask about folding camping chairs, aluminum roll-top tables, or camping lanterns.</p></article></div></section>\n<section className=\"sp-section\" data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Product Inquiries</h2><ul className=\"sp-spec-list\"><li data-proof=\"pending\">Use the inquiry form to ask about folding camping chairs, aluminum roll-top tables, or camping lanterns.</li></ul></section>\n<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2>{feedback && <p className=\"sp-form-feedback\" role={state === \"received\" ? \"status\" : \"alert\"} aria-live=\"polite\">{feedback}</p>}<form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n    </main>\n  );\n}\n"
+        },
+        {
+          "path": "src/app/(frontend)/inquiry/route.ts",
+          "sha256": "77f1ce55503c49b7c122673b983d5d272b238f11b13427de79e288c434338fbf",
+          "content": "// Generated by SitePilot: the inquiry form submit path. Submissions\n// are stored in this site's Payload form-submissions collection.\nimport { NextResponse } from \"next/server\";\nimport config from \"@payload-config\";\nimport { getPayload } from \"payload\";\n\nexport const dynamic = \"force-dynamic\";\n\nconst FORM_TITLE = \"Website Inquiry\";\nconst FIELD_LIMITS = {\"companyName\":200,\"contactPerson\":120,\"email\":200,\"countryRegion\":120,\"productLine\":200,\"message\":4000,\"consent\":10};\nconst FORM_FIELDS = [\n  {\n    \"blockType\": \"text\",\n    \"name\": \"companyName\",\n    \"label\": \"Company\",\n    \"required\": false,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"text\",\n    \"name\": \"contactPerson\",\n    \"label\": \"Contact person\",\n    \"required\": false,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"email\",\n    \"name\": \"email\",\n    \"label\": \"Email\",\n    \"required\": true,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"text\",\n    \"name\": \"countryRegion\",\n    \"label\": \"Country / region\",\n    \"required\": false,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"text\",\n    \"name\": \"productLine\",\n    \"label\": \"Product line\",\n    \"required\": false,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"textarea\",\n    \"name\": \"message\",\n    \"label\": \"Message\",\n    \"required\": true,\n    \"width\": 100\n  },\n  {\n    \"blockType\": \"checkbox\",\n    \"name\": \"consent\",\n    \"label\": \"I agree that my details may be used to respond to my inquiry.\",\n    \"required\": true,\n    \"width\": 100\n  }\n];\n\nfunction bounded(value, max) {\n  return typeof value === \"string\" ? value.trim().slice(0, max) : \"\";\n}\n\nasync function readSubmission(request) {\n  const type = request.headers.get(\"content-type\") || \"\";\n  if (type.includes(\"application/json\")) return await request.json();\n  const form = await request.formData();\n  return Object.fromEntries(form.entries());\n}\n\nfunction wantsJson(request) {\n  return (request.headers.get(\"accept\") || \"\").includes(\"application/json\");\n}\n\n// Browser submissions return to the page the form was submitted from\n// (same-origin referer pathname only; /contact as the fallback),\n// carrying the outcome in ?inquiry= for the form's status region.\nfunction backToForm(request, state) {\n  const url = new URL(request.url);\n  let pathname = \"/contact\";\n  try {\n    const referer = new URL(request.headers.get(\"referer\") || \"\");\n    if (referer.origin === url.origin) pathname = referer.pathname;\n  } catch { /* no usable referer: keep the fallback */ }\n  url.pathname = pathname;\n  url.search = \"?inquiry=\" + state;\n  return NextResponse.redirect(url, 303);\n}\n\nfunction fail(request, status, error) {\n  if (wantsJson(request)) return NextResponse.json({ ok: false, error }, { status });\n  return backToForm(request, \"error\");\n}\n\nexport async function POST(request) {\n  let raw;\n  try {\n    raw = await readSubmission(request);\n  } catch {\n    return fail(request, 400, \"Submission could not be read.\");\n  }\n  const values = {};\n  for (const [field, max] of Object.entries(FIELD_LIMITS)) {\n    const value = bounded(raw?.[field], max);\n    if (value) values[field] = value;\n  }\n  const consentGiven = raw?.consent === true || [\"yes\", \"on\", \"true\"].includes(String(raw?.consent || \"\").trim().toLowerCase());\n  if (consentGiven) values.consent = \"yes\"; else delete values.consent;\n  if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(values.email || \"\") || !values.message || !consentGiven) {\n    return fail(request, 400, \"A valid email address, a message and consent are required.\");\n  }\n  try {\n    const payload = await getPayload({ config });\n    const found = await payload.find({ collection: \"forms\", where: { title: { equals: FORM_TITLE } }, limit: 1, depth: 0 });\n    let form = found.docs[0];\n    if (!form) {\n      form = await payload.create({\n        collection: \"forms\",\n        data: {\n          title: FORM_TITLE,\n          fields: FORM_FIELDS,\n          submitButtonLabel: \"Send inquiry\",\n          confirmationType: \"message\",\n          confirmationMessage: {\n            root: {\n              type: \"root\",\n              children: [{ type: \"paragraph\", children: [{ type: \"text\", text: \"Thank you. Your inquiry has been received.\", detail: 0, format: 0, mode: \"normal\", style: \"\", version: 1 }], direction: \"ltr\", format: \"\", indent: 0, version: 1 }],\n              direction: \"ltr\",\n              format: \"\",\n              indent: 0,\n              version: 1,\n            },\n          },\n        },\n      });\n    } else {\n      const existing = (form.fields || []).map((field) => field.name).sort();\n      const decided = FORM_FIELDS.map((field) => field.name).sort();\n      if (JSON.stringify(existing) !== JSON.stringify(decided)) {\n        form = await payload.update({ collection: \"forms\", id: form.id, data: { fields: FORM_FIELDS } });\n      }\n    }\n    await payload.create({\n      collection: \"form-submissions\",\n      data: { form: form.id, submissionData: Object.entries(values).map(([field, value]) => ({ field, value })) },\n    });\n  } catch {\n    return fail(request, 500, \"Your inquiry could not be stored. Please try again.\");\n  }\n  if (wantsJson(request)) return NextResponse.json({ ok: true });\n  return backToForm(request, \"received\");\n}\n"
+        }
+      ],
+      "sourceRefs": [
+        {
+          "evidenceId": "89b742f347f872f787ef9a37d919d8076ea5d4d713469035d7313baf61028dda",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/ArchiveBlock/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "c1ba396fa06504dbd029d1f08ae0c4f3113ac8a07838b33483411fb4b2d4e473",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/RenderBlocks.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "16e28dea29785b62b23072fe5fe8fb3f269c181e0ed64123ef7ed161078d75ec",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/CallToAction/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "4e2b361debeee987351df6edd382a2214c65ac8d9a302a54d6dad925141faeda",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/LowImpact/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "f0f45a56ad7997ec64b466a1d2fb6b0972cfcd5f7a222b14c87eb1c5927bc55b",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Checkbox/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "3dcd2b9e949bb0f9c87838e645457e30df3d510362829b551a8b4ed2aed2bed3",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Content/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "477724747ffe9564492262d5e8763bb15cd1d145dd69da2147b896c73fef97a9",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/RelatedPosts/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "cf89654199fc24c11dd515983857dd5c76eb38abce09ca9830c10810d9ad73ea",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/Header/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "89b742f347f872f787ef9a37d919d8076ea5d4d713469035d7313baf61028dda",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/ArchiveBlock/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "415879caa19d9049febde6b64773aa53d54096dc698110529d42511d43fa7557",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/ArchiveBlock/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "0e96d4fd9d92c3505497726e604b0f10fc12b486dc8849273839463db4e54875",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Select/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "56e289a691ebfbaf53173e4640273379fc991fbc1c3811f3e2c49cacba504027",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "8fd12d7085533834918778629e7062938a99b19cee3e86a0d693919936d7e5e1",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/fields.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "b268ab221332aa5beec6f8529bb603032a689ca4d05ff2f0f334aaf9adcbc9f1",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Country/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "7f702ead3276ef1874e01a040e4bbbad086dfa952830be6b142dbc30c2ededee",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/State/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "3dcd2b9e949bb0f9c87838e645457e30df3d510362829b551a8b4ed2aed2bed3",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Content/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "3dcd2b9e949bb0f9c87838e645457e30df3d510362829b551a8b4ed2aed2bed3",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Content/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "677f7775cb905f71aa1fd077b12212a62716be594345c4eda621d660e2144314",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Content/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "415879caa19d9049febde6b64773aa53d54096dc698110529d42511d43fa7557",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/ArchiveBlock/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "89b742f347f872f787ef9a37d919d8076ea5d4d713469035d7313baf61028dda",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/ArchiveBlock/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "2da50a240e01d9a9e8082b2b80b416e8a4b57003f4cd2ea8441bdf4342a91445",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/CallToAction/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "9767aacfa447eb171ebe72d5f40c138e846fbed5813ea674b4b965514d672b54",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/MediaBlock/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "a68383a3cc8411d1c452ad23e363e8bcc3b3d64105ce3756254d184ad4cbc1d4",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/HighImpact/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "3dcd2b9e949bb0f9c87838e645457e30df3d510362829b551a8b4ed2aed2bed3",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Content/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "ea8130f59497a6921e10f442519b140028d89051daa89609f198cb57c293395b",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/Footer/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "15a61deea14ca2ad86434e32c85faf7168f99b5affec632c406bdb9497abb463",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/MediumImpact/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "05fcd90e8582f671904640d55ea82b8ad168b67c8a84b6548af52217121a08b4",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/Footer/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "4c9a3c65b3994c278155f471aafca990f42f6135c906916f92943e5eb697c353",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "d75055fa528c3d292966c8130763ab773f2b8aef5488f5cb279f8d1344f1850d",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/RenderHero.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "40f331159f4c15483d9dad07b30354afa128fe8b6a4dd1f04357003b5128feb2",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Banner/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "a68383a3cc8411d1c452ad23e363e8bcc3b3d64105ce3756254d184ad4cbc1d4",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/HighImpact/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "732be5e697dbc992e7e08747fba2bec00afba7adb02d9e46d68068a5deb12c63",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Banner/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "2da50a240e01d9a9e8082b2b80b416e8a4b57003f4cd2ea8441bdf4342a91445",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/CallToAction/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "f8ce1a055b9a81042f854d0418617550517d6e4c4d5617888416e51905e43404",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/PostHero/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "4c9a3c65b3994c278155f471aafca990f42f6135c906916f92943e5eb697c353",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "1d3310af39ea024bb450f7f5b96e58fb9954efff679ff5858dbc047b4eb4527c",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/LowImpact/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "89b742f347f872f787ef9a37d919d8076ea5d4d713469035d7313baf61028dda",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/ArchiveBlock/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "677f7775cb905f71aa1fd077b12212a62716be594345c4eda621d660e2144314",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Content/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "415879caa19d9049febde6b64773aa53d54096dc698110529d42511d43fa7557",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/ArchiveBlock/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "477724747ffe9564492262d5e8763bb15cd1d145dd69da2147b896c73fef97a9",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/RelatedPosts/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "3dcd2b9e949bb0f9c87838e645457e30df3d510362829b551a8b4ed2aed2bed3",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Content/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "23704abec7191f212797d794e989d2b75773cdaacfc40a63efe7d31528df855f",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/MediaBlock/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "c1ba396fa06504dbd029d1f08ae0c4f3113ac8a07838b33483411fb4b2d4e473",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/RenderBlocks.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "5b58fdd7ab905a106747b1236803c08650759c320d683cb3cf75c011750dcc40",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/MediaBlock/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "8fd12d7085533834918778629e7062938a99b19cee3e86a0d693919936d7e5e1",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/fields.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "56e289a691ebfbaf53173e4640273379fc991fbc1c3811f3e2c49cacba504027",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "33df7eff1d35f597ac821692564edd722722691394446a0888250a372d843750",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Email/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "22ba63d5c8d2f7ec3f1cc7805173d8bd254f54fa42991c91142fe4ff3c202c66",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "edcb5603193747b80aa5364e694d39a7b075dab6138343610f16a2be32558cf5",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Error/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "35fe8534ba216c01e2d7b029b125ad6c85def866f3b4b12b67c1ce82e9f9419f",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Number/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "7418e3a376989b8880966de11590f2d8bf4f99ae4b52623eff105e589cd43903",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Textarea/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "f0f45a56ad7997ec64b466a1d2fb6b0972cfcd5f7a222b14c87eb1c5927bc55b",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Checkbox/index.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "3dcd2b9e949bb0f9c87838e645457e30df3d510362829b551a8b4ed2aed2bed3",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Content/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "415879caa19d9049febde6b64773aa53d54096dc698110529d42511d43fa7557",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/ArchiveBlock/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "677f7775cb905f71aa1fd077b12212a62716be594345c4eda621d660e2144314",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Content/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "89b742f347f872f787ef9a37d919d8076ea5d4d713469035d7313baf61028dda",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/ArchiveBlock/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "4c9a3c65b3994c278155f471aafca990f42f6135c906916f92943e5eb697c353",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/heros/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "22ba63d5c8d2f7ec3f1cc7805173d8bd254f54fa42991c91142fe4ff3c202c66",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/config.ts",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "56e289a691ebfbaf53173e4640273379fc991fbc1c3811f3e2c49cacba504027",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/Form/Component.tsx",
+          "licenseReference": "MIT"
+        },
+        {
+          "evidenceId": "477724747ffe9564492262d5e8763bb15cd1d145dd69da2147b896c73fef97a9",
+          "repository": "payloadcms-payload",
+          "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+          "path": "templates/website/src/blocks/RelatedPosts/Component.tsx",
+          "licenseReference": "MIT"
+        }
+      ],
+      "readOnly": true
+    },
+    "finishedAt": "2026-12-13T05:36:46.268Z"
+  },
+  {
+    "id": "toolrun_c167ae36d401409ba33cb410656f13dc",
+    "tool": "submit_code_patch_file",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:coding:56",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:coding:56:submit_code_patch_file:call_ccdbf344bef84652a153febf83393fff",
+    "requestHash": "b091b3f0fbb7f2aa92289c826eb1f5e948148162c20adc1a01a2f0dea964e1b8",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
+      "designHash": "839e29bbe9bf40e0a4bc0f348056bc02152317bff2742460e2bf5ef6c54e80c9",
+      "expectedHead": "c0d47f09502613f2dc5ff0129939a37132025c641de42c957a867d2b8e1d9d4d",
+      "reviewDecisionHash": "f32c4be2d1c63d8ee0ffd81162641dfe82c2cf7f657946a1a412915f6f5d2242"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:37:30.346Z",
+    "output": {
+      "accepted": true,
+      "path": "src/app/(frontend)/contact/page.tsx",
+      "submittedFiles": [
+        "src/app/(frontend)/contact/page.tsx"
+      ],
+      "note": "This file entry is validated and kept, including across a corrective re-run. Call submit_code_patch_file for each remaining file, then finish with ONE submit_code_patch_plan call carrying status proposed, the binding fields and the decision fields, and NO files field — the server assembles the plan from the submitted files and validates it whole."
+    },
+    "finishedAt": "2026-12-13T05:37:30.543Z"
+  },
+  {
+    "id": "toolrun_25e5035fd0714fafae59b30cff96af5f",
+    "tool": "submit_code_patch_file",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:coding:56",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:coding:56:submit_code_patch_file:call_0c2f58765723452b8cbfe4b5fa12e5f2",
+    "requestHash": "f0e6fda8aae6afbdfc12a1b46f2be5ffdad41ff0ae01aa557a6ee49562110674",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
+      "designHash": "839e29bbe9bf40e0a4bc0f348056bc02152317bff2742460e2bf5ef6c54e80c9",
+      "expectedHead": "c0d47f09502613f2dc5ff0129939a37132025c641de42c957a867d2b8e1d9d4d",
+      "reviewDecisionHash": "f32c4be2d1c63d8ee0ffd81162641dfe82c2cf7f657946a1a412915f6f5d2242"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:39:23.223Z",
+    "output": {
+      "accepted": true,
+      "path": "src/app/(frontend)/inquiry/route.ts",
+      "submittedFiles": [
+        "src/app/(frontend)/contact/page.tsx",
+        "src/app/(frontend)/inquiry/route.ts"
+      ],
+      "note": "This file entry is validated and kept, including across a corrective re-run. Call submit_code_patch_file for each remaining file, then finish with ONE submit_code_patch_plan call carrying status proposed, the binding fields and the decision fields, and NO files field — the server assembles the plan from the submitted files and validates it whole."
+    },
+    "finishedAt": "2026-12-13T05:39:23.435Z"
+  },
+  {
+    "id": "toolrun_968cb5d6e2d146ada8baa518d2b24c45",
+    "tool": "submit_code_patch_plan",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:coding:56",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:coding:56:submit_code_patch_plan:call_762af4342a674bd7badf58a3a6ad7d2a",
+    "requestHash": "0d07a51e71e1e776f66854ea9db4acdda33c5353e986fba03c76c9c38bbd3aa5",
+    "requestedScope": {
+      "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+      "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+      "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
+      "designHash": "839e29bbe9bf40e0a4bc0f348056bc02152317bff2742460e2bf5ef6c54e80c9",
+      "expectedHead": "c0d47f09502613f2dc5ff0129939a37132025c641de42c957a867d2b8e1d9d4d",
+      "reviewDecisionHash": "f32c4be2d1c63d8ee0ffd81162641dfe82c2cf7f657946a1a412915f6f5d2242"
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:40:04.487Z",
+    "output": {
+      "accepted": true,
+      "codePatch": {
+        "status": "proposed",
+        "candidateId": "candidate_1c871602a09b4894b85bf32a93279979",
+        "candidateHash": "8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4",
+        "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
+        "designHash": "839e29bbe9bf40e0a4bc0f348056bc02152317bff2742460e2bf5ef6c54e80c9",
+        "pagePlanHash": "e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e",
+        "contentHash": null,
+        "expectedHead": "c0d47f09502613f2dc5ff0129939a37132025c641de42c957a867d2b8e1d9d4d",
+        "reviewDecisionHash": "f32c4be2d1c63d8ee0ffd81162641dfe82c2cf7f657946a1a412915f6f5d2242",
+        "whyNow": "Review found duplicate confirmations on Contact and no visible throttle on the public inquiry handler. Both affect the site's primary conversion path and can be addressed without changing the form fields or storage contract.",
+        "expectedObservation": "Contact shows one form-owned status or alert. Per instance, a rolling minute admits up to 60 POSTs for parsing and up to three valid submissions per normalized email. Excess requests do not reach Payload; JSON receives 429 with Retry-After and browsers redirect to the form error.",
+        "risk": "medium",
+        "stopIf": [
+          "Candidate, review hash or either inspected source revision changes.",
+          "The regenerated route lacks an effective anti-abuse guard for either POST format.",
+          "Throttled requests reach Payload or valid in-limit inquiries no longer persist.",
+          "Contact shows duplicate feedback or loses its form status region."
+        ],
+        "expectedTests": [
+          "Build the regenerated candidate and inspect the resulting Contact form and inquiry handler for the single status mechanism and effective throttling.",
+          "With the shared script enabled, verify received shows exactly one status, error one alert, and the outcome parameter is cleared without removing unrelated parameters.",
+          "Verify a plain Contact visit and unsupported inquiry states show no feedback. Preserve all form markers, fields, consent requirement and POST action.",
+          "With mocked Payload, verify in-limit form and JSON requests each store one valid inquiry and preserve the existing 303 success redirect or JSON success response.",
+          "Verify malformed bodies and missing email, message or consent give the existing error response without Payload access and still count toward the request limit.",
+          "In one instance and minute, mix form and JSON submissions for the same email with varied case and whitespace. The fourth must not reach Payload; a different address remains eligible.",
+          "Check throttled JSON returns 429, ok:false and a positive Retry-After in seconds. A throttled browser POST returns 303 to the same-origin form with inquiry=error, falling back to Contact.",
+          "With a controlled clock, verify the 61st POST within a minute is rejected before reading the body even with varied addresses; rejected requests do not extend the window. Verify both limits recover on expiry."
+        ],
+        "risks": [
+          "The route is regenerated at execution. Verify the resulting control before launch rather than assuming the proposed diff survives generation.",
+          "Limits are local to a running instance and reset on restart. Multiple workers do not share a quota; no upstream enforcement is assumed.",
+          "The overall budget is shared by all visitors to an instance. A traffic spike can delay legitimate inquiries, and the email limit can affect buyers sharing an address.",
+          "The bounded submission queue holds normalized emails in memory. Expired entries are pruned on the next validated attempt, not by a background timer.",
+          "The sole status region depends on the existing shared browser script. If scripts are disabled, the redirect alone will not display a confirmation."
+        ],
+        "files": [
+          {
+            "path": "src/app/(frontend)/contact/page.tsx",
+            "operation": "modify",
+            "summary": "Remove ContactPage’s query parsing and separate feedback paragraph for all outcomes. Keep the existing form, status region and shared script as the sole source of inquiry announcements.",
+            "sourceRefs": [
+              "56e289a691ebfbaf53173e4640273379fc991fbc1c3811f3e2c49cacba504027"
+            ],
+            "findingIndexes": [
+              0
+            ],
+            "diff": "--- a/src/app/(frontend)/contact/page.tsx\n+++ b/src/app/(frontend)/contact/page.tsx\n@@ -2,9 +2,4 @@\n export const metadata = {\"title\":\"Contact LANFENG OUTDOORS | Product Inquiries\",\"description\":\"Send LANFENG OUTDOORS an inquiry about folding camping chairs, aluminum roll-top tables, or camping lanterns.\"};\n-type ContactSearchParams = Record<string, string | string[] | undefined>;\n-type ContactPageProps = { searchParams?: Promise<ContactSearchParams> | ContactSearchParams };\n-export default async function ContactPage({ searchParams }: ContactPageProps) {\n-  const params = await searchParams;\n-  const state = Array.isArray(params?.inquiry) ? params.inquiry[0] : params?.inquiry;\n-  const feedback = state === \"received\" ? \"Thank you. Your inquiry has been received.\" : state === \"invalid\" ? \"Please review the required email and message, then correct and resubmit the form.\" : state === \"failed\" ? \"We could not save your inquiry. Please try again.\" : null;\n+export default function ContactPage() {\n   return (\n     <main className=\"sp-main\" data-sitepilot-page=\"contact\">\n@@ -13,5 +8,5 @@\n <section className=\"sp-section\" data-component=\"TechnicalProof\" data-source=\"payloadcms-payload:templates/website/src/blocks/Content/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" aria-labelledby=\"sitepilot-proof-title\"><h2 id=\"sitepilot-proof-title\">Product Inquiries</h2><ul className=\"sp-spec-list\"><li data-proof=\"pending\">Use the inquiry form to ask about folding camping chairs, aluminum roll-top tables, or camping lanterns.</li></ul></section>\n-<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2>{feedback && <p className=\"sp-form-feedback\" role={state === \"received\" ? \"status\" : \"alert\"} aria-live=\"polite\">{feedback}</p>}<form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n+<section className=\"sp-section\" data-component=\"ContactForm\" data-source=\"payloadcms-payload:templates/website/src/blocks/Form/Component.tsx@31ba7ee8271998ad7aa8963111764cbacf37b157\" id=\"contact\" aria-labelledby=\"sitepilot-contact-title\"><h2 id=\"sitepilot-contact-title\">Contact</h2><form className=\"sp-form\" method=\"post\" action=\"/inquiry\" data-sitepilot-form=\"inquiry\"><div data-sitepilot-inquiry-status hidden role=\"status\"></div><label htmlFor=\"sitepilot-companyName\">Company<input id=\"sitepilot-companyName\" name=\"companyName\" type=\"text\" autoComplete=\"organization\" /></label><label htmlFor=\"sitepilot-contactPerson\">Contact person<input id=\"sitepilot-contactPerson\" name=\"contactPerson\" type=\"text\" autoComplete=\"name\" /></label><label htmlFor=\"sitepilot-email\">Email<input id=\"sitepilot-email\" name=\"email\" type=\"email\" required autoComplete=\"email\" /></label><label htmlFor=\"sitepilot-countryRegion\">Country / region<input id=\"sitepilot-countryRegion\" name=\"countryRegion\" type=\"text\" /></label><label htmlFor=\"sitepilot-productLine\">Product line<input id=\"sitepilot-productLine\" name=\"productLine\" type=\"text\" /></label><label htmlFor=\"sitepilot-message\">Message<textarea id=\"sitepilot-message\" name=\"message\" required rows={5} /></label><label htmlFor=\"sitepilot-consent\"><input id=\"sitepilot-consent\" name=\"consent\" type=\"checkbox\" value=\"yes\" required /> I agree that my details may be used to respond to my inquiry.</label><p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry.</p><button type=\"submit\">Send inquiry</button><script dangerouslySetInnerHTML={{ __html: \"(function () {\\n  var state = new URLSearchParams(window.location.search).get(\\\"inquiry\\\");\\n  if (state !== \\\"received\\\" && state !== \\\"error\\\") return;\\n  document.querySelectorAll(\\\"[data-sitepilot-inquiry-status]\\\").forEach(function (el) {\\n    el.textContent = state === \\\"received\\\" ? \\\"Thank you. Your inquiry has been received.\\\" : \\\"Your inquiry could not be sent. Please check the form and try again.\\\";\\n    el.setAttribute(\\\"role\\\", state === \\\"received\\\" ? \\\"status\\\" : \\\"alert\\\");\\n    el.hidden = false;\\n  });\\n  var url = new URL(window.location.href);\\n  url.searchParams.delete(\\\"inquiry\\\");\\n  window.history.replaceState(null, \\\"\\\", url.toString());\\n})();\" }} /></form></section>\n     </main>\n   );\n }\n"
+          },
+          {
+            "path": "src/app/(frontend)/inquiry/route.ts",
+            "operation": "modify",
+            "summary": "Throttle both form and JSON POSTs before parsing and again before Payload access. Use bounded per-instance rolling windows for total attempts and validated submissions, with a tighter limit per normalized email. Keep the browser error redirect and return 429 with Retry-After for JSON clients.",
+            "sourceRefs": [
+              "56e289a691ebfbaf53173e4640273379fc991fbc1c3811f3e2c49cacba504027"
+            ],
+            "findingIndexes": [
+              1
+            ],
+            "diff": "--- a/src/app/(frontend)/inquiry/route.ts\n+++ b/src/app/(frontend)/inquiry/route.ts\n@@ -95,7 +95,39 @@\n   return backToForm(request, \"error\");\n }\n \n+// Per-instance limits; do not rely on client-supplied forwarding headers.\n+const RATE_WINDOW_MS = 60_000;\n+const MAX_REQUESTS = 60;\n+const MAX_PER_EMAIL = 3;\n+type Attempt = { at: number; email: string | undefined };\n+const requests: Attempt[] = [];\n+const submissions: Attempt[] = [];\n+\n+function checkRateLimit(request: Request, email?: string) {\n+  const now = performance.now();\n+  const queue = email === undefined ? requests : submissions;\n+  while (queue.length && queue[0].at <= now - RATE_WINDOW_MS) queue.shift();\n+  let blockedBy = queue.length >= MAX_REQUESTS ? queue[0] : undefined;\n+  if (email !== undefined) {\n+    const matches = queue.filter((item) => item.email === email);\n+    if (matches.length >= MAX_PER_EMAIL) blockedBy = matches[0];\n+  }\n+  if (!blockedBy) {\n+    queue.push({ at: now, email });\n+    return null;\n+  }\n+\n+  const response = fail(request, 429, \"Too many requests. Please try again later.\");\n+  if (wantsJson(request)) {\n+    const seconds = Math.ceil((blockedBy.at + RATE_WINDOW_MS - now) / 1000);\n+    response.headers.set(\"Retry-After\", String(seconds));\n+  }\n+  return response;\n+}\n+\n export async function POST(request) {\n+  const requestLimit = checkRateLimit(request);\n+  if (requestLimit) return requestLimit;\n   let raw;\n   try {\n     raw = await readSubmission(request);\n@@ -113,4 +145,6 @@\n     return fail(request, 400, \"A valid email address, a message and consent are required.\");\n   }\n+  const senderLimit = checkRateLimit(request, values.email.toLowerCase());\n+  if (senderLimit) return senderLimit;\n   try {\n     const payload = await getPayload({ config });\n"
+          }
+        ],
+        "codePatchHash": "8991591ffbac714cd3877f47c4048281c6bd585d888d33d3ef3acae0c1365d33"
+      },
+      "terminate": true
+    },
+    "finishedAt": "2026-12-13T05:40:04.722Z"
+  },
+  {
+    "id": "toolrun_e449b1206b61446a82fa9233b5a71a55",
+    "tool": "complete_plan",
+    "runId": "run_1da27964d25a4c7d88a32e375e45c731",
+    "agentRunId": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:53",
+    "inputSnapshotId": "snapshot:run_1da27964d25a4c7d88a32e375e45c731",
+    "idempotencyKey": "run_1da27964d25a4c7d88a32e375e45c731:supervisor:53:complete_plan:call_3014aa21f0164b589dc4fac628d9a52e",
+    "requestHash": "42a08dd148539b72aebcc9841e5962598ad043c55de194a18ca9dbe4f3eb1776",
+    "requestedScope": {
+      "repository": null,
+      "expectedCommit": null
+    },
+    "policyVersion": "policy-v1",
+    "replay": "safe",
+    "status": "succeeded",
+    "startedAt": "2026-12-13T05:40:16.824Z",
+    "output": {
+      "status": "complete",
+      "summary": "Proposed CodePatch 8991591ffbac714cd3877f47c4048281c6bd585d888d33d3ef3acae0c1365d33 for candidate_1c871602a09b4894b85bf32a93279979 (8ad10598b6f4d752c664ee3cc8ab0b6d78fce49339b35a7d9e2d0a0bdb6ef2b4), ReviewDecision f32c4be2d1c63d8ee0ffd81162641dfe82c2cf7f657946a1a412915f6f5d2242. Finding 0: remove duplicate Contact feedback and retain one script-driven status region. Finding 1: limit form and JSON inquiry POSTs per instance to 60 per rolling minute and three valid submissions per normalized email per minute. Future verification must check the regenerated route, persistence, throttling and single feedback behavior. Limits are not shared across instances; feedback requires JavaScript. No files changed, commands executed, tests run or delivery approved.",
+      "terminate": true
+    },
+    "finishedAt": "2026-12-13T05:40:17.169Z"
   }
 ]
