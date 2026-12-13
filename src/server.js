@@ -10,7 +10,7 @@ import { composePagePlan } from "./page-composer.js";
 import { createRetrievalAdapterFromEnvironment } from "./codeatlas.js";
 import { PayloadHttpSandboxBackend, PayloadSandboxAdapter, computePayloadRequestHash } from "./payload-adapter.js";
 import { WorktreePolicy } from "./core.js";
-import { materializePagePlan, applyPageMetadata, applyInquiryFormAction, applyInquiryFormFields, applyInquiryStatusMechanism, inquiryRouteSource, GENERATED_INQUIRY_ROUTE_FILE } from "./code-generator.js";
+import { materializePagePlan, applyPageMetadata, applyInquiryFormAction, applyInquiryFormFields, applyInquiryStatusMechanism, applyTechnicalProofPending, inquiryRouteSource, GENERATED_INQUIRY_ROUTE_FILE } from "./code-generator.js";
 import { validateGeneratedCandidate } from "./local-build.js";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -1382,7 +1382,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             // source, and the regenerated route supersedes it.
             const content = entry.path === GENERATED_INQUIRY_ROUTE_FILE
               ? inquiryRouteSource()
-              : applyInquiryStatusMechanism(applyInquiryFormFields(applyInquiryFormAction(filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original)));
+              : applyTechnicalProofPending(applyInquiryStatusMechanism(applyInquiryFormFields(applyInquiryFormAction(filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original))));
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("Repair target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1500,6 +1500,9 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             // duplicate feedback for the ?inquiry= outcome so the
             // form's status region is the only announcement.
             content = applyInquiryStatusMechanism(content);
+            // Reserved TechnicalProof sections stay visibly pending,
+            // never filled with repeated hero copy (round 4 review).
+            content = applyTechnicalProofPending(content);
             // The inquiry submit route is a product mechanism, not
             // agent-owned content: regenerate it from the current
             // spec so a child never inherits a stale route under a

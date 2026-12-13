@@ -26,7 +26,7 @@ import { planPayloadSchema } from "../src/payload-schema.js";
 import { planComponents } from "../src/component-planner.js";
 import { composePagePlan } from "../src/page-composer.js";
 import { researchComponents } from "../src/research-agent.js";
-import { materializePagePlan, applyPageMetadata, pageMetadataExport, applyInquiryFormAction, applyInquiryFormFields, applyInquiryStatusMechanism, inquiryRouteSource, inquiryFormInnerMarkup, INQUIRY_FORM_FIELDS, findScaffoldText, themeCss, layoutSource, GENERATED_LAYOUT_FILE, GENERATED_THEME_FILE, GENERATED_INQUIRY_ROUTE_FILE } from "../src/code-generator.js";
+import { materializePagePlan, applyPageMetadata, pageMetadataExport, applyInquiryFormAction, applyInquiryFormFields, applyInquiryStatusMechanism, applyTechnicalProofPending, inquiryRouteSource, inquiryFormInnerMarkup, INQUIRY_FORM_FIELDS, findScaffoldText, themeCss, layoutSource, GENERATED_LAYOUT_FILE, GENERATED_THEME_FILE, GENERATED_INQUIRY_ROUTE_FILE } from "../src/code-generator.js";
 import { evaluateVisualChecks } from "../src/playwright-preview.js";
 import { runLocalCodePipeline } from "../src/local-pipeline.js";
 import { GrantStore, SqliteGrantStore } from "../src/grants.js";
@@ -738,17 +738,40 @@ test("inquiry form field set is one spec across scaffold, submit route and execu
   assert.equal(route.includes('"name": "name"'), false, "legacy name field is not in the form definition");
   assert.match(route, /consentGiven/);
   assert.match(route, /backToForm\(request, "received"\)/);
-  assert.match(route, /backToForm\(request, "error"\)/);
+  assert.match(route, /backToForm\(request, "error", error\)/);
   assert.match(route, /payload\.update\(\{ collection: "forms"/);
   // The public write endpoint carries an application-level
   // anti-abuse throttle (correction round 4): per-client attempt
   // limit checked before anything is read or stored, excess refused
   // with 429 through the same honest error path.
   assert.match(route, /RATE_LIMIT_MAX = 5/);
-  assert.match(route, /function rateLimited\(request\)/);
+  assert.match(route, /function rateLimited\(request: NextRequest\): boolean/);
   assert.match(route, /x-forwarded-for/);
   assert.match(route, /fail\(request, 429,/);
   assert.ok(route.indexOf("rateLimited(request)") < route.indexOf("readSubmission(request)"), "throttle is checked before the submission is read");
+  // Correction round 5 (round-4 review findings 1/2/4): overlong
+  // values are rejected with a field-specific explanation before
+  // saving — never silently truncated into a success response; the
+  // collected values carry a declared type for the TypeScript
+  // checker; browser outcomes return to the form status (#contact
+  // fragment + scrollIntoView in the status script).
+  assert.equal(route.includes(".slice(0,"), false, "no silent truncation remains in the route");
+  assert.equal(route.includes("function bounded"), false, "the truncating bounded() helper is gone");
+  assert.match(route, /must be " \+ max \+ " characters or fewer/);
+  assert.ok(route.indexOf("value.length > max") < route.indexOf("payload.create"), "overlong rejection happens before anything is stored");
+  assert.match(route, /type InquiryField = "companyName" \| "contactPerson" \| "email" \| "countryRegion" \| "productLine" \| "message" \| "consent";/);
+  assert.match(route, /type InquiryValues = Partial<Record<InquiryField, string>>;/);
+  assert.match(route, /const values: InquiryValues = \{\};/);
+  assert.match(route, /const FIELD_LIMITS: Record<InquiryField, number> =/);
+  assert.match(route, /export async function POST\(request: NextRequest\): Promise<NextResponse>/);
+  assert.match(route, /url\.hash = "contact";/);
+  assert.match(inner, /scrollIntoView/);
+  assert.match(inner, /inquiryError/);
+  // Form maxLength mirrors the server limits from the same spec.
+  for (const field of INQUIRY_FORM_FIELDS) {
+    if (field.kind === "checkbox") continue;
+    assert.match(inner, new RegExp(`name="${field.name}"[^>]*maxLength=\\{${field.maxLength}\\}`), `${field.name} maxLength mirrors the server limit`);
+  }
   // A page whose form drifted to a four-field variant is normalized
   // back to the spec at execution; the form tag and the page around
   // it are untouched, and re-applying is a no-op.
@@ -790,6 +813,25 @@ test("applyInquiryStatusMechanism removes duplicate page-level inquiry feedback,
   // A form page with no duplicate feedback is untouched.
   const clean = `<main><form method="post" action="/inquiry" data-sitepilot-form="inquiry">${inquiryFormInnerMarkup()}</form></main>`;
   assert.equal(applyInquiryStatusMechanism(clean), clean);
+});
+
+test("applyTechnicalProofPending keeps reserved proof sections visibly pending, never hero copy", () => {
+  // The LANFENG Home/Contact TechnicalProof sections repeated their
+  // hero sentence inside the pending item (correction round 4
+  // review): the reserved block read as content and the pending
+  // marker was invisible in an attribute.
+  const page = `<main><section className="sp-hero" data-component="Hero"><p data-copy="hero">Exports camping gear.</p></section><section className="sp-section" data-component="TechnicalProof" data-source="repo:path@abc" aria-labelledby="sitepilot-proof-title"><h2 id="sitepilot-proof-title">Product range</h2><ul className="sp-spec-list"><li data-proof="pending">Exports camping gear.</li></ul></section></main>`;
+  const fixed = applyTechnicalProofPending(page);
+  assert.match(fixed, /<li data-proof="pending">Pending — specifications to be supplied\.<\/li>/);
+  assert.equal((fixed.match(/Exports camping gear\./g) || []).length, 1, "hero copy no longer repeats inside the reserved section");
+  assert.match(fixed, /data-component="TechnicalProof" data-source="repo:path@abc"/, "section identity markers are preserved");
+  assert.equal(applyTechnicalProofPending(fixed), fixed, "re-applying is a no-op");
+  // A TechnicalProof section carrying real supplied proof items is
+  // left exactly as written.
+  const real = `<section className="sp-section" data-component="TechnicalProof"><h2>Specifications</h2><ul><li>Load capacity 150 kg.</li></ul></section>`;
+  assert.equal(applyTechnicalProofPending(real), real);
+  const other = `<main><p>No proof section.</p></main>`;
+  assert.equal(applyTechnicalProofPending(other), other);
 });
 
 test("brief amendments digest surfaces post-freeze customer decisions with provenance and excludes red-line overrides", () => {
