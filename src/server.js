@@ -718,7 +718,16 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
               expectedTests: result.codePatch.expectedTests,
               risks: result.codePatch.risks,
             }, { candidate: repair.candidate, source: { expectedHead: repair.expectedHead, sourceFiles: repair.sourceFiles }, reviewDecision: repair.repairDecision, expectedReviewHash: repair.reviewDecisionHash });
-            if (run.repairPatch && run.repairPatch.codePatchHash !== generatedRepair.codePatchHash) throw new PolicyError("A different repair patch is already proposed", "REPAIR_PATCH_ALREADY_PROPOSED");
+            // Supersede (LANFENG correction round 2): re-running the
+            // repair phase before execution is the operator sending an
+            // audited-but-incomplete proposed patch back for a better
+            // one. The replacement is bound to the same candidate and
+            // ReviewDecision (enforced above and in normalizeRepairPatch)
+            // and execution stays grant-gated, so no gate is weakened;
+            // the superseded hash is audit-recorded, never silent.
+            if (run.repairPatch && run.repairPatch.codePatchHash !== generatedRepair.codePatchHash) {
+              store.event(run.id, "coding.repair_patch.superseded", { candidateId: repair.candidateId, candidateHash: repair.candidateHash, reviewDecisionHash: repair.reviewDecisionHash, previousPatchHash: run.repairPatch.codePatchHash, patchHash: generatedRepair.codePatchHash });
+            }
             run.repairPatch = Object.freeze(generatedRepair);
             run.checkpoint = "repair_ready_for_execution";
             store.event(run.id, "coding.repair_patch.proposed", { candidateId: repair.candidateId, candidateHash: repair.candidateHash, reviewDecisionHash: repair.reviewDecisionHash, patchHash: generatedRepair.codePatchHash });
