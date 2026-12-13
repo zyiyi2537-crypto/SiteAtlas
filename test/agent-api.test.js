@@ -570,6 +570,41 @@ test("Repair phase delegates Review findings to read-only Coding", async (t) => 
   assert.equal(result.body.repairPatch.reviewDecisionHash, decisionHash);
   assert.equal(run.repairPatch.codePatchHash, result.body.repairPatch.codePatchHash);
   assert.equal(await fs.readFile(path.join(workspace, sourcePath), "utf8"), sourceContent);
+  // F-repair-patch-supersede (LANFENG correction round 2): re-running
+  // the repair phase before execution supersedes an audited-but-
+  // incomplete proposed patch instead of trapping the operator with
+  // it; the superseded hash is audit-recorded.
+  const firstPatchHash = run.repairPatch.codePatchHash;
+  faux.setResponses([
+    fauxAssistantMessage(fauxToolCall("delegate_coding", { whyNow: "操作员审计后要求更完整的补丁", expectedObservation: "新补丁覆盖同一 finding", stopIf: ["候选版本变化"], risk: "medium" }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("inspect_source_package", { sourceId: `candidate:${candidate.id}`, paths: [sourcePath] }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("submit_code_patch_plan", {
+      whyNow: "更完整地修复 Review 指出的首页问题",
+      expectedObservation: "每个 finding 都有明确的源码修改",
+      stopIf: ["ReviewDecision hash 变化"],
+      risk: "medium",
+      status: "proposed",
+      candidateId: candidate.id,
+      candidateHash: candidate.candidateHash,
+      designDraftId: design.id,
+      designHash: design.designHash,
+      pagePlanHash: run.pagePlan.sourceManifestHash,
+      contentHash: null,
+      expectedHead,
+      reviewDecisionHash: decisionHash,
+      files: [{ path: sourcePath, operation: "modify", summary: "修复首页标记（完整版）", sourceRefs: [], findingIndexes: [0], diff: `--- a/${sourcePath}\n+++ b/${sourcePath}\n@@ -1,1 +1,1 @@\n-${sourceContent.slice(0, -1)}\n+export default function Page() { return <main data-sitepilot-page=\"home\">Repaired completely</main>; }\n` }],
+      expectedTests: ["npm test"],
+      risks: [],
+    }), { stopReason: "toolUse" }),
+    fauxAssistantMessage(fauxToolCall("complete_plan", { whyNow: "补丁已结构化", expectedObservation: "L2 执行前由 Reviewer 再确认", stopIf: ["补丁 hash 变化"], risk: "medium", summary: "Repair CodePatch ready" }), { stopReason: "toolUse" }),
+  ]);
+  const rerun = await request(server, "POST", `/runs/${run.id}/agent`, apiToken, { phase: "repair", candidateId: candidate.id });
+  assert.equal(rerun.status, 200, JSON.stringify(rerun.body));
+  assert.equal(rerun.body.status, "repair_patch_ready", JSON.stringify(rerun.body));
+  assert.notEqual(run.repairPatch.codePatchHash, firstPatchHash);
+  assert.equal(run.repairPatch.codePatchHash, rerun.body.repairPatch.codePatchHash);
+  assert.equal(store.audit.some((event) => event.runId === run.id && event.type === "coding.repair_patch.superseded" && event.data?.previousPatchHash === firstPatchHash && event.data?.patchHash === run.repairPatch.codePatchHash), true);
+  assert.equal(await fs.readFile(path.join(workspace, sourcePath), "utf8"), sourceContent);
 });
 
 test("ContentCMS drafting stays below the Payload write grant", () => {
@@ -1886,6 +1921,10 @@ test("Repair finding references: brief carries the index-by-path map and denials
     "src/app/(frontend)/inquiry/route.ts": [2],
   });
   assert.match(requirements.findingReferences.rule, /OWN path/);
+  // F-repair-defect-sweep (LANFENG correction round 2): the brief must
+  // require sweeping a named defect class across each edited file, so
+  // an identical defect elsewhere in the file is not left visible.
+  assert.match(requirements.job, /correct every instance of that same defect class in each file you edit/);
   const context = { sourceFiles: ["src/app/(frontend)/products/page.tsx"], sourceRefs: [], repairDecision };
   const diff = "--- a/src/app/(frontend)/products/page.tsx\n+++ b/src/app/(frontend)/products/page.tsx\n@@ -1,1 +1,1 @@\n-old\n+new\n";
   assert.throws(
