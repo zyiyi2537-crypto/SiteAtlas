@@ -471,6 +471,27 @@ test("Review changes_requested creates bounded repair candidates and stops after
   assert.equal(limit.status, 409);
   assert.equal(limit.body.code, "HUMAN_REVIEW_REQUIRED");
   assert.equal(run.reviewCycle.status, "human_required");
+  // The limit is a human-escalation gate, so a reviewer can authorize
+  // a bounded extension with a recorded reason (correction round 4:
+  // previously there was no legitimate continuation path at all).
+  const unauthorizedExtend = await request(server, "POST", `/runs/${run.id}/review-cycle/extend`, apiToken, { additionalRounds: 1, reason: "operator approved another repair round" });
+  assert.equal(unauthorizedExtend.status, 401);
+  const invalidExtend = await request(server, "POST", `/runs/${run.id}/review-cycle/extend`, reviewerToken, { additionalRounds: 9, reason: "" });
+  assert.equal(invalidExtend.status, 422);
+  assert.equal(invalidExtend.body.code, "INVALID_INPUT");
+  const extended = await request(server, "POST", `/runs/${run.id}/review-cycle/extend`, reviewerToken, { additionalRounds: 1, reason: "operator approved another repair round" });
+  assert.equal(extended.status, 200, JSON.stringify(extended.body));
+  assert.equal(extended.body.maxRounds, 4);
+  assert.equal(run.reviewCycle.status, "awaiting_repair");
+  assert.equal(run.reviewCycle.maxRounds, 4);
+  assert.equal(run.reviewCycle.repairRound, 3, "extension never resets the round count");
+  assert.equal(run.checkpoint, "review_changes_requested");
+  assert.ok(store.audit.some((event) => event.type === "review.repair.limit_extended" && event.data.additionalRounds === 1 && event.data.reason === "operator approved another repair round"), "extension is audit-recorded with its reason");
+  // Below the (extended) limit, a further extension is refused: the
+  // endpoint is the at-limit human decision, not a routine bump.
+  const premature = await request(server, "POST", `/runs/${run.id}/review-cycle/extend`, reviewerToken, { additionalRounds: 1, reason: "more" });
+  assert.equal(premature.status, 422);
+  assert.equal(premature.body.code, "REPAIR_LIMIT_NOT_REACHED");
 });
 
 test("Repair phase delegates Review findings to read-only Coding", async (t) => {
