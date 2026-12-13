@@ -828,6 +828,12 @@ test("applyTechnicalProofPending keeps reserved proof sections visibly pending, 
   assert.equal(applyTechnicalProofPending(fixed), fixed, "re-applying is a no-op");
   // A TechnicalProof section carrying real supplied proof items is
   // left exactly as written.
+  // Pending items that already carry a specific visible gap label
+  // are preserved exactly — normalization must not erase which
+  // information is missing (About history/founding year, Factory
+  // quality-control details were accepted in that form).
+  const labelled = `<section className="sp-section" data-component="TechnicalProof"><h2>Company details</h2><ul><li data-proof="pending">Company history: Pending.</li><li data-proof="pending">Founding year: Pending.</li></ul></section>`;
+  assert.equal(applyTechnicalProofPending(labelled), labelled);
   const real = `<section className="sp-section" data-component="TechnicalProof"><h2>Specifications</h2><ul><li>Load capacity 150 kg.</li></ul></section>`;
   assert.equal(applyTechnicalProofPending(real), real);
   const other = `<main><p>No proof section.</p></main>`;

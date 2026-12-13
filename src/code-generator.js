@@ -606,7 +606,17 @@ export function applyTechnicalProofPending(source) {
     /<section\b([^>]*\bdata-component="TechnicalProof"[^>]*)>([\s\S]*?)<\/section>/g,
     (match, attrs, inner) => {
       if (!/\bdata-proof="pending"/.test(inner)) return match;
-      return `<section${attrs}><h2 id="sitepilot-proof-title">Specifications</h2><ul className="sp-spec-list"><li data-proof="pending">Pending — specifications to be supplied.</li></ul></section>`;
+      // Preserve pending items that already carry an honest visible
+      // gap label ("Company history: Pending."); replace only
+      // pending items filled with substantive copy (the repeated
+      // hero sentence) with the canonical visible pending marker.
+      const fixedInner = inner.replace(
+        /(<(li|p)\b[^>]*\bdata-proof="pending"[^>]*>)([^<]*)(<\/\2>)/g,
+        (item, open, _tag, text, close) => (/pending/i.test(text)
+          ? item
+          : `${open}Pending — specifications to be supplied.${close}`),
+      );
+      return `<section${attrs}>${fixedInner}</section>`;
     },
   );
 }
