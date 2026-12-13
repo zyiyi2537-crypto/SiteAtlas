@@ -10,7 +10,7 @@ import { composePagePlan } from "./page-composer.js";
 import { createRetrievalAdapterFromEnvironment } from "./codeatlas.js";
 import { PayloadHttpSandboxBackend, PayloadSandboxAdapter, computePayloadRequestHash } from "./payload-adapter.js";
 import { WorktreePolicy } from "./core.js";
-import { materializePagePlan, applyPageMetadata, applyInquiryFormAction, applyInquiryFormFields, inquiryRouteSource, GENERATED_INQUIRY_ROUTE_FILE } from "./code-generator.js";
+import { materializePagePlan, applyPageMetadata, applyInquiryFormAction, applyInquiryFormFields, applyInquiryStatusMechanism, inquiryRouteSource, GENERATED_INQUIRY_ROUTE_FILE } from "./code-generator.js";
 import { validateGeneratedCandidate } from "./local-build.js";
 import path from "node:path";
 import fs from "node:fs/promises";
@@ -318,6 +318,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
       const blockReviewMatch = url.pathname.match(/^\/components\/([^/]+)\/review$/);
       const generateMatch = url.pathname.match(/^\/runs\/([^/]+)\/generate$/);
       const grantMatch = url.pathname.match(/^\/runs\/([^/]+)\/grants$/);
+      const reviewCycleExtendMatch = url.pathname.match(/^\/runs\/([^/]+)\/review-cycle\/extend$/);
       const grantRevokeMatch = url.pathname.match(/^\/grants\/([^/]+)\/revoke$/);
       const payloadPrepareMatch = url.pathname.match(/^\/runs\/([^/]+)\/payload-prepare$/);
       const payloadBuildMatch = url.pathname.match(/^\/runs\/([^/]+)\/payload-build$/);
@@ -326,7 +327,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
       const previewMatch = url.pathname.match(/^\/previews\/([^/]+)$/);
       if ((generateMatch || codePatchExecutionMatch || reworkExecutionMatch) && (l2Token.length < 32 || l2Token === apiToken || l2Token === reviewerToken)) return send(res, 503, { code: "L2_NOT_CONFIGURED" });
       if ((payloadPrepareMatch || payloadBuildMatch || candidatePayloadBuildMatch || candidatePayloadPreviewStartMatch || payloadPreviewMatch) && (l2Token.length < 32 || l2Token === apiToken || l2Token === reviewerToken)) return send(res, 503, { code: "L2_NOT_CONFIGURED" });
-      const requiredToken = req.method === "POST" && (reviewMatch || reworkMatch || contentApprovalMatch || codePatchApprovalMatch || blockReviewMatch || grantMatch || grantRevokeMatch) ? reviewerToken : req.method === "POST" && (generateMatch || codePatchExecutionMatch || reworkExecutionMatch || payloadPrepareMatch || payloadBuildMatch || candidatePayloadBuildMatch || candidatePayloadPreviewStartMatch || payloadPreviewMatch) ? l2Token : apiToken;
+      const requiredToken = req.method === "POST" && (reviewMatch || reworkMatch || contentApprovalMatch || codePatchApprovalMatch || blockReviewMatch || grantMatch || grantRevokeMatch || reviewCycleExtendMatch) ? reviewerToken : req.method === "POST" && (generateMatch || codePatchExecutionMatch || reworkExecutionMatch || payloadPrepareMatch || payloadBuildMatch || candidatePayloadBuildMatch || candidatePayloadPreviewStartMatch || payloadPreviewMatch) ? l2Token : apiToken;
       if (!validToken(authorization, requiredToken)) return send(res, 401, { code: "UNAUTHORIZED", message: "Valid SitePilot credential required" });
       if (req.method === "GET" && url.pathname === "/model/status") {
         return send(res, 200, activeIntake ? { configured: true, model: activeModelConfig?.model || activeIntake.modelVersion, baseUrl: activeModelConfig?.baseUrl || activeIntake.endpoint || null, apiMode: activeModelConfig?.apiMode || activeIntake.apiMode || "chat_completions", keyConfigured: true, source: activeModelConfig?.source || "server" } : { configured: false, model: null, baseUrl: null, apiMode: null, keyConfigured: false, source: null });
@@ -925,6 +926,40 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
         store.event(run.id, "grant.issued", { grantId: grant.id, tool: grant.tool, resource: grant.resource });
         return send(res, 201, grant);
       }
+
+      if (req.method === "POST" && reviewCycleExtendMatch) {
+        // The repair-round limit is a human-escalation gate: at
+        // maxRounds the rework path refuses with HUMAN_REVIEW_REQUIRED.
+        // This endpoint is the human decision that gate demands — a
+        // reviewer explicitly authorizing a bounded number of
+        // additional repair rounds, with a recorded reason. It is
+        // available only when the cycle is actually at the limit
+        // (awaiting_repair or human_required with repairRound >=
+        // maxRounds); it never resets rounds or findings, and every
+        // extension is audit-recorded (LANFENG correction round 4:
+        // three repair rounds closed eight findings and the fourth
+        // was blocked with no legitimate continuation path).
+        const run = store.runs.get(reviewCycleExtendMatch[1]);
+        if (!run) return send(res, 404, { code: "RESOURCE_NOT_FOUND" });
+        const cycle = run.reviewCycle;
+        const repairRound = Number.isInteger(cycle?.repairRound) ? cycle.repairRound : Number.isInteger(cycle?.round) ? cycle.round : 0;
+        const maxRounds = Number.isInteger(cycle?.maxRounds) && cycle.maxRounds > 0 ? cycle.maxRounds : 3;
+        if (!cycle || !["awaiting_repair", "human_required"].includes(cycle.status) || repairRound < maxRounds) {
+          return send(res, 422, { code: "REPAIR_LIMIT_NOT_REACHED", repairRound, maxRounds, status: cycle?.status || null });
+        }
+        const input = await readJson(req);
+        const additionalRounds = input.additionalRounds;
+        const reason = typeof input.reason === "string" ? input.reason.trim() : "";
+        if (!Number.isInteger(additionalRounds) || additionalRounds < 1 || additionalRounds > 3 || !reason || reason.length > 500) {
+          return send(res, 422, { code: "INVALID_INPUT", message: "additionalRounds (integer 1-3) and a non-empty reason (<=500 chars) are required" });
+        }
+        const extendedMaxRounds = maxRounds + additionalRounds;
+        run.reviewCycle = Object.freeze({ ...cycle, repairRound, round: repairRound, maxRounds: extendedMaxRounds, status: "awaiting_repair", limitExtendedAt: new Date().toISOString(), limitExtendedBy: reviewerId });
+        if (run.checkpoint === "human_review_required") run.checkpoint = "review_changes_requested";
+        store.event(run.id, "review.repair.limit_extended", { candidateId: cycle.parentCandidateId, candidateHash: cycle.parentCandidateHash, repairRound, previousMaxRounds: maxRounds, maxRounds: extendedMaxRounds, additionalRounds, reason, extendedBy: reviewerId });
+        store.persist?.();
+        return send(res, 200, { status: "repair_limit_extended", repairRound, previousMaxRounds: maxRounds, maxRounds: extendedMaxRounds, candidateId: cycle.parentCandidateId });
+      }
       if (req.method === "POST" && grantRevokeMatch) {
         const grant = grants.revoke(grantRevokeMatch[1]);
         store.event(grant.runId, "grant.revoked", { grantId: grant.id });
@@ -1347,7 +1382,7 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             // source, and the regenerated route supersedes it.
             const content = entry.path === GENERATED_INQUIRY_ROUTE_FILE
               ? inquiryRouteSource()
-              : applyInquiryFormFields(applyInquiryFormAction(filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original));
+              : applyInquiryStatusMechanism(applyInquiryFormFields(applyInquiryFormAction(filePlan ? applyUnifiedDiff(original, filePlan.diff, entry.path) : original)));
             const targetPath = path.resolve(target, entry.path);
             if (!targetPath.startsWith(`${target}${path.sep}`)) throw new PolicyError("Repair target escapes its worktree", "POLICY_DENIED");
             await fs.mkdir(path.dirname(targetPath), { recursive: true });
@@ -1461,6 +1496,10 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
             const withFields = applyInquiryFormFields(content);
             if (withFields !== content) formFieldsApplied.push(entry.path);
             content = withFields;
+            // Single inquiry status mechanism: strip any page-level
+            // duplicate feedback for the ?inquiry= outcome so the
+            // form's status region is the only announcement.
+            content = applyInquiryStatusMechanism(content);
             // The inquiry submit route is a product mechanism, not
             // agent-owned content: regenerate it from the current
             // spec so a child never inherits a stale route under a

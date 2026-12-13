@@ -26,7 +26,7 @@ import { planPayloadSchema } from "../src/payload-schema.js";
 import { planComponents } from "../src/component-planner.js";
 import { composePagePlan } from "../src/page-composer.js";
 import { researchComponents } from "../src/research-agent.js";
-import { materializePagePlan, applyPageMetadata, pageMetadataExport, applyInquiryFormAction, applyInquiryFormFields, inquiryRouteSource, inquiryFormInnerMarkup, INQUIRY_FORM_FIELDS, findScaffoldText, themeCss, layoutSource, GENERATED_LAYOUT_FILE, GENERATED_THEME_FILE, GENERATED_INQUIRY_ROUTE_FILE } from "../src/code-generator.js";
+import { materializePagePlan, applyPageMetadata, pageMetadataExport, applyInquiryFormAction, applyInquiryFormFields, applyInquiryStatusMechanism, inquiryRouteSource, inquiryFormInnerMarkup, INQUIRY_FORM_FIELDS, findScaffoldText, themeCss, layoutSource, GENERATED_LAYOUT_FILE, GENERATED_THEME_FILE, GENERATED_INQUIRY_ROUTE_FILE } from "../src/code-generator.js";
 import { evaluateVisualChecks } from "../src/playwright-preview.js";
 import { runLocalCodePipeline } from "../src/local-pipeline.js";
 import { GrantStore, SqliteGrantStore } from "../src/grants.js";
@@ -740,6 +740,15 @@ test("inquiry form field set is one spec across scaffold, submit route and execu
   assert.match(route, /backToForm\(request, "received"\)/);
   assert.match(route, /backToForm\(request, "error"\)/);
   assert.match(route, /payload\.update\(\{ collection: "forms"/);
+  // The public write endpoint carries an application-level
+  // anti-abuse throttle (correction round 4): per-client attempt
+  // limit checked before anything is read or stored, excess refused
+  // with 429 through the same honest error path.
+  assert.match(route, /RATE_LIMIT_MAX = 5/);
+  assert.match(route, /function rateLimited\(request\)/);
+  assert.match(route, /x-forwarded-for/);
+  assert.match(route, /fail\(request, 429,/);
+  assert.ok(route.indexOf("rateLimited(request)") < route.indexOf("readSubmission(request)"), "throttle is checked before the submission is read");
   // A page whose form drifted to a four-field variant is normalized
   // back to the spec at execution; the form tag and the page around
   // it are untouched, and re-applying is a no-op.
@@ -752,6 +761,35 @@ test("inquiry form field set is one spec across scaffold, submit route and execu
   // A form that is not the site's inquiry form is left exactly as written.
   const other = `<form method="post" action="/search"><label>Query<input name="q" type="text" /></label></form>`;
   assert.equal(applyInquiryFormFields(other), other);
+});
+
+test("applyInquiryStatusMechanism removes duplicate page-level inquiry feedback, keeping the single status region", () => {
+  // The LANFENG Contact page rendered a server-side success message
+  // from the ?inquiry= state next to the form's product status
+  // region, announcing receipt twice (correction round 3 review).
+  const page = [
+    `export default async function ContactPage({ searchParams }) {`,
+    `  const params = await searchParams;`,
+    `  const state = Array.isArray(params?.inquiry) ? params.inquiry[0] : params?.inquiry;`,
+    `  const feedback = state === "received" ? "Thank you. Your inquiry has been received." : state === "invalid" ? "Please review the form." : null;`,
+    `  return <main><h1>Contact</h1>{feedback && <p className="sp-form-feedback" role={state === "received" ? "status" : "alert"} aria-live="polite">{feedback}</p>}<form className="sp-form" method="post" action="/inquiry" data-sitepilot-form="inquiry">${inquiryFormInnerMarkup()}</form></main>;`,
+    `}`,
+  ].join("\n");
+  const fixed = applyInquiryStatusMechanism(page);
+  assert.equal(fixed.includes("sp-form-feedback"), false, "duplicate server feedback render is removed");
+  assert.equal(fixed.includes("const feedback"), false, "feedback derivation is removed");
+  assert.equal(fixed.includes("const state"), false, "orphaned inquiry-state derivation is removed");
+  assert.equal(fixed.includes("const params"), false, "orphaned searchParams unwrap is removed");
+  assert.match(fixed, /data-sitepilot-inquiry-status/, "the product status region remains the single mechanism");
+  assert.match(fixed, /<h1>Contact<\/h1>/, "page content around the feedback is untouched");
+  assert.equal(applyInquiryStatusMechanism(fixed), fixed, "re-applying is a no-op");
+  // A page without the product inquiry form is left exactly as written,
+  // even if it reads an inquiry param for its own purposes.
+  const other = `export default function Page({ searchParams }) { const state = searchParams?.inquiry; const feedback = state === "received" ? "ok" : null; return <main>{feedback && <p>{feedback}</p>}</main>; }`;
+  assert.equal(applyInquiryStatusMechanism(other), other);
+  // A form page with no duplicate feedback is untouched.
+  const clean = `<main><form method="post" action="/inquiry" data-sitepilot-form="inquiry">${inquiryFormInnerMarkup()}</form></main>`;
+  assert.equal(applyInquiryStatusMechanism(clean), clean);
 });
 
 test("brief amendments digest surfaces post-freeze customer decisions with provenance and excludes red-line overrides", () => {
