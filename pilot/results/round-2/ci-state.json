@@ -5,8 +5,8 @@
   "designDraftId": "design_f649b12e42b64967bb308da74efe1118",
   "hasPayloadWorktree": true,
   "codePatchExecution": null,
-  "latestCandidateId": "candidate_9ccc7894cdbe4849a37c890ef1278332",
-  "latestCandidateHash": "5fb62d33239510d3c84507707f3761b3fdcddd5196583df7349dc9cdaea9543d",
+  "latestCandidateId": "candidate_f40b5db98ebd4b57bc8e608d107a9916",
+  "latestCandidateHash": "453e709f575ef4b45caafa47bbef0331dc3e687f3f1b510dbf19ea96c0775d09",
   "worktreeRef": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e",
   "routes": [
     "/",

@@ -28,9 +28,9 @@
 31ba7ee8271998ad7aa8963111764cbacf37b157
 + read -r gitfile
 + ls -la /home/runner/work/_temp/pilot-run
-total 10852
-drwxr-xr-x  2 runner runner    4096 Dec 12 17:04 .
-drwxr-xr-x 14 runner runner    4096 Dec 12 17:04 ..
--rw-r--r--  1 runner runner     331 Dec 12 17:04 driver-env.json
--rw-r--r--  1 runner runner 6254592 Dec 12 17:04 sitepilot.db
--rw-r--r--  1 runner runner 4843316 Dec 12 17:04 tool-journal.json
+total 11464
+drwxr-xr-x  2 runner runner    4096 Dec 13 04:05 .
+drwxr-xr-x 14 runner runner    4096 Dec 13 04:05 ..
+-rw-r--r--  1 runner runner     331 Dec 13 04:05 driver-env.json
+-rw-r--r--  1 runner runner 6602752 Dec 13 04:05 sitepilot.db
+-rw-r--r--  1 runner runner 5120156 Dec 13 04:05 tool-journal.json
