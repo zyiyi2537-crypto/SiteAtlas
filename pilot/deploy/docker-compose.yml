@@ -18,7 +18,11 @@ services:
     depends_on:
       - mongo
   mongo:
-    image: mongo:7
+    # DaoCloud public Docker Hub mirror: direct Docker Hub pulls crawl
+    # from the Aliyun Hangzhou server. Verified 2026-12-14 that
+    # docker.m.daocloud.io serves library/mongo:7 anonymously
+    # (token + manifest 200). Same image content as mongo:7.
+    image: docker.m.daocloud.io/library/mongo:7
     container_name: lanfeng-mongo
     restart: unless-stopped
     volumes:
