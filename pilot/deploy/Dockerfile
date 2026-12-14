@@ -15,6 +15,19 @@ ENV PATH=$PNPM_HOME:$PATH
 # sources.list) and npm/pnpm/corepack at registry.npmmirror.com.
 ENV COREPACK_NPM_REGISTRY=https://registry.npmmirror.com
 ENV npm_config_registry=https://registry.npmmirror.com
+# sharp@0.32.6 (in the website dependency tree) downloads its libvips
+# prebuilt binary + napi prebuild from GitHub releases in its install
+# script — unreachable from the domestic server (build died at
+# "sharp: Installation error: aborted" after 630s, 2026-12-14).
+# Point both at npmmirror's binary mirror (verified serving
+# sharp-libvips/v8.14.5/libvips-8.14.5-linux-x64.tar.br and
+# sharp/v0.32.6/sharp-v0.32.6-napi-v7-linux-x64.tar.gz).
+# No trailing slash: sharp appends /v<libvips-version>/ itself.
+# npm_config_disturl likewise keeps node-gyp header downloads
+# (better-sqlite3 native build) off nodejs.org.
+ENV npm_config_sharp_binary_host=https://registry.npmmirror.com/-/binary/sharp
+ENV npm_config_sharp_libvips_binary_host=https://registry.npmmirror.com/-/binary/sharp-libvips
+ENV npm_config_disturl=https://registry.npmmirror.com/-/binary/node
 RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors.aliyun.com|g' /etc/apt/sources.list.d/debian.sources /etc/apt/sources.list 2>/dev/null; \
     corepack enable && apt-get update && apt-get install -y --no-install-recommends python3 make g++ git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
