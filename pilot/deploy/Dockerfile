@@ -64,6 +64,14 @@ RUN if [ ! -e templates/website/node_modules/typescript ] && [ -e node_modules/t
       ln -s ../../../node_modules/typescript templates/website/node_modules/typescript; \
     fi
 RUN pnpm -r --filter 'website^...' --if-present run build:swc
+# Cap the Node heap for the website build: the deploy server has only
+# 1.8 GiB RAM (+1 GiB swap) shared with nginx and other sites, and the
+# uncapped webpack compile OOM-killed nginx on 2026-12-15 (main domain
+# down). The website build script sets NODE_OPTIONS itself via
+# cross-env, so the cap has to be patched into that script — a plain
+# ENV here would be overwritten. 1024 MiB leaves headroom for nginx /
+# mongo / OS; the build just GCs more and takes longer.
+RUN node -e "const fs=require('fs');const f='templates/website/package.json';const p=JSON.parse(fs.readFileSync(f,'utf8'));p.scripts.build=p.scripts.build.replace('NODE_OPTIONS=--no-deprecation','NODE_OPTIONS=\"--no-deprecation --max-old-space-size=1024\"');fs.writeFileSync(f,JSON.stringify(p,null,2)+'\n');console.log(p.scripts.build)"
 RUN pnpm --filter website build -- --webpack --experimental-build-mode compile
 
 FROM node:24-bookworm-slim

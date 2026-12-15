@@ -15,6 +15,10 @@ services:
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:?PAYLOAD_SECRET must be set (deploy.sh generates .env)}
       DATABASE_URL: mongodb://mongo:27017/lanfeng
       NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:-http://127.0.0.1:3310}
+      # Server has 1.8 GiB RAM total shared with nginx/other sites;
+      # cap the runtime heap so the site cannot OOM its neighbours
+      # (the uncapped build OOM-killed nginx on 2026-12-15).
+      NODE_OPTIONS: --max-old-space-size=768
     depends_on:
       - mongo
   mongo:
@@ -25,6 +29,9 @@ services:
     image: docker.m.daocloud.io/library/mongo:7
     container_name: lanfeng-mongo
     restart: unless-stopped
+    # Keep Mongo's cache small on the 1.8 GiB server (default is
+    # ~50% of RAM); this pilot's dataset is tiny.
+    command: ["--wiredTigerCacheSizeGB", "0.25"]
     volumes:
       - lanfeng-mongo-data:/data/db
 volumes:
