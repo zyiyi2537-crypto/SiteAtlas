@@ -32,6 +32,18 @@ RUN sed -i 's|deb.debian.org|mirrors.aliyun.com|g; s|security.debian.org|mirrors
     corepack enable && apt-get update && apt-get install -y --no-install-recommends python3 make g++ git ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY site/ ./
+# Strip the monorepo root's prepare script before installing: it runs
+# `husky && pnpm turbo build --filter @payloadcms/typescript-plugin`,
+# which cannot work in this sparse tree (no .git for husky, no
+# turbo.json) and killed the server build 3x on 2026-12-15. The
+# typescript-plugin is an editor-only TS language-service plugin —
+# not a website dependency and not referenced by its tsconfig — and
+# the pilot CI build that passed QA installed with --ignore-scripts
+# entirely, so nothing in the website build needs it. Dependency
+# install scripts stay enabled (sharp / better-sqlite3 need them);
+# only the root prepare is removed. Scripts are not part of the
+# lockfile hash, so --frozen-lockfile is unaffected.
+RUN node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts)delete p.scripts.prepare;fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
 RUN pnpm install --frozen-lockfile --filter website... --ignore-scripts=false
 RUN pnpm --filter website build
 
