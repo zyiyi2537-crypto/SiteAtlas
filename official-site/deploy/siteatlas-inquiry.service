@@ -1,0 +1,29 @@
+# SiteAtlas official site — inquiry endpoint service.
+# setup.sh substitutes __NODE__ and __SERVER_DIR__ and installs this to
+# /etc/systemd/system/siteatlas-inquiry.service.
+[Unit]
+Description=SiteAtlas official site inquiry endpoint
+After=network.target
+
+[Service]
+Type=simple
+User=www-data
+Group=www-data
+WorkingDirectory=__SERVER_DIR__
+ExecStart=__NODE__ __SERVER_DIR__/inquiry-server.mjs
+Environment=HOST=127.0.0.1
+Environment=PORT=3320
+Environment=INQUIRY_DATA_FILE=/var/lib/siteatlas-official/inquiries.jsonl
+# Cap heap: the box has 1.8 GiB RAM shared with nginx and sub-sites.
+Environment=NODE_OPTIONS=--max-old-space-size=128
+StateDirectory=siteatlas-official
+Restart=on-failure
+RestartSec=3
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/siteatlas-official
+
+[Install]
+WantedBy=multi-user.target
