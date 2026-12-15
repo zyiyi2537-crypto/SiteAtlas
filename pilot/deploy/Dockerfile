@@ -44,8 +44,27 @@ COPY site/ ./
 # only the root prepare is removed. Scripts are not part of the
 # lockfile hash, so --frozen-lockfile is unaffected.
 RUN node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));if(p.scripts)delete p.scripts.prepare;fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n')"
-RUN pnpm install --frozen-lockfile --filter website... --ignore-scripts=false
-RUN pnpm --filter website build
+RUN pnpm install --frozen-lockfile --filter website... --filter . --ignore-scripts=false
+# Mirror the proven candidate build recipe (src/payload-build.js, the
+# build that passed pilot QA 6/6 and served the preview) instead of a
+# bare `pnpm --filter website build`:
+#  - workspace packages ship no dist/ in the sparse tree, so the
+#    website's workspace dependencies must be built first
+#    (build:swc) — without it `payload build` dies with
+#    ERR_MODULE_NOT_FOUND packages/payload/dist/cli/index.js
+#    (server build 2026-12-15, attempt 3/3);
+#  - link the root typescript into the website package when the
+#    filtered install did not create one (Next's dependency probe);
+#  - webpack + compile-mode build: Turbopack cannot resolve the
+#    pnpm-symlinked next package from templates/website, and full
+#    static generation would need a live database the image build
+#    does not have — pages render on demand at runtime against the
+#    compose Mongo, exactly as the QA preview served them.
+RUN if [ ! -e templates/website/node_modules/typescript ] && [ -e node_modules/typescript ]; then \
+      ln -s ../../../node_modules/typescript templates/website/node_modules/typescript; \
+    fi
+RUN pnpm -r --filter 'website^...' --if-present run build:swc
+RUN pnpm --filter website build -- --webpack --experimental-build-mode compile
 
 FROM node:24-bookworm-slim
 ENV PNPM_HOME=/pnpm
