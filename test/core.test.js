@@ -765,6 +765,52 @@ test("inquiry form field set is one spec across scaffold, submit route and execu
   assert.match(route, /const FIELD_LIMITS: Record<InquiryField, number> =/);
   assert.match(route, /export async function POST\(request: NextRequest\): Promise<NextResponse>/);
   assert.match(route, /url\.hash = "contact";/);
+  // Live LANFENG deployment (2026-12-16), defect 1: on a fresh DB
+  // (forms collection empty) the form auto-create was denied by
+  // collection access control and POST /inquiry 500'd. Every Payload
+  // call in this trusted server-side route carries overrideAccess,
+  // and the storage catch logs server-side instead of swallowing.
+  assert.equal((route.match(/overrideAccess: true/g) || []).length, 4, "find/create/update forms + create form-submissions all override access");
+  assert.match(route, /payload\.find\(\{ collection: "forms"[^;]*overrideAccess: true \}\)/);
+  assert.match(route, /collection: "forms",\n\s+overrideAccess: true,/);
+  assert.match(route, /payload\.update\(\{ collection: "forms"[^;]*overrideAccess: true \}\)/);
+  assert.match(route, /collection: "form-submissions",\n\s+overrideAccess: true,/);
+  assert.match(route, /catch \(error\) \{/);
+  assert.match(route, /console\.error\("\[inquiry\] failed to store inquiry:", error\);/);
+  assert.match(route, /Your inquiry could not be stored\. Please try again\./, "buyer-facing message stays generic");
+  // Defect 2: behind nginx, request.url's origin is localhost:3000,
+  // so browser submitters were redirected to localhost. The redirect
+  // origin comes from validated x-forwarded-proto/host headers.
+  assert.match(route, /function publicOrigin\(request: NextRequest\): URL/);
+  assert.match(route, /x-forwarded-proto/);
+  assert.match(route, /x-forwarded-host/);
+  assert.match(route, /const url = publicOrigin\(request\);/);
+  // Behavioral check of the generated redirect logic itself: extract
+  // publicOrigin + backToForm, strip the TS annotations, and run
+  // them against proxied, direct, and hostile-header requests.
+  const redirectSource = route.slice(route.indexOf("function publicOrigin"), route.indexOf("function fail("))
+    .replace(/: NextRequest/g, "").replace(/: URL/g, "")
+    .replace(/state: "received" \| "error", detail\?: string/g, "state, detail")
+    .replace(/\): NextResponse/g, ")");
+  const backToForm = new Function("NextResponse", `${redirectSource}; return backToForm;`)({
+    redirect: (url, status) => ({ location: String(url), status }),
+  });
+  const fakeRequest = (url, headers) => ({ url, headers: { get: (name) => headers[name] ?? null } });
+  const proxied = backToForm(fakeRequest("https://localhost:3000/inquiry", {
+    "x-forwarded-proto": "https", "x-forwarded-host": "lanfeng.atcode.asia", host: "localhost:3000",
+    referer: "https://lanfeng.atcode.asia/products",
+  }), "received");
+  assert.equal(proxied.location, "https://lanfeng.atcode.asia/products?inquiry=received#contact", "proxied submitter returns to the public origin, not localhost");
+  assert.equal(proxied.status, 303);
+  const direct = backToForm(fakeRequest("http://localhost:3000/inquiry", {
+    host: "localhost:3000", referer: "http://localhost:3000/contact",
+  }), "error", "nope");
+  assert.equal(direct.location, "http://localhost:3000/contact?inquiry=error&inquiryError=nope#contact", "no forwarded headers: request origin still works");
+  const hostile = backToForm(fakeRequest("https://localhost:3000/inquiry", {
+    "x-forwarded-proto": "javascript", "x-forwarded-host": "evil.example/path", host: "localhost:3000",
+    referer: "https://evil.example/products",
+  }), "received");
+  assert.equal(hostile.location, "https://localhost:3000/contact?inquiry=received#contact", "invalid forwarded headers fall back, cross-origin referer ignored");
   assert.match(inner, /scrollIntoView/);
   assert.match(inner, /inquiryError/);
   // Form maxLength mirrors the server limits from the same spec.
