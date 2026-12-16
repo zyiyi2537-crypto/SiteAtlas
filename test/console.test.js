@@ -319,3 +319,36 @@ test("english site with missing materials renders Pending, invents nothing", asy
   assert.match(contact.text, /Country \/ region/);
   assert.match(contact.text, /Send inquiry/);
 });
+
+test("english export materials with short descriptions pass repetition gate", async (t) => {
+  const { base } = await bootServer(t);
+  const user = client(base);
+  await user.post("/api/auth/register", {
+    email: "lanfeng@example.com", password: "password-123", companyName: "LANFENG OUTDOORS",
+  });
+  const created = await user.post("/api/projects", {
+    name: "LANFENG OUTDOORS", slug: "lanfeng-demo", language: "en", style: "business-steady",
+    colors: { primary: "#14532d", surface: "#faf6ec", text: "#1c2420" },
+  });
+  const projectId = created.json.project.id;
+  const put = await user.put(`/api/projects/${projectId}/materials`, { materials: {
+    company: { name: "LANFENG OUTDOORS", intro: "Ningbo Lanfeng Outdoor Products Co. makes outdoor camping products for export buyers.", contactEmail: "sales@example.com", address: "Ningbo, China" },
+    brand: { logoText: "LANFENG OUTDOORS" },
+    audience: "North American and European importers and retail-chain buyers",
+    sellingPoints: ["Folding camping chairs", "Aluminum roll-top tables", "Camping lanterns"],
+    products: [
+      { name: "Folding camping chairs", description: "Portable seating with an aviation aluminum frame and a compact packed size.", specs: [{ label: "Load capacity", value: "150 kg" }] },
+      { name: "Camping lanterns", description: "Rechargeable lanterns with Type-C fast charging, IPX5 and three brightness levels.", specs: [{ label: "Water resistance", value: "IPX5" }] },
+    ],
+  } });
+  assert.equal(put.status, 200, put.text);
+  assert.equal(put.json.completeness.requiredComplete, true);
+  const started = await user.post(`/api/projects/${projectId}/generate`);
+  let job = started.json.job;
+  const deadline = Date.now() + 15000;
+  while (!["ready", "failed"].includes(job.state) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    job = (await user.get(`/api/jobs/${job.id}`)).json.job;
+  }
+  assert.equal(job.state, "ready", JSON.stringify(job));
+});

@@ -490,7 +490,7 @@ function productMedia(project, product, L) {
 
 function productCard(project, product, L, { full = false } = {}) {
   const description = product.description
-    ? `<p>${esc(full ? product.description : excerpt(product.description, 110))}</p>`
+    ? `<p>${esc(full ? product.description : excerpt(product.description, 55))}</p>`
     : `<p><span class="sp-pending-tag">${esc(L.pending)}</span> ${esc(L.descriptionPending)}</p>`;
   let specs = "";
   if (full) {
@@ -565,8 +565,8 @@ function renderSite(project) {
 </html>`;
 
   const heroLede = m.audience
-    ? excerpt(m.audience, 160)
-    : (m.company.intro ? excerpt(m.company.intro, 90) : L.introPending);
+    ? excerpt(m.audience, 50)
+    : (m.company.intro ? excerpt(m.company.intro, 50) : L.introPending);
   const sellingPanel = m.sellingPoints.length
     ? `<div class="sp-hero-panel"><h2>${esc(L.sellingPoints)}</h2><ul>${m.sellingPoints.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></div>`
     : `<div class="sp-hero-panel"><span class="sp-pending-tag">${esc(L.pending)}</span><h2 style="margin-top:12px">${esc(L.sellingPoints)}</h2><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
