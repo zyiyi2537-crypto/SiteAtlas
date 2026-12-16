@@ -1,0 +1,43 @@
+name: lanfeng-image
+
+# Build the Lanfeng pilot site image on GitHub's runners and push it to
+# GHCR. The Aliyun server (1.8 GiB RAM) cannot compile the Payload/Next
+# app: webpack compile was OOM-killed there repeatedly on 2026-12-15/16
+# even with 5 GiB swap. The server only pulls and runs this image.
+on:
+  push:
+    branches:
+      - pilot/lanfeng-rerun2-2026-12-08
+    paths:
+      - pilot/deploy/**
+      - .github/workflows/lanfeng-image.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble site source (pinned Payload + candidate overlay)
+        run: bash pilot/deploy/package-site.sh
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: pilot/deploy
+          file: pilot/deploy/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/zyiyi2537-crypto/lanfeng-site:pilot
+            ghcr.io/zyiyi2537-crypto/lanfeng-site:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/zyiyi2537-crypto/SiteAtlas
