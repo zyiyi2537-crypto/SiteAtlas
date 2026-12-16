@@ -84,7 +84,7 @@ function renderAuth() {
       <p class="small muted" style="margin-top:16px">${registering
         ? `已有账号？<a href="#" id="auth-switch">直接登录</a>`
         : `还没有账号？<a href="#" id="auth-switch">注册开通</a>`}</p>
-      <p class="small muted">服务包价格：待定/开通后确认。当前自助体验开通，无在线支付。</p>
+      <p class="small muted">当前先跑通全自动流程：注册后即可自助建站、发布与托管。</p>
     </div>
   </div>`;
   document.getElementById("auth-switch").addEventListener("click", (event) => {

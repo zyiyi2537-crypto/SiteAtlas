@@ -924,7 +924,8 @@ async function handleProjects(req, res, segments, url) {
 
   if (sub === "materials" && (method === "PUT" || method === "PATCH")) {
     requireCsrf(req, auth);
-    project.materials = sanitizeMaterials(await readBody(req, 512 * 1024));
+    const body = await readBody(req, 512 * 1024);
+    project.materials = sanitizeMaterials(body?.materials && typeof body.materials === "object" ? body.materials : body);
     project.updatedAt = nowIso();
     await persist();
     return sendJson(res, 200, { project: publicProject(project), completeness: completeness(project) });
