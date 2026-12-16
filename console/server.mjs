@@ -472,7 +472,10 @@ const LABELS = {
 
 function excerpt(text, max) {
   const clean = String(text || "").replace(/\s+/g, " ").trim();
-  return clean.length > max ? `${clean.slice(0, max).trim()}…` : clean;
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max);
+  const boundary = cut.lastIndexOf(" ");
+  return `${(boundary > max * 0.6 ? cut.slice(0, boundary) : cut).trim()}…`;
 }
 
 function pendingPanel(label, L) {
