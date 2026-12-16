@@ -4,9 +4,15 @@
 services:
   site:
     # Image is built in GitHub Actions (.github/workflows/lanfeng-image.yml)
-    # and pulled from GHCR: this 1.8 GiB server OOM-kills the webpack
-    # compile even with 5 GiB swap (2026-12-16). Never build on-server.
-    image: ghcr.io/zyiyi2537-crypto/lanfeng-site:pilot
+    # and pushed to GHCR (ghcr.io/zyiyi2537-crypto/lanfeng-site:pilot):
+    # this 1.8 GiB server OOM-kills the webpack compile even with 5 GiB
+    # swap (2026-12-16). Never build on-server. Pulled via the DaoCloud
+    # mirror (same route as mongo below): direct GHCR pulls crawl from
+    # the Aliyun Hangzhou server — site still 502 ~22 min after the
+    # direct-GHCR switch commit bb72604. Mirror verified 2026-12-16:
+    # anonymous token + index/platform manifest 200, digest identical to
+    # GHCR (sha256:73d39589...), largest blob HEAD 200.
+    image: docker.m.daocloud.io/ghcr.io/zyiyi2537-crypto/lanfeng-site:pilot
     container_name: lanfeng-site
     restart: unless-stopped
     ports:
