@@ -12,7 +12,11 @@ services:
     # direct-GHCR switch commit bb72604. Mirror verified 2026-12-16:
     # anonymous token + index/platform manifest 200, digest identical to
     # GHCR (sha256:73d39589...), largest blob HEAD 200.
-    image: docker.m.daocloud.io/ghcr.io/zyiyi2537-crypto/lanfeng-site:pilot
+    # Via ghcr.dockerproxy.net mirror: direct ghcr.io pull from Aliyun
+    # Hangzhou died with unexpected EOF mid-layer 2026-12-16, and
+    # docker.m.daocloud.io rejects ghcr.io paths (invalid repository).
+    # Mirror manifest digest verified identical to GHCR (73d39589...).
+    image: ghcr.dockerproxy.net/zyiyi2537-crypto/lanfeng-site:pilot
     container_name: lanfeng-site
     restart: unless-stopped
     ports:
