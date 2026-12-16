@@ -3,7 +3,7 @@ d81507fb79ce61d6ba9d84bfe90509fe6209a2a823ee9054dff335fac820498e  next.config.ts
 d578e4c0d856e4682b9abe41d4ffdf33c72cfc4162976d561c5efd5b164177a6  src/app/(frontend)/about-us/page.tsx
 c2a4ac18dedd164aca1a44a3dcfe77dff7a38ec216d5a0e650ef5a6d69179f97  src/app/(frontend)/contact/page.tsx
 2c111ed4aa59020be035780e7977f3afe64023499ed2197db4b4c0e76dcef27f  src/app/(frontend)/factory-quality/page.tsx
-49057e7c23b45ff264c8fb0532e2764dc586b1da9ffcf1edaf6ced7b8cb70ee4  src/app/(frontend)/inquiry/route.ts
+a9e5156f0c4fbdaa726344179a79d5b30b809a3d3370ed859995edd4d43d6450  src/app/(frontend)/inquiry/route.ts
 ed8e6e0153a8f73cf70d9fd67f342c632be6993f29db5db2c64529b240f72a1a  src/app/(frontend)/layout.tsx
 32f808bdcd7a2e0522784bf29483c2feb378f5871bd5398ae6db3551118db95f  src/app/(frontend)/page.tsx
 b5c83d05a02e5f7ab906c14e89b893387e564b091fcdfdd11d9a5bc397d05fbd  src/app/(frontend)/products/page.tsx

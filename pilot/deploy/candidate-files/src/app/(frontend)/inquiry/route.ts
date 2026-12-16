@@ -108,6 +108,23 @@ function wantsJson(request: NextRequest): boolean {
   return (request.headers.get("accept") || "").includes("application/json");
 }
 
+// The public origin of this request. Behind the delivered site's
+// nginx reverse proxy, request.url is the internal
+// https://localhost:3000 — redirecting there strands the buyer on
+// localhost (found live on the LANFENG pilot, 2026-12-16). The
+// proxy's x-forwarded-proto / x-forwarded-host (falling back to the
+// Host header) carry the public origin; both are validated before
+// use and anything unusable falls back to request.url's origin.
+function publicOrigin(request: NextRequest): URL {
+  const fallback = new URL(request.url);
+  const proto = (request.headers.get("x-forwarded-proto") || "").split(",")[0].trim().toLowerCase();
+  const host = ((request.headers.get("x-forwarded-host") || request.headers.get("host") || "").split(",")[0]).trim().toLowerCase();
+  if ((proto === "http" || proto === "https") && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/.test(host)) {
+    return new URL(proto + "://" + host);
+  }
+  return fallback;
+}
+
 // Browser submissions return to the page the form was submitted from
 // (same-origin referer pathname only; /contact as the fallback),
 // carrying the outcome in ?inquiry= for the form's status region.
@@ -115,7 +132,7 @@ function wantsJson(request: NextRequest): boolean {
 // return the visitor to the feedback itself (correction round 4
 // review, low finding: feedback could land below the viewport).
 function backToForm(request: NextRequest, state: "received" | "error", detail?: string): NextResponse {
-  const url = new URL(request.url);
+  const url = publicOrigin(request);
   let pathname = "/contact";
   try {
     const referer = new URL(request.headers.get("referer") || "");
@@ -161,12 +178,17 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     return fail(request, 400, "A valid email address, a message and consent are required.");
   }
   try {
+    // Trusted server-side code: overrideAccess on every Payload call.
+    // Without it, auto-creating the form on a fresh database is
+    // denied by the forms collection's create access control and the
+    // first inquiry on a new site 500s (found live 2026-12-16).
     const payload = await getPayload({ config });
-    const found = await payload.find({ collection: "forms", where: { title: { equals: FORM_TITLE } }, limit: 1, depth: 0 });
+    const found = await payload.find({ collection: "forms", where: { title: { equals: FORM_TITLE } }, limit: 1, depth: 0, overrideAccess: true });
     let form = found.docs[0];
     if (!form) {
       form = await payload.create({
         collection: "forms",
+        overrideAccess: true,
         data: {
           title: FORM_TITLE,
           fields: FORM_FIELDS,
@@ -188,14 +210,19 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       const existing = (form.fields || []).map((field) => field.name).sort();
       const decided = FORM_FIELDS.map((field) => field.name).sort();
       if (JSON.stringify(existing) !== JSON.stringify(decided)) {
-        form = await payload.update({ collection: "forms", id: form.id, data: { fields: FORM_FIELDS } });
+        form = await payload.update({ collection: "forms", id: form.id, data: { fields: FORM_FIELDS }, overrideAccess: true });
       }
     }
     await payload.create({
       collection: "form-submissions",
+      overrideAccess: true,
       data: { form: form.id, submissionData: Object.entries(values).map(([field, value]) => ({ field, value })) },
     });
-  } catch {
+  } catch (error) {
+    // Log server-side for the operator; the buyer still gets only
+    // the generic message (found live 2026-12-16: fresh-DB form
+    // auto-create failed silently behind this catch).
+    console.error("[inquiry] failed to store inquiry:", error);
     return fail(request, 500, "Your inquiry could not be stored. Please try again.");
   }
   if (wantsJson(request)) return NextResponse.json({ ok: true });
