@@ -4,7 +4,11 @@
 # runnable Next.js + Payload image. The build mirrors the pipeline's own
 # candidate build: pnpm install at the repo root, then the website
 # package's production build.
-FROM docker.m.daocloud.io/library/node:24-bookworm-slim AS build
+# Base image is a build-arg: CI (GitHub Actions) uses official Docker Hub
+# (daocloud mirror TLS-times-out from US runners, 2026-12-16); a domestic
+# builder can pass --build-arg BASE_IMAGE=docker.m.daocloud.io/library/node:24-bookworm-slim.
+ARG BASE_IMAGE=node:24-bookworm-slim
+FROM ${BASE_IMAGE} AS build
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 # Domestic mirrors: the deploy server is on Aliyun (Hangzhou), where
@@ -74,7 +78,7 @@ RUN pnpm -r --filter 'website^...' --if-present run build:swc
 RUN node -e "const fs=require('fs');const f='templates/website/package.json';const p=JSON.parse(fs.readFileSync(f,'utf8'));p.scripts.build=p.scripts.build.replace('NODE_OPTIONS=--no-deprecation','NODE_OPTIONS=\"--no-deprecation --max-old-space-size=1024\"');fs.writeFileSync(f,JSON.stringify(p,null,2)+'\n');console.log(p.scripts.build)"
 RUN pnpm --filter website build -- --webpack --experimental-build-mode compile
 
-FROM docker.m.daocloud.io/library/node:24-bookworm-slim
+FROM ${BASE_IMAGE}
 ENV PNPM_HOME=/pnpm
 ENV PATH=$PNPM_HOME:$PATH
 ENV NODE_ENV=production
