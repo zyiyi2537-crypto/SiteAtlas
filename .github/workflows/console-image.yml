@@ -1,0 +1,41 @@
+name: console-image
+
+# SiteAtlas customer console image: built in CI (server never compiles),
+# pulled on the Aliyun host via ghcr.dockerproxy.net mirror.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - console/**
+      - src/code-generator.js
+      - src/core.js
+      - .github/workflows/console-image.yml
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Console tests
+        run: node --test test/console.test.js
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: console/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/zyiyi2537-crypto/siteatlas-console:latest
+            ghcr.io/zyiyi2537-crypto/siteatlas-console:sha-${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/zyiyi2537-crypto/SiteAtlas

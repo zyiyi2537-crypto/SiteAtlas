@@ -1,0 +1,1300 @@
+// SiteAtlas customer console — full-automation self-serve MVP (S0–S6).
+//
+// Zero-dependency Node 24 (node:http only) so it fits the 1.8 GiB server.
+// The only repo import is the existing design system: themeCss() +
+// sp-* classes from src/code-generator.js, reused for generated sites.
+//
+// Evidence red line: generated copy comes only from customer-supplied
+// materials. Missing material renders as an explicit Pending panel;
+// prices / certifications / cases / photos are never invented, and the
+// QA gate fails a generation whose pages contain price/certification
+// words that are not present in the materials.
+//
+// Routing contract (no wildcard DNS):
+//   /console, /console/*        console SPA + authenticated preview
+//   /api/*                      console API (+ public inquiry endpoints)
+//   /sites/<slug>/...           published customer sites
+
+import http from "node:http";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+
+import { themeCss } from "../src/code-generator.js";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, "public");
+
+const PORT = Number(process.env.PORT || 3330);
+const HOST = process.env.HOST || "0.0.0.0";
+const DATA_DIR = path.resolve(process.env.CONSOLE_DATA_DIR || "./console-data");
+const DB_FILE = path.join(DATA_DIR, "db.json");
+const OFFICIAL_INQUIRIES_FILE = path.join(DATA_DIR, "official-inquiries.jsonl");
+
+const SESSION_COOKIE = "sa_session";
+const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_ASSET_BYTES = 2 * 1024 * 1024;
+const MAX_ASSETS_PER_PROJECT = 20;
+const MAX_PRODUCTS = 12;
+const PAGES = ["home", "about", "products", "factory-quality", "contact"];
+const PAGE_FILES = { home: "index.html", about: "about.html", products: "products.html", "factory-quality": "factory-quality.html", contact: "contact.html" };
+const RESERVED_SLUGS = new Set(["console", "api", "sites", "admin", "www", "assets", "healthz", "login", "register"]);
+
+// ---------------------------------------------------------------- utils
+
+const nowIso = () => new Date().toISOString();
+const id = (prefix) => `${prefix}_${crypto.randomBytes(9).toString("base64url")}`;
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const str = (value, max = 2000) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+const isHexColor = (value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+const isEmail = (value) => typeof value === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+const isSlug = (value) => typeof value === "string" && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value) && !RESERVED_SLUGS.has(value);
+const truthy = (value) => value === true || ["yes", "on", "true", "1"].includes(String(value ?? "").trim().toLowerCase());
+
+function timingEq(a, b) {
+  const ba = Buffer.from(String(a ?? ""));
+  const bb = Buffer.from(String(b ?? ""));
+  return ba.length === bb.length && ba.length > 0 && crypto.timingSafeEqual(ba, bb);
+}
+
+function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  return `${salt}:${hash}`;
+}
+
+function verifyPassword(password, stored) {
+  const [salt, hash] = String(stored || "").split(":");
+  if (!salt || !hash) return false;
+  const candidate = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  return timingEq(candidate, hash);
+}
+
+// ---------------------------------------------------------------- store
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+function emptyDb() {
+  return {
+    version: 1,
+    secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex"),
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [],
+  };
+}
+
+let db;
+if (fs.existsSync(DB_FILE)) {
+  db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+  if (process.env.SESSION_SECRET) db.secret = process.env.SESSION_SECRET;
+  if (!db.secret) db.secret = crypto.randomBytes(32).toString("hex");
+  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions"]) {
+    if (!Array.isArray(db[key])) db[key] = [];
+  }
+} else {
+  db = emptyDb();
+}
+
+// Jobs left mid-flight by a restart are failed honestly, never resumed
+// silently or reported as ready.
+for (const job of db.jobs) {
+  if (!["ready", "failed"].includes(job.state)) {
+    job.state = "failed";
+    job.error = "服务重启，生成任务中断，请重新生成。";
+    job.updatedAt = nowIso();
+    job.finishedAt = nowIso();
+    const project = db.projects.find((p) => p.id === job.projectId);
+    if (project && project.status === "generating") project.status = project.generatedAt ? "ready" : "draft";
+  }
+}
+
+let saveChain = Promise.resolve();
+function persist() {
+  const snapshot = JSON.stringify(db, null, 2);
+  saveChain = saveChain.then(async () => {
+    const tmp = `${DB_FILE}.${process.pid}.tmp`;
+    await fsp.writeFile(tmp, snapshot, "utf8");
+    await fsp.rename(tmp, DB_FILE); // atomic on same filesystem
+  }).catch((error) => console.error("[console] persist failed:", error));
+  return saveChain;
+}
+persist();
+
+const projectAssetsDir = (projectId) => path.join(DATA_DIR, "assets", projectId);
+const projectGeneratedDir = (projectId) => path.join(DATA_DIR, "generated", projectId);
+const publishedDir = (slug) => path.join(DATA_DIR, "published", slug);
+
+// ---------------------------------------------------------------- http helpers
+
+function sendJson(res, status, body, extraHeaders = {}) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extraHeaders });
+  res.end(payload);
+}
+
+function sendHtml(res, status, html) {
+  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+  res.end(html);
+}
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function readBody(req, limit = 256 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new HttpError(413, "请求体过大");
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString("utf8");
+  if (!raw) return {};
+  const type = req.headers["content-type"] || "";
+  if (type.includes("application/x-www-form-urlencoded")) {
+    return Object.fromEntries(new URLSearchParams(raw).entries());
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    throw new HttpError(400, "请求体不是合法 JSON");
+  }
+}
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || "").split(";")) {
+    const eq = part.indexOf("=");
+    if (eq > 0) out[part.slice(0, eq).trim()] = decodeURIComponent(part.slice(eq + 1).trim());
+  }
+  return out;
+}
+
+function clientIp(req) {
+  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
+  return forwarded || req.socket.remoteAddress || "unknown";
+}
+
+// In-process rate limiter (single-instance deployment; resets on restart).
+const rateBuckets = new Map();
+function rateLimited(key, max, windowMs) {
+  const now = Date.now();
+  const recent = (rateBuckets.get(key) || []).filter((at) => now - at < windowMs);
+  if (recent.length >= max) { rateBuckets.set(key, recent); return true; }
+  recent.push(now);
+  rateBuckets.set(key, recent);
+  if (rateBuckets.size > 10000) {
+    for (const [other, attempts] of rateBuckets) {
+      if (!attempts.some((at) => now - at < windowMs)) rateBuckets.delete(other);
+    }
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- auth
+
+function createSession(userId) {
+  const token = crypto.randomBytes(32).toString("base64url");
+  const session = {
+    id: id("ses"),
+    tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
+    csrfToken: crypto.randomBytes(24).toString("base64url"),
+    userId,
+    createdAt: nowIso(),
+    expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+  };
+  db.sessions.push(session);
+  return { token, session };
+}
+
+function sessionCookie(req, token, maxAgeSeconds) {
+  const secure = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https" ? "; Secure" : "";
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+}
+
+function currentSession(req) {
+  const token = parseCookies(req)[SESSION_COOKIE];
+  if (!token) return null;
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const session = db.sessions.find((s) => timingEq(s.tokenHash, tokenHash));
+  if (!session || Date.parse(session.expiresAt) < Date.now()) return null;
+  const user = db.users.find((u) => u.id === session.userId);
+  if (!user) return null;
+  return { session, user };
+}
+
+function requireAuth(req) {
+  const auth = currentSession(req);
+  if (!auth) throw new HttpError(401, "请先登录");
+  return auth;
+}
+
+function requireCsrf(req, auth) {
+  if (!timingEq(req.headers["x-csrf-token"] || "", auth.session.csrfToken)) {
+    throw new HttpError(403, "CSRF 校验失败，请刷新页面后重试");
+  }
+}
+
+function publicUser(user) {
+  return { id: user.id, email: user.email, orgId: user.orgId, createdAt: user.createdAt };
+}
+
+function orderForOrg(orgId) {
+  return db.orders.find((o) => o.orgId === orgId) || null;
+}
+
+function mePayload(auth) {
+  const org = db.orgs.find((o) => o.id === auth.user.orgId) || null;
+  return {
+    user: publicUser(auth.user),
+    organization: org ? { id: org.id, name: org.name, createdAt: org.createdAt } : null,
+    order: orderForOrg(auth.user.orgId),
+    csrfToken: auth.session.csrfToken,
+  };
+}
+
+// S0 order / entitlement. No fake payment: the package structure and the
+// activation gate are recorded, price stays explicitly undecided.
+function createOrder(orgId, userId) {
+  const order = {
+    id: id("ord"),
+    orgId,
+    userId,
+    status: "active_trial",
+    package: {
+      name: "SiteAtlas 全自动托管服务包",
+      items: [
+        { key: "website", label: "官网自动生成与发布", included: true },
+        { key: "hosting", label: "全自动托管 + 站点后台账号", included: true },
+        { key: "inquiry", label: "询盘收件箱", included: true },
+        { key: "geo", label: "GEO 监测与报告", included: false, status: "待开通" },
+      ],
+    },
+    priceStatus: "待定/开通后确认",
+    activationGate: {
+      required: true,
+      status: "pending_confirmation",
+      label: "激活门：价格与开通条件确认后正式激活；当前为自助体验开通，无在线支付",
+      blocking: false,
+    },
+    createdAt: nowIso(),
+  };
+  db.orders.push(order);
+  return order;
+}
+
+// ---------------------------------------------------------------- projects & materials
+
+function emptyMaterials() {
+  return {
+    company: { name: "", intro: "", contactEmail: "", phone: "", address: "" },
+    brand: { logoText: "", primaryColor: "" },
+    products: [],
+    audience: "",
+    sellingPoints: [],
+    forbiddenContent: "",
+  };
+}
+
+function sanitizeMaterials(input) {
+  const src = input && typeof input === "object" ? input : {};
+  const company = src.company && typeof src.company === "object" ? src.company : {};
+  const brand = src.brand && typeof src.brand === "object" ? src.brand : {};
+  const products = Array.isArray(src.products) ? src.products.slice(0, MAX_PRODUCTS) : [];
+  return {
+    company: {
+      name: str(company.name, 200),
+      intro: str(company.intro, 4000),
+      contactEmail: str(company.contactEmail, 200),
+      phone: str(company.phone, 60),
+      address: str(company.address, 300),
+    },
+    brand: {
+      logoText: str(brand.logoText, 80),
+      primaryColor: isHexColor(brand.primaryColor) ? brand.primaryColor.toLowerCase() : "",
+    },
+    products: products.map((product) => {
+      const p = product && typeof product === "object" ? product : {};
+      const specs = Array.isArray(p.specs) ? p.specs.slice(0, 20) : [];
+      return {
+        name: str(p.name, 200),
+        description: str(p.description, 2000),
+        specs: specs.map((spec) => ({
+          label: str(spec?.label, 120),
+          value: str(spec?.value, 300),
+        })).filter((spec) => spec.label || spec.value),
+        imageAlt: str(p.imageAlt, 200),
+        assetId: str(p.assetId, 80),
+      };
+    }).filter((p) => p.name || p.description),
+    audience: str(src.audience, 1000),
+    sellingPoints: (Array.isArray(src.sellingPoints) ? src.sellingPoints : [])
+      .map((point) => str(point, 300)).filter(Boolean).slice(0, 10),
+    forbiddenContent: str(src.forbiddenContent, 2000),
+  };
+}
+
+// Explicit completeness gaps (CUSTOMER-MATERIALS-CHECKLIST categories).
+// Missing material is surfaced, never silently filled in.
+function completeness(project) {
+  const m = project.materials;
+  const gaps = [];
+  const checks = [];
+  const check = (code, label, ok, severity = "required") => {
+    checks.push({ code, label, ok, severity });
+    if (!ok) gaps.push({ code, label, severity });
+  };
+  check("company_name", "缺公司名称", Boolean(m.company.name));
+  check("company_intro", "缺公司简介", Boolean(m.company.intro));
+  check("contact", "缺联系方式（邮箱或电话）", Boolean(m.company.contactEmail || m.company.phone));
+  check("address", "缺公司地址", Boolean(m.company.address), "recommended");
+  check("brand", "缺品牌标识文字（Logo 文字）", Boolean(m.brand.logoText), "recommended");
+  check("products", "缺产品/服务清单", m.products.length > 0);
+  for (const product of m.products) {
+    if (!product.description) gaps.push({ code: "product_description", label: `产品「${product.name || "未命名"}」缺介绍`, severity: "recommended" });
+  }
+  check("product_images", "缺产品图片", project.assets.length > 0, "recommended");
+  check("audience", "缺目标客户说明", Boolean(m.audience), "recommended");
+  check("selling_points", "缺卖点（建议 3–5 条）", m.sellingPoints.length > 0, "recommended");
+  check("forbidden_content", "缺禁止内容说明（如无禁忌请填写「无」）", Boolean(m.forbiddenContent), "recommended");
+  const requiredTotal = checks.filter((c) => c.severity === "required").length;
+  const requiredOk = checks.filter((c) => c.severity === "required" && c.ok).length;
+  const total = checks.length;
+  const okCount = checks.filter((c) => c.ok).length;
+  return {
+    gaps,
+    checks,
+    percent: total ? Math.round((okCount / total) * 100) : 0,
+    requiredComplete: requiredOk === requiredTotal,
+  };
+}
+
+function publicProject(project) {
+  return {
+    id: project.id,
+    orgId: project.orgId,
+    name: project.name,
+    slug: project.slug,
+    language: project.language,
+    style: project.style,
+    colors: project.colors,
+    materials: project.materials,
+    assets: project.assets,
+    status: project.status,
+    review: project.review,
+    publish: project.publish,
+    generatedAt: project.generatedAt,
+    lastJobId: project.lastJobId,
+    siteUrl: project.publish ? `/sites/${project.slug}/` : null,
+    completeness: completeness(project),
+    createdAt: project.createdAt,
+    updatedAt: project.updatedAt,
+  };
+}
+
+// Tenant isolation: a project of another org is indistinguishable from
+// a missing one.
+function ownProject(auth, projectId) {
+  const project = db.projects.find((p) => p.id === projectId && p.orgId === auth.user.orgId);
+  if (!project) throw new HttpError(404, "项目不存在");
+  return project;
+}
+
+function validateProjectFields(input, { partial = false } = {}) {
+  const out = {};
+  if (!partial || input.name !== undefined) {
+    out.name = str(input.name, 120);
+    if (!out.name) throw new HttpError(400, "项目名称不能为空");
+  }
+  if (!partial || input.slug !== undefined) {
+    out.slug = str(input.slug, 63).toLowerCase();
+    if (!isSlug(out.slug)) throw new HttpError(400, "站点地址（slug）只能包含小写字母、数字和连字符，且不能使用保留词");
+  }
+  if (!partial || input.language !== undefined) {
+    out.language = input.language === "en" ? "en" : "zh";
+  }
+  if (!partial || input.style !== undefined) {
+    out.style = str(input.style, 60) || "现代简约";
+  }
+  if (!partial || input.colors !== undefined) {
+    const colors = input.colors && typeof input.colors === "object" ? input.colors : {};
+    out.colors = {
+      primary: isHexColor(colors.primary) ? colors.primary.toLowerCase() : "#14532d",
+      surface: isHexColor(colors.surface) ? colors.surface.toLowerCase() : "#faf5eb",
+      text: isHexColor(colors.text) ? colors.text.toLowerCase() : "#1c2a21",
+    };
+    for (const key of ["primary", "surface", "text"]) {
+      if (colors[key] !== undefined && colors[key] !== "" && !isHexColor(colors[key])) {
+        throw new HttpError(400, `颜色 ${key} 必须是 #rrggbb 格式`);
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- site generation
+
+const LABELS = {
+  zh: {
+    home: "首页", about: "关于我们", products: "产品中心", "factory-quality": "工厂与品质", contact: "联系我们",
+    pending: "待补充", pendingTitle: "资料待补充",
+    pendingBody: "这部分内容将在资料补充后自动更新。",
+    photoPending: "产品图片待补充",
+    productsTitle: "产品与服务", sellingPoints: "我们的优势", audience: "服务对象",
+    specsPending: "规格参数待补充", descriptionPending: "产品介绍待补充",
+    introPending: "公司简介待补充", contactPending: "联系方式待补充",
+    inquiryTitle: "发送询盘", inquiryLede: "填写下表，我们会通过您留下的邮箱回复。",
+    viewProducts: "查看产品", sendInquiry: "发送询盘",
+    form: { company: "公司名称", contactPerson: "联系人", email: "邮箱", countryRegion: "国家/地区", productLine: "意向产品", message: "留言", consent: "我同意贵方使用我提交的信息回复本次询盘。", privacy: "您提交的信息仅用于回复本次询盘。", submit: "发送询盘" },
+    footerNote: "发送询盘后，我们会通过邮箱回复您。",
+    received: "已收到您的询盘，谢谢。", failed: "询盘发送失败，请检查表单后重试。",
+    address: "地址", phone: "电话", emailLabel: "邮箱",
+  },
+  en: {
+    home: "Home", about: "About", products: "Products", "factory-quality": "Factory & Quality", contact: "Contact",
+    pending: "Pending", pendingTitle: "Information pending",
+    pendingBody: "This section will update automatically once the material is supplied.",
+    photoPending: "Product photo to be supplied",
+    productsTitle: "Products & Services", sellingPoints: "Why work with us", audience: "Who we serve",
+    specsPending: "Specifications to be supplied", descriptionPending: "Product description to be supplied",
+    introPending: "Company introduction to be supplied", contactPending: "Contact details to be supplied",
+    inquiryTitle: "Send an inquiry", inquiryLede: "Tell us what you need and we will reply by email.",
+    viewProducts: "View products", sendInquiry: "Send an inquiry",
+    form: { company: "Company", contactPerson: "Contact person", email: "Email", countryRegion: "Country / region", productLine: "Product line", message: "Message", consent: "I agree that my details may be used to respond to my inquiry.", privacy: "We use the details you submit only to respond to your inquiry.", submit: "Send inquiry" },
+    footerNote: "Send an inquiry and we will reply by email.",
+    received: "Thank you. Your inquiry has been received.", failed: "Your inquiry could not be sent. Please check the form and try again.",
+    address: "Address", phone: "Phone", emailLabel: "Email",
+  },
+};
+
+function excerpt(text, max) {
+  const clean = String(text || "").replace(/\s+/g, " ").trim();
+  return clean.length > max ? `${clean.slice(0, max).trim()}…` : clean;
+}
+
+function pendingPanel(label, L) {
+  return `<div class="sp-pending-panel"><span class="sp-pending-tag">${esc(L.pending)}</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
+}
+
+function productMedia(project, product, L) {
+  const asset = project.assets.find((a) => a.id === product.assetId)
+    || (product.imageAlt ? project.assets.find((a) => a.alt && a.alt === product.imageAlt) : null);
+  if (asset) {
+    return `<figure class="sp-media"><img src="assets/${esc(asset.fileName)}" alt="${esc(product.imageAlt || asset.alt || product.name)}" loading="lazy"></figure>`;
+  }
+  return `<div class="sp-image-placeholder" role="img" aria-label="${esc(L.photoPending)}">${esc(L.photoPending)}</div>`;
+}
+
+function productCard(project, product, L, { full = false } = {}) {
+  const description = product.description
+    ? `<p>${esc(full ? product.description : excerpt(product.description, 110))}</p>`
+    : `<p><span class="sp-pending-tag">${esc(L.pending)}</span> ${esc(L.descriptionPending)}</p>`;
+  let specs = "";
+  if (full) {
+    specs = product.specs.length
+      ? `<table class="sp-spec-table"><tbody>${product.specs.map((s) => `<tr><th>${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table>`
+      : `<p style="margin-top:16px"><span class="sp-pending-tag">${esc(L.pending)}</span> ${esc(L.specsPending)}</p>`;
+  }
+  return `<article class="sp-card">${productMedia(project, product, L)}<h3>${esc(product.name)}</h3>${description}${specs}</article>`;
+}
+
+function inquiryForm(project, L) {
+  const f = L.form;
+  const field = (name, label, type = "text", required = false, maxLength = 200) =>
+    `<label>${esc(label)}<input name="${name}" type="${type}" maxlength="${maxLength}"${required ? " required" : ""}></label>`;
+  return `<form class="sp-form" method="post" action="/api/sites/${esc(project.slug)}/inquiry" data-siteatlas-form="inquiry">
+<div data-siteatlas-inquiry-status hidden role="status"></div>
+${field("company", f.company)}
+${field("contactPerson", f.contactPerson, "text", false, 120)}
+${field("email", f.email, "email", true)}
+${field("countryRegion", f.countryRegion, "text", false, 120)}
+${field("productLine", f.productLine)}
+<label>${esc(f.message)}<textarea name="message" rows="5" maxlength="4000" required></textarea></label>
+<label class="sp-consent"><input name="consent" type="checkbox" value="yes" required><span>${esc(f.consent)}</span></label>
+<p data-siteatlas-privacy-note>${esc(f.privacy)}</p>
+<button type="submit">${esc(f.submit)}</button>
+</form>
+<script>(function(){var p=new URLSearchParams(location.search);var s=p.get("inquiry");if(s!=="received"&&s!=="error")return;document.querySelectorAll("[data-siteatlas-inquiry-status]").forEach(function(el){el.textContent=s==="received"?${JSON.stringify(L.received)}:${JSON.stringify(L.failed)};el.hidden=false;el.scrollIntoView({block:"center"});});var u=new URL(location.href);u.searchParams.delete("inquiry");history.replaceState(null,"",u.toString());})();</script>`;
+}
+
+function contactLines(m, L) {
+  const lines = [];
+  if (m.company.contactEmail) lines.push(`<li>${esc(L.emailLabel)}：<a href="mailto:${esc(m.company.contactEmail)}">${esc(m.company.contactEmail)}</a></li>`);
+  if (m.company.phone) lines.push(`<li>${esc(L.phone)}：${esc(m.company.phone)}</li>`);
+  if (m.company.address) lines.push(`<li>${esc(L.address)}：${esc(m.company.address)}</li>`);
+  return lines;
+}
+
+function renderSite(project) {
+  const m = project.materials;
+  const L = LABELS[project.language] || LABELS.zh;
+  const companyName = m.company.name || project.name;
+  const wordmark = m.brand.logoText || companyName;
+  const primary = m.brand.primaryColor || project.colors.primary;
+  const css = themeCss({
+    color: { primary, surface: project.colors.surface, text: project.colors.text },
+    spacing: { unit: 4, section: /紧凑|compact/i.test(project.style) ? 64 : 96 },
+    typography: {
+      body: "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
+      heading: "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
+    },
+  });
+
+  const nav = PAGES.map((page) => `<a href="./${page === "home" ? "" : page}">${esc(L[page])}</a>`).join("");
+  const shell = (page, title, description, main) => `<!doctype html>
+<html lang="${project.language === "en" ? "en" : "zh-CN"}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)} | ${esc(companyName)}</title>
+<meta name="description" content="${esc(description)}">
+<style>${css}</style>
+</head>
+<body>
+<header class="sp-header"><a class="sp-wordmark" href="./">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${nav}</nav></header>
+<main class="sp-main">${main}</main>
+<footer class="sp-footer"><div class="sp-footer-inner">
+<div><span class="sp-footer-name">${esc(wordmark)}</span><p class="sp-footer-note">${esc(L.footerNote)}</p>
+<p style="margin-top:20px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>
+<nav class="sp-nav" aria-label="Footer">${nav}</nav>
+</div><div class="sp-footer-legal"><span>© ${esc(companyName)}</span></div></footer>
+</body>
+</html>`;
+
+  const heroLede = m.audience
+    ? excerpt(m.audience, 160)
+    : (m.company.intro ? excerpt(m.company.intro, 90) : L.introPending);
+  const sellingPanel = m.sellingPoints.length
+    ? `<div class="sp-hero-panel"><h2>${esc(L.sellingPoints)}</h2><ul>${m.sellingPoints.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></div>`
+    : `<div class="sp-hero-panel"><span class="sp-pending-tag">${esc(L.pending)}</span><h2 style="margin-top:12px">${esc(L.sellingPoints)}</h2><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
+  const productGrid = (full) => (m.products.length
+    ? `<div class="sp-grid">${m.products.map((p) => productCard(project, p, L, { full })).join("")}</div>`
+    : pendingPanel(L.productsTitle, L));
+
+  const pages = {};
+  pages.home = shell("home", L.home, excerpt(m.company.intro || companyName, 150), `
+<section class="sp-hero"><div class="sp-hero-grid">
+<div><span class="sp-eyebrow">${esc(L.home)}</span><h1 class="sp-hero-title">${esc(companyName)}</h1>
+<p class="sp-hero-lede">${esc(heroLede)}</p>
+<div class="sp-hero-actions"><a class="sp-button" href="./products">${esc(L.viewProducts)}</a><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></div></div>
+${sellingPanel}
+</div></section>
+<section class="sp-section"><div class="sp-section-head"><span class="sp-eyebrow">${esc(L.products)}</span><h2>${esc(L.productsTitle)}</h2></div>
+${productGrid(false)}</section>
+<section class="sp-section"><div class="sp-cta"><div><h2>${esc(L.inquiryTitle)}</h2><p>${esc(L.inquiryLede)}</p></div><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></div></section>`);
+
+  pages.about = shell("about", L.about, excerpt(m.company.intro || companyName, 150), `
+<section class="sp-hero sp-hero-compact"><span class="sp-eyebrow">${esc(L.about)}</span><h1 class="sp-hero-title">${esc(companyName)}</h1></section>
+<section class="sp-section"><div class="sp-section-head"><h2>${esc(L.about)}</h2></div>
+${m.company.intro ? `<p style="max-width:46rem;font-size:1.125rem">${esc(m.company.intro)}</p>` : pendingPanel(L.introPending, L)}
+</section>
+${m.audience ? `<section class="sp-section"><div class="sp-section-head"><h2>${esc(L.audience)}</h2><p>${esc(m.audience)}</p></div></section>` : ""}
+${m.sellingPoints.length ? `<section class="sp-section"><div class="sp-section-head"><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-chip-row">${m.sellingPoints.map((p) => `<span class="sp-chip">${esc(p)}</span>`).join("")}</div></section>` : ""}`);
+
+  pages.products = shell("products", L.products, `${L.productsTitle} — ${companyName}`, `
+<section class="sp-hero sp-hero-compact"><span class="sp-eyebrow">${esc(L.products)}</span><h1 class="sp-hero-title">${esc(L.productsTitle)}</h1></section>
+<section class="sp-section">${productGrid(true)}</section>`);
+
+  const specRows = m.products.flatMap((p) => p.specs.map((s) => ({ product: p.name, ...s })));
+  pages["factory-quality"] = shell("factory-quality", L["factory-quality"], `${L["factory-quality"]} — ${companyName}`, `
+<section class="sp-hero sp-hero-compact"><span class="sp-eyebrow">${esc(L["factory-quality"])}</span><h1 class="sp-hero-title">${esc(L["factory-quality"])}</h1></section>
+<section class="sp-section">
+${specRows.length
+    ? `<div class="sp-card"><h3>${esc(L.productsTitle)}</h3><table class="sp-spec-table"><tbody>${specRows.map((s) => `<tr><th>${esc(s.product)} · ${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table></div>`
+    : pendingPanel(L.specsPending, L)}
+</section>
+${project.assets.length ? `<section class="sp-section"><div class="sp-grid">${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy"></figure>`).join("")}</div></section>` : ""}`);
+
+  const lines = contactLines(m, L);
+  pages.contact = shell("contact", L.contact, `${L.contact} — ${companyName}`, `
+<section class="sp-hero sp-hero-compact"><span class="sp-eyebrow">${esc(L.contact)}</span><h1 class="sp-hero-title">${esc(L.contact)}</h1></section>
+<section class="sp-section"><div class="sp-contact-grid">
+<aside class="sp-contact-aside"><h2>${esc(companyName)}</h2>
+${lines.length ? `<ul class="sp-spec-list" style="margin-top:16px">${lines.join("")}</ul>` : `<div style="margin-top:16px">${pendingPanel(L.contactPending, L)}</div>`}
+</aside>
+<div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L)}</div>
+</div></section>`);
+
+  return pages;
+}
+
+// ---------------------------------------------------------------- QA gates
+
+const PRICE_CERT_WORDS = [
+  "price", "pricing", "certified", "certification", "certificate", "iso 9001", "ce certified",
+  "价格", "报价", "认证", "证书", "资质证书",
+];
+
+function stripTags(html) {
+  return html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function runQa(project, pages) {
+  const checks = [];
+  const add = (key, label, ok, detail = "") => checks.push({ key, label, status: ok ? "pass" : "fail", detail });
+
+  // Internal links resolve to generated pages (assets checked on disk).
+  const broken = [];
+  for (const [page, html] of Object.entries(pages)) {
+    for (const match of html.matchAll(/href="\.\/([^"#?]*)"/g)) {
+      const target = match[1] === "" ? "home" : match[1];
+      if (!PAGES.includes(target)) broken.push(`${page} -> ${match[1]}`);
+    }
+    for (const match of html.matchAll(/src="assets\/([^"]+)"/g)) {
+      if (!project.assets.some((a) => a.fileName === match[1])) broken.push(`${page} -> assets/${match[1]}`);
+    }
+  }
+  add("internal_links", "站内链接可达", broken.length === 0, broken.join("; "));
+
+  add("inquiry_form", "询盘表单存在且指向本站询盘接口",
+    pages.contact.includes(`action="/api/sites/${project.slug}/inquiry"`)
+    && pages.contact.includes('name="email"') && pages.contact.includes('name="consent"'));
+
+  const metaMissing = PAGES.filter((page) => !/<title>[^<]+<\/title>/.test(pages[page])
+    || !/<meta name="description" content="[^"]+"/.test(pages[page]));
+  add("meta", "每页 title 与 meta description 齐全", metaMissing.length === 0, metaMissing.join(", "));
+
+  // No verbatim long-paragraph repetition across pages. Template chrome
+  // (footer note, Pending-panel explanation) repeats by design and is
+  // not customer content, so it is excluded from the scan.
+  const seen = new Map();
+  const repeated = [];
+  for (const [page, html] of Object.entries(pages)) {
+    const contentHtml = html
+      .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
+      .replace(/<div class="sp-pending-panel">[\s\S]*?<\/div>/gi, " ");
+    for (const match of contentHtml.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)) {
+      const text = stripTags(match[1]);
+      if (text.length < 40) continue;
+      if (seen.has(text) && seen.get(text) !== page) repeated.push(text.slice(0, 40));
+      else seen.set(text, page);
+    }
+  }
+  add("no_repetition", "跨页无整段逐字重复", repeated.length === 0, repeated.join("; "));
+
+  // Price / certification words only when the customer supplied them.
+  const materialsText = JSON.stringify(project.materials).toLowerCase();
+  const allText = PAGES.map((page) => stripTags(pages[page])).join(" ").toLowerCase();
+  const invented = PRICE_CERT_WORDS.filter((word) => allText.includes(word) && !materialsText.includes(word));
+  add("evidence_red_line", "无材料外价格/认证表述", invented.length === 0, invented.join(", "));
+
+  // Customer-declared forbidden content must not appear. "无" means none.
+  const forbidden = project.materials.forbiddenContent
+    .split(/[\n,，;；、]/).map((term) => term.trim()).filter((term) => term && term !== "无" && term.length >= 2);
+  const forbiddenHits = forbidden.filter((term) => allText.includes(term.toLowerCase()));
+  add("forbidden_content", "未出现客户声明的禁止内容", forbiddenHits.length === 0, forbiddenHits.join(", "));
+
+  return checks;
+}
+
+async function visualReviewGate(project) {
+  const url = process.env.VISUAL_REVIEW_URL;
+  if (!url) {
+    // Honest empty state: not configured is NOT a pass.
+    return { state: "not_configured", note: "未配置视觉评审服务（VISUAL_REVIEW_URL），本次未执行视觉评审，不视为通过。" };
+  }
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(process.env.VISUAL_REVIEW_TOKEN ? { authorization: `Bearer ${process.env.VISUAL_REVIEW_TOKEN}` } : {}),
+      },
+      body: JSON.stringify({ projectId: project.id, slug: project.slug, pages: PAGES }),
+      signal: AbortSignal.timeout(15000),
+    });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok || body.pass === false) {
+      return { state: "failed", note: str(body.message, 500) || `视觉评审未通过（HTTP ${response.status}）` };
+    }
+    return { state: "passed", note: str(body.message, 500) || "视觉评审通过" };
+  } catch (error) {
+    return { state: "failed", note: `视觉评审服务调用失败：${error.message}` };
+  }
+}
+
+// ---------------------------------------------------------------- generation jobs
+
+const jobQueue = [];
+let jobRunning = false;
+
+function jobLog(job, state, message) {
+  job.state = state;
+  job.updatedAt = nowIso();
+  job.log.push({ at: nowIso(), state, message });
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 15));
+
+async function processJob(job) {
+  const project = db.projects.find((p) => p.id === job.projectId);
+  if (!project) {
+    jobLog(job, "failed", "项目已被删除，生成取消。");
+    job.error = "项目已被删除";
+    job.finishedAt = nowIso();
+    await persist();
+    return;
+  }
+  try {
+    job.startedAt = nowIso();
+    jobLog(job, "planning", "规划站点结构（5 个页面）与资料完整度…");
+    await persist(); await tick();
+
+    const gaps = completeness(project);
+    jobLog(job, "generating", `根据客户资料生成页面（资料完整度 ${gaps.percent}%，缺口 ${gaps.gaps.length} 项将以 Pending 呈现）…`);
+    await persist(); await tick();
+
+    const pages = renderSite(project);
+    const dir = projectGeneratedDir(project.id);
+    await fsp.mkdir(dir, { recursive: true });
+    for (const page of PAGES) {
+      await fsp.writeFile(path.join(dir, PAGE_FILES[page]), pages[page], "utf8");
+    }
+
+    jobLog(job, "qa", "执行质量门禁：链接、表单、Meta、重复段落、证据红线、视觉评审…");
+    await persist(); await tick();
+
+    const checks = runQa(project, pages);
+    const visualReview = await visualReviewGate(project);
+    checks.push({
+      key: "visual_review",
+      label: "视觉评审",
+      status: visualReview.state === "passed" ? "pass" : visualReview.state === "failed" ? "fail" : "not_configured",
+      detail: visualReview.note,
+    });
+    job.report = { checks, visualReview, gaps: gaps.gaps, completenessPercent: gaps.percent, pages: PAGES };
+    const failed = checks.filter((c) => c.status === "fail");
+    if (failed.length) {
+      throw new Error(`质量门禁未通过：${failed.map((c) => `${c.label}${c.detail ? `（${c.detail}）` : ""}`).join("；")}。请修正资料后重新生成。`);
+    }
+
+    project.generatedAt = nowIso();
+    project.review = { state: "pending", comment: "", at: null, by: null };
+    project.status = "ready";
+    project.updatedAt = nowIso();
+    jobLog(job, "ready", visualReview.state === "not_configured"
+      ? "生成完成，等待客户确认（视觉评审未配置，未执行）。"
+      : "生成完成，等待客户确认。");
+    job.finishedAt = nowIso();
+    await persist();
+  } catch (error) {
+    job.error = error.message;
+    jobLog(job, "failed", error.message);
+    job.finishedAt = nowIso();
+    if (project.status === "generating") project.status = project.generatedAt ? "ready" : "draft";
+    project.updatedAt = nowIso();
+    await persist();
+  }
+}
+
+function enqueueJob(job) {
+  jobQueue.push(job);
+  if (jobRunning) return;
+  jobRunning = true;
+  (async () => {
+    while (jobQueue.length) {
+      const next = jobQueue.shift();
+      await processJob(next);
+    }
+    jobRunning = false;
+  })().catch((error) => { jobRunning = false; console.error("[console] job queue error:", error); });
+}
+
+function publicJob(job) {
+  return {
+    id: job.id, projectId: job.projectId, state: job.state, log: job.log,
+    report: job.report, error: job.error,
+    createdAt: job.createdAt, updatedAt: job.updatedAt,
+    startedAt: job.startedAt, finishedAt: job.finishedAt,
+  };
+}
+
+// ---------------------------------------------------------------- API handlers
+
+async function handleAuth(req, res, action) {
+  if (action === "me") {
+    return sendJson(res, 200, mePayload(requireAuth(req)));
+  }
+  if (action === "logout") {
+    const auth = requireAuth(req);
+    requireCsrf(req, auth);
+    db.sessions = db.sessions.filter((s) => s.id !== auth.session.id);
+    await persist();
+    return sendJson(res, 200, { ok: true }, { "set-cookie": sessionCookie(req, "", 0) });
+  }
+  if (rateLimited(`auth:${clientIp(req)}`, 30, 10 * 60 * 1000)) {
+    throw new HttpError(429, "尝试过于频繁，请稍后再试");
+  }
+  const body = await readBody(req);
+  const email = str(body.email, 200).toLowerCase();
+  const password = typeof body.password === "string" ? body.password : "";
+  if (!isEmail(email)) throw new HttpError(400, "邮箱格式不正确");
+
+  if (action === "register") {
+    const companyName = str(body.companyName, 200);
+    if (!companyName) throw new HttpError(400, "公司名称不能为空");
+    if (password.length < 8) throw new HttpError(400, "密码至少 8 位");
+    if (db.users.some((u) => u.email === email)) throw new HttpError(409, "该邮箱已注册，请直接登录");
+    const org = { id: id("org"), name: companyName, ownerUserId: null, createdAt: nowIso() };
+    const user = { id: id("usr"), email, passwordHash: hashPassword(password), orgId: org.id, createdAt: nowIso() };
+    org.ownerUserId = user.id;
+    db.orgs.push(org);
+    db.users.push(user);
+    createOrder(org.id, user.id);
+    const { token, session } = createSession(user.id);
+    await persist();
+    return sendJson(res, 201, mePayload({ session, user }), { "set-cookie": sessionCookie(req, token, SESSION_TTL_MS / 1000) });
+  }
+
+  // login
+  const user = db.users.find((u) => u.email === email);
+  if (!user || !verifyPassword(password, user.passwordHash)) {
+    throw new HttpError(401, "邮箱或密码不正确");
+  }
+  const { token, session } = createSession(user.id);
+  await persist();
+  return sendJson(res, 200, mePayload({ session, user }), { "set-cookie": sessionCookie(req, token, SESSION_TTL_MS / 1000) });
+}
+
+async function handleProjects(req, res, segments, url) {
+  const auth = requireAuth(req);
+  const method = req.method;
+
+  if (segments.length === 0) {
+    if (method === "GET") {
+      const projects = db.projects.filter((p) => p.orgId === auth.user.orgId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return sendJson(res, 200, { projects: projects.map(publicProject), order: orderForOrg(auth.user.orgId) });
+    }
+    if (method === "POST") {
+      requireCsrf(req, auth);
+      const fields = validateProjectFields(await readBody(req));
+      if (db.projects.some((p) => p.slug === fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
+      const project = {
+        id: id("prj"), orgId: auth.user.orgId, ...fields,
+        materials: emptyMaterials(), assets: [],
+        status: "draft",
+        review: { state: "none", comment: "", at: null, by: null },
+        publish: null, generatedAt: null, lastJobId: null,
+        createdAt: nowIso(), updatedAt: nowIso(),
+      };
+      // Prefill company name from the organization (customer-supplied at S0).
+      const org = db.orgs.find((o) => o.id === auth.user.orgId);
+      if (org) project.materials.company.name = org.name;
+      db.projects.push(project);
+      await persist();
+      return sendJson(res, 201, { project: publicProject(project) });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  const project = ownProject(auth, segments[0]);
+  const sub = segments[1];
+
+  if (!sub) {
+    if (method === "GET") return sendJson(res, 200, { project: publicProject(project) });
+    if (method === "PATCH") {
+      requireCsrf(req, auth);
+      const fields = validateProjectFields(await readBody(req), { partial: true });
+      if (fields.slug && fields.slug !== project.slug) {
+        if (project.publish) throw new HttpError(409, "站点已发布，不能修改站点地址（请先下线）");
+        if (db.projects.some((p) => p.id !== project.id && p.slug === fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
+      }
+      Object.assign(project, fields, { updatedAt: nowIso() });
+      await persist();
+      return sendJson(res, 200, { project: publicProject(project) });
+    }
+    if (method === "DELETE") {
+      requireCsrf(req, auth);
+      await fsp.rm(projectGeneratedDir(project.id), { recursive: true, force: true });
+      await fsp.rm(projectAssetsDir(project.id), { recursive: true, force: true });
+      if (project.publish) await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
+      db.projects = db.projects.filter((p) => p.id !== project.id);
+      db.jobs = db.jobs.filter((j) => j.projectId !== project.id);
+      db.leads = db.leads.filter((l) => l.projectId !== project.id);
+      await persist();
+      return sendJson(res, 200, { ok: true });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  if (sub === "materials" && (method === "PUT" || method === "PATCH")) {
+    requireCsrf(req, auth);
+    project.materials = sanitizeMaterials(await readBody(req, 512 * 1024));
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project), completeness: completeness(project) });
+  }
+  if ((sub === "completeness" || sub === "gaps") && method === "GET") {
+    return sendJson(res, 200, completeness(project));
+  }
+
+  if (sub === "assets") {
+    if (method === "GET" && segments.length === 2) return sendJson(res, 200, { assets: project.assets });
+    if (method === "POST" && segments.length === 2) {
+      requireCsrf(req, auth);
+      if (project.assets.length >= MAX_ASSETS_PER_PROJECT) throw new HttpError(400, `图片最多 ${MAX_ASSETS_PER_PROJECT} 张`);
+      const body = await readBody(req, 4 * 1024 * 1024);
+      const buffer = Buffer.from(String(body.dataBase64 || ""), "base64");
+      if (!buffer.length) throw new HttpError(400, "图片数据为空");
+      if (buffer.length > MAX_ASSET_BYTES) throw new HttpError(413, "图片不能超过 2MB");
+      const kind = detectImage(buffer);
+      if (!kind) throw new HttpError(400, "仅支持 PNG / JPG / WebP 图片（不支持 SVG）");
+      const assetId = id("ast");
+      const fileName = `${assetId}.${kind.ext}`;
+      await fsp.mkdir(projectAssetsDir(project.id), { recursive: true });
+      await fsp.writeFile(path.join(projectAssetsDir(project.id), fileName), buffer);
+      const asset = {
+        id: assetId, fileName,
+        originalName: str(body.fileName, 200),
+        contentType: kind.contentType, size: buffer.length,
+        alt: str(body.alt, 200), createdAt: nowIso(),
+      };
+      project.assets.push(asset);
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 201, { asset });
+    }
+    if (method === "DELETE" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const asset = project.assets.find((a) => a.id === segments[2]);
+      if (!asset) throw new HttpError(404, "图片不存在");
+      await fsp.rm(path.join(projectAssetsDir(project.id), asset.fileName), { force: true });
+      project.assets = project.assets.filter((a) => a.id !== asset.id);
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, { ok: true });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  if (sub === "generate") {
+    if (method === "POST") {
+      requireCsrf(req, auth);
+      const running = db.jobs.find((j) => j.projectId === project.id && !["ready", "failed"].includes(j.state));
+      if (running) throw new HttpError(409, "已有生成任务进行中，请等待完成");
+      const job = {
+        id: id("job"), projectId: project.id, orgId: project.orgId,
+        state: "queued", log: [], report: null, error: null,
+        createdAt: nowIso(), updatedAt: nowIso(), startedAt: null, finishedAt: null,
+      };
+      jobLog(job, "queued", "生成任务已排队。");
+      db.jobs.push(job);
+      project.status = "generating";
+      project.lastJobId = job.id;
+      project.updatedAt = nowIso();
+      await persist();
+      enqueueJob(job);
+      return sendJson(res, 202, { job: publicJob(job) });
+    }
+    if (method === "GET") {
+      const job = db.jobs.filter((j) => j.projectId === project.id).at(-1);
+      return sendJson(res, 200, { job: job ? publicJob(job) : null });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  if (sub === "confirm" && method === "POST") {
+    requireCsrf(req, auth);
+    if (!project.generatedAt) throw new HttpError(409, "尚未生成站点，不能确认");
+    const body = await readBody(req);
+    project.review = { state: "confirmed", comment: str(body.comment, 1000), at: nowIso(), by: auth.user.email };
+    if (!project.publish) project.status = "confirmed";
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+  if (sub === "reject" && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const comment = str(body.comment, 1000);
+    if (!comment) throw new HttpError(400, "退回时请填写修改意见");
+    project.review = { state: "rejected", comment, at: nowIso(), by: auth.user.email };
+    if (!project.publish) project.status = "rejected";
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+
+  if (sub === "publish" && method === "POST") {
+    requireCsrf(req, auth);
+    if (project.review.state !== "confirmed") throw new HttpError(409, "请先预览并确认站点，再发布");
+    const generatedDir = projectGeneratedDir(project.id);
+    for (const page of PAGES) {
+      if (!fs.existsSync(path.join(generatedDir, PAGE_FILES[page]))) {
+        throw new HttpError(409, "生成文件不完整，请重新生成后再发布");
+      }
+    }
+    const dir = publishedDir(project.slug);
+    await fsp.mkdir(dir, { recursive: true });
+    for (const page of PAGES) {
+      await fsp.copyFile(path.join(generatedDir, PAGE_FILES[page]), path.join(dir, PAGE_FILES[page]));
+    }
+    project.publish = {
+      publishedAt: nowIso(),
+      url: `/sites/${project.slug}/`,
+      siteAdmin: {
+        username: auth.user.email,
+        role: "site-admin",
+        provisionedAt: project.publish?.siteAdmin?.provisionedAt || nowIso(),
+      },
+    };
+    project.status = "published";
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+  if (sub === "unpublish" && method === "POST") {
+    requireCsrf(req, auth);
+    await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
+    project.publish = null;
+    project.status = project.review.state === "confirmed" ? "confirmed" : (project.generatedAt ? "ready" : "draft");
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+
+  if (sub === "health" && method === "GET") {
+    const files = {};
+    for (const page of PAGES) {
+      files[page] = project.publish
+        ? fs.existsSync(path.join(publishedDir(project.slug), PAGE_FILES[page]))
+        : false;
+    }
+    const leads = db.leads.filter((l) => l.projectId === project.id);
+    const allFilesOk = Object.values(files).every(Boolean);
+    return sendJson(res, 200, {
+      status: !project.publish ? "not_published" : allFilesOk ? "live" : "degraded",
+      published: Boolean(project.publish),
+      url: project.publish ? `/sites/${project.slug}/` : null,
+      files,
+      assetsCount: project.assets.length,
+      leadsCount: leads.length,
+      lastInquiryAt: leads.length ? leads.at(-1).createdAt : null,
+      checkedAt: nowIso(),
+    });
+  }
+
+  if (sub === "leads" && method === "GET") {
+    const leads = db.leads.filter((l) => l.projectId === project.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return sendJson(res, 200, { leads });
+  }
+
+  if (sub === "geo" && method === "GET") {
+    // Honest empty state — no fabricated GEO data.
+    return sendJson(res, 200, {
+      status: "not_connected",
+      reason: "独角兽GEO API key 未配置",
+      projectId: project.id,
+      checkedAt: nowIso(),
+    });
+  }
+
+  throw new HttpError(404, "接口不存在");
+}
+
+function detectImage(buffer) {
+  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return { ext: "png", contentType: "image/png" };
+  }
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { ext: "jpg", contentType: "image/jpeg" };
+  }
+  if (buffer.length >= 12 && buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP") {
+    return { ext: "webp", contentType: "image/webp" };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------- public inquiry endpoints
+
+async function handleSiteInquiry(req, res, slug) {
+  if (rateLimited(`inquiry:${slug}:${clientIp(req)}`, 10, 10 * 60 * 1000)) {
+    throw new HttpError(429, "提交过于频繁，请稍后再试");
+  }
+  const project = db.projects.find((p) => p.slug === slug && p.publish);
+  if (!project) throw new HttpError(404, "站点不存在或尚未发布");
+  const body = await readBody(req);
+  const lead = {
+    id: id("lead"),
+    projectId: project.id,
+    slug,
+    company: str(body.company ?? body.companyName, 200),
+    contactPerson: str(body.contactPerson, 120),
+    email: str(body.email, 200),
+    countryRegion: str(body.countryRegion, 120),
+    productLine: str(body.productLine, 200),
+    message: str(body.message, 4000),
+    consent: truthy(body.consent),
+    createdAt: nowIso(),
+  };
+  const wantsJson = String(req.headers.accept || "").includes("application/json")
+    || String(req.headers["content-type"] || "").includes("application/json");
+  if (!isEmail(lead.email) || !lead.message || !lead.consent) {
+    if (wantsJson) throw new HttpError(400, "请填写有效邮箱、留言，并勾选同意");
+    return redirectBackToForm(req, res, "error");
+  }
+  db.leads.push(lead);
+  await persist();
+  if (wantsJson) return sendJson(res, 201, { ok: true, leadId: lead.id });
+  return redirectBackToForm(req, res, "received");
+}
+
+function redirectBackToForm(req, res, state) {
+  let pathname = "/contact";
+  try {
+    const referer = new URL(req.headers.referer || "");
+    if (referer.host === req.headers.host) pathname = referer.pathname;
+  } catch { /* keep fallback */ }
+  res.writeHead(303, { location: `${pathname}?inquiry=${state}#contact` });
+  res.end();
+}
+
+// Official-site inquiry compatibility: appends JSONL in the data dir so
+// the existing official site keeps working unchanged.
+async function handleOfficialInquiry(req, res) {
+  if (rateLimited(`official-inquiry:${clientIp(req)}`, 10, 10 * 60 * 1000)) {
+    throw new HttpError(429, "提交过于频繁，请稍后再试");
+  }
+  const body = await readBody(req);
+  if (str(body.websiteUrl, 500)) {
+    return sendJson(res, 200, { ok: true }); // honeypot: drop silently
+  }
+  const record = {
+    company: str(body.company, 200),
+    contactPerson: str(body.contactPerson, 120),
+    contact: str(body.contact, 200),
+    need: str(body.need, 1000),
+    message: str(body.message, 4000),
+    consent: truthy(body.consent),
+    receivedAt: nowIso(),
+  };
+  if (!record.company || !record.contact || !(record.need || record.message) || !record.consent) {
+    throw new HttpError(400, "请填写公司、联系方式、需求，并勾选同意");
+  }
+  await fsp.appendFile(OFFICIAL_INQUIRIES_FILE, `${JSON.stringify(record)}\n`, "utf8");
+  return sendJson(res, 201, { ok: true });
+}
+
+// ---------------------------------------------------------------- static / preview / published
+
+const CONTENT_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp",
+  ".json": "application/json; charset=utf-8",
+};
+
+async function serveFile(res, filePath, cacheControl = "no-cache") {
+  const data = await fsp.readFile(filePath);
+  res.writeHead(200, {
+    "content-type": CONTENT_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream",
+    "cache-control": cacheControl,
+  });
+  res.end(data);
+}
+
+async function handleConsoleStatic(req, res, pathname) {
+  const rel = pathname.replace(/^\/console\/?/, "");
+  if (rel && !rel.includes("/")) {
+    const filePath = path.join(PUBLIC_DIR, rel);
+    if (filePath.startsWith(PUBLIC_DIR) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      return serveFile(res, filePath);
+    }
+  }
+  return serveFile(res, path.join(PUBLIC_DIR, "index.html"));
+}
+
+async function handlePreview(req, res, segments) {
+  const auth = requireAuth(req);
+  const project = ownProject(auth, segments[0]);
+  if (segments[1] === "assets" && segments[2]) {
+    const asset = project.assets.find((a) => a.fileName === segments[2]);
+    if (!asset) throw new HttpError(404, "图片不存在");
+    return serveFile(res, path.join(projectAssetsDir(project.id), asset.fileName), "private, max-age=300");
+  }
+  const page = !segments[1] || segments[1] === "index" ? "home" : segments[1].replace(/\.html$/, "");
+  if (!PAGES.includes(page)) throw new HttpError(404, "页面不存在");
+  const filePath = path.join(projectGeneratedDir(project.id), PAGE_FILES[page]);
+  if (!fs.existsSync(filePath)) {
+    return sendHtml(res, 404, "<!doctype html><meta charset=utf-8><title>尚未生成</title><p style=\"font-family:system-ui;padding:32px\">尚未生成站点，请先在材料中心补齐资料并点击生成。</p>");
+  }
+  return serveFile(res, filePath);
+}
+
+async function handlePublishedSite(req, res, segments) {
+  const slug = segments[0];
+  const project = db.projects.find((p) => p.slug === slug && p.publish);
+  if (!project) throw new HttpError(404, "站点不存在或尚未发布");
+  if (segments[1] === "assets" && segments[2]) {
+    const asset = project.assets.find((a) => a.fileName === segments[2]);
+    if (!asset) throw new HttpError(404, "图片不存在");
+    return serveFile(res, path.join(projectAssetsDir(project.id), asset.fileName), "public, max-age=3600");
+  }
+  const page = !segments[1] || segments[1] === "index" ? "home" : segments[1].replace(/\.html$/, "");
+  if (!PAGES.includes(page)) throw new HttpError(404, "页面不存在");
+  const filePath = path.join(publishedDir(slug), PAGE_FILES[page]);
+  if (!fs.existsSync(filePath)) throw new HttpError(404, "页面不存在");
+  return serveFile(res, filePath, "public, max-age=60");
+}
+
+// ---------------------------------------------------------------- router
+
+async function route(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  const pathname = decodeURIComponent(url.pathname);
+  const segments = pathname.split("/").filter(Boolean);
+
+  if (pathname === "/healthz") return sendJson(res, 200, { ok: true, service: "siteatlas-console" });
+  if (pathname === "/") {
+    res.writeHead(302, { location: "/console" });
+    return res.end();
+  }
+
+  if (segments[0] === "api") {
+    if (segments[1] === "auth" && ["register", "login", "logout", "me"].includes(segments[2])) {
+      if (segments[2] === "me" && req.method !== "GET") throw new HttpError(405, "方法不支持");
+      if (segments[2] !== "me" && req.method !== "POST") throw new HttpError(405, "方法不支持");
+      return handleAuth(req, res, segments[2]);
+    }
+    if (segments[1] === "projects") return handleProjects(req, res, segments.slice(2), url);
+    if (segments[1] === "jobs" && segments[2] && req.method === "GET") {
+      const auth = requireAuth(req);
+      const job = db.jobs.find((j) => j.id === segments[2] && j.orgId === auth.user.orgId);
+      if (!job) throw new HttpError(404, "任务不存在");
+      return sendJson(res, 200, { job: publicJob(job) });
+    }
+    if (segments[1] === "sites" && segments[2] && segments[3] === "inquiry" && req.method === "POST") {
+      return handleSiteInquiry(req, res, segments[2]);
+    }
+    if (segments[1] === "inquiry" && req.method === "POST") return handleOfficialInquiry(req, res);
+    throw new HttpError(404, "接口不存在");
+  }
+
+  if (segments[0] === "console" && segments[1] === "preview" && segments[2]) {
+    return handlePreview(req, res, segments.slice(2));
+  }
+  if (segments[0] === "console") return handleConsoleStatic(req, res, pathname);
+  if (segments[0] === "sites" && segments[1]) return handlePublishedSite(req, res, segments.slice(1));
+
+  throw new HttpError(404, "页面不存在");
+}
+
+const server = http.createServer((req, res) => {
+  route(req, res).catch((error) => {
+    if (res.headersSent) return res.end();
+    const status = error instanceof HttpError ? error.status : 500;
+    if (status >= 500) console.error("[console] request failed:", error);
+    sendJson(res, status, { ok: false, error: error.message || "服务器错误" });
+  });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(JSON.stringify({ event: "listening", service: "siteatlas-console", host: HOST, port: server.address().port, dataDir: DATA_DIR }));
+});

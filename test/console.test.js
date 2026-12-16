@@ -1,0 +1,321 @@
+// SiteAtlas console end-to-end test: boots the real server on an
+// ephemeral port with a temp data dir and drives the full self-serve
+// flow over HTTP (register → project → materials → generate → preview
+// → confirm → publish → public site → inquiry → leads), plus tenant
+// isolation, auth requirement, and the completeness-gaps endpoint.
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+
+const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+async function bootServer(t) {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "siteatlas-console-test-"));
+  const child = spawn(process.execPath, [path.join(repoRoot, "console", "server.mjs")], {
+    cwd: repoRoot,
+    env: { ...process.env, PORT: "0", HOST: "127.0.0.1", CONSOLE_DATA_DIR: dataDir },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  t.after(() => {
+    child.kill("SIGTERM");
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  });
+  const port = await new Promise((resolve, reject) => {
+    let buffer = "";
+    const timer = setTimeout(() => reject(new Error(`server did not start: ${buffer}`)), 10000);
+    child.stdout.on("data", (chunk) => {
+      buffer += chunk;
+      const line = buffer.split("\n").find((l) => l.includes('"listening"'));
+      if (line) { clearTimeout(timer); resolve(JSON.parse(line).port); }
+    });
+    child.stderr.on("data", (chunk) => { buffer += chunk; });
+    child.on("exit", (code) => { clearTimeout(timer); reject(new Error(`server exited ${code}: ${buffer}`)); });
+  });
+  return { base: `http://127.0.0.1:${port}`, dataDir };
+}
+
+// Minimal cookie-aware client.
+function client(base) {
+  let cookie = "";
+  let csrf = "";
+  async function request(method, pathname, body) {
+    const headers = {};
+    if (cookie) headers.cookie = cookie;
+    if (csrf && method !== "GET") headers["x-csrf-token"] = csrf;
+    let payload;
+    if (body !== undefined) {
+      headers["content-type"] = "application/json";
+      headers.accept = "application/json";
+      payload = JSON.stringify(body);
+    }
+    const response = await fetch(`${base}${pathname}`, { method, headers, body: payload, redirect: "manual" });
+    const setCookie = response.headers.get("set-cookie");
+    if (setCookie) cookie = setCookie.split(";")[0];
+    const text = await response.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* html */ }
+    if (json?.csrfToken) csrf = json.csrfToken;
+    return { status: response.status, json, text, headers: response.headers };
+  }
+  return {
+    get: (p) => request("GET", p),
+    post: (p, b = {}) => request("POST", p, b),
+    put: (p, b) => request("PUT", p, b),
+    patch: (p, b) => request("PATCH", p, b),
+    delete: (p) => request("DELETE", p),
+  };
+}
+
+const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
+
+test("console full self-serve flow", async (t) => {
+  const { base, dataDir } = await bootServer(t);
+  const anon = client(base);
+  const alice = client(base);
+  const bob = client(base);
+
+  // Console SPA + auth required.
+  const consolePage = await anon.get("/console");
+  assert.equal(consolePage.status, 200);
+  assert.match(consolePage.text, /SiteAtlas/);
+  assert.equal((await anon.get("/api/projects")).status, 401);
+  assert.equal((await anon.get("/api/auth/me")).status, 401);
+
+  // Register creates user + org + order/entitlement (no fake payment).
+  const registered = await alice.post("/api/auth/register", {
+    email: "alice@example.com", password: "password-123", companyName: "示例制造有限公司",
+  });
+  assert.equal(registered.status, 201, registered.text);
+  assert.equal(registered.json.organization.name, "示例制造有限公司");
+  assert.equal(registered.json.order.priceStatus, "待定/开通后确认");
+  assert.equal(registered.json.order.activationGate.status, "pending_confirmation");
+  assert.ok(registered.json.csrfToken);
+  assert.match(registered.headers.get("set-cookie"), /HttpOnly/);
+  assert.match(registered.headers.get("set-cookie"), /SameSite=Lax/);
+
+  // Duplicate registration and bad login are refused.
+  assert.equal((await client(base).post("/api/auth/register", {
+    email: "alice@example.com", password: "password-123", companyName: "另一家公司",
+  })).status, 409);
+  assert.equal((await client(base).post("/api/auth/login", {
+    email: "alice@example.com", password: "wrong-password",
+  })).status, 401);
+
+  // Create project; slug validation + uniqueness.
+  const created = await alice.post("/api/projects", {
+    name: "公司官网", slug: "example-mfg", language: "zh", style: "现代简约",
+    colors: { primary: "#14532d", surface: "#faf5eb", text: "#1c2a21" },
+  });
+  assert.equal(created.status, 201, created.text);
+  const projectId = created.json.project.id;
+  assert.equal((await alice.post("/api/projects", { name: "重复", slug: "example-mfg" })).status, 409);
+  assert.equal((await alice.post("/api/projects", { name: "坏地址", slug: "Bad Slug!" })).status, 400);
+  assert.equal((await alice.post("/api/projects", { name: "坏颜色", slug: "bad-color", colors: { primary: "red" } })).status, 400);
+
+  // Completeness gaps are explicit before materials are supplied.
+  const gapsBefore = await alice.get(`/api/projects/${projectId}/completeness`);
+  assert.equal(gapsBefore.status, 200);
+  const gapLabels = gapsBefore.json.gaps.map((g) => g.label).join(" ");
+  assert.match(gapLabels, /缺公司简介/);
+  assert.match(gapLabels, /缺联系方式/);
+  assert.match(gapLabels, /缺产品/);
+  assert.equal(gapsBefore.json.requiredComplete, false);
+
+  // Upload a product image (png magic bytes enforced).
+  const uploaded = await alice.post(`/api/projects/${projectId}/assets`, {
+    fileName: "widget.png", contentType: "image/png", dataBase64: PNG_1PX, alt: "示例产品",
+  });
+  assert.equal(uploaded.status, 201, uploaded.text);
+  const assetId = uploaded.json.asset.id;
+  assert.equal((await alice.post(`/api/projects/${projectId}/assets`, {
+    fileName: "evil.svg", contentType: "image/svg+xml",
+    dataBase64: Buffer.from("<svg onload=alert(1)>").toString("base64"),
+  })).status, 400);
+
+  // Materials strictly from the customer.
+  const materials = await alice.put(`/api/projects/${projectId}/materials`, {
+    company: {
+      name: "示例制造有限公司",
+      intro: "示例制造有限公司专注于工业零部件的生产与交付，服务多家装备制造客户，坚持按客户图纸组织生产与检验。",
+      contactEmail: "sales@example.com", phone: "0512-00000000", address: "苏州市工业园区示例路 1 号",
+    },
+    brand: { logoText: "示例制造", primaryColor: "#14532d" },
+    products: [{
+      name: "精密连接件", description: "用于装备装配的精密连接件，按客户图纸加工。",
+      specs: [{ label: "材质", value: "不锈钢" }, { label: "交期", value: "按订单确认" }],
+      imageAlt: "示例产品", assetId,
+    }],
+    audience: "装备制造企业的采购与工程团队",
+    sellingPoints: ["按图纸生产", "出厂检验记录齐全"],
+    forbiddenContent: "无",
+  });
+  assert.equal(materials.status, 200, materials.text);
+  assert.equal(materials.json.completeness.requiredComplete, true);
+
+  // Generate → poll until ready; QA report is honest about visual review.
+  const started = await alice.post(`/api/projects/${projectId}/generate`);
+  assert.equal(started.status, 202, started.text);
+  let job = started.json.job;
+  const deadline = Date.now() + 15000;
+  while (!["ready", "failed"].includes(job.state) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    job = (await alice.get(`/api/jobs/${job.id}`)).json.job;
+  }
+  assert.equal(job.state, "ready", JSON.stringify(job));
+  assert.ok(job.log.length >= 4);
+  assert.equal(job.report.visualReview.state, "not_configured");
+  const visualCheck = job.report.checks.find((c) => c.key === "visual_review");
+  assert.equal(visualCheck.status, "not_configured");
+  for (const check of job.report.checks.filter((c) => c.key !== "visual_review")) {
+    assert.equal(check.status, "pass", `${check.key}: ${check.detail}`);
+  }
+
+  // Preview is authenticated and renders materials + theme.
+  assert.equal((await anon.get(`/console/preview/${projectId}/home`)).status, 401);
+  const preview = await alice.get(`/console/preview/${projectId}/home`);
+  assert.equal(preview.status, 200);
+  assert.match(preview.text, /示例制造有限公司/);
+  assert.match(preview.text, /--sp-primary: #14532d/);
+  assert.match(preview.text, /sp-hero/);
+  const previewContact = await alice.get(`/console/preview/${projectId}/contact`);
+  assert.match(previewContact.text, /action="\/api\/sites\/example-mfg\/inquiry"/);
+  assert.equal((await alice.get(`/console/preview/${projectId}/assets/${uploaded.json.asset.fileName}`)).status, 200);
+
+  // Publish requires confirmation first.
+  assert.equal((await alice.post(`/api/projects/${projectId}/publish`)).status, 409);
+  assert.equal((await alice.post(`/api/projects/${projectId}/reject`, {})).status, 400);
+  const confirmed = await alice.post(`/api/projects/${projectId}/confirm`, { comment: "确认无误" });
+  assert.equal(confirmed.status, 200);
+  assert.equal(confirmed.json.project.review.state, "confirmed");
+
+  const published = await alice.post(`/api/projects/${projectId}/publish`);
+  assert.equal(published.status, 200, published.text);
+  assert.equal(published.json.project.siteUrl, "/sites/example-mfg/");
+  assert.equal(published.json.project.publish.siteAdmin.username, "alice@example.com");
+  assert.equal(published.json.project.publish.siteAdmin.role, "site-admin");
+  assert.ok(published.json.project.publish.siteAdmin.provisionedAt);
+
+  // Public site serves all five pages + assets, copy from materials only.
+  for (const pagePath of ["/sites/example-mfg/", "/sites/example-mfg/about", "/sites/example-mfg/products",
+    "/sites/example-mfg/factory-quality", "/sites/example-mfg/contact"]) {
+    const page = await anon.get(pagePath);
+    assert.equal(page.status, 200, pagePath);
+    assert.match(page.text, /示例制造/);
+  }
+  const home = await anon.get("/sites/example-mfg/");
+  assert.match(home.text, /精密连接件/);
+  assert.doesNotMatch(home.text, /价格|认证|ISO/);
+  assert.equal((await anon.get(`/sites/example-mfg/assets/${uploaded.json.asset.fileName}`)).status, 200);
+  assert.equal((await anon.get("/sites/not-a-site/")).status, 404);
+
+  // Health + GEO honest empty state.
+  const health = await alice.get(`/api/projects/${projectId}/health`);
+  assert.equal(health.json.status, "live");
+  assert.equal(health.json.lastInquiryAt, null);
+  const geo = await alice.get(`/api/projects/${projectId}/geo`);
+  assert.deepEqual(
+    { status: geo.json.status, reason: geo.json.reason },
+    { status: "not_connected", reason: "独角兽GEO API key 未配置" },
+  );
+
+  // Public inquiry lands in the owner's inbox.
+  const inquiry = await anon.post("/api/sites/example-mfg/inquiry", {
+    company: "采购方公司", contactPerson: "王工", email: "buyer@example.com",
+    countryRegion: "中国", productLine: "精密连接件", message: "请提供产品资料。", consent: true,
+  });
+  assert.equal(inquiry.status, 201, inquiry.text);
+  assert.equal((await anon.post("/api/sites/example-mfg/inquiry", {
+    email: "not-an-email", message: "x", consent: true,
+  })).status, 400);
+  const leads = await alice.get(`/api/projects/${projectId}/leads`);
+  assert.equal(leads.json.leads.length, 1);
+  assert.equal(leads.json.leads[0].company, "采购方公司");
+  assert.equal((await alice.get(`/api/projects/${projectId}/health`)).json.leadsCount, 1);
+
+  // Tenant isolation: Bob cannot read or mutate Alice's project.
+  const bobRegistered = await bob.post("/api/auth/register", {
+    email: "bob@example.com", password: "password-456", companyName: "Bob 公司",
+  });
+  assert.equal(bobRegistered.status, 201);
+  assert.equal((await bob.get(`/api/projects/${projectId}`)).status, 404);
+  assert.equal((await bob.get(`/api/projects/${projectId}/leads`)).status, 404);
+  assert.equal((await bob.post(`/api/projects/${projectId}/publish`)).status, 404);
+  assert.equal((await bob.get(`/console/preview/${projectId}/home`)).status, 404);
+  assert.equal((await bob.get("/api/projects")).json.projects.length, 0);
+
+  // CSRF: mutation without token is refused (fresh client, cookie only).
+  const noCsrf = client(base);
+  await noCsrf.post("/api/auth/login", { email: "alice@example.com", password: "password-123" });
+  // login response carries csrf; simulate a cross-site post by clearing it
+  // via a raw fetch with only the cookie from a second login:
+  const loginResponse = await fetch(`${base}/api/auth/login`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "alice@example.com", password: "password-123" }),
+  });
+  const cookieOnly = loginResponse.headers.get("set-cookie").split(";")[0];
+  const csrfAttempt = await fetch(`${base}/api/projects`, {
+    method: "POST",
+    headers: { "content-type": "application/json", cookie: cookieOnly },
+    body: JSON.stringify({ name: "CSRF", slug: "csrf-attempt" }),
+  });
+  assert.equal(csrfAttempt.status, 403);
+
+  // Official-site inquiry compatibility + honeypot.
+  const official = await anon.post("/api/inquiry", {
+    company: "意向客户", contactPerson: "李经理", contact: "13800000000",
+    need: "想做官网", message: "请联系我", consent: true,
+  });
+  assert.equal(official.status, 201, official.text);
+  const honeypot = await anon.post("/api/inquiry", {
+    company: "机器人", contact: "x", need: "spam", consent: true, websiteUrl: "https://spam.example",
+  });
+  assert.equal(honeypot.status, 200);
+  const jsonl = fs.readFileSync(path.join(dataDir, "official-inquiries.jsonl"), "utf8").trim().split("\n");
+  assert.equal(jsonl.length, 1);
+  assert.equal(JSON.parse(jsonl[0]).company, "意向客户");
+
+  // Unpublish takes the site offline; logout ends the session.
+  assert.equal((await alice.post(`/api/projects/${projectId}/unpublish`)).status, 200);
+  assert.equal((await anon.get("/sites/example-mfg/")).status, 404);
+  assert.equal((await alice.post("/api/auth/logout")).status, 200);
+  assert.equal((await alice.get("/api/auth/me")).status, 401);
+});
+
+test("english site with missing materials renders Pending, invents nothing", async (t) => {
+  const { base } = await bootServer(t);
+  const user = client(base);
+  await user.post("/api/auth/register", {
+    email: "en@example.com", password: "password-123", companyName: "Acme Widgets Ltd",
+  });
+  const created = await user.post("/api/projects", {
+    name: "Export site", slug: "acme-widgets", language: "en", style: "modern",
+    colors: { primary: "#1a56db", surface: "#ffffff", text: "#111827" },
+  });
+  assert.equal(created.status, 201, created.text);
+  const projectId = created.json.project.id;
+
+  const started = await user.post(`/api/projects/${projectId}/generate`);
+  assert.equal(started.status, 202);
+  let job = started.json.job;
+  const deadline = Date.now() + 15000;
+  while (!["ready", "failed"].includes(job.state) && Date.now() < deadline) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    job = (await user.get(`/api/jobs/${job.id}`)).json.job;
+  }
+  assert.equal(job.state, "ready", JSON.stringify(job));
+  assert.ok(job.report.gaps.length > 0);
+
+  const home = await user.get(`/console/preview/${projectId}/home`);
+  assert.equal(home.status, 200);
+  assert.match(home.text, /Factory &amp; Quality/);
+  assert.match(home.text, /Pending/);
+  const bodyText = home.text.replace(/<style[\s\S]*?<\/style>/g, " ");
+  assert.doesNotMatch(bodyText, /price|certified|certification/i);
+  const contact = await user.get(`/console/preview/${projectId}/contact`);
+  assert.match(contact.text, /Country \/ region/);
+  assert.match(contact.text, /Send inquiry/);
+});

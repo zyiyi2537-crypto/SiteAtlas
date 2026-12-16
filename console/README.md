@@ -1,0 +1,140 @@
+# SiteAtlas 客户控制台（全自动托管 MVP）
+
+客户自助、创始人不手工执行：注册开通（S0）→ 提交材料（S1）→ 自动生成
+（S2/S3）→ 预览确认 → 一键发布（S4）→ 托管与自助运营（S5）→ 询盘收件箱
+→ GEO 报告（S6，未开通时诚实空状态）。
+
+零依赖 Node 24（`node:http`），适配 1.8 GiB 服务器。唯一仓库内依赖是
+既有设计系统 `src/code-generator.js` 的 `themeCss()` + `sp-*` 类，
+生成站点直接复用。
+
+无通配 DNS 的路由约定：
+
+| 路径 | 内容 |
+| --- | --- |
+| `/console`、`/console/*` | 控制台 SPA（毛玻璃圆角 UI，中文） |
+| `/console/preview/<projectId>/<page>` | 登录态站点预览（桌面/移动切换在控制台内） |
+| `/api/*` | 控制台 API + 公开询盘接口 |
+| `/sites/<slug>/`、`/about`、`/products`、`/factory-quality`、`/contact` | 已发布客户站点 |
+| `/sites/<slug>/assets/<file>` | 已发布站点图片 |
+| `/healthz` | 健康检查 |
+
+## 运行
+
+```bash
+# 本地（仓库根目录）
+PORT=3330 CONSOLE_DATA_DIR=./console-data node console/server.mjs
+# 打开 http://127.0.0.1:3330/console
+
+# Docker（构建上下文必须是仓库根目录，镜像内含 src/code-generator.js + src/core.js）
+docker build -f console/Dockerfile -t siteatlas-console .
+docker run -d --name siteatlas-console \
+  -p 127.0.0.1:3330:3330 \
+  -v /var/lib/siteatlas-console:/data \
+  siteatlas-console
+```
+
+nginx 把 `/console`、`/api/`、`/sites/` 反代到 `127.0.0.1:3330`，
+官网静态站继续占 `/`；注意透传 `X-Forwarded-Proto`（决定会话 Cookie
+的 `Secure` 标记）与 `X-Forwarded-For`（限流按真实 IP）。
+
+## 环境变量
+
+| 变量 | 默认 | 说明 |
+| --- | --- | --- |
+| `PORT` | `3330` | 监听端口（`0` = 随机端口，启动日志打印实际端口） |
+| `HOST` | `0.0.0.0` | 监听地址 |
+| `CONSOLE_DATA_DIR` | `./console-data` | 数据目录（见下） |
+| `SESSION_SECRET` | 自动生成并持久化 | 会话密钥；不设置则首次启动生成存入 `db.json` |
+| `VISUAL_REVIEW_URL` | 未配置 | 视觉评审服务地址；未配置时生成报告如实记录 `not_configured`，不视为通过 |
+| `VISUAL_REVIEW_TOKEN` | — | 视觉评审服务的 Bearer token（可选） |
+
+## 数据布局（`CONSOLE_DATA_DIR`）
+
+```
+db.json                    用户/组织/订单权益/项目/任务/询盘/会话（原子写：临时文件+rename）
+assets/<projectId>/        客户上传图片（PNG/JPG/WebP，魔数校验，≤2MB，≤20 张）
+generated/<projectId>/     生成的 5 页静态 HTML（预览来源）
+published/<slug>/          已发布站点文件（/sites/<slug>/ 来源）
+official-inquiries.jsonl   官网询盘（兼容既有官网，逐行 JSON）
+```
+
+密码用 scrypt（`node:crypto`）哈希；会话 Cookie `HttpOnly` +
+`SameSite=Lax`（HTTPS 时加 `Secure`）；所有变更接口要求
+`x-csrf-token`（登录/注册/`/api/auth/me` 返回）；认证与询盘接口限流；
+项目按组织隔离，跨组织访问一律 404。
+
+## API 一览
+
+认证：`POST /api/auth/register {email,password,companyName}`（同时创建
+组织与订单/权益记录：服务包结构、`priceStatus:"待定/开通后确认"`、
+激活门标记，无假支付）、`POST /api/auth/login`、`POST /api/auth/logout`、
+`GET /api/auth/me`。
+
+项目：`GET/POST /api/projects`、`GET/PATCH/DELETE /api/projects/:id`
+（slug 全局唯一并校验，语言 zh/en，颜色 `#rrggbb` 校验；已发布站点
+不能改 slug）。
+
+材料：`PUT /api/projects/:id/materials`（公司/品牌/产品≤12/目标客户/
+卖点/禁止内容，按 `docs/CUSTOMER-MATERIALS-CHECKLIST.md` 分类）、
+`GET /api/projects/:id/completeness`（别名 `gaps`，返回明确缺口清单）、
+`POST/GET/DELETE /api/projects/:id/assets[/:assetId]`（base64 JSON 上传）。
+
+生成：`POST /api/projects/:id/generate`（202，异步任务
+queued→planning→generating→qa→ready/failed，含时间戳与日志）、
+`GET /api/projects/:id/generate`、`GET /api/jobs/:id`。生成 5 页静态
+HTML（`themeCss` + `sp-*`），文案只来自客户材料，缺项渲染 Pending
+面板；QA 门禁：站内链接、询盘表单、每页 title/meta、跨页整段重复、
+材料外价格/认证词、客户禁止内容、视觉评审（未配置如实记录）。
+失败给出可操作原因，可修正材料后重试。
+
+确认与发布：`POST /api/projects/:id/confirm {comment?}`、
+`POST /api/projects/:id/reject {comment 必填}`、
+`POST /api/projects/:id/publish`（必须已确认；开通站点后台账号记录
+`{username: 客户邮箱, role: "site-admin", provisionedAt}`）、
+`POST /api/projects/:id/unpublish`、`GET /api/projects/:id/health`
+（已发布文件 + 最近询盘）。
+
+询盘与 GEO：`POST /api/sites/:slug/inquiry`（公开，表单或 JSON；
+字段 company/contactPerson/email/countryRegion/productLine/message/
+consent，浏览器提交 303 回原页带 `?inquiry=received|error`）、
+`GET /api/projects/:id/leads`（本组织）、
+`GET /api/projects/:id/geo`（当前返回
+`{status:"not_connected", reason:"独角兽GEO API key 未配置"}`，
+不造假数据）、`POST /api/inquiry`（官网询盘兼容：company/
+contactPerson/contact/need/message/consent + 蜜罐 `websiteUrl`，
+追加 JSONL）。
+
+## 证据红线
+
+生成文案只来自客户提交的材料并做 HTML 转义；缺材料 = Pending 面板；
+不编造价格、认证、案例、照片（无图时是设计的待补充占位）。QA 门禁
+会拦截材料中不存在的价格/认证表述与客户声明的禁止内容。
+
+## 已知缺口（诚实清单）
+
+- **GEO 未接通**：独角兽 GEO API key 未配置，接口与 UI 都是空状态，
+  无任何示例/估算数据。接入时按镜像优先原则拉到本地再分析。
+- **视觉评审未配置**：`VISUAL_REVIEW_URL` 未设置时门禁状态为
+  `not_configured` 并写入任务报告，不冒充通过；配置后评审失败会使
+  生成任务失败。
+- **无在线支付**：订单/权益与激活门已记录（价格待定/开通后确认），
+  激活门当前不拦截自助生成与发布；定价与支付方式决策后在此收口。
+- **站点后台账号是开通记录**：日常运营在控制台内自助完成（改材料、
+  重新生成、确认、发布、看询盘）；独立的站点级后台登录尚未拆分。
+- **单实例**：JSON 文件存储 + 进程内任务队列与限流，适合当前单机
+  部署；多实例前需换数据库与外部队列。
+- **自定义域名未做**：当前发布地址为 `/sites/<slug>/`；客户自有域名
+  绑定（DNS/SSL）不在本 MVP 内。
+
+## 测试
+
+```bash
+node --check console/server.mjs
+node --test test/console.test.js
+```
+
+测试以临时数据目录在随机端口启动真实服务，覆盖：注册→登录→建项目
+→材料→上传图片→生成轮询→预览→确认→发布→公开站点 5 页→询盘→收件箱、
+租户隔离、未登录 401、CSRF 403、完整度缺口、官网询盘兼容与蜜罐、
+英文站缺材料 Pending 且不编造。
