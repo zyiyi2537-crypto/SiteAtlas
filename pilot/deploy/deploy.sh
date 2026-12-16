@@ -29,8 +29,8 @@ if (command -v ss >/dev/null 2>&1 && ss -ltn | grep -q '127.0.0.1:3310') || (com
 else
   echo "port 3310: free"
 fi
-# 5. Site source present (committed by the pilot packaging step).
-[ -f site/package.json ] || fail "site/ source tree is missing — run ./package-site.sh first (it assembles the pinned Payload source + candidate overlay into site/)."
+# 5. No site/ source needed: the image is built in GitHub Actions and
+# pulled from GHCR (this server OOM-kills the webpack compile).
 
 echo "== Secrets =="
 if [ ! -f .env ]; then
@@ -42,8 +42,8 @@ else
   echo ".env exists — keeping the existing PAYLOAD_SECRET"
 fi
 
-echo "== Build & start =="
-docker compose build || fail "image build failed — see the docker output above."
+echo "== Pull & start =="
+docker compose pull site || fail "image pull failed — see the docker output above."
 docker compose up -d || fail "'docker compose up' failed — see the docker output above."
 
 echo "== Health check =="

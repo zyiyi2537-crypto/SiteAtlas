@@ -3,10 +3,10 @@
 # reverse-proxies public traffic to it (see nginx-lanfeng.conf).
 services:
   site:
-    build:
-      context: .
-      dockerfile: Dockerfile
-    image: lanfeng-site:pilot
+    # Image is built in GitHub Actions (.github/workflows/lanfeng-image.yml)
+    # and pulled from GHCR: this 1.8 GiB server OOM-kills the webpack
+    # compile even with 5 GiB swap (2026-12-16). Never build on-server.
+    image: ghcr.io/zyiyi2537-crypto/lanfeng-site:pilot
     container_name: lanfeng-site
     restart: unless-stopped
     ports:

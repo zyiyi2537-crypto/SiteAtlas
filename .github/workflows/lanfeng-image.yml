@@ -9,7 +9,11 @@ on:
     branches:
       - pilot/lanfeng-rerun2-2026-12-08
     paths:
-      - pilot/deploy/**
+      - pilot/deploy/Dockerfile
+      - pilot/deploy/candidate-files/**
+      - pilot/deploy/candidate-files.sha256
+      - pilot/deploy/package-site.sh
+      - sources/payload-website.lock.json
       - .github/workflows/lanfeng-image.yml
   workflow_dispatch:
 
