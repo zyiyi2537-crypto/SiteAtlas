@@ -27,6 +27,8 @@ export function visualReviewPrompt({ routes = [] } = {}) {
     "Score each dimension 0-10 (integers):",
     ...VISUAL_RUBRIC.map((item) => `- ${item.id}: ${item.label}`),
     "Judge only what is visible. Missing product photos are acceptable ONLY as a clearly designed 'photo to be supplied' state; invented-looking imagery or broken placeholders score low. Repeated sentences across pages/sections score repetition low.",
+    "Shared site chrome (header navigation, footer) repeating on every page is normal website structure, not a repetition defect; repetition scores page-body copy and structure.",
+    "Context: this generator may only publish facts the customer supplied. 'Pending' labels are the honest state for material not yet supplied (history, factory details, extra specs) — the site must never invent them. Judge how well pending states are presented and whether the page still serves the buyer with the facts available; do not score down merely because a pending fact is absent, and never suggest inventing credentials, history, or specifications. Trust is judged on presentation coherence: consistent branding, clear product information, honest gaps, working inquiry path.",
     "Reply with ONLY a JSON object, no markdown fences:",
     '{"scores":{"trust":0,"hierarchy":0,"whitespace":0,"repetition":0,"placeholder":0,"form":0},"overall":0,"deliverable":false,"findings":[{"severity":"high|medium|low","route":"/","message":"specific visible defect, max 500 chars"}]}',
     "deliverable=true only if this could ship to a paying SMB customer as their basic official site. At most 12 findings, each naming the route where the defect is visible.",
