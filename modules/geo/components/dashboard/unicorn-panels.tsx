@@ -40,7 +40,7 @@ import {
   SOURCE_DISTRIBUTION_PLATFORMS,
   sourceDistribution,
 } from "@/lib/shared/source-distribution";
-import { dashboardPlatformLabel, dashboardProduct, productVisibilityRows } from "@/lib/shared/data-dashboard";
+import { DATA_DASHBOARD_PRODUCTS, dashboardPlatformLabel, dashboardProduct, productVisibilityRows } from "@/lib/shared/data-dashboard";
 import {
   aggregateCitationArticles,
   aggregateCitationPlatforms,
@@ -53,18 +53,10 @@ import { parseOwnedArticleImport } from "@/lib/client/owned-article-import";
 import {ArticleAiImport} from '@/components/dashboard/tabs/article-ai-import';
 import {OwnedDomainsPanel} from '@/components/dashboard/tabs/owned-domains-panel';
 import {reviewImportArticles, type ImportArticle} from '@/lib/client/article-ai-import';
-import {OWNED_ARTICLE_LIMIT} from '@/lib/shared/owned-sources';
+import {OWNED_ARTICLE_LIMIT, ownedArticleCitationIndex} from '@/lib/shared/owned-sources';
+import {OwnedArticleCitationsDialog} from '@/components/dashboard/tabs/owned-article-citations-dialog';
 import { requestGeoUpstream as upstreamRequest, useGeoRemote as useRemote } from '@/lib/client/geo-upstream';
-
-type UpstreamStatus = {
-  configured: boolean;
-  source?: string;
-  credential_source?: string;
-  mode?: string;
-  workspace_id?: string;
-  workspace_set?: boolean;
-  auto_sync?: boolean;
-};
+import { SystemStatusPanel, type UpstreamStatus } from '@/components/dashboard/system-status-panel';
 
 type RemoteReplay = {
   data: UReplay;
@@ -76,6 +68,8 @@ type RemoteCatalog = { data?: { platforms?: UPlatform[] } };
 type RemoteBrands = { data: UBrand[] };
 type RemoteTopics = { data: UTopic[] };
 type RemoteSources = { data: USource[] };
+type QuestionCitationArticle = { source_url: string; title: string; source_sitename?: string; source_domain?: string; count: number; latest_date: string };
+type QuestionCitationResult = { data: { items: QuestionCitationArticle[]; sample_count: number; reported_sample_count: number; citation_count: number } };
 
 const EMPTY_CITATIONS: UCitation[] = [];
 const EMPTY_CITATION_TREND: NonNullable<UBundle["citation_trend"]> = [];
@@ -97,6 +91,11 @@ function citationPlatformKey(value?: string) {
   return value ? dashboardProduct(value) || value : "";
 }
 
+function shiftIsoDate(value: string, offset: number) {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day + offset)).toISOString().slice(0, 10);
+}
+
 function errorText(error: unknown) {
   return error instanceof Error ? error.message : "上游请求失败，请稍后重试。";
 }
@@ -108,16 +107,6 @@ function formatTime(value?: string | null) {
     ? value
     : date.toLocaleString("zh-CN", { hour12: false });
 }
-
-function safeTitle(url: string, fallback: string) {
-  try {
-    const parsed = new URL(url);
-    return `${fallback} · ${parsed.hostname}`.slice(0, 500);
-  } catch {
-    return fallback;
-  }
-}
-
 
 export type CreateBrandInput = {
   name: string;
@@ -386,6 +375,7 @@ export function UnicornConnectionSettings({ demoMode }: { demoMode: boolean }) {
   const [apiKey, setApiKey] = useState("");
   const [workspaceId, setWorkspaceId] = useState("");
   const [workspaceTouched, setWorkspaceTouched] = useState(false);
+  const [dataAction,setDataAction]=useState<'migrate'|'separate'|''>('');
   const status = useRemote<UpstreamStatus>(
     demoMode ? null : "/status",
     revision,
@@ -396,7 +386,12 @@ export function UnicornConnectionSettings({ demoMode }: { demoMode: boolean }) {
     }
   }, [status.value, workspaceTouched]);
 
+  const workspaceChanged = workspaceId.trim() !== (status.value?.workspace_id || '');
+  const actionValid = !status.value?.configured || dataAction === 'separate' || (dataAction === 'migrate' && !workspaceChanged);
+  const canConfigure = Boolean(!busy && !demoMode && status.value && !status.loading && !status.error && apiKey.trim() && actionValid);
+
   async function configureUpstream() {
+    if (!canConfigure) return;
     const key = apiKey.trim();
     const workspace = workspaceId.trim();
     if (!/^[a-f\d]{32}$/i.test(key)) {
@@ -413,14 +408,17 @@ export function UnicornConnectionSettings({ demoMode }: { demoMode: boolean }) {
       const result = await upstreamRequest<{
         platform_count: number;
         workspace_set: boolean;
+        historical_data_migrated?:boolean;
+        backup_id?:string;
       }>("/settings", {
         method: "POST",
-        body: JSON.stringify({ api_key: key, workspace_id: workspace }),
-      });
+        body: JSON.stringify({ api_key: key, workspace_id: workspace, ...(status.value?.configured ? {data_action:dataAction || undefined} : {}) }),
+      }, 120_000);
       setApiKey("");
       setWorkspaceTouched(false);
+      setDataAction('');
       setRevision((value) => value + 1);
-      setNotice(`连接验证成功，已读取 ${result.platform_count} 个可用平台，密钥已保存在服务端。`);
+      setNotice(`连接验证成功，已读取 ${result.platform_count} 个可用平台，密钥已保存在服务端。${result.historical_data_migrated?'已沿用本地历史数据。':''}${result.backup_id ? '备份编号 ' + result.backup_id : ''}`);
     } catch (error) {
       setNotice(errorText(error));
     } finally {
@@ -485,7 +483,10 @@ export function UnicornConnectionSettings({ demoMode }: { demoMode: boolean }) {
                   className={`${inputClass} mt-1`}
                   type="password"
                   value={apiKey}
-                  onChange={(event) => setApiKey(event.target.value)}
+                  onChange={(event) => {
+                    setApiKey(event.target.value);
+                    setDataAction('');
+                  }}
                   placeholder={status.value?.configured ? "已配置；输入新 Key 可替换" : "粘贴 32 位十六进制 API Key"}
                   autoComplete="new-password"
                   spellCheck={false}
@@ -500,6 +501,7 @@ export function UnicornConnectionSettings({ demoMode }: { demoMode: boolean }) {
                   value={workspaceId}
                   onChange={(event) => {
                     setWorkspaceId(event.target.value);
+                    setDataAction('');
                     setWorkspaceTouched(true);
                   }}
                   placeholder="8 位数字或 UUID；默认使用 Key 所属工作区"
@@ -512,16 +514,34 @@ export function UnicornConnectionSettings({ demoMode }: { demoMode: boolean }) {
               <button
                 type="submit"
                 className={`${primaryClass} whitespace-nowrap`}
-                disabled={busy !== "" || demoMode || !apiKey.trim()}
+                disabled={!canConfigure}
               >
                 {busy === "settings" ? "验证并保存中…" : status.value?.configured ? "验证并更新" : "验证并保存"}
               </button>
             </div>
+            {status.value?.configured && apiKey.trim() && (
+              <fieldset className="mt-3 rounded-lg border border-th-border p-3" disabled={Boolean(busy)}>
+                <legend className="px-1 text-xs font-medium text-th-text">更换密钥后的本地历史</legend>
+                <p className="mb-2 text-xs leading-relaxed text-th-text-secondary">沿用历史前，系统会核对个人工作区及目标工作区的品牌编号。切换前会生成可隔离恢复的数据库、报告和录屏快照；快照不含 API 密钥，恢复后需重新配置连接。</p>
+                <label className="flex items-start gap-2 text-xs">
+                  <input type="radio" name="unicorn-data-action" checked={dataAction === 'migrate'} onChange={() => setDataAction('migrate')} disabled={workspaceChanged}/>
+                  <span>核验同一账号与工作区，沿用本地历史和在途任务</span>
+                </label>
+                <label className="mt-2 flex items-start gap-2 text-xs">
+                  <input type="radio" name="unicorn-data-action" checked={dataAction === 'separate'} onChange={() => setDataAction('separate')}/>
+                  <span>隔离保存，使用该连接自己的工作区和历史</span>
+                </label>
+              </fieldset>
+            )}
             <p className="mt-2 text-xs leading-relaxed text-th-text-muted">
+              {status.value?.configured && workspaceChanged && '工作区已改变，请选择隔离保存。切换前会自动备份，并使用该连接自己的数据分区。'}
               点击后会通过官方只读平台列表验证密钥，验证成功才写入 monitor 服务的数据目录。密钥不会回传，也不会保存到浏览器或当前品牌工作区。
               {status.value?.configured && status.value.credential_source === "environment" ? " 当前连接来自服务环境变量；保存新 Key 后将改用此处配置。" : ""}
             </p>
           </form>
+        )}
+        {!demoMode && status.value?.configured && (
+          <SystemStatusPanel value={status.value} refreshing={Boolean(status.refreshing || busy)} onRefresh={() => setRevision(v => v + 1)} />
         )}
       </div>
       {notice && (
@@ -535,7 +555,6 @@ export function UnicornConnectionSettings({ demoMode }: { demoMode: boolean }) {
 
 export function UnicornOwnedSourcesPanel({
   brandId,
-  brandName,
   articleUrls,
   articleTitles = {},
   demoMode,
@@ -550,10 +569,11 @@ export function UnicornOwnedSourcesPanel({
 }) {
   const [revision, setRevision] = useState(0);
   const [view, setView] = useState<"articles" | "domains">("articles");
-  const [statusFilter, setStatusFilter] = useState<"all" | "cited" | "uncited">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "cited" | "uncited" | "candidates">("all");
   const [domainFilter, setDomainFilter] = useState("all");
   const [search, setSearch] = useState("");
   const [articlePage, setArticlePage] = useState(1);
+  const [selectedArticle, setSelectedArticle] = useState<{key: string; brandId?: string} | null>(null);
   const [draft, setDraft] = useState("");
   const [bulkOpen, setBulkOpen] = useState(false);
   const [importMode, setImportMode] = useState<'ai' | 'manual'>('ai');
@@ -561,7 +581,7 @@ export function UnicornOwnedSourcesPanel({
   const [excelBusy, setExcelBusy] = useState(false);
   const [excelError, setExcelError] = useState("");
   const [excelPreview, setExcelPreview] = useState<{ filename: string; urls: string[]; duplicates: number; invalid: number } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const busy = excelBusy;
   const [notice, setNotice] = useState("");
   const citationData = useRemote<UBundle>(
     brandId && !demoMode
@@ -569,22 +589,14 @@ export function UnicornOwnedSourcesPanel({
       : null,
     revision,
   );
-  // A citation read may register new domain matches; read sources afterwards.
+  // Load discovered URLs as candidates; only workspace-confirmed URLs count as owned articles.
   const sources = useRemote<RemoteSources>(
-    brandId && !demoMode && !citationData.loading ? `/brands/${encodeURIComponent(brandId)}/sources` : null,
+    brandId && !demoMode ? `/brands/${encodeURIComponent(brandId)}/sources` : null,
     revision,
   );
 
   const entries = useMemo(() => {
-    const citations = new Map<string, { count: number; platforms: Set<string> }>();
-    for (const citation of citationData.value?.citations || []) {
-      const key = canonicalArticle(citation.source_url);
-      if (!key) continue;
-      const current = citations.get(key) || { count: 0, platforms: new Set<string>() };
-      current.count += typeof citation.cite_count === "number" ? citation.cite_count : 1;
-      if (citation.platform) current.platforms.add(citationPlatformLabel(citation.platform));
-      citations.set(key, current);
-    }
+    const citations = ownedArticleCitationIndex(citationData.value?.citations || []);
 
     const rows = new Map<string, { url: string; local: boolean; remote?: USource }>();
     for (const url of articleUrls) {
@@ -594,6 +606,7 @@ export function UnicornOwnedSourcesPanel({
     for (const source of sources.value?.data || []) {
       const key = canonicalArticle(source.url) || source.url;
       const current = rows.get(key);
+      if (!current && source.confirmed !== false) continue;
       rows.set(key, { url: current?.url || source.url, local: current?.local || false, remote: source });
     }
 
@@ -604,21 +617,25 @@ export function UnicornOwnedSourcesPanel({
         key,
         title: articleTitles[key] || row.remote?.title || '',
         citeCount: cite?.count || 0,
-        platforms: [...(cite?.platforms || [])],
+        platforms: (cite?.platforms || []).map(citationPlatformLabel),
+        citationSummary: cite || {count: 0, unattributedCount: 0, platforms: [], questions: []},
       };
     });
   }, [articleUrls, articleTitles, citationData.value?.citations, sources.value?.data]);
 
+  const selectedEntry = selectedArticle?.brandId === brandId
+    ? entries.find(entry => entry.key === selectedArticle?.key) : undefined;
+
   const localCount = articleUrls.filter((url) => canonicalArticle(url)).length;
-  const citedCount = entries.filter((entry) => entry.citeCount > 0).length;
-  const citationCount = entries.reduce((total, entry) => total + entry.citeCount, 0);
+  const citedCount = entries.filter((entry) => entry.local && entry.citeCount > 0).length;
+  const citationCount = entries.filter((entry) => entry.local).reduce((total, entry) => total + entry.citeCount, 0);
   const citationError = citationData.error || citationData.value?.errors?.citations;
   const citationKnown = Boolean(brandId && !demoMode && !citationData.loading && !citationError);
   const domains = [...new Set(entries.map((entry) => domainOf(entry.url)).filter(Boolean))].sort();
   const visibleEntries = entries.filter((entry) => {
     const host = domainOf(entry.url);
-    const matchesStatus = statusFilter === "all" ||
-      (statusFilter === "cited" ? entry.citeCount > 0 : entry.citeCount === 0);
+    const matchesStatus = statusFilter === "candidates" ? !entry.local : entry.local && (
+      statusFilter === "all" || (statusFilter === "cited" ? entry.citeCount > 0 : entry.citeCount === 0));
     const matchesDomain = domainFilter === "all" || host === domainFilter;
     const query = search.trim().toLowerCase();
     const matchesSearch = !query || `${entry.title} ${entry.url} ${host}`.toLowerCase().includes(query);
@@ -679,7 +696,7 @@ export function UnicornOwnedSourcesPanel({
     const titles = {...articleTitles};
     for (const row of checked) if (row.title) titles[canonicalArticle(row.url)!] = row.title;
     onArticleUrlsChange([...articleUrls, ...checked.map(r => r.normalizedUrl!)], titles);
-    setNotice(`已导入${checked.length}篇到当前工作区，尚未同步信源。`);
+    setNotice(`已导入${checked.length}篇到当前工作区的自有文章清单。`);
   }
 
   async function previewExcel(file?: File) {
@@ -720,7 +737,7 @@ export function UnicornOwnedSourcesPanel({
       ["填写位置", "在“文章清单”工作表的“文章URL”列中，每行填写一篇已发布文章的完整链接。"],
       ["链接格式", "仅支持 http:// 或 https:// 开头的链接。"],
       ["导入上限", `每个工作区最多保存 ${OWNED_ARTICLE_LIMIT} 篇文章；导入前会预览重复项和无效链接。`],
-      ["导入后", "确认导入后会加入当前工作区；需要登记到信源库时，再点击“同步信源”。"],
+      ["导入后", "确认导入后会加入当前工作区的自有文章清单，检测和报告共用这份清单。"],
     ]);
     instructions["!cols"] = [{ wch: 18 }, { wch: 100 }];
     XLSX.utils.book_append_sheet(workbook, instructions, "填写说明");
@@ -750,55 +767,13 @@ export function UnicornOwnedSourcesPanel({
     setNotice("已加入当前工作区文章清单。");
   }
 
-  async function syncSources() {
-    if (demoMode || busy) return;
-    if (!brandId) {
-      setNotice("当前工作区尚未绑定品牌。文章已保存在本地，绑定品牌后即可同步信源。");
-      return;
-    }
-    if (sources.error) {
-      setNotice("无法读取当前信源清单，暂未同步，以免重复登记。请先刷新数据。");
-      return;
-    }
-    const existing = new Set((sources.value?.data || []).map((item) => canonicalArticle(item.url)).filter(Boolean));
-    const queued = new Set<string>();
-    const pending = articleUrls.filter((url) => {
-      const key = canonicalArticle(url);
-      if (!key || existing.has(key) || queued.has(key)) return false;
-      queued.add(key);
-      return true;
-    });
-    if (!pending.length) {
-      setNotice("文章清单已全部登记，无需重复同步。");
-      return;
-    }
-    setBusy(true);
-    setNotice("");
-    let added = 0;
-    try {
-      for (const url of pending) {
-        await upstreamRequest(`/brands/${encodeURIComponent(brandId)}/sources`, {
-          method: "POST",
-          body: JSON.stringify({ title: articleTitles[canonicalArticle(url) || ''] || safeTitle(url, `${brandName || "品牌"} 发布文章`), url }),
-        });
-        added += 1;
-      }
-      setNotice(`已登记 ${added} 篇文章。`);
-    } catch (error) {
-      setNotice(`已登记 ${added} 篇；${errorText(error)}`);
-    } finally {
-      setBusy(false);
-      setRevision((value) => value + 1);
-    }
-  }
-
   return (
     <section className={panelClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h3 className="font-semibold text-th-text">自有文章</h3>
           <p className="mt-1 max-w-3xl text-sm leading-relaxed text-th-text-secondary">
-            管理本工作区发布的文章，查看近 30 天引用表现，并将文章登记到品牌信源库。
+            本工作区已确认的文章用于核对近 30 天引用和联合达标结果。
           </p>
         </div>
         <div className="flex gap-2">
@@ -809,15 +784,6 @@ export function UnicornOwnedSourcesPanel({
             onClick={() => setRevision((value) => value + 1)}
             title="重新读取信源和引用数据"
           >刷新</button>
-          <button
-            type="button"
-            className={buttonClass}
-            disabled={!brandId || demoMode || citationData.loading || sources.loading || Boolean(sources.error) || busy}
-            onClick={() => void syncSources()}
-            title={!brandId ? "绑定品牌后可同步信源" : "登记尚未同步的文章"}
-          >
-            {busy ? "同步中…" : "同步信源"}
-          </button>
         </div>
       </div>
 
@@ -831,13 +797,13 @@ export function UnicornOwnedSourcesPanel({
           </button>
         </div>
         <div className="pb-2 text-xs text-th-text-muted">
-          清单文章 {entries.length} 篇 · 本地文章 {localCount} 篇 · 已引用 {citationKnown ? citedCount : "—"} 篇 · 近 30 天引用 {citationKnown ? citationCount : "—"} 次
+          工作区自有文章 {localCount} 篇 · 已引用 {citationKnown ? citedCount : "—"} 篇 · 自有文章近 30 天引用 {citationKnown ? citationCount : "—"} 次 · 待确认候选 {Math.max(0,entries.length-localCount)} 篇
         </div>
       </div>
 
       {sources.error && <div className="mt-3"><Notice danger>{sources.error}</Notice></div>}
       {citationData.error && <div className="mt-3"><Notice danger>引用数据暂不可用：{citationData.error}</Notice></div>}
-      {!brandId && !demoMode && <div className="mt-3"><Notice>文章会保存在当前工作区。绑定品牌后可同步到信源库并查看上游引用数据。</Notice></div>}
+      {!brandId && !demoMode && <div className="mt-3"><Notice>文章会保存在当前工作区。绑定品牌后可查看引用数据。</Notice></div>}
       {notice && <div className="mt-3"><Notice danger={/无效|失败|错误|暂不可用/.test(notice)}>{notice}</Notice></div>}
 
       {view === "articles" ? (
@@ -866,7 +832,7 @@ export function UnicornOwnedSourcesPanel({
                 <button type="button" className={buttonClass} disabled={demoMode || busy} onClick={downloadArticleTemplate}>下载 Excel 模板</button>
                 <label className={`${buttonClass} cursor-pointer`}>{excelBusy ? "正在读取…" : "选择 Excel / CSV 文件"}<input aria-label="导入自有文章 Excel 或 CSV" className="sr-only" type="file" accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv" disabled={demoMode || busy || excelBusy} onChange={(event) => { void previewExcel(event.target.files?.[0]); event.currentTarget.value = ""; }} /></label>
               </div>
-              <p className="text-xs text-th-text-muted">表格需包含“文章URL”列。确认导入后会加入当前工作区；如需同步至信源库，请点击“同步信源”。</p>
+              <p className="text-xs text-th-text-muted">表格需包含“文章URL”列。确认导入后会加入当前工作区的自有文章清单，检测和报告共用这份清单。</p>
               {excelError && <p role="alert" className="text-xs text-th-danger">{excelError}</p>}
               {excelPreview && <div className="space-y-2 rounded-lg border border-th-border bg-th-card-alt p-3 text-sm">
                 <p className="text-th-text-secondary">{excelPreview.filename}：识别到 {excelPreview.urls.length} 条有效新链接，重复 {excelPreview.duplicates} 条，无效 {excelPreview.invalid} 条。</p>
@@ -887,9 +853,9 @@ export function UnicornOwnedSourcesPanel({
             </div>
           )}
           <div className="mt-4 flex flex-wrap items-center gap-2">
-            {(["all", "cited", "uncited"] as const).map((filter) => (
-              <button key={filter} type="button" disabled={filter !== "all" && !citationKnown} className={`rounded-md px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${statusFilter === filter ? "bg-th-accent-soft text-th-text-accent" : "text-th-text-secondary hover:bg-th-card-hover"}`} onClick={() => { setStatusFilter(filter); setArticlePage(1); }}>
-                {filter === "all" ? `全部 ${entries.length}` : filter === "cited" ? `已引用 ${citationKnown ? citedCount : "—"}` : `未引用 ${citationKnown ? entries.length - citedCount : "—"}`}
+            {(["all", "cited", "uncited", "candidates"] as const).map((filter) => (
+              <button key={filter} type="button" disabled={(filter === "cited" || filter === "uncited") && !citationKnown} className={`rounded-md px-3 py-1.5 text-sm disabled:cursor-not-allowed disabled:opacity-50 ${statusFilter === filter ? "bg-th-accent-soft text-th-text-accent" : "text-th-text-secondary hover:bg-th-card-hover"}`} onClick={() => { setStatusFilter(filter); setArticlePage(1); }}>
+                {filter === "all" ? `已确认 ${localCount}` : filter === "candidates" ? `待确认 ${entries.filter(row => !row.local).length}` : filter === "cited" ? `已引用 ${citationKnown ? citedCount : "—"}` : `未引用 ${citationKnown ? localCount - citedCount : "—"}`}
               </button>
             ))}
             <select className="bd-input rounded-md px-2.5 py-1.5 text-sm" value={domainFilter} onChange={(event) => { setDomainFilter(event.target.value); setArticlePage(1); }} aria-label="按域名筛选">
@@ -911,10 +877,18 @@ export function UnicornOwnedSourcesPanel({
                       <td className="max-w-[520px] p-3">
                         {validUrl ? <a className="break-all font-medium text-th-text-accent hover:underline" href={validUrl} target="_blank" rel="noreferrer">{entry.title || entry.url}</a> : <span className="break-all text-th-text">{entry.url}</span>}
                         {validUrl && entry.title && <div className="mt-1 break-all text-xs text-th-text-muted">{entry.url}</div>}
+                        {!entry.local && entry.remote && <div className="mt-1 text-xs text-th-warning">候选信源须加入工作区确认后才计入自有文章效果</div>}
                         {entry.platforms.length > 0 && <div className="mt-1 text-xs text-th-text-muted">平台：{entry.platforms.slice(0, 3).join("、")}{entry.platforms.length > 3 ? ` 等 ${entry.platforms.length} 个` : ""}</div>}
                       </td>
                       <td className="p-3 text-th-text-secondary">{domainOf(entry.url) || "—"}</td>
-                      <td className="p-3 tabular-nums text-th-text-secondary">{citationData.loading ? "读取中" : citationKnown ? entry.citeCount : "—"}</td>
+                      <td className="p-3 tabular-nums text-th-text-secondary">
+                        {citationData.loading ? "读取中" : entry.citeCount > 0 ? (
+                          <button type="button" className="text-left text-th-text-accent hover:underline" aria-label={`查看文章引用问题：${entry.title || entry.url}`} onClick={() => setSelectedArticle({key: entry.key, brandId})}>
+                            <span>{entry.citeCount} 次</span>
+                            <span className="mt-1 block text-xs">查看引用问题</span>
+                          </button>
+                        ) : citationKnown ? 0 : "—"}
+                      </td>
                       <td className="p-3 text-right">
                         {entry.local ? (
                           <button type="button" className="text-xs text-th-danger hover:underline disabled:opacity-50" disabled={demoMode || busy} onClick={() => onArticleUrlsChange(articleUrls.filter((url) => (canonicalArticle(url) || url.trim()) !== entry.key))}>从清单移除</button>
@@ -938,11 +912,19 @@ export function UnicornOwnedSourcesPanel({
               </div>
             </div>
           )}
-          <p className="mt-2 text-xs text-th-text-muted">移出清单只会从当前工作区移除，不会删除信源库中的记录。引用统计依赖已同步的上游数据。</p>
+          <p className="mt-2 text-xs text-th-text-muted">移出清单后，新报告停止认领该文章。已生成的报告保留当时的清单。</p>
         </>
       ) : (
         <OwnedDomainsPanel brandId={brandId} demoMode={demoMode} citations={citationData.value?.citations || EMPTY_CITATIONS} loading={citationData.loading} dataError={citationError} onChanged={() => setRevision(v => v + 1)}/>
       )}
+      {view === "articles" && selectedEntry && <OwnedArticleCitationsDialog
+        key={`${brandId}:${selectedEntry.key}`}
+        title={selectedEntry.title}
+        url={selectedEntry.url}
+        summary={selectedEntry.citationSummary}
+        partial={Boolean(citationError)}
+        onClose={() => setSelectedArticle(null)}
+      />}
     </section>
   );
 }
@@ -1310,6 +1292,48 @@ function NoBrandData({ title, brandId }: { title: string; brandId?: string }) {
   );
 }
 
+function QuestionCitationsDialog({brandId,question,topicId,platform,fromDate,toDate,onClose}:{brandId:string;question:string;topicId:string;platform:string;fromDate:string;toDate:string;onClose:()=>void}) {
+  const path="/brands/"+encodeURIComponent(brandId)+"/question-citations?from="+encodeURIComponent(fromDate)+"&to="+encodeURIComponent(toDate)+"&topic_id="+encodeURIComponent(topicId)+"&platform="+encodeURIComponent(platform);
+  const result=useRemote<QuestionCitationResult>(path,fromDate+":"+toDate+":"+topicId+":"+platform);
+  const payload=result.value?.data;
+  const articles=payload?.items||[];
+  return <dialog
+    open
+    ref={element=>{
+      if(element&&!element.matches(":modal")){element.close();element.showModal();}
+    }}
+    onCancel={event=>{event.preventDefault();onClose();}}
+    aria-labelledby="question-citations-title"
+    className="m-auto max-h-[90dvh] w-[min(760px,calc(100vw-2rem))] overflow-y-auto rounded-2xl border border-th-border bg-th-card p-5 text-th-text shadow-xl backdrop:bg-black/40"
+  >
+    <div className="flex items-center justify-between gap-3">
+      <h3 id="question-citations-title" className="text-lg font-semibold">引用文章详情</h3>
+      <button type="button" className={buttonClass} aria-label="关闭引用文章详情" onClick={onClose}>关闭</button>
+    </div>
+    <div className="mt-4 rounded-lg border border-th-border bg-th-card-alt p-3">
+      <p className="break-words font-medium">{question}</p>
+      <p className="mt-2 text-xs text-th-text-secondary">{citationPlatformLabel(platform)} · {fromDate===toDate?fromDate:fromDate+" 至 "+toDate}</p>
+    </div>
+    <p className="mt-3 text-xs leading-5 text-th-text-muted">以下文章来自本地保存的该问题回答引用链接；未提供来源链接的回答不会推测或补充文章。</p>
+    {result.error&&<p role="alert" className="mt-4 rounded-lg border border-th-border bg-th-card-alt p-3 text-sm text-th-danger">{result.error}</p>}
+    {result.loading&&!payload&&<p className="p-8 text-center text-sm text-th-text-muted">正在读取引用文章…</p>}
+    {!result.loading&&!result.error&&payload&&<>
+      <p className="mt-4 text-xs text-th-text-secondary">已保存回答 {payload.sample_count} 条 · 含引用字段 {payload.reported_sample_count} 条 · 引用链接 {payload.citation_count} 次</p>
+      {articles.length? <ul className="mt-3 space-y-2">
+        {articles.map(article=>{
+          const href=safeWebUrl(article.source_url);
+          return <li key={article.source_url} className="rounded-lg border border-th-border p-3">
+            <p className="break-words text-sm font-medium">{article.title||article.source_sitename||article.source_domain||article.source_url}</p>
+            {(article.source_sitename||article.source_domain)&&<p className="mt-1 text-xs text-th-text-muted">{article.source_sitename||article.source_domain}</p>}
+            {href?<a className="mt-2 block break-all text-xs text-th-text-accent hover:underline" href={href} target="_blank" rel="noreferrer">{article.source_url}</a>:<p className="mt-2 break-all text-xs text-th-text-muted">{article.source_url}</p>}
+            <p className="mt-2 text-xs text-th-text-muted">引用于 {article.count} 条回答 · 最近 {article.latest_date||"日期未知"}</p>
+          </li>;
+        })}
+      </ul>:<p className="mt-4 rounded-lg border border-th-border bg-th-card-alt p-5 text-center text-sm text-th-text-secondary">{payload.sample_count===0?"所选时间段没有找到该问题的平台回答记录。":payload.reported_sample_count===0?"已保存回答记录，但没有返回引用来源明细。":"已保存回答没有返回可识别的引用文章链接。"}</p>}
+    </>}
+  </dialog>;
+}
+
 export function UnicornVisibilityPanel({
   brandId,
   demoMode,
@@ -1324,6 +1348,7 @@ export function UnicornVisibilityPanel({
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   const [matrixTopic, setMatrixTopic] = useState("all");
   const [hideNoData, setHideNoData] = useState(false);
+  const [citationSelection,setCitationSelection]=useState<{topicId:string;question:string;platform:string}|null>(null);
   const data = useRemote<UBundle>(
     brandId && !demoMode
       ? `/brands/${encodeURIComponent(brandId)}/data?days=${days}&view=visibility`
@@ -1414,10 +1439,10 @@ export function UnicornVisibilityPanel({
     return new Map([...groups].map(([key, rows]) => [key, aggregateRankCell(rows)]));
   })();
   const mentionedQuestions = new Set(matrixRankRows.filter(row => row.brand_mentioned === true).map(row => row.topic_id)).size;
-  const rankedQuestions = new Set(matrixRankRows.filter(row => typeof row.brand_rank === "number" && Number.isFinite(row.brand_rank) && row.brand_rank > 0).map(row => row.topic_id)).size;
+  const rankedQuestions = new Set(matrixRankRows.filter(row => typeof row.brand_rank === "number" && Number.isSafeInteger(row.brand_rank) && row.brand_rank > 0).map(row => row.topic_id)).size;
   const bestRank = matrixRankRows
     .map((row) => row.brand_rank)
-    .filter((rank): rank is number => typeof rank === "number" && Number.isFinite(rank) && rank > 0)
+    .filter((rank): rank is number => typeof rank === "number" && Number.isSafeInteger(rank) && rank > 0)
     .reduce<number | null>((best, rank) => best === null ? rank : Math.min(best, rank), null);
   const metricCharts = [
     { key: "mention_rate_pct", title: "提及率趋势", color: "#e58a00" },
@@ -1556,7 +1581,7 @@ export function UnicornVisibilityPanel({
         <>
           <div className="grid grid-cols-2 gap-2 xl:grid-cols-3">
             <Metric label="采集次数" value={visibilityStats.count} />
-            <Metric label="提及率" value={fmt(visibilityStats.mention)} suffix="%" />
+            <Metric label="提及率" value={fmt(visibilityStats.mention,2)} suffix="%" />
             <Metric label="最佳排名" value={bestRank === null ? "暂无" : `第 ${bestRank} 位`} />
           </div>
 
@@ -1671,9 +1696,12 @@ export function UnicornVisibilityPanel({
                           const label = rankCellLabel(cell);
                           return (
                             <td className="px-1.5 py-1.5 text-center" key={platform}>
-                              <div className={`mx-auto flex min-h-11 min-w-[78px] flex-col items-center justify-center rounded-md px-2 py-1 ${rankCellClass(cell)}`} title={`${rankCellDetail(cell)}；最佳排名：${cell.bestRank !== null ? `第 ${cell.bestRank} 位` : "暂无排名"}`}>
-                                <span className="font-semibold">{label}</span>
-                                {cell.bestRank !== null && <span className="mt-0.5 text-[10px] opacity-75">最佳第 {cell.bestRank} 位</span>}
+                              <div className="flex flex-col items-center">
+                                <div className={"mx-auto flex min-h-11 min-w-[78px] flex-col items-center justify-center rounded-md px-2 py-1 " + rankCellClass(cell)} title={rankCellDetail(cell)+"；最佳排名："+(cell.bestRank !== null ? "第 "+cell.bestRank+" 位" : "暂无排名")}>
+                                  <span className="font-semibold">{label}</span>
+                                  {cell.bestRank !== null && <span className="mt-0.5 text-[10px] opacity-75">最佳第 {cell.bestRank} 位</span>}
+                                </div>
+                                {!demoMode && (label === "已提及" || label === "未提及") && <button type="button" className="mt-1 text-xs text-th-text-accent hover:underline" onClick={() => setCitationSelection({topicId: topic.id, question: topic.keyword, platform})}>详情</button>}
                               </div>
                             </td>
                           );
@@ -1689,7 +1717,16 @@ export function UnicornVisibilityPanel({
           </section>
         </>
       )}
-    </section>
+        {citationSelection && brandId && <QuestionCitationsDialog
+          brandId={brandId}
+          question={citationSelection.question}
+          topicId={citationSelection.topicId}
+          platform={citationSelection.platform}
+          fromDate={analysisMode === "daily" ? (activeDay || shanghaiToday()) : shiftIsoDate(shanghaiToday(), 1 - days)}
+          toDate={analysisMode === "daily" ? (activeDay || shanghaiToday()) : shanghaiToday()}
+          onClose={() => setCitationSelection(null)}
+        />}
+</section>
   );
 }
 
@@ -1703,6 +1740,7 @@ export function UnicornReplayPanel({
   demoMode: boolean;
 }) {
   const [date, setDate] = useState(shanghaiToday());
+  const [scope, setScope] = useState<'all' | 'qualified' | 'pending'>('all');
   const replay = useRemote<RemoteReplay>(
     brandId && !demoMode
       ? `/brands/${encodeURIComponent(brandId)}/replays?date=${encodeURIComponent(date)}`
@@ -1724,7 +1762,14 @@ export function UnicornReplayPanel({
         </div>
       </section>
     );
-  const rows = replay.value?.data.topics || [];
+  const all = (replay.value?.data.topics || []).map(topic => {
+    const answers = topic.snapshots.filter(s => dashboardProduct(s.platform));
+    const statuses = answers.map(s => snapshotQualification(s, sources).status);
+    const status = topic.qualification ?? (statuses.includes('qualified') ? 'qualified'
+      : !answers.length || statuses.includes('pending') ? 'pending' : 'not_qualified');
+    return {...topic, snapshots: answers, status};
+  });
+  const rows = all.filter(topic => scope === 'all' || topic.status === scope);
   return (
     <section className={panelClass}>
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1750,13 +1795,14 @@ export function UnicornReplayPanel({
           <Notice danger>{replay.error}</Notice>
         </div>
       )}
-      {replay.value?.archived && (
-        <div className="mt-3">
-          <Notice>
-            该日期超出原始证据保留窗口，当前读取的是本地已归档快照。
-          </Notice>
-        </div>
-      )}
+      <div className="mt-4 flex flex-wrap gap-2" role="group" aria-label="检测结果筛选">
+        {([['all','全部记录'],['qualified','达标问题'],['pending','待补全']] as const).map(([key, label]) => (
+          <button key={key} type="button" aria-pressed={scope === key} onClick={() => setScope(key)}
+            className={`rounded-md px-3 py-1.5 text-sm ${scope === key ? 'bg-th-accent-soft text-th-text-accent' : 'text-th-text-secondary'}`}>
+            {label} {key === 'all' ? all.length : all.filter(t => t.status === key).length}
+          </button>
+        ))}
+      </div>
       {replay.loading && (
         <div className="mt-3">
           <Notice>正在读取检测记录…</Notice>
@@ -1767,29 +1813,34 @@ export function UnicornReplayPanel({
           {rows.map((topic) => (
             <details
               className="rounded-lg border border-th-border bg-th-card-alt p-3"
-              key={topic.topic_id}
+              key={topic.round_id || topic.topic_id}
             >
               <summary className="cursor-pointer text-sm font-medium text-th-text">
                 {topic.search_prompt || topic.topic_keyword}{" "}
                 <span className="ml-2 text-xs text-th-text-muted">
-                  {topic.snapshots.length} 个平台快照
+                  {new Set(topic.snapshots.filter(s => s.raw_response?.trim()).map(s => dashboardProduct(s.platform))).size} 个平台有回答
+                  {topic.status === 'qualified' ? ' · 联合达标' : topic.status === 'pending' ? ' · 待补全' : ' · 未达标'}
                 </span>
               </summary>
               <div className="mt-3 space-y-3">
-                {topic.snapshots.map((snapshot) => (
-                  <ReplaySnapshotCard
-                    key={`${snapshot.snapshot_id}:${snapshot.screenshot_archive_status || ""}`}
-                    snapshot={snapshot}
-                    sources={sources}
-                    brandId={brandId!}
-                    date={date}
-                  />
-                ))}
+                {DATA_DASHBOARD_PRODUCTS.map(product => {
+                  const snapshots = topic.snapshots.filter(s => dashboardProduct(s.platform) === product.id);
+                  if (!snapshots.length) return topic.status === 'qualified' ? (
+                    <div key={product.id} className="border-t border-th-border py-3 text-sm text-th-text-muted">{product.product} · 未采集</div>
+                  ) : null;
+                  return <div key={product.id}>
+                    {snapshots.map((snapshot, index) => (
+                      <ReplaySnapshotCard key={`${snapshot.platform}:${snapshot.snapshot_id}:${snapshot.screenshot_archive_status || ""}:${index}`}
+                        snapshot={snapshot} sources={sources} brandId={brandId} date={date} />
+                    ))}
+                  </div>;
+                })}
+                {!topic.snapshots.length && <p className="text-sm text-th-text-muted">等待平台返回回答。</p>}
               </div>
             </details>
           ))}
           {!rows.length && (
-            <EmptyUpstream message="该日期暂无可用的上游对话快照。" />
+            <EmptyUpstream message={scope === 'qualified' ? '当日暂无同时提及品牌并引用已确认文章的回答。' : scope === 'pending' ? '当日暂无待补全记录。' : '所选日期暂无检测记录。'} />
           )}
         </div>
       )}
@@ -1820,9 +1871,11 @@ function ReplaySnapshotCard({ snapshot, sources, brandId, date }: { snapshot: US
   return (
     <article className="border-t border-th-border pt-3 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="font-medium text-th-text">{snapshot.platform}</span>
+        <span className="font-medium text-th-text">{dashboardPlatformLabel(snapshot.platform)}</span>
         <span className={`rounded-full px-2 py-0.5 text-xs ${qualification.qualified ? "bg-th-success-soft text-th-success" : qualification.mentioned ? "bg-th-warning-soft text-th-warning" : "bg-th-card-alt text-th-text-muted"}`}>
-          {qualification.qualified ? "品牌 + 文章引用达标" : qualification.mentioned ? "已提及 / 未命中文章" : "未确认品牌提及"}
+          {!snapshot.raw_response?.trim() ? '未采集' : qualification.qualified ? '已提及 · 引用达标' :
+            [qualification.mentioned == null ? '待判定' : qualification.mentioned ? '已提及' : '未提及',
+             !Array.isArray(snapshot.citations) ? '引用待补全' : qualification.matched.length ? '引用自有文章' : '未引用自有文章'].join(' · ')}
         </span>
       </div>
 
@@ -1848,8 +1901,8 @@ function ReplaySnapshotCard({ snapshot, sources, brandId, date }: { snapshot: US
             </>
           ) : (
             <ReplayEvidenceEmpty
-              title={noMediaEvidence ? "本次没有录屏或截图" : videoFailed ? "本地录屏暂时无法播放" : snapshot.video_archive_status === "saved" ? "本地录屏暂时无法播放" : snapshot.video_archive_status === "pending" ? "录屏正在归档到本地" : snapshot.video_archive_status === "expired" ? "上游录屏链接已过期" : snapshot.video_archive_status === "too_large" ? "录屏超过本地归档大小限制" : snapshot.video_archive_status === "storage_limit" ? "本地录屏空间不足" : snapshot.video_archive_status === "unavailable" ? "暂时无法归档录屏" : "该平台未提供录屏"}
-              detail={noMediaEvidence ? "本次没有返回媒体证据，可切换到“原文”查看回答内容。" : videoFailed ? "本地归档文件读取失败，请刷新后重试。" : snapshot.video_archive_status === "pending" ? "同步任务正在将录屏下载并保存到服务器本地。" : snapshot.video_archive_status === "expired" ? "系统检测到可用录屏链接后会自动下载并保存到本地。" : snapshot.video_archive_status === "too_large" ? "当前录屏超过单文件归档上限，暂未保存。" : snapshot.video_archive_status === "storage_limit" ? "本地录屏归档空间已达到上限，或服务器剩余空间不足。" : snapshot.video_archive_status === "unavailable" ? "同步任务会继续检查上游录屏并尝试本地归档。" : snapshot.video_archive_status === "saved" ? "视频已保存在本地，但当前无法读取。" : "上游这次没有返回录屏文件。"} />
+              title={snapshot.video_archive_status === "untrusted" ? "录屏地址未通过安全校验" : noMediaEvidence ? "本次没有录屏或截图" : videoFailed ? "本地录屏暂时无法播放" : snapshot.video_archive_status === "saved" ? "本地录屏暂时无法播放" : snapshot.video_archive_status === "pending" ? "录屏正在归档到本地" : snapshot.video_archive_status === "expired" ? "上游录屏链接已过期" : snapshot.video_archive_status === "too_large" ? "录屏超过本地归档大小限制" : snapshot.video_archive_status === "storage_limit" ? "本地录屏空间不足" : snapshot.video_archive_status === "unavailable" ? "暂时无法归档录屏" : "该平台未提供录屏"}
+              detail={snapshot.video_archive_status === "untrusted" ? "上游返回了非允许域名的地址，未下载该录屏。" : noMediaEvidence ? "本次没有返回媒体证据，可切换到“原文”查看回答内容。" : videoFailed ? "本地归档文件读取失败，请刷新后重试。" : snapshot.video_archive_status === "pending" ? "同步任务正在将录屏下载并保存到服务器本地。" : snapshot.video_archive_status === "expired" ? "系统检测到可用录屏链接后会自动下载并保存到本地。" : snapshot.video_archive_status === "too_large" ? "当前录屏超过单文件归档上限，暂未保存。" : snapshot.video_archive_status === "storage_limit" ? "本地录屏归档空间已达到上限，或服务器剩余空间不足。" : snapshot.video_archive_status === "unavailable" ? "同步任务会继续检查上游录屏并尝试本地归档。" : snapshot.video_archive_status === "saved" ? "视频已保存在本地，但当前无法读取。" : "上游这次没有返回录屏文件。"} />
           )}
         </div>
       )}
@@ -1880,13 +1933,13 @@ function ReplaySnapshotCard({ snapshot, sources, brandId, date }: { snapshot: US
             {(snapshot.citations || []).map((citation, index) => {
               const matched = qualification.matched.some((item) => canonicalArticle(item.source_url) === canonicalArticle(citation.source_url));
               return (
-                <a className="block break-all text-xs text-th-text-accent hover:underline" href={citation.source_url} target="_blank" rel="noreferrer"
+                <a className="block break-all text-xs text-th-text-accent hover:underline" href={safeWebUrl(citation.source_url)} target="_blank" rel="noreferrer"
                   key={`${snapshot.snapshot_id}-${citation.source_url}-${index}`}>
-                  {matched ? "✓ " : ""}{citation.source_title || citation.source_url}
+                  {matched ? '已确认文章 · ' : citation.match_reason === 'domain' ? '自有域名 · ' : citation.match_reason === 'provider' ? '平台标记 · ' : ''}{citation.source_title || citation.source_url}
                 </a>
               );
             })}
-            {!snapshot.citations?.length && <p className="text-xs text-th-text-muted">平台未返回引用来源。</p>}
+            {!snapshot.citations?.length && <p className="text-xs text-th-text-muted">{Array.isArray(snapshot.citations) ? '本次回答没有引用。' : '引用明细待补全。'}</p>}
           </div>
         </div>
       )}
@@ -1935,27 +1988,13 @@ export function UnicornCitationPanel({
       : null,
     days,
   );
-  const registeredSources = useRemote<RemoteSources>(
-    brandId && !demoMode
-      ? `/brands/${encodeURIComponent(brandId)}/sources`
-      : null,
-  );
   const topics = useRemote<RemoteTopics>(
     brandId && !demoMode
       ? `/brands/${encodeURIComponent(brandId)}/topics`
       : null,
   );
-  const sourceSet = useMemo(() => {
-    const urls = [
-      ...sourceUrls,
-      ...(registeredSources.value?.data || []).map((source) => source.url),
-    ];
-    return new Set(
-      urls
-        .map(canonicalArticle)
-        .filter((value): value is string => Boolean(value)),
-    );
-  }, [registeredSources.value?.data, sourceUrls]);
+  const sourceSet = useMemo(() => new Set(sourceUrls.map(canonicalArticle)
+    .filter((value): value is string => Boolean(value))), [sourceUrls]);
   const citations = data.value?.citations ?? EMPTY_CITATIONS;
   const citationDetails = data.value?.citation_details ?? EMPTY_CITATION_DETAILS;
   const platformOptions = useMemo(

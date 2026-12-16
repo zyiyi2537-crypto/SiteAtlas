@@ -78,6 +78,28 @@ class SharedBudgetTests(unittest.TestCase):
         self.service.admit_shared()
         self.assertEqual(before, self.service.load()['jobs'])
 
+    def test_allocation_exposes_completed_question_coverage_and_remaining_cycle_estimate(self):
+        self.prepare()
+        state=self.service.load()
+        selected=set()
+        for brand in (A,B):
+            selected.update(question['id'] for question in state['questions'] if question['brand_id']==brand)
+            selected_for_brand=[question['id'] for question in state['questions'] if question['brand_id']==brand]
+            selected.difference_update(selected_for_brand[2:])
+        state['questions']=[question for question in state['questions'] if question['id'] in selected]
+        question=next(row for row in state['questions'] if row['brand_id']==A)
+        state['jobs']=[{'id':'covered','brand_id':A,'question_id':question['id'],'question':question['question'],
+                        'day':self.now.date().isoformat(),'created_at':self.now.isoformat(),
+                        'completed_at':self.now.isoformat(),'status':'released','cost':4,'platforms':['doubao-app']}]
+        self.service.save(state)
+        rows={row['brand_id']:row for row in self.service.allocation()['clients']}
+        self.assertEqual(rows[A]['covered_count'],1)
+        self.assertEqual(rows[A]['uncovered_count'],1)
+        self.assertEqual(rows[A]['coverage_rate'],50)
+        self.assertEqual(rows[B]['covered_count'],0)
+        self.assertEqual(rows[B]['uncovered_count'],2)
+        self.assertGreaterEqual(rows[A]['estimated_days_to_cover'],1)
+
     def test_pause_and_empty_library_release_their_share(self):
         self.prepare(3)
         self.service.brand_plan(B, BrandPlan(enabled=False))
@@ -217,6 +239,52 @@ class SharedBudgetTests(unittest.TestCase):
         self.assertEqual(distribute(rows, 2.4, 100, date)['a'], 3)
         target, remaining, days = paced_budget(today=date, daily=150, monthly_remaining=4500, balance_available=4500, already_today=150)
         self.assertEqual((target, remaining, days), (150, 0, 31))
+
+    def test_two_hundred_questions_per_client_current_budget_and_month_end(self):
+        self.prepare()
+        for row in self.service.allocation()['clients']:
+            self.assertEqual((row['count'], row['library_count'], row['estimated_completion_date']),
+                             (15, 200, '2026-12-14'))
+        self.service.set_monitoring(B, False)
+        rows = {r['brand_id']:r for r in self.service.allocation()['clients']}
+        self.assertEqual(rows[A]['count'], 30)
+        self.assertEqual(rows[A]['estimated_completion_date'], '2026-12-07')
+        self.assertIsNone(rows[B]['estimated_completion_date'])
+        self.now = self.now.replace(day=31)
+        last = next(r for r in self.service.allocation()['clients'] if r['brand_id']==A)
+        self.assertIsNone(last['estimated_completion_date'])
+        self.assertEqual(last['forecast_gap'], 170)
+        self.provider.points = 244
+        last = next(r for r in self.service.allocation()['clients'] if r['brand_id']==A)
+        self.assertEqual((last['forecast_gap'],last['count']), (200,0))
+        self.assertIn('余额不足', last['forecast_note'])
+
+    def test_invalid_cooling_timestamp_never_opens_another_slot(self):
+        self.prepare(topic_limit=1)
+        self.service.admit_shared()
+        state = self.service.load()
+        state['jobs'][0].update(status='released', release_at='bad time')
+        self.service.save(state)
+        result = self.service.allocation()
+        self.assertEqual(result['cooling_slots'], 1)
+        self.assertEqual(result['available_slots'], 0)
+        self.assertFalse(any(row['estimated_completion_date'] for row in result['clients']))
+
+    def test_old_rounds_recover_same_product_comparisons_from_local_evidence(self):
+        self.prepare()
+        state = self.service.load()
+        qid = next(q['id'] for q in state['questions'] if q['brand_id']==A)
+        for day, channel in [('2026-11-01','doubao-app'),('2026-12-01','doubao-web')]:
+            job = {'id':str(uuid4()), 'brand_id':A,'question_id':qid, 'day':day,
+                   'status':'released', 'cost':5,'created_at':self.now.isoformat(),'completed_at':self.now.isoformat()}
+            state['jobs'].append(job)
+            self.upstream.put(self.upstream.owner, A, 'rotation-evidence:'+job['id'], {
+                'day':day,'question_id':qid,'topic':{'snapshots':[{'snapshot_id':day,'platform':channel,
+                'raw_response':'回答', 'mentioned_brands':[]}]}})
+        self.service.save(state)
+        rows = {r['brand_id']:r for r in self.service.allocation()['clients']}
+        self.assertEqual((rows[A]['covered_count'], rows[A]['comparable_count']), (1,1))
+        self.assertEqual(rows[B]['comparable_count'], 0)
 
 
 if __name__ == '__main__':

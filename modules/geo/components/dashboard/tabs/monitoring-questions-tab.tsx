@@ -5,7 +5,8 @@ import { requestGeoUpstream, useGeoRemote } from "@/lib/client/geo-upstream";
 import { QuestionRotationPanel } from "./question-rotation-panel";
 import { DailyRotationMonitoring } from "./daily-rotation-monitoring";
 import { BrandMonitoringControl } from './brand-monitoring-control';
-import { DATA_DASHBOARD_PLATFORMS } from "@/lib/shared/data-dashboard";
+import { ROTATION_DEFAULT_PLATFORMS } from "@/lib/shared/question-rotation";
+import { DATA_DASHBOARD_PLATFORMS, DATA_DASHBOARD_PRODUCTS, dashboardProduct, dashboardProductPlatformIds } from "@/lib/shared/data-dashboard";
 import {
   filterMonitoringQuestions,
   monitoringEstimate,
@@ -82,7 +83,7 @@ function PlatformMark({
   selected: boolean;
   unavailable?: boolean;
 }) {
-  const platform = DATA_DASHBOARD_PLATFORMS.find((row) => row.id === id)!;
+  const platform = DATA_DASHBOARD_PRODUCTS.find((row) => row.id === id)!;
   return (
     <span
       className={`inline-flex h-5 min-w-5 items-center justify-center rounded px-0.5 text-[10px] font-semibold ${!selected || unavailable ? "opacity-25 grayscale" : ""}`}
@@ -265,16 +266,10 @@ function DailyMonitoringQuestions({
       type: initial?.topic_type || "industry",
       platforms: initial
         ? monitoringPlatforms(initial.monitoring_platforms)
-        : DATA_DASHBOARD_PLATFORMS.filter(
-            (platform) =>
-              [
-                "deepseek-web",
-                "doubao-app",
-                "yuanbao-app",
-                "wenxin-web",
-                "qianwen-app",
-              ].includes(platform.id) && available.has(platform.id),
-          ).map((platform) => platform.id),
+        : DATA_DASHBOARD_PRODUCTS.flatMap(p => {
+            const ids = dashboardProductPlatformIds(p.id).filter(id => available.has(id));
+            return ids.find(id => ROTATION_DEFAULT_PLATFORMS.includes(id)) || ids[0] || [];
+          }),
       evidence: monitoringPlatforms(initial?.screenshot_platforms || []),
       enabled: initial?.monitoring_enabled ?? true,
     });
@@ -495,12 +490,8 @@ function DailyMonitoringQuestions({
         问题分组: monitoringGroup(row, meta) || "未分组",
         问题类型: row.topic_type === "brand" ? "品牌问" : "行业问",
         状态: stateLabels[monitoringState(row)],
-        监测范围: monitoringPlatforms(row.monitoring_platforms)
-          .map((id) => monitoringPlatformLabel(id, prices))
-          .join("、"),
-        截图存证: monitoringPlatforms(row.screenshot_platforms || [])
-          .map((id) => monitoringPlatformLabel(id, prices))
-          .join("、"),
+        监测范围: DATA_DASHBOARD_PRODUCTS.filter(p => row.monitoring_platforms.some(id => dashboardProduct(id) === p.id)).map(p => p.product).join("、"),
+        截图存证: DATA_DASHBOARD_PRODUCTS.filter(p => row.screenshot_platforms?.some(id => dashboardProduct(id) === p.id)).map(p => p.product).join("、"),
         频率: "每日",
       })),
     );
@@ -657,9 +648,9 @@ function DailyMonitoringQuestions({
             onChange={(event) => changeFilter({ platform: event.target.value })}
           >
             <option value="">全部平台</option>
-            {DATA_DASHBOARD_PLATFORMS.map((platform) => (
+            {DATA_DASHBOARD_PRODUCTS.map((platform) => (
               <option key={platform.id} value={platform.id}>
-                {platform.product}-{platform.channel}
+                {platform.product}
               </option>
             ))}
           </select>
@@ -890,32 +881,14 @@ function DailyMonitoringQuestions({
                       </span>
                     </td>
                     <td className="px-3 py-4">
-                      <div className="space-y-1">
-                        {(["APP", "网页"] as const).map((channel) => (
-                          <div
-                            key={channel}
-                            className="flex items-center gap-1"
-                          >
-                            <span className="w-7 text-[10px] text-th-text-muted">
-                              {channel}
-                            </span>
-                            {DATA_DASHBOARD_PLATFORMS.filter(
-                              (platform) => platform.channel === channel,
-                            ).map((platform) => (
-                              <span
-                                key={platform.id}
-                                role="img"
-                                aria-label={`${platform.product}-${channel}：${platforms.includes(platform.id) ? "已启用" : "未启用"}`}
-                                title={`${platform.product}-${channel}${platforms.includes(platform.id) ? " · 已启用" : " · 未启用"}`}
-                              >
-                                <PlatformMark
-                                  id={platform.id}
-                                  selected={platforms.includes(platform.id)}
-                                />
-                              </span>
-                            ))}
-                          </div>
-                        ))}
+                      <div className="flex gap-1">
+                        {DATA_DASHBOARD_PRODUCTS.map(p => {
+                          const selected = platforms.some(id => dashboardProduct(id) === p.id);
+                          const label = `${p.product} · ${selected ? '已启用' : '未启用'}`;
+                          return <span key={p.id} role="img" aria-label={label} title={label}>
+                            <PlatformMark id={p.id} selected={selected}/>
+                          </span>;
+                        })}
                       </div>
                       {other.length > 0 && (
                         <span
@@ -1118,61 +1091,24 @@ function DailyMonitoringQuestions({
                 <legend className="mb-2 text-xs font-medium text-th-text-secondary">
                   监测范围
                 </legend>
-                {(["APP", "网页"] as const).map((channel) => (
-                  <div
-                    className="flex flex-wrap items-center gap-2"
-                    key={channel}
-                  >
-                    <span className="w-8 text-xs text-th-text-muted">
-                      {channel}
-                    </span>
-                    {DATA_DASHBOARD_PLATFORMS.filter(
-                      (platform) => platform.channel === channel,
-                    ).map((platform) => {
-                      const chosen = draft.platforms.includes(platform.id);
-                      const exists =
-                        available.has(platform.id) ||
-                        (editing !== "new" &&
-                          monitoringPlatforms(
-                            editing.monitoring_platforms,
-                          ).includes(platform.id));
-                      return (
-                        <label
-                          key={platform.id}
-                          className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-2 text-xs ${chosen ? "border-th-accent bg-th-accent-soft text-th-text-accent" : "border-th-border text-th-text-muted"} ${!exists ? "opacity-40" : "cursor-pointer"}`}
-                          title={
-                            exists
-                              ? `${platform.product}-${channel}`
-                              : "该平台暂不可用"
-                          }
-                        >
-                          <input
-                            type="checkbox"
-                            aria-label={`监测${platform.product}-${channel}`}
-                            disabled={!exists}
-                            checked={chosen}
-                            onChange={() =>
-                              setDraft((value) => ({
-                                ...value,
-                                platforms: chosen
-                                  ? value.platforms.filter(
-                                      (id) => id !== platform.id,
-                                    )
-                                  : [...value.platforms, platform.id],
-                                evidence: chosen
-                                  ? value.evidence.filter(
-                                      (id) => id !== platform.id,
-                                    )
-                                  : value.evidence,
-                              }))
-                            }
-                          />
-                          <span>{platform.product}</span>
-                        </label>
-                      );
-                    })}
-                  </div>
-                ))}
+                <div className="flex flex-wrap gap-2">
+                  {DATA_DASHBOARD_PRODUCTS.map(p => {
+                    const matches = (id: string) => dashboardProduct(id) === p.id;
+                    const prior = editing === 'new' ? [] : monitoringPlatforms(editing.monitoring_platforms).filter(matches);
+                    const ids = dashboardProductPlatformIds(p.id).filter(id => available.has(id));
+                    const preferred = ids.find(id => ROTATION_DEFAULT_PLATFORMS.includes(id)) || ids[0];
+                    const activation = prior.length ? prior : preferred ? [preferred] : [];
+                    const selected = draft.platforms.filter(matches);
+                    return <label key={p.id} className={`inline-flex items-center gap-1.5 rounded-lg border px-2 py-2 text-xs ${selected.length ? 'border-th-accent bg-th-accent-soft text-th-text-accent' : 'border-th-border text-th-text-muted'}`}>
+                      <input type="checkbox" aria-label={`监测${p.product}`} disabled={!activation.length} checked={!!selected.length}
+                        onChange={() => setDraft(value => ({...value,
+                          platforms: selected.length ? value.platforms.filter(id => !matches(id)) : [...value.platforms, ...activation],
+                          evidence: selected.length ? value.evidence.filter(id => !matches(id)) : value.evidence,
+                        }))}/>
+                      {p.product}{selected.length > 1 && `（${selected.length} 份采集费用）`}
+                    </label>;
+                  })}
+                </div>
                 {draft.platforms.some(
                   (id) =>
                     !DATA_DASHBOARD_PLATFORMS.some(
@@ -1221,27 +1157,17 @@ function DailyMonitoringQuestions({
                     截图存证设置
                   </summary>
                   <div className="mt-3 flex flex-wrap gap-3">
-                    {draft.platforms.map((id) => (
-                      <label
-                        key={id}
-                        className="inline-flex items-center gap-1.5 text-xs text-th-text-secondary"
-                      >
-                        <input
-                          type="checkbox"
-                          aria-label={`存证${monitoringPlatformLabel(id, prices)}`}
-                          checked={draft.evidence.includes(id)}
-                          onChange={() =>
-                            setDraft((value) => ({
-                              ...value,
-                              evidence: value.evidence.includes(id)
-                                ? value.evidence.filter((item) => item !== id)
-                                : [...value.evidence, id],
-                            }))
-                          }
-                        />
-                        {monitoringPlatformLabel(id, prices)}
-                      </label>
-                    ))}
+                    {DATA_DASHBOARD_PRODUCTS.map(p => {
+                      const ids = draft.platforms.filter(id => dashboardProduct(id) === p.id);
+                      if (!ids.length) return null;
+                      const chosen = ids.filter(id => draft.evidence.includes(id));
+                      return <label key={p.id} className="inline-flex items-center gap-1.5 text-xs text-th-text-secondary">
+                        <input type="checkbox" aria-label={`存证${p.product}`} checked={!!chosen.length}
+                          onChange={() => setDraft(value => ({...value, evidence: chosen.length
+                            ? value.evidence.filter(id => !ids.includes(id)) : [...value.evidence, ...ids]}))}/>
+                        {p.product}{ids.length > 1 && `（已选 ${chosen.length}/${ids.length} 份）`}
+                      </label>;
+                    })}
                   </div>
                   <p className="mt-2 text-[11px] text-th-text-muted">
                     启用截图存证后的积分以当前平台价格计算。

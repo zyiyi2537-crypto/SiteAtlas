@@ -4,8 +4,11 @@ import time
 from contextlib import closing
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+from .connection_safety import backup_connection
+from .display_cache import display_read
 
 
 class WorkspaceWrite(BaseModel):
@@ -42,7 +45,10 @@ def build_workspace_router(u,identity,owned,rotation):
         return {'state':json.loads(row[0]) if row and row[0] else None,'version':row[1] if row else 0,'archived':bool(row[2]) if row else False,'updated_at':row[3] if row else None}
 
     @router.get('/workspaces')
-    def listing(tenant=Depends(identity)):
+    def listing(request: Request, tenant=Depends(identity)):
+        return display_read(u, request, tenant, '', lambda: workspace_list(tenant))
+
+    def workspace_list(tenant):
         brands=u.brands(tenant)
         active=[];archived=[]
         for b in brands:
@@ -93,7 +99,12 @@ def build_workspace_router(u,identity,owned,rotation):
         # The rotation worker shares this lock, so it cannot submit a topic while
         # the upstream brand and its local admission state are being removed.
         with rotation.transaction():
+            backup = backup_connection(u, 'brand-delete', brand)
             result=u.request('DELETE',f'/brands/{brand}',body={'name_confirm':payload.name_confirm})
+            confirmed = isinstance(result,dict) and result.get('deleted') is not False and (
+                result.get('deleted_brand_id') == brand or result.get('deleted') is True and result.get('id') == brand)
+            if not confirmed:
+                raise HTTPException(502, '删除结果尚未确认，请核对上游品牌状态，已保留本地数据')
             rotation.forget_brand(brand)
             u.reload_config()
             with closing(u.connect()) as conn,conn:
@@ -106,6 +117,6 @@ def build_workspace_router(u,identity,owned,rotation):
                 brands=[row for row in brands if row.get('id')!=brand]
                 conn.execute('INSERT OR REPLACE INTO unicorn_state VALUES (?,?,?,?,?,?)',(u.scope,tenant,'','mirror:brands',json.dumps(brands,ensure_ascii=False),time.time()))
                 conn.execute('DELETE FROM unicorn_state WHERE scope=? AND tenant=? AND brand=? AND key=?',(u.scope,tenant,'','cache:/brands:{}'))
-        return {'ok':True,'brand_name':record.get('name',''),'upstream':result}
+        return {'ok':True,'brand_name':record.get('name',''),'upstream':result,'backup_id':backup}
 
     return router

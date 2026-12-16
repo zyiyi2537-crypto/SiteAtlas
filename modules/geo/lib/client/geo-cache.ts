@@ -1,46 +1,95 @@
 "use client";
 
-import { createStore, get, set, del, entries } from 'idb-keyval';
+import { createStore, get, set, del, delMany, keys, entries } from 'idb-keyval';
+export { cacheableGeoPath } from '../shared/geo-cache';
 
-export type CachedGeoValue<T> = {value:T; savedAt:number};
-type Entry = CachedGeoValue<unknown> & {bytes:number};
-const AGE=7*86400_000, LIMIT=12*1024*1024;
-const memory=new Map<string,Entry>();
-let disk:ReturnType<typeof createStore>|undefined;
-function database(){return disk??=createStore('geo-response-cache-v1','responses');}
+// 'version' is the local schema. The optional ETag belongs to this exact
+// response; pre-upgrade entries can still paint but must be reloaded once.
+export type CachedGeoValue<T> = { value: T; savedAt: number; etag?: string };
+type Entry = CachedGeoValue<unknown> & { bytes: number; version: number };
+const CACHE_VERSION = 3, AGE = 7 * 86400_000, LIMIT = 12 * 1024 * 1024;
+const MAX_ENTRIES = 80, MAX_BYTES = 2 * 1024 * 1024;
+const memory = new Map<string, Entry>();
+let generation = 0;
+let disk: ReturnType<typeof createStore> | undefined;
+function database() { return disk ??= createStore('geo-response-cache-v2', 'responses'); }
 
-export function cacheableGeoPath(path:string){
-  return /^\/(brands|platforms|workspaces)$/.test(path) || /^\/brands\/[0-9a-f-]+\/(data|topics|sources|meta|reports|replays|owned-domains|sentiment-mentions)(?:\?|$)/i.test(path);
+export function geoCacheKey(namespace: string, path: string) {
+  const url = new URL(path, 'http://geo.local');
+  url.searchParams.sort();
+  return namespace + ':' + url.pathname + url.search;
 }
-export function geoCacheKey(namespace:string,path:string){
-  const url=new URL(path,'http://geo.local');url.searchParams.sort();
-  return namespace+':'+url.pathname+url.search;
+
+function usable(row?: Entry): row is Entry {
+  return !!row && row.version === CACHE_VERSION && row.value !== undefined
+    && Number.isFinite(row.savedAt) && Date.now() - row.savedAt <= AGE
+    && Number.isFinite(row.bytes) && row.bytes > 0 && row.bytes <= MAX_BYTES;
 }
-export async function loadGeoCache<T>(namespace:string,path:string):Promise<CachedGeoValue<T>|undefined>{
-  const key=geoCacheKey(namespace,path);
-  let row=memory.get(key);
-  if(!row){try{row=await get<Entry>(key,database());}catch{/* Private browsing may disable IDB. */}}
-  if(!row || Date.now()-row.savedAt>AGE)return;
-  memory.set(key,row);return row as CachedGeoValue<T>;
+
+function remember(key: string, row: Entry) {
+  memory.delete(key);
+  memory.set(key, row);
+  let bytes = [...memory.values()].reduce((sum, item) => sum + item.bytes, 0);
+  for (const [id, item] of memory) {
+    if (memory.size <= MAX_ENTRIES && bytes <= LIMIT) break;
+    bytes -= item.bytes;
+    memory.delete(id);
+  }
 }
-export async function saveGeoCache(namespace:string,path:string,value:unknown){
-  const key=geoCacheKey(namespace,path),bytes=new Blob([JSON.stringify(value)]).size;
-  if(bytes>2*1024*1024)return;
-  const row={value,savedAt:Date.now(),bytes};memory.set(key,row);
-  let memoryBytes=[...memory.values()].reduce((sum,item)=>sum+item.bytes,0);
-  while(memory.size>80 || memoryBytes>LIMIT){const oldest=memory.keys().next().value!;memoryBytes-=memory.get(oldest)!.bytes;memory.delete(oldest);}
-  try{
-    await set(key,row,database());
-    const rows=(await entries<string,Entry>(database())).sort((a,b)=>b[1].savedAt-a[1].savedAt);
-    let used=0;
-    for(let i=0;i<rows.length;i++){
-      const [id,data]=rows[i];used+=data.bytes;
-      if(i>=80 || used>LIMIT || Date.now()-data.savedAt>AGE){await del(id,database());memory.delete(id);}
+
+export async function loadGeoCache<T>(namespace: string, path: string): Promise<CachedGeoValue<T> | undefined> {
+  const key = geoCacheKey(namespace, path);
+  const current = memory.get(key);
+  if (usable(current)) return current as CachedGeoValue<T>;
+  const start = generation;
+  try {
+    const row = await get<Entry>(key, database());
+    // Don't put an old disk read back in memory after a cross-tab invalidation.
+    if (start !== generation || !usable(row)) return;
+    remember(key, row);
+    return row as CachedGeoValue<T>;
+  } catch { /* Private browsing may disable IDB. */ }
+}
+
+export async function saveGeoCache(namespace: string, path: string, value: unknown, etag?: string) {
+  const key = geoCacheKey(namespace, path);
+  const bytes = new Blob([JSON.stringify(value)]).size;
+  if (bytes > MAX_BYTES) {
+    // Never resurrect a smaller, obsolete version when the replacement no longer fits.
+    memory.delete(key);
+    try { await del(key, database()); } catch {}
+    return;
+  }
+  const row = { value, savedAt: Date.now(), etag, bytes, version: CACHE_VERSION };
+  remember(key, row);
+  try {
+    await set(key, row, database());
+    const rows = await entries<string, Entry>(database());
+    rows.sort((a, b) => b[1]?.savedAt - a[1]?.savedAt);
+    let used = 0, count = 0;
+    const remove: string[] = [];
+    for (const [id, data] of rows) {
+      if (!usable(data) || count >= MAX_ENTRIES || used + data.bytes > LIMIT) {
+        remove.push(id);
+        memory.delete(id);
+      } else {
+        used += data.bytes;
+        count++;
+      }
     }
-  }catch{/* Network success remains usable if disk caching is unavailable. */}
+    if (remove.length) await delMany(remove, database());
+  } catch { /* Network success remains usable if disk caching is unavailable. */ }
 }
-export async function invalidateGeoCache(namespace:string,prefix=''){
-  const match=(key:string)=>key.startsWith(namespace+':'+prefix);
-  for(const key of memory.keys())if(match(key))memory.delete(key);
-  try{for(const [key] of await entries<string,Entry>(database()))if(match(key))await del(key,database());}catch{}
+
+export function forgetGeoMemory(namespace: string, prefix = '') {
+  generation++;
+  for (const key of memory.keys()) if (key.startsWith(namespace + ':' + prefix)) memory.delete(key);
+}
+
+export async function invalidateGeoCache(namespace: string, prefix = '') {
+  forgetGeoMemory(namespace, prefix);
+  try {
+    const ids = (await keys<string>(database())).filter(key => key.startsWith(namespace + ':' + prefix));
+    if (ids.length) await delMany(ids, database());
+  } catch { /* Storage is optional. */ }
 }

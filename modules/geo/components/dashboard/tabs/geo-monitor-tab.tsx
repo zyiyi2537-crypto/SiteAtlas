@@ -8,7 +8,17 @@ const buttonClass = "bd-chip rounded-lg px-3 py-2 text-sm disabled:cursor-not-al
 const primaryClass = "bd-btn-primary rounded-lg px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-50";
 const panelClass = "rounded-xl border border-th-border bg-th-card p-4 sm:p-5";
 
-type ServiceStatus = { configured: boolean; monitor_ok: boolean; access_required: boolean; access_authenticated: boolean; detail?: unknown };
+type ServiceStatus = {
+  configured: boolean; monitor_ok: boolean; monitor_ready?: boolean; browser_ok?: boolean;
+  monitor_readiness?: { checks?: {
+    database?: boolean; database_bytes?: number; worker?: string; reports?: boolean;
+    free_disk_bytes?: number; reports_free_disk_bytes?: number;
+    queue?: { queued?: number; running?: number; done?: number; failed?: number };
+    queue_age?: { oldest_queued_seconds?: number|null; oldest_running_seconds?: number|null; last_success_at?: string|null; last_failure_at?: string|null };
+    worker_threads?: { alive?: number; expected?: number; disabled?: boolean };
+  } };
+  access_required: boolean; access_authenticated: boolean; detail?: unknown;
+};
 type ModelConfig = { base_url: string; model: string; wire_api: string; api_key_set?: boolean };
 type Api = <T>(path: string, options?: RequestInit) => Promise<T>;
 
@@ -156,7 +166,21 @@ export function GeoMonitorSettings({ demoMode = false }: { demoMode?: boolean } 
       {demoMode && <p className="rounded-lg border border-th-border bg-th-card-alt p-3 text-sm text-th-text-muted">演示模式仅展示设置说明，服务配置在正式部署中使用。</p>}
       <section className={panelClass}>
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3"><h3 className="font-semibold">服务状态</h3><button type="button" className={buttonClass} disabled={demoMode || serviceBusy} onClick={() => void refreshService()}>{serviceBusy ? "检查中…" : "检查服务"}</button></div>
-        <div className="grid gap-3 sm:grid-cols-2">{[{ label: "服务配置", ok: service?.configured }, { label: "监测服务", ok: service?.monitor_ok }].map(({ label, ok }) => <div key={label} className="rounded-lg border border-th-border bg-th-card-alt p-3 text-sm"><span className="text-th-text-secondary">{label}</span><span className={`ml-3 ${ok === undefined ? "text-th-text-muted" : ok ? "text-th-success" : "text-th-warning"}`}>{ok === undefined ? serviceBusy ? "检查中" : "待检查" : ok ? "就绪" : "未就绪"}</span></div>)}</div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{[{ label: "服务配置", ok: service?.configured }, { label: "监测服务进程", ok: service?.monitor_ok }, { label: "监测任务就绪", ok: service?.monitor_ready }, { label: "浏览器服务", ok: service?.browser_ok }].map(({ label, ok }) => <div key={label} className="rounded-lg border border-th-border bg-th-card-alt p-3 text-sm"><span className="text-th-text-secondary">{label}</span><span className={`ml-3 ${ok === undefined ? "text-th-text-muted" : ok ? "text-th-success" : "text-th-warning"}`}>{ok === undefined ? serviceBusy ? "检查中" : "待检查" : ok ? "就绪" : "未就绪"}</span></div>)}</div>
+        {service?.monitor_readiness?.checks && <div className="mt-3 rounded-lg border border-th-border bg-th-card-alt p-3 text-xs text-th-text-secondary">
+          {(() => { const checks = service.monitor_readiness!.checks!; const queue = checks.queue || {}; const age = checks.queue_age || {}; const threads = checks.worker_threads || {};
+            const duration = (seconds?:number|null) => seconds == null ? '—' : seconds < 60 ? `${seconds} 秒` : `${Math.floor(seconds/60)} 分 ${seconds%60} 秒`;
+            const timestamp = (value?:string|null) => value ? new Date(value).toLocaleString('zh-CN',{hour12:false}) : '—';
+            const gib = (bytes?:number) => typeof bytes === 'number' ? `${(bytes/1024**3).toFixed(1)} GB` : '—';
+            return <div className="flex flex-wrap gap-x-4 gap-y-1">
+            <span>数据库：{checks.database ? "可读" : "异常"}</span><span>后台任务：{checks.worker === "running" ? "运行中" : "未运行"}</span><span>报告目录：{checks.reports ? "可用" : "异常"}</span>
+            <span>worker：{threads.alive ?? 0}/{threads.expected ?? 0}</span><span>数据库大小：{gib(checks.database_bytes)}</span>
+            <span>数据盘可用：{gib(checks.free_disk_bytes)}</span><span>报告盘可用：{gib(checks.reports_free_disk_bytes)}</span>
+            <span>任务队列：待处理 {queue.queued ?? 0} · 执行中 {queue.running ?? 0} · 已完成 {queue.done ?? 0} · 失败 {queue.failed ?? 0}</span>
+            <span>最老任务：排队 {duration(age.oldest_queued_seconds)} · 运行 {duration(age.oldest_running_seconds)}</span>
+            <span>最近成功：{timestamp(age.last_success_at)} · 最近失败：{timestamp(age.last_failure_at)}</span>
+          </div>; })()}
+        </div>}
         {service?.access_required && !service.access_authenticated && <form className="mt-4 space-y-2" onSubmit={(event) => { event.preventDefault(); void loginAccess(); }}>
           <label className="block text-sm text-th-text-secondary">管理密码<input className={`${inputClass} mt-1`} type="password" name="geo-monitor-access-token" autoComplete="off" value={accessToken} disabled={accessBusy} onChange={(event) => setAccessToken(event.target.value)} /></label>
           <button className={primaryClass} type="submit" disabled={accessBusy}>{accessBusy ? "登录中…" : "登录监测服务"}</button>

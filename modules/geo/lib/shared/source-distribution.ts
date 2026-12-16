@@ -73,11 +73,13 @@ function normalizePlatform(value?: string) {
 function industryCitation(
   citation: UCitation,
   industryTopicIds: Set<string>,
+  topicsById: Map<string, UTopic>,
   industryKeywords: Set<string>,
 ) {
   if (citation.topic_type) return citation.topic_type === "industry";
   if (citation.topic_id) {
-    return industryTopicIds.has(citation.topic_id);
+    const knownTopic = topicsById.get(citation.topic_id);
+    if (knownTopic) return industryTopicIds.has(citation.topic_id);
   }
   return industryKeywords.has(normalizeKeyword(citation.keyword));
 }
@@ -88,6 +90,7 @@ export function sourceDistribution(
   options: { platform?: string; industryOnly?: boolean; limit?: number } = {},
 ): SourceDistributionRow[] {
   const industryTopics = topics.filter((topic) => topic.topic_type === "industry");
+  const topicsById = new Map(topics.map((topic) => [topic.id, topic]));
   const industryTopicIds = new Set(industryTopics.map((topic) => topic.id));
   const industryKeywords = new Set(
     industryTopics.flatMap((topic) =>
@@ -107,7 +110,7 @@ export function sourceDistribution(
     if (options.platform && platform !== normalizePlatform(options.platform)) continue;
     if (
       options.industryOnly &&
-      !industryCitation(citation, industryTopicIds, industryKeywords)
+      !industryCitation(citation, industryTopicIds, topicsById, industryKeywords)
     ) continue;
 
     const url = safeHttpUrl(citation.source_url);

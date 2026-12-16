@@ -36,6 +36,15 @@ test("filters by model and classifies industry citations by topic keyword", () =
   ]);
 });
 
+test("falls back to the saved question text when a historical upstream topic id is gone", () => {
+  const rows = sourceDistribution(
+    [{ source_url: "https://history.test/article", platform: "qwen-web", topic_id: "deleted-upstream-id", keyword: "行業問題一" }],
+    topics,
+    { industryOnly: true },
+  );
+  assert.deepEqual(rows.map(({ domain }) => domain), ["history.test"]);
+});
+
 test("matches legacy provider IDs with channel-suffixed filters", () => {
   const rows = sourceDistribution(
     [{ source_url: "https://doubao.test/post", platform: "doubao", cite_count: 1 }],

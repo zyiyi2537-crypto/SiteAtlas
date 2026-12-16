@@ -34,9 +34,18 @@ DAY = TODAY.isoformat()
 PREV = (TODAY - timedelta(days=1)).isoformat()
 
 
+_record_seq = 0
+
+
 def record(day, sentiment, topic_id="t1"):
+    # Each fixture row is a distinct labelled passage: the sentiment
+    # archive keys identity by passage, so identical rows would be one
+    # mention whose label was corrected, not two mentions.
+    global _record_seq
+    _record_seq += 1
     return {"platform": "doubao", "snapshot_date": day, "sentiment": sentiment,
-            "topic_id": topic_id, "topic_keyword": "问题", "context_snippet": "上下文"}
+            "topic_id": topic_id, "topic_keyword": "问题",
+            "context_snippet": f"上下文{_record_seq}"}
 
 
 class SentimentPathParityTests(unittest.TestCase):

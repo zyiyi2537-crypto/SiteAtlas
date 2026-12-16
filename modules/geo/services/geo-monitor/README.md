@@ -1,6 +1,6 @@
 # GEO monitoring server source
 
-This directory contains the GEO monitoring pipeline: Python monitor, browser and telemetry services. It runs independently; no credentials, session exports, reports, or virtual environments are committed.
+This directory contains a source snapshot of the desktop GEO monitoring pipeline from the sibling `new geo` project. It runs independently: the sibling checkout is not needed at runtime. Only Python source was migrated; no credentials, session exports, reports, or virtual environments were copied.
 
 ## Local Windows startup
 
@@ -41,7 +41,7 @@ Linux server deployment uses `MONITOR_REMOTE_AUTH=1`: Xvfb hosts the browser; sc
 
 ## Deployment boundary
 
-This integration currently has a fixed `tracker-local` identity and shared platform sessions/model configuration. It is a single-operator application, not a per-subscriber account system. The existing 3010 Compose deployment explicitly selects `GEO_MONITOR_ACCESS_MODE=open`, so platform authorization and model settings are available without a webpage management password. Other production modes require `GEO_MONITOR_ACCESS_TOKEN`, exchanged in Project Settings for an HttpOnly SameSite cookie. Origin checks and internal JWT/admin authentication remain active in either mode. Keep both Python services on a private interface behind the bridge; browser endpoints have no independent public authentication.
+This integration currently has a fixed `tracker-local` identity and shared platform sessions/model configuration. It is a single-operator application, not a per-subscriber account system. Compose defaults to access-token protection and refuses to start without `GEO_MONITOR_ACCESS_TOKEN`, exchanged in Project Settings for an HttpOnly SameSite cookie. Only explicitly setting `GEO_MONITOR_ACCESS_MODE=open` bypasses the webpage token and should be limited to a trusted isolated network. Origin checks and internal JWT/admin authentication remain active in either mode. Keep both Python services on a private interface behind the bridge; browser endpoints have no independent public authentication.
 
 For an existing service deployment configure `GEO_MONITOR_URL`, `GEO_BROWSER_URL`, and `GEO_MONITOR_JWT_SECRET` (matching Python `MONITOR_JWT_SECRET`). For public HTTPS use HTTPS end-to-end to the browser-facing app. Subscription-site identity, individual tenant browser sessions, quotas and billing require a separate integration.
 

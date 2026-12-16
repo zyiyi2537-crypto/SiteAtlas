@@ -1,11 +1,17 @@
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { afterEach, test } from "node:test";
 import { checkGeoMonitorAccess, geoMonitorSchemas, handleGeoMonitorRequest, resolveGeoMonitorRoute, signGeoMonitorJwt } from "../lib/server/geo-monitor.ts";
 
 const env = { NODE_ENV: "development", GEO_MONITOR_JWT_SECRET: "offline-jwt-secret" };
 const originalFetch = globalThis.fetch;
 afterEach(() => { globalThis.fetch = originalFetch; });
+test("production compose defaults to token-protected access and requires its token", async () => {
+  const compose = await readFile(new URL("../deploy/compose.yml", import.meta.url), "utf8");
+  assert.match(compose, /GEO_MONITOR_ACCESS_MODE:\s*\$\{GEO_MONITOR_ACCESS_MODE:-locked\}/);
+  assert.match(compose, /GEO_MONITOR_ACCESS_TOKEN:\s*\$\{GEO_MONITOR_ACCESS_TOKEN:\?required\}/);
+});
 function req(path, method = "GET", body, headers = {}) {
   return new Request(`http://localhost:3000/api/geo-monitor/${path}`, {
     method, headers: { host: "localhost:3000", ...(method !== "GET" ? { origin: "http://localhost:3000", "content-type": "application/json" } : {}), ...headers },
@@ -20,6 +26,42 @@ test("configured public origin supports container port mapping and rejects other
   assert.throws(() => checkGeoMonitorAccess(request("192.168.31.34:3010", "http://evil.example"), publicEnv));
 });
 const job = { brand: "Example", questions: ["品牌是什么？"], articles: [{ title: "Example", url: "https://example.com/article" }] };
+
+test('authenticated display reads forward only scoped validators and relay an empty matching 304', async () => {
+  const path = 'upstream/brands/42662791-6c9c-45f3-a77d-a3d8fc46d3f2/data';
+  const tag = 'W/"geo-' + 'f'.repeat(64) + '"';
+  const account = 'a90b8f33-8637-4c31-91e9-66a7479edcab';
+  const headers = {ETag:tag,'X-Geo-Cache-Namespace':account,'X-Geo-Synced-At':'2026-01-02T03:04:05Z','X-Private':'hidden'};
+  let calls=0;
+  globalThis.fetch=async (_,init)=>{
+    calls++;
+    assert.match(init.headers.get('authorization'),/^Bearer /);
+    if (init.headers.has('if-none-match')) {
+      assert.equal(init.headers.get('if-none-match'),tag);
+      return new Response(null,{status:304,headers});
+    }
+    return Response.json({value:1,api_key:'hidden'},{headers});
+  };
+  const read=(validator,config=env)=>handleGeoMonitorRequest(req(path+'?view=visibility','GET',undefined,{'if-none-match':validator}),path.split('/'),config);
+  assert.equal((await read(tag,{...env,GEO_MONITOR_ACCESS_TOKEN:'required'})).status,401);
+  assert.equal(calls,0);
+  const first=await read('*');
+  assert.deepEqual(await first.json(),{value:1});
+  assert.equal(first.headers.get('etag'),tag);
+  const cached=await read(tag);
+  assert.equal(cached.status,304);
+  assert.equal(await cached.text(),'');
+  assert.equal(cached.headers.get('etag'),tag);
+  assert.equal(cached.headers.get('x-geo-cache-namespace'),account);
+  assert.equal(cached.headers.get('x-geo-synced-at'),headers['X-Geo-Synced-At']);
+  assert.equal(cached.headers.get('x-private'),null);
+  assert.equal(cached.headers.get('cache-control'),'no-store');
+  const live=await handleGeoMonitorRequest(req('upstream/status','GET',undefined,{'if-none-match':tag}),['upstream','status'],env);
+  assert.equal(live.status,200);
+  assert.equal(live.headers.has('etag'),false);
+  globalThis.fetch=async()=>new Response(null,{status:304,headers:{ETag:'"unrelated"'}});
+  assert.equal((await read(tag)).status,502);
+});
 
 test("HS256 JWT uses a verifiable, short-lived fixed local identity", () => {
   const token = signGeoMonitorJwt("secret", 1000);
@@ -94,12 +136,15 @@ test("explicit open mode needs no browser password and preserves same-origin and
   globalThis.fetch = async (url, init) => {
     const path = new URL(url).pathname;
     if (path === "/healthz" || path === "/engines") return Response.json({ ok: true });
+    if (path === "/readyz") return Response.json({ ready: true, service: "monitor", checks: { database: true, worker: "running", reports: true } });
     assert.equal(path, "/authorization/start");
     assert.equal(init.headers.get("authorization"), "Bearer internal-admin");
     return Response.json({ session_id: "test-session", mode: "remote", status: "pending" });
   };
   const status = await handleGeoMonitorRequest(req("status"), ["status"], open);
-  assert.deepEqual(await status.json(), { configured: true, monitor_ok: true, browser_ok: true, access_required: false, access_authenticated: true });
+  assert.deepEqual(await status.json(), { configured: true, monitor_ok: true, monitor_ready: true,
+    monitor_readiness: { ready: true, service: "monitor", checks: { database: true, worker: "running", reports: true } },
+    browser_ok: true, access_required: false, access_authenticated: true });
   assert.equal((await handleGeoMonitorRequest(req("auth/start", "POST", { engine: "qwen" }), ["auth", "start"], open)).status, 200);
   for (const headers of [{ origin: "https://evil.test" }, { origin: "" }, { "sec-fetch-site": "cross-site" }]) {
     assert.equal((await handleGeoMonitorRequest(req("auth/start", "POST", { engine: "qwen" }, headers), ["auth", "start"], open)).status, 403);
@@ -122,19 +167,24 @@ test("public status reveals only configured; authenticated health uses short dea
   let calls = 0;
   globalThis.fetch = async (url, init) => {
     calls++;
-    assert.equal(new URL(url).pathname, new URL(url).port === "8092" ? "/healthz" : "/engines");
+    const pathname = new URL(url).pathname;
+    assert.ok(new URL(url).port === "8092" ? ["/healthz", "/readyz"].includes(pathname) : pathname === "/engines");
     assert.equal(init.redirect, "manual");
     assert.equal(init.cache, "no-store");
     assert.ok(init.signal instanceof AbortSignal);
-    return Response.json({ ok: true, internal_path: "private" });
+    return Response.json(pathname === "/readyz"
+      ? { ready: true, service: "monitor", checks: { database: true, worker: "running", reports: true } }
+      : { ok: true, internal_path: "private" });
   };
   const locked = { ...env, GEO_MONITOR_ACCESS_TOKEN: "access-secret" };
   const publicResponse = await handleGeoMonitorRequest(req("status"), ["status"], locked);
   assert.deepEqual(await publicResponse.json(), { configured: true, access_required: true, access_authenticated: false });
   assert.equal(calls, 0);
   const health = await handleGeoMonitorRequest(req("status", "GET", undefined, { "x-geo-monitor-token": "access-secret" }), ["status"], locked);
-  assert.deepEqual(await health.json(), { configured: true, monitor_ok: true, browser_ok: true, access_required: true, access_authenticated: true });
-  assert.equal(calls, 2);
+  assert.deepEqual(await health.json(), { configured: true, monitor_ok: true, monitor_ready: true,
+    monitor_readiness: { ready: true, service: "monitor", checks: { database: true, worker: "running", reports: true } },
+    browser_ok: true, access_required: true, access_authenticated: true });
+  assert.equal(calls, 3);
 });
 
 test("job forwarding signs server JWT and never fetches article URLs or forwards client credentials", async () => {

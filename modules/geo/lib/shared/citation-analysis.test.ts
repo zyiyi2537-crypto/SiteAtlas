@@ -53,7 +53,9 @@ test("aggregates and sorts sources by citation count or name", () => {
 });
 
 test("aggregates article URLs across platforms and marks exact owned sources", () => {
-  const rows = aggregateCitationArticles(citations, new Set());
+  const unconfirmed = aggregateCitationArticles(citations, new Set());
+  assert.equal(unconfirmed.find(row => row.title === "引用文章 A")?.own, false);
+  const rows = aggregateCitationArticles(citations, new Set(["https://example.com/article"]));
   assert.equal(rows.length, 2);
   assert.equal(rows.find((row) => row.title === "引用文章 A")?.citations, 5);
   assert.equal(rows.find((row) => row.title === "引用文章 A")?.platforms.length, 2);

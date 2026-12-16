@@ -1,5 +1,5 @@
 import { ALL_PROVIDERS, type BrandConfig, type Competitor, type CompetitorAuditSnapshot, type ScrapeRun } from "../../components/dashboard/types";
-import { computeShareOfVoice } from "./share-of-voice";
+import { computeShareOfVoice } from "../vendor/getcito/share-of-voice";
 
 export const baselineChecks = [
   ["llms_txt", "llms.txt"], ["robots_ai_access", "AI 爬虫访问"], ["sitemap", "Sitemap"],

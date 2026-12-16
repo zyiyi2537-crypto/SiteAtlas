@@ -14,6 +14,10 @@ from __future__ import annotations
 
 import ipaddress
 import mimetypes
+import os
+import shutil
+import time
+from contextlib import closing
 from pathlib import Path
 from typing import Any
 
@@ -33,6 +37,7 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 app = FastAPI(title="GEO Monitor Module", version="1.0.0")
 store = JobStore(config.DB_PATH)
 worker = runner.Worker(store)
+_started_at = time.monotonic()
 
 
 @app.on_event("startup")
@@ -40,13 +45,15 @@ def _startup() -> None:
     problems = config.validate()
     if problems:
         raise RuntimeError("monitor-service configuration invalid: " + "; ".join(problems))
-    runner.fail_interrupted(store)
-    worker.start()
+    if not config.DISABLE_BACKGROUND_WORKERS:
+        runner.fail_interrupted(store)
+        worker.start()
 
 
 @app.on_event("shutdown")
 def _shutdown() -> None:
-    worker.stop()
+    if not config.DISABLE_BACKGROUND_WORKERS:
+        worker.stop()
 
 
 # --------------------------------------------------------------------------
@@ -417,4 +424,53 @@ app.mount("/app", StaticFiles(directory=STATIC_DIR, html=True), name="app")
 
 @app.get("/healthz", include_in_schema=False)
 def healthz() -> dict[str, Any]:
-    return {"ok": True}
+    # Liveness deliberately avoids external calls and disk writes.
+    return {"ok": True, "service": "monitor",
+            "uptime_seconds": round(max(0.0, time.monotonic() - _started_at), 1)}
+
+
+@app.get("/readyz", include_in_schema=False)
+def readyz() -> JSONResponse:
+    checks: dict[str, Any] = {
+        "database": False,
+        "worker": "stopped",
+        "reports": False,
+        "free_disk_bytes": 0,
+        "reports_free_disk_bytes": 0,
+        "queue": {"queued": 0, "running": 0, "done": 0, "failed": 0},
+        "queue_age": {"oldest_queued_seconds": None, "oldest_running_seconds": None,
+                       "last_success_at": None, "last_failure_at": None},
+        "worker_threads": {"alive": 0, "expected": max(1, config.MONITOR_WORKERS),
+                             "disabled": config.DISABLE_BACKGROUND_WORKERS},
+    }
+    try:
+        with closing(store._connect()) as conn:
+            checks["database"] = conn.execute("SELECT 1").fetchone()[0] == 1
+        checks["queue"] = store.health()
+        checks["queue_age"] = store.health_details()
+        checks["database_bytes"] = config.DB_PATH.stat().st_size
+    except Exception:
+        checks["database"] = False
+    try:
+        config.DATA_DIR.mkdir(parents=True, exist_ok=True)
+        config.REPORTS_DIR.mkdir(parents=True, exist_ok=True)
+        checks["reports"] = config.REPORTS_DIR.is_dir() and os.access(config.REPORTS_DIR, os.W_OK)
+        checks["free_disk_bytes"] = shutil.disk_usage(config.DATA_DIR).free
+        checks["reports_free_disk_bytes"] = shutil.disk_usage(config.REPORTS_DIR).free
+    except OSError:
+        checks["reports"] = False
+    alive_workers = sum(thread.is_alive() for thread in worker._threads)
+    expected_workers = max(1, config.MONITOR_WORKERS)
+    checks["worker_threads"] = {"alive": alive_workers, "expected": expected_workers,
+                                   "disabled": config.DISABLE_BACKGROUND_WORKERS}
+    checks["worker"] = ("running" if not config.DISABLE_BACKGROUND_WORKERS
+                           and alive_workers == expected_workers else "stopped")
+    ready = (checks["database"] is True and checks["reports"] is True
+             and checks["worker"] == "running" and checks["free_disk_bytes"] > 0
+             and checks["reports_free_disk_bytes"] > 0)
+    return JSONResponse({
+        "ready": ready,
+        "service": "monitor",
+        "uptime_seconds": round(max(0.0, time.monotonic() - _started_at), 1),
+        "checks": checks,
+    }, status_code=200 if ready else 503)

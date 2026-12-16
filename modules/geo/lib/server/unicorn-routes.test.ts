@@ -15,6 +15,12 @@ test('replica sync and versioned workspace routes stay behind owned UUID endpoin
   assert.throws(()=>resolveUnicornRoute('GET',[...base,'sync'],queryUrl('?tenant=other')));
 });
 
+test("press routes stay rejected (PRD G-17: no 代发, media catalog postponed)", () => {
+  assert.throws(() => resolveUnicornRoute("GET", ["upstream", "press", "media"], queryUrl()));
+  assert.throws(() => resolveUnicornRoute("POST", ["upstream", "press", "media"], queryUrl()));
+  assert.throws(() => resolveUnicornRoute("GET", ["upstream", "press", "orders"], queryUrl()));
+});
+
 test('permanent brand deletion is UUID-scoped and requires the exact confirmation field',()=>{
   const brand='8f64a02b-0e76-4b07-bc78-f9fd0d7d7a19';
   const route=resolveUnicornRoute('DELETE',['upstream','brands',brand],queryUrl());
@@ -161,3 +167,4 @@ test('article analysis and owned domain endpoints stay brand scoped and strictly
   assert.throws(()=>resolveUnicornRoute('DELETE',[...base,'owned-domains'],queryUrl()));
   assert.throws(()=>resolveUnicornRoute('POST',[...base,'owned-domains'],queryUrl('?brand=other')));
 });
+

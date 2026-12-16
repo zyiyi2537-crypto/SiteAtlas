@@ -27,7 +27,7 @@ class ReportTests(unittest.TestCase):
         before=copy.deepcopy(row);meta=report_metadata(row);summary=meta['summary']
         self.assertEqual(summary['mention_rate'],50);self.assertEqual(summary['top3_rate'],50);self.assertEqual(summary['first_rate'],0)
         self.assertEqual(summary['snapshot_count'],3);self.assertEqual(summary['question_count'],3)
-        self.assertEqual(summary['sov'],50);self.assertEqual(summary['platforms'],['doubao-app']);self.assertEqual(summary['health_score'],82)
+        self.assertEqual(summary['sov'],50);self.assertEqual(summary['platforms'],['doubao']);self.assertEqual(summary['health_score'],82)
         self.assertEqual(before,row);self.assertNotIn('observations',meta);self.assertNotIn('bundle',meta)
         empty=report_metadata({'bundle':{}})['summary'];self.assertIsNone(empty['mention_rate']);self.assertIsNone(empty['health_score']);self.assertIsNone(empty['sov'])
 

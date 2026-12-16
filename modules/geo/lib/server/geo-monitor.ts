@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { fetchWithTimeout } from "./http";
 import { resolveUnicornRoute } from "./unicorn-routes";
+import { cacheableGeoPath, geoValidator } from '../shared/geo-cache';
 import { renderUnicornReport, type FrozenReport } from '../shared/unicorn-report';
 
 export type GeoMonitorEnv = Record<string, string | undefined>;
@@ -60,7 +61,7 @@ export const geoMonitorSchemas = {
   empty: z.object({}).strict(),
 };
 
-type Rule = { service: "monitor" | "browser"; path: string; schema?: z.ZodType; timeout?: number; report?: boolean; download?: boolean; reportImage?: boolean; reportPreview?: boolean; replayVideo?: boolean; replayImage?: boolean };
+type Rule = { service: "monitor" | "browser"; path: string; schema?: z.ZodType; timeout?: number; report?: boolean; download?: boolean; reportFormat?: 'preview' | 'png' | 'pdf'; replayVideo?: boolean; replayImage?: boolean };
 class BridgeError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -145,9 +146,15 @@ export function resolveGeoMonitorRoute(method: string, parts: string[], url: URL
       assertQuery(url, []);
       return {service:'monitor',path:`/api/upstream/brands/${parts[2]}/replays/${parts[4]}/snapshots/${parts[6]}/screenshot`,replayImage:true,timeout:120_000};
     }
-    if (method === 'GET' && parts.length === 6 && parts[1] === 'brands' && z.string().uuid().safeParse(parts[2]).success && parts[3] === 'reports' && z.string().uuid().safeParse(parts[4]).success && ['image','preview'].includes(parts[5])) {
+    const format = parts[5];
+    if (method === 'GET' && parts.length === 6 && parts[1] === 'brands' && z.string().uuid().safeParse(parts[2]).success && parts[3] === 'reports' && z.string().uuid().safeParse(parts[4]).success && (format === 'image' || format === 'pdf' || format === 'preview')) {
       assertQuery(url, []);
-      return {service:'monitor',path:`/api/upstream/brands/${parts[2]}/reports/${parts[4]}`,reportImage:parts[5]==='image',reportPreview:parts[5]==='preview',timeout:120_000};
+      return {
+        service: 'monitor',
+        path: `/api/upstream/brands/${parts[2]}/reports/${parts[4]}`,
+        reportFormat: format === 'image' ? 'png' : format,
+        timeout: 120_000,
+      };
     }
     try { return resolveUnicornRoute(method, parts, url); }
     catch (error) { throw new BridgeError(400, error instanceof Error ? error.message : "上游请求无效"); }
@@ -200,7 +207,31 @@ function serviceUrl(service: "monitor" | "browser", path: string, env: GeoMonito
   return new URL(`${url.pathname.replace(/\/$/, "")}${path}`, url.origin);
 }
 async function parseBody(request: Request, schema: z.ZodType, limit=256_000) {
-  const raw = await request.text();
+  const declared = Number(request.headers.get("content-length") || "");
+  if (Number.isFinite(declared) && declared > limit) throw new BridgeError(413, "请求内容过大");
+  let raw: string;
+  const reader = request.body?.getReader();
+  if (!reader) {
+    raw = await request.text();
+  } else {
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const part = await reader.read();
+        if (part.done) break;
+        total += part.value.byteLength;
+        if (total > limit) {
+          await reader.cancel();
+          throw new BridgeError(413, "请求内容过大");
+        }
+        chunks.push(part.value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    raw = Buffer.concat(chunks.map(chunk => Buffer.from(chunk))).toString("utf8");
+  }
   if (Buffer.byteLength(raw) > limit) throw new BridgeError(413, "请求内容过大");
   let data: unknown;
   try { data = raw ? JSON.parse(raw) : {}; } catch { throw new BridgeError(400, "请求必须是 JSON"); }
@@ -234,15 +265,21 @@ export async function handleGeoMonitorRequest(request: Request, parts: string[],
       const configured = Boolean(env.GEO_MONITOR_JWT_SECRET) && (openAccess || env.NODE_ENV !== "production" || Boolean(env.GEO_MONITOR_ACCESS_TOKEN));
       const access_required = !openAccess && Boolean(env.GEO_MONITOR_ACCESS_TOKEN);
       try { checkGeoMonitorAccess(request, env); } catch { return json({ configured, access_required, access_authenticated: false }); }
-      const health = async (service: "monitor" | "browser") => {
+      const health = async (service: "monitor" | "browser", endpoint: string) => {
         try {
-          const response = await fetchWithTimeout(serviceUrl(service, service === "monitor" ? "/healthz" : "/engines", env), { cache: "no-store", redirect: "manual", signal: request.signal }, 3000);
-          await response.body?.cancel();
-          return { ok: response.ok };
-        } catch { return { ok: false }; }
+          const response = await fetchWithTimeout(serviceUrl(service, endpoint, env), { cache: "no-store", redirect: "manual", signal: request.signal }, 3000);
+          const body = service === "monitor" && endpoint === "/readyz"
+            ? await response.json().catch(() => ({}))
+            : undefined;
+          if (body === undefined) await response.body?.cancel();
+          return { ok: response.ok, body };
+        } catch { return { ok: false, body: undefined }; }
       };
-      const [monitor, browser] = await Promise.all([health("monitor"), health("browser")]);
-      return json({ configured, monitor_ok: monitor.ok, browser_ok: browser.ok, access_required, access_authenticated: true });
+      const [monitor, monitorReady, browser] = await Promise.all([
+        health("monitor", "/healthz"), health("monitor", "/readyz"), health("browser", "/engines"),
+      ]);
+      return json({ configured, monitor_ok: monitor.ok, monitor_ready: monitorReady.ok,
+        monitor_readiness: monitorReady.body, browser_ok: browser.ok, access_required, access_authenticated: true });
     }
     if (path === "access" && ["POST", "DELETE"].includes(request.method)) {
       assertQuery(url, []);
@@ -262,6 +299,10 @@ export async function handleGeoMonitorRequest(request: Request, parts: string[],
     const upstreamPath = cancel ? `${rule.path}${payload!.session_id}` : inputAction ? `${rule.path}${payload!.session_id}/action` : rule.path;
     const upstreamPayload = inputAction ? Object.fromEntries(Object.entries(payload!).filter(([key]) => key !== "session_id")) : payload;
     const headers = new Headers({ Accept: rule.replayVideo ? (request.headers.get("accept") || "video/*") : rule.replayImage ? (request.headers.get("accept") || "image/*") : "application/json" });
+    const displayRead = request.method === 'GET' && parts[0] === 'upstream'
+      && cacheableGeoPath('/' + parts.slice(1).join('/'));
+    const validator = displayRead ? geoValidator(request.headers.get('if-none-match')) : undefined;
+    if (validator) headers.set('If-None-Match', validator);
     if (rule.replayVideo) {
       for (const name of ["range", "if-range"]) {
         const value=request.headers.get(name);
@@ -276,6 +317,18 @@ export async function handleGeoMonitorRequest(request: Request, parts: string[],
       body: payload && !cancel ? JSON.stringify(upstreamPayload) : undefined,
       cache: "no-store", redirect: "manual", signal: request.signal,
     }, rule.timeout || 30_000);
+    const outputHeaders = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
+    if (displayRead && (response.status === 200 || response.status === 304)) {
+      const etag = geoValidator(response.headers.get('etag'));
+      const account = response.headers.get('x-geo-cache-namespace');
+      const syncedAt = response.headers.get('x-geo-synced-at');
+      if (etag) outputHeaders.set('ETag', etag);
+      if (account && /^[0-9a-f-]{36}$/.test(account)) outputHeaders.set('X-Geo-Cache-Namespace', account);
+      if (syncedAt && /^\d{4}-[0-9T:.+Z-]{10,36}$/.test(syncedAt)) outputHeaders.set('X-Geo-Synced-At', syncedAt);
+      if (response.status === 304 && validator && etag === validator) {
+        return new Response(null, { status: 304, headers: outputHeaders });
+      }
+    }
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel();
       throw new BridgeError(502, "监测服务返回了意外重定向");
@@ -288,30 +341,48 @@ export async function handleGeoMonitorRequest(request: Request, parts: string[],
       }
       return new Response(response.body,{status:response.status,headers:mediaHeaders});
     }
-    if ((rule.reportImage || rule.reportPreview) && response.ok) {
+    if (rule.reportFormat && response.ok) {
       const frozen = await response.json() as {data:FrozenReport};
       if (!frozen.data || frozen.data.id !== parts[4] || frozen.data.brand?.id !== parts[2]) throw new BridgeError(502,'报告归属不匹配');
-      if (rule.reportPreview) return new Response(renderUnicornReport(frozen.data),{headers:{
+      const html = renderUnicornReport(frozen.data);
+      if (rule.reportFormat === 'preview') return new Response(html,{headers:{
         'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
         'Content-Security-Policy':"sandbox allow-popups allow-popups-to-escape-sandbox; default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
         'X-Frame-Options':'SAMEORIGIN','Referrer-Policy':'no-referrer',
       }});
       if (!env.GEO_MONITOR_ADMIN_TOKEN) throw new BridgeError(503,'报告生成服务尚未配置');
-      const rendered = await fetchWithTimeout(serviceUrl('browser','/internal/reports/png',env), {
+      const format = rule.reportFormat;
+      const contentType = format === 'pdf' ? 'application/pdf' : 'image/png';
+      const rendered = await fetchWithTimeout(serviceUrl('browser',`/internal/reports/${format}`,env), {
         method:'POST',headers:{'Content-Type':'application/json',Authorization:`Bearer ${env.GEO_MONITOR_ADMIN_TOKEN}`},
-        body:JSON.stringify({html:renderUnicornReport(frozen.data)}),cache:'no-store',redirect:'manual',signal:request.signal,
+        body:JSON.stringify({html}),cache:'no-store',redirect:'manual',signal:request.signal,
       },100_000);
       if (!rendered.ok) {
         const status = [422,429,504].includes(rendered.status)?rendered.status:502;
         await rendered.body?.cancel();
-        throw new BridgeError(status,status===422?'报告过长，请缩小区间后重试':status===429?'有报告正在生成，请稍后重试':'报告图片生成失败，请稍后重试');
+        const message = status === 422 ? '报告内容过长，请缩小区间后重试'
+          : status === 429 ? '有报告正在生成，请稍后重试'
+          : status === 504 ? '报告生成超时，请稍后重试'
+          : '报告文件生成失败，请稍后重试';
+        throw new BridgeError(status, message);
+      }
+      if (rendered.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== contentType) {
+        await rendered.body?.cancel();
+        throw new BridgeError(502, '报告生成服务未返回有效文件');
       }
       const bytes = await rendered.arrayBuffer();
-      if (!/^image\/png(?:;|$)/i.test(rendered.headers.get('content-type')||'') || !Buffer.from(bytes).subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) throw new BridgeError(502,'报告生成服务未返回有效图片');
-      const filename = `GEO体检报告-${frozen.data.brand.name}-${frozen.data.report_type==='snapshot'?'快照型':'趋势型'}-${frozen.data.period?.to||frozen.data.created_at.slice(0,10)}.png`;
-      return new Response(bytes,{headers:{'Content-Type':'image/png','Content-Disposition':`attachment; filename="GEO-${parts[4]}.png"; filename*=UTF-8''${encodeURIComponent(filename)}`,'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}});
+      const magic = format === 'pdf' ? Buffer.from('%PDF-') : Buffer.from([137,80,78,71,13,10,26,10]);
+      if (!Buffer.from(bytes).subarray(0, magic.length).equals(magic)) throw new BridgeError(502, '报告生成服务未返回有效文件');
+      const reportLabel = frozen.data.report_type === 'snapshot' ? '快照型' : frozen.data.report_type === 'trend' ? '趋势型' : '历史报告';
+      const filename = `GEO体检报告-${frozen.data.brand.name}-${reportLabel}-${frozen.data.period?.to || frozen.data.created_at.slice(0,10)}.${format}`;
+      const encodedFilename = encodeURIComponent(filename).replace(/['()*]/g, char => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+      return new Response(bytes, { headers: {
+        'Content-Type': contentType,
+        'Content-Disposition': `attachment; filename="GEO-${parts[4]}.${format}"; filename*=UTF-8''${encodedFilename}`,
+        'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
+      } });
     }
-    const outputHeaders = new Headers({ "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
     outputHeaders.set("Content-Type", response.headers.get("content-type") || "application/json");
     if (rule.report) {
       outputHeaders.set("Content-Security-Policy", "sandbox allow-scripts allow-downloads; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; base-uri 'none'");

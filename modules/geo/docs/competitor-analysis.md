@@ -18,6 +18,12 @@
 3. 在项目设置或监测问题运行已选平台。同一任务、同一问题只要有一条回答经判定提及本品牌，且已登记文章和实际采集到的来源有核验配对，才收录这一组有效回答。采集或判定失败不是“未提及”。原始任务报告保留在监测服务，用于复核和恢复。历史任务可重新导入；没有任务或文章证据的旧样本不按达标计数。
 4. 在竞品分析查看提及、引用与官网证据，导出离线 HTML 或 CSV。提及份额基于达标组中同一批有品牌实体清单的回答；这是条件样本的提及分布，不是全网排名。数据来自当前工作区保留的记录，不是全历史统计。
 
+## 源码复用
+
+- 来源：`https://github.com/ai-search-guru/getcito-worlds-first-open-source-aio-aeo-or-geo-tool`，固定版本 `2e56fa49497a1552ec0aaa84ec2c1dc2148cee2d`。
+- 从 `apps/web/src/lib/visibility-stats.ts` 复用 `computeShareOfVoice` 和 `VoiceShare` 到 `lib/vendor/getcito/share-of-voice.ts`；原 MIT 许可和版权声明保留在同目录 `LICENSE.md`。未接入其账号、数据库或采集服务。
+- 达标过滤、文章证据配对、工作区报告、首页比较基于本项目已有判定结果及 AEO 审计。样例报告仅用作版式和维度参考，不挪用品牌评分或竞品结论。
+
 ## 验收与范围
 
 - `deploy/competitor-smoke.py --base http://127.0.0.1:3024/monitor --report <输出.html>`：Chrome 中新建两个品牌，模拟五平台、官网结果和历史导入，检查筛选、工作区切换、刷新和导出；不调用付费模型。

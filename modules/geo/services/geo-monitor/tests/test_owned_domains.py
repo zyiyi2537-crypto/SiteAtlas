@@ -74,6 +74,7 @@ class OwnedDomainTests(unittest.TestCase):
                 self.assertEqual(result.status_code,201)
                 rule=result.json()['data']
                 self.assertEqual(client.get(base+'/sources').json()['data'][0]['title'],'测试文章')
+                self.assertFalse(client.get(base+'/sources').json()['data'][0]['confirmed'])
                 self.assertEqual(client.get(f'/api/upstream/brands/{B}/owned-domains').json()['data'],[])
                 self.assertEqual(client.get(f'/api/upstream/brands/{B}/sources').json()['data'],[])
                 self.assertEqual(client.post(base+'/owned-domains',json={'domain':'example.com'}).status_code,409)

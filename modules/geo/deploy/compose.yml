@@ -3,6 +3,9 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.web
+      args:
+        WEB_BASE_IMAGE: ${WEB_BASE_IMAGE:-node:22-bookworm-slim}
+        GEO_SOURCE_REVISION: ${GEO_SOURCE_REVISION:-unknown}
     restart: unless-stopped
     ports:
       - "3010:3000"
@@ -12,8 +15,8 @@ services:
       GEO_MONITOR_PUBLIC_ORIGIN: http://192.168.31.34:3010
       GEO_MONITOR_JWT_SECRET: ${MONITOR_JWT_SECRET:?required}
       GEO_MONITOR_ADMIN_TOKEN: ${MONITOR_ADMIN_TOKEN:?required}
-      GEO_MONITOR_ACCESS_MODE: open
-      GEO_MONITOR_ACCESS_TOKEN: ${GEO_MONITOR_ACCESS_TOKEN:-}
+      GEO_MONITOR_ACCESS_MODE: ${GEO_MONITOR_ACCESS_MODE:-locked}
+      GEO_MONITOR_ACCESS_TOKEN: ${GEO_MONITOR_ACCESS_TOKEN:?required}
     depends_on:
       - monitor
       - browser
@@ -21,6 +24,9 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.monitor
+      args:
+        MONITOR_BASE_IMAGE: ${MONITOR_BASE_IMAGE:-geo-monitor-monitor:latest}
+        GEO_SOURCE_REVISION: ${GEO_SOURCE_REVISION:-unknown}
     restart: unless-stopped
     environment:
       MONITOR_JWT_SECRET: ${MONITOR_JWT_SECRET:?required}
@@ -53,6 +59,9 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.browser
+      args:
+        BROWSER_BASE_IMAGE: ${BROWSER_BASE_IMAGE:-geo-monitor-browser:latest}
+        GEO_SOURCE_REVISION: ${GEO_SOURCE_REVISION:-unknown}
     restart: unless-stopped
     shm_size: 1gb
     environment:

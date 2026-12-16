@@ -162,7 +162,7 @@ export function ProjectSettingsTab({
           </div>
           <div className="mt-3 text-sm font-semibold text-th-text">删除品牌</div>
           <p className="mt-1 max-w-3xl text-sm leading-relaxed text-th-text-secondary">
-            永久删除上游品牌、关联监测问题和采集数据，并移除本平台对应的工作区与历史数据。该操作无法恢复；点击后还需输入品牌全名确认。
+            系统会先备份本地数据库和该品牌录屏，再删除上游品牌与本地业务记录。备份仅供管理员恢复本地历史，上游数据无法通过本平台恢复。删除前需输入品牌全名确认。
           </p>
           <button
             type="button"

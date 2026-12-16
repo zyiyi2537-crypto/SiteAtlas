@@ -77,6 +77,33 @@ class BrandDeletionTests(unittest.TestCase):
             self.assertIsNone(workspace)
             self.assertIsNone(task)
 
+    def test_delete_requires_verified_backup_and_exact_provider_acknowledgement(self):
+        with tempfile.TemporaryDirectory() as directory:
+            u = unicorn.Upstream(Path(directory))
+            with patch.object(unicorn,'Upstream',return_value=u):
+                router = unicorn.build_router(Path(directory),lambda request:{'tenant_id':'tracker-local'})
+            app = FastAPI()
+            app.include_router(router)
+            client = TestClient(app)
+            u.put(u.owner, '', 'mirror:brands', [{'id':A, 'name':'度亘'}])
+            u.put(u.owner, A, 'report:test', {'title':'历史报告'})
+            path = f'/api/upstream/brands/{A}'
+            def delete():
+                return client.request('DELETE', path, json={'name_confirm':'度亘'})
+            with patch.object(u, 'request') as request, \
+                    patch('monitor_service.workspaces.backup_connection', side_effect=HTTPException(503, '不可备份')):
+                self.assertEqual(delete().status_code, 503)
+                request.assert_not_called()
+            for invalid in (None, {}, {'deleted':True,'id':B}, {'deleted':False,'deleted_brand_id':A}):
+                with patch.object(u, 'request', return_value=invalid):
+                    self.assertEqual(delete().status_code, 502)
+                    self.assertTrue(u.get(u.owner,A,'report:test')[0])
+            with patch.object(u, 'request', return_value={'deleted':True, 'id':A}):
+                response = delete()
+                self.assertEqual(response.status_code, 200)
+                self.assertTrue((Path(directory)/'backups'/response.json()['backup_id']/u.db.name).exists())
+                self.assertIsNone(u.get(u.owner,A,'report:test')[0])
+
 
 if __name__ == '__main__':
     unittest.main()

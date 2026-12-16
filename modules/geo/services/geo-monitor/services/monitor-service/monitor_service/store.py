@@ -48,11 +48,17 @@ class JobStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         self._lock = threading.Lock()
         with closing(self._connect()) as conn, conn:
+            conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(_SCHEMA)
 
     def _connect(self) -> sqlite3.Connection:
         conn = sqlite3.connect(self._path, timeout=30)
         conn.row_factory = sqlite3.Row
+        # WAL keeps dashboard reads from blocking worker progress writes.
+        # busy_timeout also covers a short lock window between processes.
+        conn.execute("PRAGMA busy_timeout=30000")
+        conn.execute("PRAGMA synchronous=NORMAL")
+        conn.execute("PRAGMA foreign_keys=ON")
         return conn
 
     def create(self, *, tenant_id: str, user_id: str, config: dict[str, Any]) -> dict[str, Any]:
@@ -141,6 +147,43 @@ class JobStore:
                 (tenant_id, brand, brand, workspace_id, workspace_id, max(1, min(limit, 100))),
             ).fetchall()
         return [self._to_dict(row) for row in rows]
+
+    def health(self) -> dict[str, int]:
+        with closing(self._connect()) as conn:
+            rows = conn.execute(
+                "SELECT status, COUNT(*) AS count FROM jobs GROUP BY status"
+            ).fetchall()
+        counts = {status: 0 for status in _ALLOWED_STATUS}
+        counts.update({str(row["status"]): int(row["count"]) for row in rows})
+        return counts
+
+    def health_details(self) -> dict[str, Any]:
+        with closing(self._connect()) as conn:
+            row = conn.execute("""SELECT
+                MIN(CASE WHEN status='queued' THEN created_at END) AS oldest_queued,
+                MIN(CASE WHEN status='running' THEN started_at END) AS oldest_running,
+                MAX(CASE WHEN status='done' THEN finished_at END) AS last_success_at,
+                MAX(CASE WHEN status='failed' THEN finished_at END) AS last_failure_at
+                FROM jobs""").fetchone()
+        now = datetime.now(timezone.utc)
+
+        def age(value):
+            if not value:
+                return None
+            try:
+                parsed = datetime.fromisoformat(value.replace('Z', '+00:00'))
+                if parsed.tzinfo is None:
+                    parsed = parsed.replace(tzinfo=timezone.utc)
+                return max(0, int((now - parsed.astimezone(timezone.utc)).total_seconds()))
+            except (TypeError, ValueError):
+                return None
+
+        return {
+            'oldest_queued_seconds': age(row['oldest_queued']),
+            'oldest_running_seconds': age(row['oldest_running']),
+            'last_success_at': row['last_success_at'],
+            'last_failure_at': row['last_failure_at'],
+        }
 
     def list_all(self, limit: int = 50) -> list[dict[str, Any]]:
         with closing(self._connect()) as conn:

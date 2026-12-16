@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import calendar
+from datetime import datetime, timedelta
 from decimal import Decimal, ROUND_FLOOR
 
 
@@ -42,3 +43,75 @@ def distribute(rows, budget, slots, day):
         counts[chosen['brand_id']] += 1
         remaining -= units(chosen['cost'])
     return counts
+
+
+def coverage_forecast(rows, *, now, days, settings, balance_available, remaining, slots, jobs, blocked):
+    """Simulate the same shared allocator through month end. An admitted job
+    takes a slot today and through the following day's cooling window. Existing
+    open slots with no release date stay unavailable throughout the forecast.
+    """
+    today = now.date()
+    available = min(units(balance_available), units(remaining))
+    releases = []
+    for job in jobs:
+        if job['status'] == 'released' and job.get('release_at'):
+            try:
+                release = datetime.fromisoformat(str(job['release_at']).replace('Z','+00:00'))
+                if release.tzinfo is not None and release > now:
+                    releases.append(release)
+            except (TypeError, ValueError):
+                pass  # Keep invalid or undated slots occupied in this forecast.
+    simulated = []
+    for row in rows:
+        row['estimated_completion_date'] = None
+        row['estimated_days_to_cover'] = None
+        row['forecast_note'] = ''
+        row['forecast_gap'] = max(0, row['uncovered_count'] - row['in_flight_count'])
+        if not row['library_count'] or not row['enabled'] or row['cost'] is None:
+            row['forecast_note'] = row['reason']
+        elif not row['uncovered_count']:
+            row['estimated_days_to_cover'] = 0
+            row['forecast_note'] = '本月已覆盖'
+        elif blocked:
+            row['forecast_note'] = '待核对上游操作或外部计划'
+        elif not settings['enabled']:
+            row['forecast_note'] = '自动轮换已关闭'
+        elif row['blocked_count']:
+            row['forecast_note'] = '存在待核对任务'
+        elif row['forecast_gap'] == 0:
+            row['forecast_note'] = '待在途回答收齐'
+        if row['enabled'] and row['cost'] is not None and row['library_count']:
+            simulated.append({**row, 'capacity': min(100, row['library_count'])})
+    if blocked or not settings['enabled']:
+        return
+    for offset in range(days):
+        day = today + timedelta(days=offset)
+        time = max(now, now.replace(hour=settings['start_hour'],minute=0,second=0,microsecond=0) + timedelta(days=offset))
+        if offset:
+            slots += sum(release <= time for release in releases)
+            releases = [release for release in releases if release > time]
+            budget = min(units(settings['daily_budget']), available // (days - offset))
+            counts = distribute(simulated, budget / 10000, slots, day)
+        else:
+            counts = {row['brand_id']:row['count'] for row in rows}
+        count = sum(counts.values())
+        slots -= count
+        releases.extend([time + timedelta(hours=25)] * count)
+        for client in simulated:
+            n = counts.get(client['brand_id'], 0)
+            available = max(0, available - n * units(client['cost']))
+            if n:
+                client['last_served'] = day.isoformat()
+            client['admitted_today'] = client['spent_today'] = 0
+        for row in rows:
+            if row['forecast_note'] or row['estimated_completion_date']:
+                continue
+            row['forecast_gap'] = max(0, row['forecast_gap'] - counts.get(row['brand_id'], 0))
+            if not row['forecast_gap']:
+                row['estimated_completion_date'] = day.isoformat()
+                row['estimated_days_to_cover'] = offset + 1
+    for row in rows:
+        if not row['forecast_note'] and not row['estimated_completion_date']:
+            row['forecast_note'] = ('实际可用余额不足' if units(balance_available) < units(row['cost']) else
+                                    '月度预算不足' if units(remaining) < units(row['cost']) else
+                                    '本月按当前预算和名额预计仍缺%d题' % row['forecast_gap'])

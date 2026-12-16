@@ -1,5 +1,55 @@
 # Linux 内网服务器部署与验收
 
+## 本地查询索引、报告分页和备份恢复
+
+新版本为回答归档、AI口碑记录和报告摘要增加 SQLite 派生索引。原始回答、上游同步分区及冻结报告仍保存在原有表中；新索引可从这些源数据重建。已有数据库会在首次相关查询时按工作区惰性回填，之后的归档写入与索引同事务保存。需要手动重建时，在源码目录执行：
+
+~~~sh
+python scripts/rebuild_geo_indexes.py --data-dir /srv/data
+~~~
+
+系统设置的「创建完整备份」会在线快照 unicorn.db 和 monitor.db，并复制本地录屏、报告文件及独角兽、判定模型、平台 API 配置。配置文件按标准运行路径放在备份的 `data/` 目录，权限为服务账号可读；备份清单记录文件大小。页面中的「核验最近备份」逐项核对清单、路径和 SQLite 完整性。备份目录在 `MONITOR_DATA_DIR/backups/`。
+
+隔离恢复到一个全新目录，不会覆盖线上数据：
+
+~~~sh
+python scripts/restore_geo_backup.py /srv/data/backups/<备份编号> --restore-to /srv/geo-restore/<备份编号>
+~~~
+
+恢复脚本兼容旧版备份，会先验证路径和 SQLite，再复制到临时目录，最后切换为完整恢复目录；不会覆盖非空目录、符号链接或在线数据库。
+
+隔离查看时，将 `MONITOR_DATA_DIR` 指向恢复目录中的 `data/`，`MONITOR_REPORTS_DIR` 指向 `reports/`，并设置 `MONITOR_DISABLE_WORKERS=1`。如果原部署为 `MONITOR_DB`、`MONITOR_AI_SETTINGS_FILE` 或 `MONITOR_API_SETTINGS_FILE` 指定了自定义路径，应分别指向恢复目录中的 `data/monitor.db`、`data/ai-settings.json` 和 `data/provider-api-settings.json`。恢复脚本会把旧版 `private-config/` 中的标准配置文件迁移到这些位置。
+
+此模式不启动监测任务、轮询和自动上游同步 worker。恢复实例应仅在隔离网络中用于只读检查，不接公网，也不要调用手动采集、同步或写入接口；检查完成后再单独规划生产切换。
+
+删除品牌或更换上游密钥前创建的操作快照使用 schema 3，包含 SQLite、该操作涉及的录屏和校验清单，不包含密钥配置；它们同样可由 `restore_geo_backup.py` 恢复到隔离目录。系统设置中的「最近完整备份」只列出包含运行配置的完整备份。
+
+`/healthz` 仅检查进程存活；`/readyz` 还返回数据库大小、任务队列数量及最老排队/运行时长、最近成功/失败时间和预期/存活 worker 数量。隔离恢复设为 `MONITOR_DISABLE_WORKERS=1` 时，readiness 会显示 worker 停止，避免把不处理队列的恢复实例误认为可接收任务的生产实例。
+
+报告仓库使用摘要索引和服务端分页，预览仍按需读取冻结报告正文。可见度、引用、回放及口碑筛选优先使用本地日期/问题索引；浏览器保留先回显、再询问 ETag 的缓存流程。
+
+Dockerfile 和 Compose 支持通过 `MONITOR_BASE_IMAGE`、`BROWSER_BASE_IMAGE`、`WEB_BASE_IMAGE` 选择基础镜像，并使用 `GEO_SOURCE_REVISION` 写入 OCI 源码提交标签。为可复现发布，应将三个基础镜像变量设为已登记的版本标签或 digest，并将 `GEO_SOURCE_REVISION` 设为发布源码的 Git commit。默认值仍兼容现有 `geo-monitor-monitor:latest`、`geo-monitor-browser:latest` 和 `node:22-bookworm-slim`；本机目前没有服务器镜像的不可变 digest，所以尚未替发布指定其具体值。
+
+## 当前部署：20261208-workspace-logic-fixes
+
+入口仍为 http://192.168.31.34:3010/。本次发布修复工作区级品牌数据的轮询与归档关联、删除上游问题后的口碑/引用/报告完整性、空增量覆盖旧数据，以及已删除工作区在共享分配列表中的清理状态。不同客户继续使用不同品牌工作区；不新增客户账号或多租户登录体系。
+
+只更新 Web 和 monitor 镜像，browser 保持原镜像、容器与会话。线上当前为免令牌网页访问（`GEO_MONITOR_ACCESS_MODE=open`），新 release 覆盖配置显式保持此行为。继续使用原 `.env`、`geo-aeo` Compose 项目及全部持久卷；不清理工作区、题库、轮询任务、文章、历史、报告或配置。SQLite 在线备份、旧镜像清单及回滚脚本位于 `/opt/geo-aeo-tracker/backups/20261208-workspace-logic-fixes`。本次无数据库表结构迁移。
+
+回滚执行 `/opt/geo-aeo-tracker/backups/20261208-workspace-logic-fixes/rollback.sh`，只切回上一版 Web/monitor 镜像并保留当前数据卷。
+
+## 当前部署：20261208-owned-article-citation-questions
+
+入口 http://192.168.31.34:3010/。「自有文章」的引用次数可点击查看具体监测问题、平台、次数和最近检测日期，支持搜索、平台筛选及每页10条分页。直接使用服务器已同步的近30天引用，按完整文章URL匹配，同题同平台合并，网页/App不再分开；缺少问题的历史汇总单独提示。
+
+只更新Web镜像为 `20261208-owned-article-citation-questions`，monitor与browser保持现有镜像和运行状态。基于当前线上发布目录叠加本次功能文件，保留已有工作区、题库、轮询、文章、历史及配置。发布前镜像清单、SQLite在线备份、回滚脚本位于 `/opt/geo-aeo-tracker/backups/20261208-owned-article-citation-questions`。查看文章明细不产生上游监测任务或检测积分。
+
+## 当前部署：20261203-archived-workspace-remove-fix
+
+入口仍为 http://192.168.31.34:3010/。共享分配表中的工作区已删除品牌，现在会显示监测停止状态和操作反馈。若独角兽已不存在该品牌，且本地轮询任务均已归档/结束，可从列表隐藏；品牌、题库和历史保留，并可恢复显示。隐藏后直接更新分配快照，不再等待AI重算。
+
+Web与monitor使用 `20261203-archived-workspace-remove-fix` 镜像，browser保持不变。部署前在线备份、旧镜像引用与回滚脚本位于 `/opt/geo-aeo-tracker/backups/20261203-archived-workspace-remove-fix`。仅重建Web和monitor，不清理持久卷。
+
 ## 当前部署：20261202-local-replay-archive-r2
 
 入口保持 http://192.168.31.34:3010/。检测记录新增录屏本地归档：monitor 从独角兽读取已产生的快照后，立即将可信 OSS 视频下载到 `/srv/data/replay-media` 持久卷；页面通过登录态、品牌归属校验后的本地 Range 播放接口访问，不再暴露上游签名地址。单文件上限 256 MiB、单品牌归档上限 2 GiB，并为服务器保留至少 1 GiB 可用空间。该流程只 GET 已采集数据，不新增监测问题或产生监测积分。
@@ -116,9 +166,9 @@ AI 表格导入 release 为 `/opt/geo-aeo-tracker/releases/20261112-excel-agent`
 
 `deploy/compose.yml` 使用 `geo-aeo` 项目，web 发布 `3010:3000`，monitor/browser 仅 Docker 私网可见，均设置 `restart: unless-stopped`。`monitor-data`、`monitor-reports`、`browser-data` 保存任务、报告、模型配置和平台会话。升级时保留项目名和卷名。旧 18080 geo-monitor 服务使用另一套卷。
 
-此部署复用服务器已有 `geo-monitor-monitor:latest`、`geo-monitor-browser:latest` 作为 Python / 浏览器基础镜像。新主机应先准备这些基础镜像。Linux 远程授权设置 `MONITOR_REMOTE_AUTH=1`，截图与输入通过 Next 同源鉴权桥转发。
+此部署默认复用 `geo-monitor-monitor:latest`、`geo-monitor-browser:latest` 作为 Python / 浏览器基础镜像；生产发布请在 `.env` 中记录实际的版本标签或 digest，并设置 `GEO_SOURCE_REVISION` 为发布 commit。Linux 远程授权设置 `MONITOR_REMOTE_AUTH=1`，截图与输入通过 Next 同源鉴权桥转发。
 
-服务器 `/opt/geo-aeo-tracker/.env` 由首次部署的 `initialize.py` 生成，权限 0600。已有实例升级复用此文件。现有 Compose 显式设置 `GEO_MONITOR_ACCESS_MODE=open`，3010 网页无需管理密码，直接使用平台授权和模型配置。同源校验、内部 JWT / admin 认证和 Python 私网边界保留。其他模式在生产环境仍需访问令牌，在项目设置提交后保存 HttpOnly Cookie。主流程采用单运营身份，共享平台会话和判定配置。
+服务器 `/opt/geo-aeo-tracker/.env` 由首次部署的 `initialize.py` 生成，权限 0600。已有实例升级复用此文件。Compose 默认启用访问令牌保护，且缺少 `GEO_MONITOR_ACCESS_TOKEN` 时拒绝启动；令牌在项目设置登录后保存为 HttpOnly Cookie。只有明确设置 `GEO_MONITOR_ACCESS_MODE=open` 才会关闭网页令牌校验，应仅用于可信的隔离内网。同源校验、内部 JWT / admin 认证和 Python 私网边界在两种模式下都保留。主流程仍采用单运营身份，共享平台会话和判定配置。
 
 ## 升级准备与命令
 
@@ -183,3 +233,6 @@ docker compose -p geo-aeo --env-file /opt/geo-aeo-tracker/.env -f /opt/geo-aeo-t
 ```
 
 PNG报告需要同时更新web、monitor、browser三个镜像：browser新增内部静态报告渲染与Noto CJK字体，需保持相同MONITOR_ADMIN_TOKEN和browser-data卷。渲染不使用平台登录会话，也不访问外部资源。更新服务前备份SQLite与当前镜像，并保留客户轮询题库、计划、信源及历史报告。
+
+
+2026-12-08 AI口碑归档修复：本次更新 monitor 镜像，前端读取契约保持兼容。部署前在线备份 SQLite；补回真实备份中的缺失标注时仅合并同账号/租户/品牌的记录，不覆盖当前已存在的记录或旧版同步检查点。详情见 [AI口碑本地归档](../docs/sentiment-archive.md)。

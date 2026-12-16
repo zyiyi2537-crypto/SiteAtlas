@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 import {
   Area,
   AreaChart,
@@ -31,6 +31,7 @@ import {
   type UTopic,
 } from "@/lib/shared/unicorn";
 import { GeoPlatformFilter } from "@/components/dashboard/geo-platform-filter";
+import type { RotationState } from "@/lib/shared/question-rotation";
 
 const card = "rounded-xl border border-th-border bg-th-card shadow-sm";
 const control = "bd-input rounded-lg px-3 py-2 text-sm text-th-text";
@@ -299,6 +300,26 @@ export function AiReputationTab({
   const topics = useGeoRemote<{ data: UTopic[] }>(
     base ? `${base}/topics` : null,
   );
+  const rotation = useGeoRemote<{ data: RotationState }>(
+    base ? `${base}/rotation` : null,
+  );
+  const topicOptions = useMemo(() => {
+    const rows = new Map((topics.value?.data || []).map((topic) => [topic.id, topic]));
+    for (const question of rotation.value?.data.questions || []) {
+      if (!rows.has(question.id)) {
+        rows.set(question.id, {
+          id: question.id,
+          keyword: question.question,
+          search_prompt: question.question,
+          topic_type: question.topic_type,
+          is_active: question.enabled,
+          monitoring_enabled: false,
+          monitoring_platforms: [],
+        });
+      }
+    }
+    return [...rows.values()];
+  }, [topics.value?.data, rotation.value?.data.questions]);
   const recordParams = new URLSearchParams(scopeParams);
   if (recordFilter.topic) recordParams.set("topic_id", recordFilter.topic);
   if (recordFilter.platform) {
@@ -318,7 +339,7 @@ export function AiReputationTab({
   );
   const dataError = data.error || data.value?.errors?.sentiment;
   const sentiment = dataError ? undefined : data.value?.sentiment;
-  const model = buildReputationModel(sentiment, topics.value?.data);
+  const model = buildReputationModel(sentiment, topicOptions);
   const overall = model.overall;
   const rankedTopics = rankReputationTopics(model.topics, topicSort);
   const keywords = [...(sentiment?.keyword_cloud || [])]
@@ -332,7 +353,7 @@ export function AiReputationTab({
   const prev = sentiment?.prev_compare;
   const recordTopicTitle =
     model.topics.find((item) => item.id === recordFilter.topic)?.title ||
-    topics.value?.data.find((item) => item.id === recordFilter.topic)?.keyword;
+    topicOptions.find((item) => item.id === recordFilter.topic)?.keyword;
 
   function updateScope(patch: Partial<Scope>) {
     setScope((value) => ({ ...value, ...patch }));
@@ -411,10 +432,10 @@ export function AiReputationTab({
           className={`${control} max-w-full sm:max-w-64`}
           value={scope.topic}
           onChange={(event) => updateScope({ topic: event.target.value })}
-          disabled={topics.loading || Boolean(topics.error)}
+          disabled={topics.loading && rotation.loading || Boolean(topics.error && rotation.error)}
         >
           <option value="">全部监测问题</option>
-          {(topics.value?.data || []).map((topic) => (
+          {topicOptions.map((topic) => (
             <option key={topic.id} value={topic.id}>
               {topic.keyword}
             </option>
@@ -1014,7 +1035,7 @@ export function AiReputationTab({
               {recordRows.map((item, index) => {
                 const known = item.sentiment in labels;
                 const tone = known ? (item.sentiment as Sentiment) : null;
-                const topic = topics.value?.data.find(
+                const topic = topicOptions.find(
                   (row) => row.id === item.topic_id,
                 );
                 return (

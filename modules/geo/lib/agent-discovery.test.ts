@@ -138,7 +138,7 @@ test("llms content: format, no em/en dashes, links present", () => {
   assert.match(short, /\n## .+\n\n- \[.+\]\(https?:\/\/.+\)/);
   assert.ok(
     short.includes(
-      "https://github.com/zyiyi2537-crypto/geo-monitor/blob/main/AGENTS.md",
+      "https://github.com/danishashko/geo-aeo-tracker/blob/main/AGENTS.md",
     ),
   );
   assert.ok(short.includes(`${ORIGIN}/demo`));

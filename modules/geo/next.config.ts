@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
     return [{ source: "/monitor", destination: "/", permanent: false }];
   },
   experimental: {
+    agentUpgrade: "security",
     turbopackFileSystemCacheForDev: true,
   },
 };

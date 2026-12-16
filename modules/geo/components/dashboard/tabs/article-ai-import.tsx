@@ -70,6 +70,6 @@ export function ArticleAiImport({brandId, existingUrls, disabled, onImport}: {
         <button type="button" className={primary} disabled={locked || !selected.length || selected.length > capacity} onClick={() => void act(async () => {setBusy('save'); await onImport(selected.map(r => ({title: r.title, url: r.normalizedUrl!}))); if (alive.current) {clear(); setText(''); setFilename('');}})}>确认导入{selected.length}篇到当前工作区</button>
       </>}
     </div>}
-    <p className="text-xs text-th-text-muted">识别只预览，确认后才保存。需要登记到品牌信源库时，再点击“同步信源”。AI使用系统已配置的判定模型，调用按模型服务商规则计费。</p>
+    <p className="text-xs text-th-text-muted">识别只预览，确认后才保存。确认后的文章会保存到当前工作区，供引用分析和报告使用。AI使用系统已配置的判定模型，调用按模型服务商规则计费。</p>
   </div>;
 }

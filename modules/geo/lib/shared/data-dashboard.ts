@@ -1,5 +1,5 @@
 import type { UBundle, UCompetitor, UTrend } from "./unicorn";
-import {trendWeight} from './unicorn';
+import { weightedAverage } from './unicorn';
 
 export const DATA_DASHBOARD_PLATFORMS = [
   { id: "deepseek-app", product: "DeepSeek", channel: "APP", color: "#2563eb" },
@@ -40,6 +40,9 @@ const LEGACY_PLATFORM_IDS: Record<string, DashboardPlatformId> = {
   yuanbao: "yuanbao-app",
   wenxin: "wenxin-web",
   qianwen: "qianwen-web",
+  qwen: "qianwen-web",
+  "qwen-app": "qianwen-app",
+  "qwen-web": "qianwen-web",
 };
 
 export function normalizeDashboardPlatform(
@@ -89,7 +92,7 @@ export function productVisibilityRows(bundle?: Pick<UBundle, "trend" | "ranks">)
 }
 
 export type DashboardPlatformStats = {
-  id: DashboardPlatformId;
+  id: DashboardPlatformId | DashboardProductId;
   snapshotCount: number;
   mentionRate: number | null;
   firstRate: number | null;
@@ -129,20 +132,6 @@ function finite(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-function weightedAverage(
-  rows: UTrend[],
-  key: "mention_rate_pct" | "first_place_rate_pct" | "top3_rate_pct" | "avg_rank_score",
-) {
-  const valid = rows.filter(
-    (row) => finite(row[key]) && finite(trendWeight(row,key)) && trendWeight(row,key) > 0,
-  );
-  const count = valid.reduce((sum, row) => sum + trendWeight(row,key), 0);
-  return count
-    ? valid.reduce((sum, row) => sum + Number(row[key]) * trendWeight(row,key), 0) /
-        count
-    : null;
-}
-
 function sentimentScore(row?: {
   positive: number;
   neutral: number;
@@ -161,13 +150,16 @@ function normalizedTrend(rows: UTrend[]) {
 }
 
 export function buildDataDashboard(
-  visibilityBundle?: Pick<UBundle, "trend">,
+  visibilityBundle?: Pick<UBundle, "trend" | "metrics">,
   sentimentBundle?: Pick<UBundle, "sentiment">,
   competitorRows: UCompetitor[] = [],
+  groupBy: 'channel' | 'product' = 'channel',
 ) {
+  const summary = visibilityBundle?.metrics;
+  const group = groupBy === 'product' ? dashboardProduct : normalizeDashboardPlatform;
   const trends = normalizedTrend(visibilityBundle?.trend || []);
   const sentiment = sentimentBundle?.sentiment;
-  const sentimentRows = new Map<DashboardPlatformId, {
+  const sentimentRows = new Map<string, {
     positive: number;
     neutral: number;
     negative: number;
@@ -175,7 +167,7 @@ export function buildDataDashboard(
   }>();
 
   for (const row of sentiment?.by_platform || []) {
-    const platform = normalizeDashboardPlatform(row.platform);
+    const platform = group(row.platform);
     if (!platform) continue;
     const current = sentimentRows.get(platform) || {
       positive: 0,
@@ -190,13 +182,13 @@ export function buildDataDashboard(
     sentimentRows.set(platform, current);
   }
 
-  const brandMentions = new Map<DashboardPlatformId, number>();
-  const totalMentions = new Map<DashboardPlatformId, number>();
+  const brandMentions = new Map<string, number>();
+  const totalMentions = new Map<string, number>();
   for (const competitor of competitorRows) {
     for (const [rawPlatform, rawCount] of Object.entries(
       competitor.platform_mentions || {},
     )) {
-      const platform = normalizeDashboardPlatform(rawPlatform);
+      const platform = group(rawPlatform);
       const count = Number(rawCount);
       if (!platform || !finite(count) || count < 0) continue;
       totalMentions.set(platform, (totalMentions.get(platform) || 0) + count);
@@ -206,10 +198,12 @@ export function buildDataDashboard(
     }
   }
 
-  const platforms: DashboardPlatformStats[] = DATA_DASHBOARD_PLATFORMS.map(
+  const catalog = groupBy === 'product' ? DATA_DASHBOARD_PRODUCTS : DATA_DASHBOARD_PLATFORMS;
+  const platforms: DashboardPlatformStats[] = catalog.map(
     ({ id }) => {
-      const rows = trends.filter((row) => row.platform === id);
-      const snapshotCount = rows.reduce(
+      const rows = trends.filter((row) => group(row.platform) === id);
+      const metrics = summary?.platform_metrics?.find(p => p.platform === id);
+      const snapshotCount = metrics?.snapshot_count ?? rows.reduce(
         (sum, row) => sum + (finite(row.snapshot_count) ? row.snapshot_count : 0),
         0,
       );
@@ -219,9 +213,9 @@ export function buildDataDashboard(
       const voiceShare = mentions > 0 && ownMentions !== undefined
         ? (ownMentions / mentions) * 100
         : null;
-      const mentionRate = weightedAverage(rows, "mention_rate_pct");
-      const firstRate = weightedAverage(rows, "first_place_rate_pct");
-      const top3Rate = weightedAverage(rows, "top3_rate_pct");
+      const mentionRate = metrics ? metrics.mention_rate : weightedAverage(rows, "mention_rate_pct");
+      const firstRate = metrics ? metrics.first_rate : weightedAverage(rows, "first_place_rate_pct");
+      const top3Rate = metrics ? metrics.top3_rate : weightedAverage(rows, "top3_rate_pct");
       const rankScore = weightedAverage(rows, "avg_rank_score");
       const sentiment = sentimentScore(platformSentiment);
 
@@ -294,10 +288,10 @@ export function buildDataDashboard(
     0,
   );
   const overview: DashboardOverview = {
-    snapshotCount,
-    mentionRate: weightedAverage(trends, "mention_rate_pct"),
-    firstRate: weightedAverage(trends, "first_place_rate_pct"),
-    top3Rate: weightedAverage(trends, "top3_rate_pct"),
+    snapshotCount: summary?.snapshot_count ?? snapshotCount,
+    mentionRate: summary ? summary.mention_rate : weightedAverage(trends, "mention_rate_pct"),
+    firstRate: summary ? summary.first_rate : weightedAverage(trends, "first_place_rate_pct"),
+    top3Rate: summary ? summary.top3_rate : weightedAverage(trends, "top3_rate_pct"),
     rankScore: weightedAverage(trends, "avg_rank_score"),
     sentimentScore: overallSentimentScore,
     sentimentLabel,

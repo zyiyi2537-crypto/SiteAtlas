@@ -1,6 +1,9 @@
-FROM geo-monitor-monitor:latest
+ARG MONITOR_BASE_IMAGE=geo-monitor-monitor:latest
+FROM ${MONITOR_BASE_IMAGE}
+ARG GEO_SOURCE_REVISION=unknown
+LABEL org.opencontainers.image.revision="${GEO_SOURCE_REVISION}"
 WORKDIR /srv
-RUN pip install --no-cache-dir "httpx>=0.27,<1"
+RUN pip install --retries 10 --timeout 120 --no-cache-dir "httpx>=0.27,<1"
 COPY services/geo-monitor/tools/ /srv/tools/
 COPY services/geo-monitor/services/telemetry-service/app/ /srv/services/telemetry-service/app/
 COPY services/geo-monitor/services/monitor-service/monitor_service/ /srv/monitor_service/

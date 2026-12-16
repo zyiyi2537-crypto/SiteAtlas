@@ -22,7 +22,7 @@
 docker compose -p geo-aeo --env-file /opt/geo-aeo-tracker/.env -f deploy/compose.yml up -d --build
 ```
 
-配置来源见 [.env.example](.env.example)。GEO 主流程需要 `GEO_MONITOR_URL`、`GEO_BROWSER_URL`、匹配服务端的 JWT / admin secret，以及正确的 `GEO_MONITOR_PUBLIC_ORIGIN`。现有 Compose 显式设置 `GEO_MONITOR_ACCESS_MODE=open`，网页无需管理密码即可使用监测与系统配置。同源检查、内部 JWT / admin 认证持续生效。其他访问模式在生产环境仍需 `GEO_MONITOR_ACCESS_TOKEN`。请将 Python 服务留在私网，密钥与会话数据留在服务器。
+配置来源见 [.env.example](.env.example)。GEO 主流程需要 `GEO_MONITOR_URL`、`GEO_BROWSER_URL`、匹配服务端的 JWT / admin secret、正确的 `GEO_MONITOR_PUBLIC_ORIGIN` 和 `GEO_MONITOR_ACCESS_TOKEN`。Compose 默认启用访问令牌保护；只有明确设置 `GEO_MONITOR_ACCESS_MODE=open` 才会关闭网页令牌校验，应仅用于可信的隔离内网。同源检查、内部 JWT / admin 认证持续生效。请将 Python 服务留在私网，密钥与会话数据留在服务器。
 
 当前采用单运营身份，共享数据接口与判定配置；品牌工作区提供数据范围隔离，尚未实现独立客户账号与权限体系。
 
@@ -52,7 +52,11 @@ python deploy/browser-smoke.py --base http://192.168.31.34:3010
 
 仓库保留部分 Bright Data / OpenRouter 的历史 SRO、页面审计与分析路由；这些附加功能使用各自服务配置。主品牌监测路径使用上述 GEO 任务服务。
 
-## GEO图片报告
+## 许可证
+
+MIT。上游 GEO/AEO Tracker 与迁入监测组件的来源、许可证信息保留在仓库中。
+
+### GEO图片报告
 
 “导出报告 → 生成报告”提供快照型（所选日期）与趋势型（15/30/60/90/180天）PNG长图，历史报告可重复下载。趋势按至少15天的区间汇总，同一本地问题ID与同一APP/网页平台有两期样本才计算变化；未抽中、未完成或缺少判定的回答不算未提及。报告使用已有检测数据，不启动新的监测。内部渲染依赖browser服务的Chromium及Noto CJK字体，访问由服务令牌保护，客户不能提交任意HTML或URL。
 

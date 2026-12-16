@@ -36,11 +36,6 @@ const columns: { key: CompetitorSort; label: string; hint: string }[] = [
     hint: "占有效非品牌话题快照的比例",
   },
   { key: "first_position_rate", label: "首位率", hint: "排名第一的快照占比" },
-  {
-    key: "avg_rank_score",
-    label: "排名分",
-    hint: "统计周期内的加权排名分，范围 0–100",
-  },
 ];
 
 function SmallIcon({
@@ -102,7 +97,6 @@ function trendSeries(
     [
       { key: "count", color: "#3b82f6", max: peak },
       { key: "first_position_rate", color: "#10b981", max: 100 },
-      { key: "rank_score", color: "#f97316", max: 100 },
     ] as const
   ).map((series) => ({
     ...series,
@@ -136,7 +130,7 @@ function MiniTrend({
   const title = rows
     .map(
       (row) =>
-        `${row.date}：提及 ${row.count} 次，首位率 ${fmt(row.first_position_rate, 1, "%")}，排名分 ${fmt(row.rank_score)}`,
+        `${row.date}：提及 ${row.count} 次，首位率 ${fmt(row.first_position_rate, 1, "%")}`,
     )
     .join("\n");
   return (
@@ -149,7 +143,7 @@ function MiniTrend({
     >
       <title>
         {title +
-          "\n蓝线：提及次数（独立刻度）；绿线：首位率；橙线：排名分。趋势最多覆盖近14天。"}
+          "\n蓝线：提及次数（独立刻度）；绿线：首位率。趋势最多覆盖近14天。"}
       </title>
       {trendSeries(rows, rows[0].date, rows.at(-1)!.date, 104, 32).map(
         ({ key, color, points }) => {
@@ -233,10 +227,10 @@ async function exportRankingImage({
   context.font = font(28, true);
   context.fillText(total, 60, 180);
   context.fillText(mentions, 720, 180);
-  const x = [65, 125, 660, 800, 940, 1080, 1200];
+  const x = [65, 125, 660, 800, 940, 1160];
   context.font = font(14);
   context.fillStyle = "#64748b";
-  ["#", "名称", "提及次数", "提及率", "首位率", "排名分", "趋势"].forEach(
+  ["#", "名称", "提及次数", "提及率", "首位率", "趋势"].forEach(
     (label, i) => context.fillText(label, x[i], 238),
   );
   rows.forEach((row, index) => {
@@ -258,7 +252,6 @@ async function exportRankingImage({
       String(row.mention_count),
       fmt(row.mention_rate_pct, 1, "%"),
       fmt(row.first_position_rate, 1, "%"),
-      fmt(row.avg_rank_score),
     ].forEach((value, i) => context.fillText(value, x[i + 2], top + 34));
     const trend = competitorTrend(
       row.daily_trend || [],
@@ -281,8 +274,8 @@ async function exportRankingImage({
           connected = false;
           continue;
         }
-        if (connected) context.lineTo(x[6] + point.x, top + 12 + point.y);
-        else context.moveTo(x[6] + point.x, top + 12 + point.y);
+        if (connected) context.lineTo(x[5] + point.x, top + 12 + point.y);
+        else context.moveTo(x[5] + point.x, top + 12 + point.y);
         connected = true;
       }
       context.stroke();
@@ -296,7 +289,7 @@ async function exportRankingImage({
     canvas.height - 45,
   );
   context.fillText(
-    "趋势最多覆盖近14天：蓝色为提及次数（独立刻度），绿色为首位率，橙色为排名分。",
+    "趋势最多覆盖近14天：蓝色为提及次数（独立刻度），绿色为首位率。",
     40,
     canvas.height - 22,
   );
@@ -424,8 +417,16 @@ export function CompetitorAnalysisTab({
   const platformLabel = !selectedPlatforms.length
     ? "全部平台"
     : `${selectedProductCount} 个平台`;
-  const topicLabel =
-    topics.value?.data.find((item) => item.id === topic)?.keyword ||
+  const industryTopics = new Map<string, string>();
+  for (const item of data.value?.archived_topics || []) {
+    if (item.topic_type !== 'brand' && item.search_prompt) industryTopics.set(item.id, item.search_prompt);
+  }
+  for (const item of topics.value?.data || []) {
+    if (item.topic_type === 'industry' && !industryTopics.has(item.id)) {
+      industryTopics.set(item.id, item.search_prompt || item.keyword);
+    }
+  }
+  const topicLabel = industryTopics.get(topic) ||
     "全部行业问题";
   const subtitle = `${platformLabel} · ${topicLabel} · ${onlyFollowed ? "只看关注" : "全部发现"}`;
   const errors = [
@@ -614,16 +615,12 @@ export function CompetitorAnalysisTab({
             className={`${controlClass} max-w-full sm:max-w-64`}
             value={topic}
             onChange={(event) => setTopic(event.target.value)}
-            disabled={topics.loading || Boolean(topics.error)}
+            disabled={!industryTopics.size && !topic}
           >
             <option value="">全部行业问题</option>
-            {(topics.value?.data || [])
-              .filter((item) => item.topic_type === "industry")
-              .map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.keyword}
-                </option>
-              ))}
+            {Array.from(industryTopics, ([id, question]) => (
+              <option key={id} value={id}>{question}</option>
+            ))}
           </select>
           <button
             type="button"
@@ -660,7 +657,7 @@ export function CompetitorAnalysisTab({
             onChange={(event) => setSearch(event.target.value)}
           />
         </div>
-        {topics.error && (
+        {topics.error && !industryTopics.size && (
           <p role="alert" className="text-xs text-th-danger">
             行业问题读取失败：{topics.error}
           </p>
@@ -812,7 +809,7 @@ export function CompetitorAnalysisTab({
                   ))}
                   <th
                     className="w-32 px-4 py-4 text-center"
-                    title="蓝：提及次数（独立刻度）；绿：首位率；橙：排名分。最多展示近14天。"
+                    title="蓝：提及次数（独立刻度）；绿：首位率。最多展示近14天。"
                   >
                     趋势
                   </th>
@@ -855,11 +852,6 @@ export function CompetitorAnalysisTab({
                         className={`px-3 py-3.5 text-right tabular-nums ${item.first_position_rate ? "text-th-success" : "text-th-text-muted"}`}
                       >
                         {fmt(item.first_position_rate, 1, "%")}
-                      </td>
-                      <td
-                        className={`px-3 py-3.5 text-right tabular-nums ${(item.avg_rank_score || 0) >= 60 ? "text-orange-500" : "text-th-text-muted"}`}
-                      >
-                        {fmt(item.avg_rank_score)}
                       </td>
                       <td className="px-4 py-3.5">
                         <MiniTrend
@@ -938,10 +930,6 @@ export function CompetitorAnalysisTab({
               <span>
                 <i className="mr-1 inline-block h-0.5 w-3 bg-emerald-500 align-middle" />
                 首位率
-              </span>
-              <span>
-                <i className="mr-1 inline-block h-0.5 w-3 bg-orange-500 align-middle" />
-                排名分
               </span>
             </div>
           </div>

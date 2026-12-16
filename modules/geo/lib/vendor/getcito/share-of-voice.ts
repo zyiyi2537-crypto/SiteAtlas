@@ -1,3 +1,4 @@
+// From GetCito apps/web/src/lib/visibility-stats.ts, revision 2e56fa49497a1552ec0aaa84ec2c1dc2148cee2d. See LICENSE.md.
 export interface VoiceShare {
 	name: string;
 	/** Run-days (or runs) on which this entity was mentioned. */

@@ -768,7 +768,7 @@ export function SovereignDashboard({
     if(saveTimerRef.current)clearTimeout(saveTimerRef.current);
     try {
       if(activeWsId!==target.id)await persistWorkspaceState(activeWsId,stateRef.current);
-      await deleteServerBrand(target,deleteBrandConfirmation);
+      const receipt=await deleteServerBrand(target,deleteBrandConfirmation);
       const remaining=workspaces.filter((workspace)=>workspace.id!==target.id);
       const next=remaining.length?remaining:[{
         id:`draft-${Date.now()}`,
@@ -786,7 +786,7 @@ export function SovereignDashboard({
       setDeleteBrandTarget(null);
       setDeleteBrandConfirmation("");
       setShowWsPicker(false);
-      setMessage(`品牌“${target.brandName}”及其上游监测数据已永久删除。品牌名额已释放；话题名额可能需要 24 小时解冻。`);
+      setMessage(`品牌“${target.brandName}”已删除。${receipt.backupId ? '本地备份编号 ' + receipt.backupId + '。' : ''}品牌和问题名额以服务商实际释放时间为准。${receipt.cacheCleared ? '' : '部分浏览器缓存未能清理，请清除本站缓存。'}`);
     } catch(error) {
       setMessage(error instanceof Error?error.message:"品牌删除失败；本地工作区未移除。请刷新品牌列表确认上游状态。 ");
     } finally {
@@ -2102,8 +2102,8 @@ Requirements:
               </div>
             </div>
             <div className="mt-4 space-y-2 text-sm leading-6 text-th-text-secondary">
-              <p>此操作会通过上游接口永久删除该品牌、监测问题及已采集数据，同时清除本平台对应的工作区、轮换任务和本地镜像，无法恢复。</p>
-              <p>上游品牌名额会立即释放；关联话题的额度可能冻结 24 小时后再释放。</p>
+              <p>系统会先备份本地数据库和该品牌录屏。确认后永久删除上游品牌及监测数据，清除本地工作区、轮换任务、文章、检测记录和报告。备份仅供管理员恢复本地历史。</p>
+              <p>删除后，品牌和问题名额以服务商实际释放时间为准。</p>
               <p>请输入完整品牌名称确认：</p>
             </div>
             <input

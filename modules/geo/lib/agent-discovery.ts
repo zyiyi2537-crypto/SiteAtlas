@@ -2,7 +2,7 @@
 // markdown twin. Everything is public only on demo deploys
 // (NEXT_PUBLIC_DEMO_ONLY=true). A private self-host stays closed to crawlers.
 
-export const REPO_URL = "https://github.com/zyiyi2537-crypto/geo-monitor";
+export const REPO_URL = "https://github.com/danishashko/geo-aeo-tracker";
 const REPO_BLOB = `${REPO_URL}/blob/main`;
 
 type Env = Record<string, string | undefined>;
@@ -98,7 +98,7 @@ export function wantsMarkdown(accept: string | null | undefined): boolean {
 }
 
 const SUMMARY =
-  "自托管的 AI 品牌监测平台，通过监测任务追踪 DeepSeek、豆包、元宝、文心一言和千问中的品牌提及与引用。";
+  "开源、自托管的 AI 品牌监测平台，通过监测任务追踪 DeepSeek、豆包、元宝、文心一言和千问中的品牌提及与引用。采用 MIT 许可证。";
 
 const FEATURE_TABS: Array<[string, string]> = [
   [
@@ -253,6 +253,7 @@ export function llmsTxt(origin: string): string {
     `- [GitHub repository](${REPO_URL}): source code, issues and releases`,
     `- [README](${REPO_BLOB}/README.md): features, architecture, quick start and deployment`,
     `- [AGENTS.md](${REPO_BLOB}/AGENTS.md): instructions for coding agents working in the repository`,
+    `- [License](${REPO_BLOB}/LICENSE): MIT`,
     "",
     "## Live demo",
     "",
@@ -281,9 +282,9 @@ export function llmsFullTxt(origin: string): string {
     "",
     `> ${SUMMARY}`,
     "",
-    "GEO/AEO 品牌监测面向营销、SEO 和品牌团队，通过主监测任务向 DeepSeek、豆包、元宝、文心一言和千问提交提示词，收集真实回答并分析品牌提及与引用。平台通过服务端 monitor jobs 执行任务，不使用 Bright Data AI 数据集模拟这五个平台。独立 SEO 内容分析可按需配置其数据服务。",
+    "GEO/AEO 品牌监测面向营销、SEO 和品牌团队，通过主监测任务向 DeepSeek、豆包、元宝、文心一言和千问提交提示词，收集真实回答并分析品牌提及与引用。平台通过服务端 monitor jobs 执行任务，不使用 Bright Data AI 数据集模拟这五个平台。独立 SEO 内容分析可按需配置其数据服务。软件采用 MIT 许可证。",
     "",
-    `Source: ${REPO_URL}. Live demo: ${origin}/demo`,
+    `Source: ${REPO_URL} (MIT license). Live demo: ${origin}/demo`,
     "",
     "## Why",
     "",
@@ -291,7 +292,7 @@ export function llmsFullTxt(origin: string): string {
     "",
     "- 自托管监测服务，统一管理账户和任务",
     "- 支持 DeepSeek、豆包、元宝、文心一言和千问",
-    "- 服务与模型配置由部署方管理",
+    "- 采用 MIT 许可证，服务与模型配置由部署方管理",
     "- Local-first by default: IndexedDB + localStorage, no external database",
     "- Optional cloud sync via your own Supabase project (free tier) for multi-device access",
     "",
@@ -310,8 +311,8 @@ export function llmsFullTxt(origin: string): string {
     "运行环境：Node.js 20.9+，以及可用的 GEO 监测服务。配置 GEO_MONITOR_URL 和 GEO_MONITOR_JWT_SECRET 后启用真实监测；生产部署还需 GEO_MONITOR_ACCESS_TOKEN。未配置监测服务时显示演示数据。OpenRouter 和独立 SEO 数据服务按需配置。",
     "",
     "```bash",
-    "git clone https://github.com/zyiyi2537-crypto/geo-monitor.git",
-    "cd geo-monitor",
+    "git clone https://github.com/danishashko/geo-aeo-tracker.git",
+    "cd geo-aeo-tracker",
     "npm install",
     "cp .env.example .env",
     "npm run dev",
@@ -354,6 +355,7 @@ export function llmsFullTxt(origin: string): string {
     `- GitHub: ${REPO_URL}`,
     `- README: ${REPO_BLOB}/README.md`,
     `- AGENTS.md: ${REPO_BLOB}/AGENTS.md`,
+    `- License (MIT): ${REPO_BLOB}/LICENSE`,
     `- Live demo: ${origin}/demo`,
     "",
   ].join("\n");

@@ -1,7 +1,7 @@
 "use client";
 
 import type { AppState, Workspace } from '@/components/dashboard/types';
-import { GeoRequestError, geoCacheNamespace, requestGeoUpstream } from './geo-upstream';
+import { GeoRequestError, geoCacheNamespace, readGeoCached, requestGeoUpstream } from './geo-upstream';
 import { clearSovereignStore, loadSovereignValue, saveSovereignValue } from './sovereign-store';
 
 type Saved={state:AppState|null;version:number;archived:boolean};
@@ -60,8 +60,8 @@ export async function saveServerWorkspace(ws:Workspace,state:AppState){
 }
 
 export async function initializeServerWorkspaces(legacy:Workspace[]):Promise<Workspace[]>{
-  await geoCacheNamespace();
-  const registry=await requestGeoUpstream<Registry>('/workspaces');
+  // Wait for revalidation before using the registry to authorize a migration.
+  const registry=await readGeoCached<Registry>('/workspaces');
   const allowed=new Set(registry.data.map(w=>w.unicornBrandId));
   // Import exact saved brand bindings once; a server row or tombstone wins.
   for(const ws of legacy){
@@ -83,14 +83,17 @@ export async function archiveServerWorkspace(ws:Workspace){
 export async function deleteServerBrand(ws:Workspace,nameConfirm:string){
   if(!ws.unicornBrandId)throw new Error('此工作区没有绑定上游品牌，无法执行品牌删除');
   const brand=ws.unicornBrandId;
-  await requestGeoUpstream(`/brands/${encodeURIComponent(brand)}`,{
+  const namespace=await geoCacheNamespace();
+  const receipt=await requestGeoUpstream<{backup_id?:string}>(`/brands/${encodeURIComponent(brand)}`,{
     method:'DELETE',
     body:JSON.stringify({name_confirm:nameConfirm}),
   },120_000);
-  const namespace=await geoCacheNamespace();
-  await Promise.all([
+  versions.delete(brand);
+  // Browser storage cleanup cannot reverse a confirmed server deletion.
+  const cleanup=await Promise.allSettled([
     clearSovereignStore(workspaceStorageKey(ws.id)),
     clearSovereignStore(`server-workspace:${namespace}:${brand}`),
     clearSovereignStore(`server-workspace:${namespace}:${brand}:pending`),
   ]);
+  return {backupId:receipt.backup_id,cacheCleared:cleanup.every(row=>row.status==='fulfilled')};
 }

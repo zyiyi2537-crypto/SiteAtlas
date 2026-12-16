@@ -103,7 +103,7 @@ export function aggregateCitationArticles(
     if (citation.keyword && !row.keywords.includes(citation.keyword)) {
       row.keywords.push(citation.keyword);
     }
-    row.own ||= Boolean(citation.is_my_source) || ownSourceUrls.has(key);
+    row.own ||= citation.confirmed_article ?? ownSourceUrls.has(key);
     groups.set(key, row);
   }
   return [...groups.values()];

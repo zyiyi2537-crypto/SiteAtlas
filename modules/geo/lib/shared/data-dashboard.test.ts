@@ -134,3 +134,27 @@ test("does not report voice share when the upstream has not returned the brand r
   assert.equal(deepseek?.voiceShare, null);
   assert.equal(deepseek?.hasData, false);
 });
+
+test('product dashboard preserves channel weights and independent first and top-three bases', () => {
+  const rows = [
+    {date:'2026-12-01',platform:'doubao-app',snapshot_count:10,mention_sample_count:1,mention_rate_pct:100,
+      first_sample_count:1,first_place_rate_pct:100,top3_sample_count:1,top3_rate_pct:100},
+    {date:'2026-12-01',platform:'doubao-web',snapshot_count:10,mention_sample_count:10,mention_rate_pct:0,
+      first_sample_count:3,first_place_rate_pct:0,top3_sample_count:1,top3_rate_pct:0},
+  ];
+  const data = buildDataDashboard({trend:rows},undefined,[],'product');
+  assert.equal(data.platforms.length,5);
+  const doubao = data.platforms.find(p => p.id === 'doubao')!;
+  for (const stats of [data.overview, doubao]) {
+    assert.equal(stats.snapshotCount,20);
+    assert.equal(stats.mentionRate,100/11);
+    assert.equal(stats.firstRate,25);
+    assert.equal(stats.top3Rate,50);
+  }
+  const unknown = [rows[0],{...rows[1],mention_sample_count:null,top3_sample_count:null,position_sample_count:10}];
+  const stats = buildDataDashboard({trend:unknown},undefined,[],'product').overview;
+  assert.equal(stats.mentionRate,null);
+  assert.equal(stats.top3Rate,null);
+  assert.equal(visibility(unknown).first,25);
+  assert.equal(visibility(unknown).mention,null);
+});

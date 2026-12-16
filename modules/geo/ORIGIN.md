@@ -25,3 +25,17 @@ exclusions below; **moved code's behavior is unchanged**.
 - Tests: Node suite (`npm test`, tsx --test) and Python suite
   (`services/geo-monitor/tests`, pytest), run by the unified repo's
   `phase1-suites` GitHub Actions workflow.
+
+## Sync 2026-12-16 (geo-monitor 76110ae)
+
+Upstream optimizations synced by three-way merge against the original
+base (6332749): connection safety + system backup, sentiment archive,
+display cache validators, answer archive + snapshot merge, report
+index/PDF, qualification semantics, rotation/report hardening, Next
+16.5.1. SiteAtlas integration layers (P-2 tenant mapping, P-4 env-only
+credentials, G-18 drafts, G-19 dataset_states, G-5 screenshot archive)
+preserved; `snapshot_merge` gained screenshot-archive protection
+mirroring video. Deliberate divergence: upstream's read-only press
+media catalog (`GET /press/media`, Get Platforms tab) is NOT synced —
+PRD G-17 postpones press including media-catalog mirroring; the
+adapter allowlist still rejects press paths.

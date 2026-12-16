@@ -14,8 +14,8 @@ def _find_root() -> Path:
     """Locate the directory that contains tools/geo_record.py.
 
     Walks up from this file so both layouts work: the repo checkout
-    (services/geo-monitor/services/monitor-service/monitor_service/) and the
-    flattened Docker image (/srv/monitor_service/).
+    (new geo/services/monitor-service/monitor_service/) and the flattened
+    Docker image (/srv/monitor_service/).
     """
     for parent in Path(__file__).resolve().parents:
         if (parent / "tools" / "geo_record.py").is_file():
@@ -40,6 +40,9 @@ DB_PATH = Path(os.environ.get("MONITOR_DB") or DATA_DIR / "monitor.db")
 MONITOR_WORKERS = int(os.environ.get("MONITOR_WORKERS", "1"))
 MONITOR_JOB_TIMEOUT = float(os.environ.get("MONITOR_JOB_TIMEOUT", "330"))
 MONITOR_MAX_QUESTIONS = int(os.environ.get("MONITOR_MAX_QUESTIONS", "50"))
+# Recovery and forensic copies can serve read-only diagnostics without waking
+# queued jobs, scheduled rotation, or upstream synchronization.
+DISABLE_BACKGROUND_WORKERS = os.environ.get("MONITOR_DISABLE_WORKERS", "0") == "1"
 
 # Optional quota bridge to the subscription site. When set, the service POSTs
 # {tenant_id, questions} and expects {"allowed": true} before a job starts.
@@ -78,7 +81,15 @@ def save_ai_settings(settings: dict[str, str]) -> None:
     AI_SETTINGS_FILE.parent.mkdir(parents=True, exist_ok=True)
     temp = AI_SETTINGS_FILE.with_suffix(".tmp")
     temp.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
+    try:
+        os.chmod(temp, 0o600)
+    except OSError:
+        pass
     temp.replace(AI_SETTINGS_FILE)
+    try:
+        os.chmod(AI_SETTINGS_FILE, 0o600)
+    except OSError:
+        pass
 
 
 def validate() -> list[str]:

@@ -10,14 +10,48 @@ test('missing judgement differs from a measured negative; missing rank never bec
   const noRank=row('q4',true);delete noRank.mentioned_brands![0].rank_position;
   assert.equal(observationStats([noRank]).top3,null);
 });
-test('rotation comparison matches stable question/platform and weights pairs equally',()=>{
+test('rotation comparison merges web and APP into the same product platform and weights question-platform pairs equally',()=>{
   const result=compareObservations([row('q1',true),row('q1',true),row('q2',false),row('other',true)],[row('q1',false),row('q2',true),row('other',false,'doubao-web')]);
-  assert.equal(result.pairs,2);assert.equal(result.current,50);assert.equal(result.previous,50);assert.equal(result.delta,0);
+  assert.equal(result.pairs,3);assert.equal(result.current,200/3);assert.equal(result.previous,100/3);assert.equal(result.delta,100/3);
   assert.equal(compareObservations([row('q1',true)],[row('q2',true)]).delta,null);
 });
 test('coverage excludes unobserved questions, unsupported platforms and out-of-period rows',()=>{
   const model=buildReportModel({...fixture,observations:[...fixture.observations!,row('q4',true,'kimi-app'),{...row('q4',true),date:'2026-10-01'}]});
   assert.equal(model.score.mention,50);assert.equal(model.coverage,75);assert.equal(model.score.count,3);assert.equal(model.questions.length,3);
+});
+test('partial archived answers keep aggregate summary metrics and remain usable as question evidence',()=>{
+  const report={...fixture,observations:[row('q1',true)],observations_complete:false,
+    bundle:{trend:[{date:'2026-12-01',platform:'doubao-app',snapshot_count:20,mention_rate_pct:40,first_place_rate_pct:10,top3_rate_pct:20,avg_rank_score:15}],
+      citations:[{source_url:'https://aggregate.example/article',cite_count:7}],
+      competitors:[{entity_name:'竞品',mention_count:9,is_our_brand:false}],competitor_summary:{total_competitors:1,total_mentions:30}}};
+  const model=buildReportModel(report);
+  assert.equal(model.useArchive,false);
+  assert.equal(model.score.count,20);
+  assert.equal(model.score.mention,40);
+  assert.equal(model.questions.length,1);
+  assert.equal(model.citations[0].count,7);
+  assert.equal(model.competition[0].mention_count,9);
+});
+test('frozen server summary keeps aggregate denominators when raw observations are partial',()=>{
+  const report:FrozenReport={...fixture,observations:[row('q1',true)],observations_complete:false,
+    summary:{snapshot_count:20,classified_count:11,mentioned_count:1,pending_count:9,rank_sample_count:11,
+      first_sample_count:11,top3_sample_count:11,mention_rate:100/11,first_rate:0,top3_rate:100/11,sov:null,
+      question_count:2,platforms:['deepseek','doubao'],health_score:null,health_label:'',data_source:'mixed',
+      platform_metrics:[{platform:'doubao',snapshot_count:10,classified_count:1,mentioned_count:1,ranked_count:1,first_sample_count:1,top3_sample_count:1,mention_rate:100,first_rate:0,top3_rate:100},
+        {platform:'deepseek',snapshot_count:10,classified_count:10,mentioned_count:0,ranked_count:10,first_sample_count:10,top3_sample_count:10,mention_rate:0,first_rate:0,top3_rate:0}]},
+    bundle:{trend:[{date:'2026-12-01',platform:'doubao-app',snapshot_count:10,mention_sample_count:1,position_sample_count:1,mention_rate_pct:100,first_place_rate_pct:0,top3_rate_pct:100},
+      {date:'2026-12-01',platform:'deepseek-web',snapshot_count:10,mention_sample_count:10,position_sample_count:10,mention_rate_pct:0,first_place_rate_pct:0,top3_rate_pct:0}]}};
+  const model=buildReportModel(report);
+  assert.equal(model.score.count,20);assert.equal(model.score.classified,11);assert.equal(model.score.mentioned,1);
+  assert.ok(Math.abs(model.score.mention!-100/11)<1e-10);
+  assert.equal(model.platforms.find(p=>p.id==='doubao')?.count,10);
+  assert.equal(model.platforms.find(p=>p.id==='doubao')?.classified,1);
+  assert.equal(model.platforms.find(p=>p.id==='deepseek')?.classified,10);
+});
+test('upstream is_my_source alone does not qualify an unconfirmed public article',()=>{
+  const report={...fixture,sources:[],observations:[{...row('q1',true),citations:[{source_url:'https://media.example/article',is_my_source:true}]}]};
+  const model=buildReportModel(report);
+  assert.equal(model.qualified,0);assert.equal(model.citations[0].owned,false);assert.equal(model.citations[0].ownershipKnown,false);
 });
 test('reports merge app and web evidence into exactly five product platforms',()=>{
   const observations=[
@@ -157,4 +191,35 @@ test('brand ranking cells show plain mention symbols and actual best ranks witho
 test('legacy reports keep full-period aggregates instead of treating the end-date replay as the whole period',()=>{
   const legacy:FrozenReport={...fixture,observations:undefined,bundle:{trend:[{date:'2026-12-01',platform:'doubao-app',snapshot_count:20,mention_rate_pct:40,first_place_rate_pct:10,top3_rate_pct:25,avg_rank_score:35}],citations:[{source_url:'https://example.com/article',cite_count:20}],competitors:[{entity_name:'本品牌',is_our_brand:true,mention_count:8}],competitor_summary:{total_competitors:1,total_mentions:40}},replay:{...fixture.replay,topics:[{topic_id:'end-only',topic_keyword:'截止日问题',monitoring_platforms:['doubao-app'],status:'completed',snapshots:[row('q',true)]}]}};
   const model=buildReportModel(legacy);assert.equal(model.useArchive,false);assert.equal(model.score.count,20);assert.equal(model.score.mention,40);assert.equal(model.citations[0].count,20);assert.equal(model.sov,20);
+});
+
+test('explicitly unknown frozen denominators stay unknown even with a raw sample', () => {
+  const report:FrozenReport = {...fixture, observations:[row('q1',true)], summary:{
+    data_source:'mixed',snapshot_count:20,classified_count:null,mentioned_count:null,pending_count:null,
+    mention_rate:null,first_rate:null,top3_rate:null,question_count:1,platforms:['doubao'],
+    health_score:null,health_label:'',sov:null}};
+  const model = buildReportModel(report);
+  assert.equal(model.score.mention,null);
+  assert.equal(model.score.classified,null);
+  assert.ok(renderUnicornReport(report).includes('未知 条已判定 · 未知 条待判定'));
+});
+
+test('qualified list keeps evidence of the winning round, never combining separate answers', () => {
+  const url = 'https://example.com/article?id=77';
+  const citations = [{source_url:url}];
+  const report:FrozenReport = {...fixture,qualification_version:'confirmed-url-v1',sources:[{id:'a',title:'文章',url}],
+    observations:[
+      {...row('q1',true),round_id:'first',citations:[]},
+      {...row('q1',false,'deepseek-web'),round_id:'first',citations},
+      {...row('q1',false),round_id:'second',citations},
+    ]};
+  assert.equal(buildReportModel(report).qualifiedRounds.length,0);
+  report.observations!.push({...row('q1',true),round_id:'win',citations},
+    {...row('q1',false,'deepseek-web'),round_id:'win',citations:[]});
+  const model = buildReportModel(report);
+  assert.equal(model.qualifiedRounds.length,1);
+  assert.equal(model.qualified,1);
+  assert.deepEqual(model.qualifiedRounds[0].rows.map(r => r.platform),['doubao-app','deepseek-web']);
+  assert.equal(model.qualifiedRounds[0].hits[0].articles[0].source_url,url);
+  assert.ok(renderUnicornReport(report).includes('1 轮 · 1 条回答'));
 });

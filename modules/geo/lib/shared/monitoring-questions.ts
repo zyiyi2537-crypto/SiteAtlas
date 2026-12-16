@@ -1,5 +1,6 @@
 import {
   DATA_DASHBOARD_PLATFORMS,
+  dashboardProduct,
   normalizeDashboardPlatform,
 } from "./data-dashboard";
 import type { UPlatform, UTopic, UWorkspaceMeta } from "./unicorn";
@@ -48,7 +49,7 @@ export function monitoringPlatformLabel(
   const id = monitoringPlatformKey(value);
   const known = DATA_DASHBOARD_PLATFORMS.find((platform) => platform.id === id);
   return known
-    ? `${known.product}-${known.channel}`
+    ? known.product
     : catalog.find(
         (platform) => monitoringPlatformKey(platform.platform) === id,
       )?.name || id;
@@ -110,9 +111,7 @@ export function filterMonitoringQuestions(
         (filter.group === "__ungrouped" ? !group : group === filter.group)) &&
       (!filter.state || monitoringState(topic) === filter.state) &&
       (!filter.platform ||
-        monitoringPlatforms(topic.monitoring_platforms).includes(
-          filter.platform,
-        )) &&
+        monitoringPlatforms(topic.monitoring_platforms).some(id => id === filter.platform || dashboardProduct(id) === filter.platform)) &&
       (!filter.type || topic.topic_type === filter.type)
     );
   });

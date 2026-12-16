@@ -19,6 +19,7 @@ import {
 import {
   buildDataDashboard,
   DATA_DASHBOARD_PLATFORMS,
+  DATA_DASHBOARD_PRODUCTS,
   type DashboardPlatformStats,
 } from "@/lib/shared/data-dashboard";
 import type { UBundle } from "@/lib/shared/unicorn";
@@ -41,7 +42,7 @@ function periodLabel(days: number) {
 function metric(value: number | null, suffix = "") {
   return value == null || !Number.isFinite(value)
     ? "—"
-    : `${value.toFixed(1)}${suffix}`;
+    : `${value.toFixed(suffix === "%" ? 2 : 1)}${suffix}`;
 }
 
 
@@ -197,7 +198,7 @@ function PlatformMetricCard({
   stats,
   onOpenDetails,
 }: {
-  platform: (typeof DATA_DASHBOARD_PLATFORMS)[number];
+  platform: (typeof DATA_DASHBOARD_PRODUCTS)[number];
   stats: DashboardPlatformStats;
   onOpenDetails: () => void;
 }) {
@@ -206,7 +207,6 @@ function PlatformMetricCard({
     { metric: "提及率", value: stats.mentionRate },
     { metric: "首位", value: stats.firstRate },
     { metric: "前 3", value: stats.top3Rate },
-    { metric: "排名", value: stats.rankScore },
     { metric: "口碑", value: stats.sentimentScore },
   ];
   const metricRows = [
@@ -214,7 +214,6 @@ function PlatformMetricCard({
     { label: "提及率", value: metric(stats.mentionRate, "%") },
     { label: "首位提及率", value: metric(stats.firstRate, "%") },
     { label: "前 3 提及率", value: metric(stats.top3Rate, "%") },
-    { label: "排名分", value: metric(stats.rankScore) },
     { label: "口碑分", value: metric(stats.sentimentScore) },
   ];
 
@@ -337,6 +336,7 @@ export function DataDashboardTab({
         remote.visibility,
         remote.sentiment,
         remote.competitors?.competitors,
+        "product",
       ),
     [remote.competitors, remote.sentiment, remote.visibility],
   );
@@ -344,7 +344,7 @@ export function DataDashboardTab({
   const hasAnyResponse = Boolean(
     remote.visibility || remote.sentiment || remote.competitors,
   );
-  const visiblePlatforms = DATA_DASHBOARD_PLATFORMS.flatMap((platform) => {
+  const visiblePlatforms = DATA_DASHBOARD_PRODUCTS.flatMap((platform) => {
     const stats = dashboard.platforms.find((item) => item.id === platform.id);
     return stats?.hasData ? [{ platform, stats }] : [];
   });
@@ -382,13 +382,17 @@ export function DataDashboardTab({
         : remote.visibility
           ? overview.snapshotCount.toLocaleString("zh-CN")
           : "—",
-      hint: `${periodLabel(days)}内有效采集`,
+      hint: remote.visibility?.metrics?.qualified_round_count != null && remote.visibility.metrics.data_source !== 'aggregate'
+        ? `${periodLabel(days)}内有效采集 · 已归档 ${remote.visibility.metrics.qualified_round_count} 轮达标`
+        : `${periodLabel(days)}内有效采集`,
       color: "#7c3aed",
     },
     {
       label: "提及率",
       value: metric(overview.mentionRate, "%"),
-      hint: "品牌被提及的对话占比",
+      hint: remote.visibility?.metrics?.classified_count != null
+        ? `${remote.visibility.metrics.mentioned_count ?? '—'} 条提及 / ${remote.visibility.metrics.classified_count} 条已判定 · ${remote.visibility.metrics.pending_count ?? '未知'} 条待判定`
+        : "已判定样本数未知",
       color: "#059669",
     },
     {
@@ -402,12 +406,6 @@ export function DataDashboardTab({
       value: metric(overview.top3Rate, "%"),
       hint: "品牌进入前三的对话占比",
       color: "#0891b2",
-    },
-    {
-      label: "排名分",
-      value: metric(overview.rankScore),
-      hint: "上游加权排名分，满分 100",
-      color: "#ca8a04",
     },
     {
       label: "口碑样本",
@@ -491,7 +489,7 @@ export function DataDashboardTab({
             查看完整可见度数据 <span aria-hidden="true">→</span>
           </button>
         </header>
-        <div className="grid grid-cols-2 sm:grid-cols-4 xl:grid-cols-7">
+        <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6">
           {overviewMetrics.map((item) => (
             <OverviewMetric key={item.label} {...item} />
           ))}
@@ -501,7 +499,7 @@ export function DataDashboardTab({
       <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
         <DashboardTrendChart
           title="品牌可见性趋势"
-          description={`${periodLabel(days)} · 按各平台有效对话数加权汇总`}
+          description={`${periodLabel(days)} · 提及率按已判定回答汇总，首位率和前三率按有效排名样本汇总`}
           rows={visibilityChartRows}
           series={[
             { key: "mentionRate", name: "提及率", color: trendColors.mention },

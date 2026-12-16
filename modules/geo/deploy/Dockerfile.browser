@@ -1,4 +1,7 @@
-FROM geo-monitor-browser:latest
+ARG BROWSER_BASE_IMAGE=geo-monitor-browser:latest
+FROM ${BROWSER_BASE_IMAGE}
+ARG GEO_SOURCE_REVISION=unknown
+LABEL org.opencontainers.image.revision="${GEO_SOURCE_REVISION}"
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-noto-cjk && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY services/geo-monitor/services/browser-service/app/ /app/app/
