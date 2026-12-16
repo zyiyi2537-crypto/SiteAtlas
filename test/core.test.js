@@ -720,7 +720,7 @@ test("inquiry form field set is one spec across scaffold, submit route and execu
   const inner = inquiryFormInnerMarkup();
   for (const name of decidedNames) assert.match(inner, new RegExp(`name="${name}"`), `${name} rendered`);
   assert.equal((inner.match(/<label/g) || []).length, decidedNames.length);
-  assert.match(inner, /<input id="sitepilot-consent" name="consent" type="checkbox" value="yes" required \/> I agree that my details may be used to respond to my inquiry\./);
+  assert.match(inner, /<input id="sitepilot-consent" name="consent" type="checkbox" value="yes" required \/><span>I agree that my details may be used to respond to my inquiry\./);
   assert.match(inner, /<p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry\.<\/p>/);
   assert.match(inner, /<div data-sitepilot-inquiry-status hidden role="status"><\/div>/);
   assert.match(inner, /Thank you\. Your inquiry has been received\./);
@@ -1019,7 +1019,10 @@ test("visual QA gate enforces the decided inquiry field set on every page", () =
     styles: { sheetRules: 32, bodyBackground: "rgb(250, 245, 235)", bodyFontSize: 16, headingFontSize: 36 },
   };
   const page = (route, patch = {}) => ({ route, viewport: { width: 1440, height: 900 }, state: { ...base, ...patch } });
-  assert.equal(evaluateVisualChecks([page("/"), page("/contact")]).passed, true, "the decided set on every page passes");
+  assert.equal(evaluateVisualChecks([page("/"), page("/contact", { bodyText: "Contact LANFENG OUTDOORS to discuss folding camping chairs for your retail program." })]).passed, true, "the decided set on every page passes");
+  const repeated = evaluateVisualChecks([page("/"), page("/contact")]);
+  assert.equal(repeated.passed, false, "verbatim long copy repeated across pages fails");
+  assert.match(repeated.details, /rendered copy repeats verbatim/);
   const drifted = evaluateVisualChecks([page("/"), page("/contact", { formFields: [["name", "email", "companyName", "message"]] })]);
   assert.equal(drifted.passed, false, "a four-field variant on one page fails");
   assert.match(drifted.details, /inquiry form fields differ from the decided field set/);

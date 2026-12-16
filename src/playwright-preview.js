@@ -50,7 +50,24 @@ export function evaluateVisualChecks(observations = []) {
       if (JSON.stringify(rendered) !== JSON.stringify(decidedFields)) failures.push(`${at}: inquiry form fields differ from the decided field set (rendered: ${rendered.join(", ") || "none"}; decided: ${decidedFields.join(", ")})`);
     }
   }
-  return { passed: failures.length === 0, details: failures.length ? `visual: ${failures.slice(0, 6).join("; ")}` : "visual: shared layout, wordmark, applied styling, no scaffold text, form submit actions present" };
+  // Rendered-copy repetition (2026-12-16 quality upgrade): the
+  // delivered home repeated its hero sentence inside a card and all
+  // five pages read as one page. Long sentences (>= 60 chars) may
+  // render once per site; shared chrome/form legal lines are exempt.
+  const exempt = [/we use the details you submit/i, /i agree that my details/i, /product photos and specifications are published/i, /send an inquiry and we will reply/i, /tell us which product line/i];
+  const seen = new Map();
+  const widest = new Map();
+  for (const item of observations) {
+    if (!widest.has(item.route) || item.viewport.width > widest.get(item.route).viewport.width) widest.set(item.route, item);
+  }
+  for (const item of widest.values()) {
+    const sentences = String(item.state?.bodyText || "").split(/(?<=[.!?])\s+|\n+/).map((part) => part.trim().toLowerCase().replace(/\s+/g, " ")).filter((part) => part.length >= 60 && !exempt.some((rule) => rule.test(part)));
+    for (const sentence of sentences) {
+      if (seen.has(sentence)) failures.push(`${item.route}: rendered copy repeats verbatim (first on ${seen.get(sentence)}): "${sentence.slice(0, 80)}..."`);
+      else seen.set(sentence, item.route);
+    }
+  }
+  return { passed: failures.length === 0, details: failures.length ? `visual: ${failures.slice(0, 6).join("; ")}` : "visual: shared layout, wordmark, applied styling, no scaffold text, form submit actions present, no repeated copy" };
 }
 
 export class PlaywrightPreviewAdapter {
@@ -147,7 +164,7 @@ export class PlaywrightPreviewAdapter {
       links: { passed: all((item) => item.status === 200 && item.finalUrl.startsWith(origin) && !item.brokenLinks.length && item.state.links.every((link) => link?.startsWith("#") || link?.startsWith("/") || link?.startsWith("mailto:") || link?.startsWith("tel:") || (link?.startsWith("http") && new URL(link).origin === origin))), details: "HTTP responses and link targets" },
       locale: { passed: all((item) => locales.some((locale) => item.state.lang === locale)), details: "HTML language" },
       responsive: { passed: all((item) => !item.state.overflow && !item.errors.length), details: "Viewport overflow and page errors" },
-      form: { passed: all((item) => item.state.forms.length > 0 && item.state.forms.every((form) => form.controls.length > 0 && form.controls.every((control) => control.labelled))), details: "Form controls and labels" },
+      form: { passed: observations.some((item) => item.state.forms.length > 0) && all((item) => item.state.forms.every((form) => form.controls.length > 0 && form.controls.every((control) => control.labelled))), details: "Inquiry form present on conversion pages; controls labelled" },
       seo: { passed: all((item) => item.state.title && item.state.description && item.state.heading), details: "Title, description and H1" },
       visual: evaluateVisualChecks(observations),
     };

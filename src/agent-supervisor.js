@@ -253,8 +253,8 @@ export function describeCodePatchRequirements(patchableFiles = [], repairDecisio
     patchableFiles: [...patchableFiles],
     scope: "patchableFiles is the complete candidate source manifest. inspect_source_package returns only these paths (one to five per call; call it with no paths to receive the manifest itself), and submit_code_patch_plan can only modify these paths. Files outside this list — layouts, configuration, CMS internals, node_modules — are not inspectable, are not patchable, and are never needed for this stage: a POLICY_DENIED for an out-of-manifest path is expected, carries no information about the patch, and is not a stop condition.",
     job: repairDecision
-      ? "Repair the candidate against the independent Review findings in repairReview: change only what the findings require, preserving each file's structure, imports, component bindings and data-sitepilot markers. When a finding names a defect class (for example non-English placeholder copy under an English-only delivery scope), correct every instance of that same defect class in each file you edit, not only the instance the finding cites — a repair that leaves the identical defect visible elsewhere in an edited file is incomplete and will be sent back. Facts and copy come only from the requirement, the findings' evidence and the existing source — do not invent facts, prices or claims. A finding about a generated mechanism file (for example the inquiry route) is addressed by referencing it on that file's entry; the product regenerates mechanism files at execution. The inquiry form's fields, submit action and receipt/error status region are product mechanisms normalized at execution: never render your own feedback for the ?inquiry= outcome (no searchParams-driven success/error message) — the form's status region is the single announcement. A reserved TechnicalProof section marked data-proof=\"pending\" has no supplied specifications yet: leave it visibly pending and never fill it with substantive or repeated hero copy."
-      : "Apply the approved contentModel to the site: for each page file in patchableFiles, replace the scaffold/placeholder copy with that page's approved copy from contentModel.contentByPage, preserving the file's structure, imports, component bindings and data-sitepilot markers. The generated source snapshots (src/generated/sources/*), the manifest JSON and SOURCES.md are component-binding and evidence records — patch them only when applying the content genuinely requires it. Copy for a page comes only from the approved contentModel; do not invent copy, facts, prices or claims that are not in it. The inquiry form's fields, submit action and receipt/error status region are product mechanisms normalized at execution: never render your own feedback for the ?inquiry= outcome (no searchParams-driven success/error message) — the form's status region is the single announcement. A reserved TechnicalProof section marked data-proof=\"pending\" has no supplied specifications yet: leave it visibly pending and never fill it with substantive or repeated hero copy.",
+      ? "Repair the candidate against the independent Review findings in repairReview: change only what the findings require, preserving each file's structure, imports, component bindings and data-sitepilot markers. When a finding names a defect class (for example non-English placeholder copy under an English-only delivery scope), correct every instance of that same defect class in each file you edit, not only the instance the finding cites — a repair that leaves the identical defect visible elsewhere in an edited file is incomplete and will be sent back. Facts and copy come only from the requirement, the findings' evidence and the existing source — do not invent facts, prices or claims. A finding about a generated mechanism file (for example the inquiry route) is addressed by referencing it on that file's entry; the product regenerates mechanism files at execution. The inquiry form's fields, submit action and receipt/error status region are product mechanisms normalized at execution: never render your own feedback for the ?inquiry= outcome (no searchParams-driven success/error message) — the form's status region is the single announcement. A reserved TechnicalProof section marked data-proof=\"pending\" has no supplied specifications yet: leave it visibly pending and never fill it with substantive or repeated hero copy. Use the scaffold design structure as designed: hero eyebrow/panel list the product lines, each product card keeps its figure.sp-media placeholder (label it as the product photo to be supplied — never invent or hotlink a product photo) and presents known specifications as sp-spec-table rows (one fact per row, missing facts as Pending rows); never repeat the hero sentence inside a card or section. Keep sp-* classes intact."
+      : "Apply the approved contentModel to the site: for each page file in patchableFiles, replace the scaffold/placeholder copy with that page's approved copy from contentModel.contentByPage, preserving the file's structure, imports, component bindings and data-sitepilot markers. The generated source snapshots (src/generated/sources/*), the manifest JSON and SOURCES.md are component-binding and evidence records — patch them only when applying the content genuinely requires it. Copy for a page comes only from the approved contentModel; do not invent copy, facts, prices or claims that are not in it. The inquiry form's fields, submit action and receipt/error status region are product mechanisms normalized at execution: never render your own feedback for the ?inquiry= outcome (no searchParams-driven success/error message) — the form's status region is the single announcement. A reserved TechnicalProof section marked data-proof=\"pending\" has no supplied specifications yet: leave it visibly pending and never fill it with substantive or repeated hero copy. Use the scaffold design structure as designed: hero eyebrow/panel list the product lines, each product card keeps its figure.sp-media placeholder (label it as the product photo to be supplied — never invent or hotlink a product photo) and presents known specifications as sp-spec-table rows (one fact per row, missing facts as Pending rows); never repeat the hero sentence inside a card or section. Keep sp-* classes intact.",
     ...(repairDecision ? {
       findingReferences: {
         rule: "Every Review finding must be referenced by findingIndexes on the entry for its OWN path — a file entry may only reference findings whose path equals that file's path (findings without a path may be referenced on any entry). Referencing a finding on another file's entry is rejected, and so is an entry for a path that carries no finding: submit entries ONLY for the finding paths below, one per path, each carrying exactly that path's finding indexes. Cross-page consistency is handled by product mechanisms at execution, not by extra file entries.",
@@ -500,6 +500,37 @@ export function findEditorialFraming(value) {
   return null;
 }
 
+
+// Content differentiation gate (2026-12-16 quality upgrade): the
+// delivered Lanfeng home repeated its hero sentence verbatim inside
+// the Products card, and every page carried near-identical copy —
+// no gate compared copy across sections or pages. Long sentences
+// (>= 40 normalized chars) may now appear only once across the whole
+// content model (heroTitle/description/blocks); short labels, CTA
+// text and metadata are exempt (they legitimately repeat).
+export function findRepeatedCopy(contentByPage = {}) {
+  const seen = new Map();
+  const repeats = [];
+  const sentences = (value) => String(value || "")
+    .split(/(?<=[.!?。！？])\s+/)
+    .map((part) => part.trim().toLowerCase().replace(/\s+/g, " ").replace(/[.!?。！？]+$/, ""))
+    .filter((part) => part.length >= 40);
+  for (const [page, content] of Object.entries(contentByPage)) {
+    const fields = [["heroTitle", content?.heroTitle], ["description", content?.description]];
+    for (const [instanceId, block] of Object.entries(content?.blocks || {})) {
+      fields.push([`blocks.${instanceId}.title`, block?.title], [`blocks.${instanceId}.description`, block?.description]);
+    }
+    for (const [field, value] of fields) {
+      for (const sentence of sentences(value)) {
+        const at = `${page}.${field}`;
+        if (seen.has(sentence) && seen.get(sentence) !== at) repeats.push({ sentence, first: seen.get(sentence), again: at });
+        else seen.set(sentence, at);
+      }
+    }
+  }
+  return repeats;
+}
+
 export function describeContentModelRequirements(pages = []) {
   return {
     shape: "contentByPage is a page map: an object whose keys are exactly the approved page names and whose values are page content objects. You may build it with one submit_content_model call, or call submit_content_page once per page with the same fields and let the server assemble the map.",
@@ -510,6 +541,7 @@ export function describeContentModelRequirements(pages = []) {
       claimRefs: "required: an array of 1 to 10 approved Claim IDs (see approvedClaimRefs) backing the page's facts",
       blocks: "optional: a map of design block instanceId to {title, description} copy; omit it to reuse the current DesignDraft copy",
     },
+    differentiation: "Each page has one job and its own copy: home = value proposition + product lines + why inquire; products = per-product-line procurement information (known specifications grouped by line, missing facts left for the page's pending state); about/factory = company and capability facts only; contact = conversion only. Never reuse a long sentence across pages or sections — the validator rejects verbatim repetition of sentences over 40 characters, including hero copy repeated in a card. Write heroTitle as a buyer-facing headline (not the page name), description as the page-specific supporting paragraph.",
     copyRules: `Buyer-facing fields (${BUYER_FACING_FIELDS.join(", ")}) state facts for buyers, in the page's own voice. ${EDITORIAL_FRAMING_RULES.map((rule) => rule.guidance).join("; ")}.`,
     notRequired: "Nothing else is required for a content model. Payload collection fields outside the page map — for example a forms collection's recipient or consent fields, or a pages collection's seo group in the CMS schema — are NOT part of the content model, belong to a later stage, and never block submission. metaTitle and metaDescription are optional: omit them when the customer supplied no SEO copy instead of treating them as blockers.",
   };
@@ -637,6 +669,11 @@ export function validateContentModel(contentByPage, { strategy, designDraft, pag
     if (Object.keys(proposed).length) output.blocks = proposed;
     resolvePayloadCopy(designPage, output);
     normalized[page] = output;
+  }
+  const repeats = findRepeatedCopy(normalized);
+  if (repeats.length) {
+    const first = repeats[0];
+    throw new PolicyError(`ContentModel repeats copy verbatim: "${first.sentence.slice(0, 90)}..." appears in ${first.first} and again in ${first.again}. Each page and section must carry its own copy: the hero states the value proposition, cards/sections state their specific facts, and no long sentence may be reused.`, "SCHEMA_REJECTED");
   }
   return normalized;
 }

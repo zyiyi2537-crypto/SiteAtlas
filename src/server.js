@@ -16,6 +16,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import { GrantStore, SqliteGrantStore } from "./grants.js";
 import { QualityAdapter } from "./quality-adapter.js";
+import { createVisualReviewChecker } from "./visual-review.js";
 import { PlaywrightPreviewAdapter } from "./playwright-preview.js";
 import { PayloadBuildPipeline } from "./payload-build.js";
 import { PINNED_SOURCES } from "./pinned-sources.js";
@@ -1735,7 +1736,55 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           throw new PolicyError("QA report belongs to a different candidate revision", "STALE_REVISION");
         }
         store.markQuality(candidate.id, { passed: report.passed, reportHash: report.reportHash, checks: report.results });
-        if (run.reviewCycle?.parentCandidateId === candidate.id && ["awaiting_qa", "qa_failed"].includes(run.reviewCycle.status)) {
+        // Visual-acceptance repair routing (2026-12-16 quality
+        // upgrade): a QA failure carrying findings (screenshot
+        // visual review) previously dead-ended in qa_failed — repair
+        // required a changes_requested ReviewDecision, which required
+        // QA to pass first. Findings now become that decision
+        // (route mapped to its page source file) and the cycle moves
+        // to awaiting_repair, so the existing repair loop consumes
+        // them. Structural-only failures without findings keep the
+        // old qa_failed state.
+        const qaFindings = report.passed ? [] : report.results.flatMap((result) => Array.isArray(result.findings) ? result.findings : []);
+        if (qaFindings.length) {
+          const routeFiles = new Map((run.pagePlan?.routes || []).map((route) => [route.route, route.file]));
+          const decision = {
+            whyNow: "Screenshot visual acceptance failed; the rendered site is below the delivery threshold.",
+            expectedObservation: "Repair addresses every visual finding; re-QA screenshots pass the rubric.",
+            stopIf: ["A finding requires customer facts that were not supplied"],
+            risk: "medium",
+            status: "changes_requested",
+            candidateId: candidate.id,
+            candidateHash: candidate.candidateHash,
+            qualityReportHash: report.reportHash,
+            summary: `Visual acceptance gate failed QA (${report.results.filter((result) => !result.passed).map((result) => result.check).join(", ")}); findings from screenshot review require repair before independent review.`,
+            findings: qaFindings.slice(0, 12).map((finding) => ({
+              severity: ["high", "medium", "low"].includes(finding.severity) ? finding.severity : "medium",
+              ...(finding.route && routeFiles.has(finding.route) ? { path: routeFiles.get(finding.route) } : {}),
+              message: String(finding.message || "Visual defect").slice(0, 500),
+              evidence: `Screenshot visual review${finding.route ? ` on ${finding.route}` : ""}; QA report ${report.reportHash.slice(0, 12)}`,
+            })),
+            questions: [],
+          };
+          const decisionHash = reviewDecisionHash(decision);
+          candidate.independentReview = Object.freeze({ ...decision, decisionHash });
+          run.reviewDecision = decision;
+          const priorCycle = run.reviewCycle || {};
+          run.reviewCycle = Object.freeze({
+            repairRound: Number.isInteger(priorCycle.repairRound) ? priorCycle.repairRound : 0,
+            round: Number.isInteger(priorCycle.repairRound) ? priorCycle.repairRound : 0,
+            maxRounds: Number.isInteger(priorCycle.maxRounds) && priorCycle.maxRounds > 0 ? priorCycle.maxRounds : 3,
+            parentCandidateId: candidate.id,
+            parentCandidateHash: candidate.candidateHash,
+            reviewDecisionHash: decisionHash,
+            status: "awaiting_repair",
+            findings: decision.findings,
+            qualityReportHash: report.reportHash,
+            updatedAt: new Date().toISOString(),
+          });
+          run.checkpoint = "qa_failed";
+          store.event(run.id, "qa.visual_findings_routed_to_repair", { candidateId: candidate.id, findings: decision.findings.length, decisionHash });
+        } else if (run.reviewCycle?.parentCandidateId === candidate.id && ["awaiting_qa", "qa_failed"].includes(run.reviewCycle.status)) {
           run.reviewCycle = Object.freeze({ ...run.reviewCycle, status: report.passed ? "awaiting_review" : "qa_failed", qualityReportHash: report.reportHash, updatedAt: new Date().toISOString() });
           run.checkpoint = report.passed ? "qa_passed" : "qa_failed";
         }
@@ -1804,7 +1853,31 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const host = process.env.SITEPILOT_HOST || "127.0.0.1";
   if (host !== "127.0.0.1" && host !== "0.0.0.0") throw new Error("SITEPILOT_HOST must be 127.0.0.1 or 0.0.0.0");
   const grants = databaseFile ? new SqliteGrantStore(databaseFile) : process.env.SITEPILOT_GRANTS_DB ? new SqliteGrantStore(process.env.SITEPILOT_GRANTS_DB) : new GrantStore();
-  const quality = process.env.SITEPILOT_QA_PREVIEWS && process.env.SITEPILOT_QA_ARTIFACT_ROOT ? new QualityAdapter({ preview: new PlaywrightPreviewAdapter({ previews: JSON.parse(process.env.SITEPILOT_QA_PREVIEWS), artifactRoot: process.env.SITEPILOT_QA_ARTIFACT_ROOT }) }) : null;
+  // Screenshot visual acceptance (2026-12-16 quality upgrade): wired
+  // only when a vision model is configured via env (key env-only,
+  // never in code/files). Unconfigured = structural visual check
+  // alone, exactly as before; configured = both must pass.
+  const visualReviewSettings = [process.env.SITEPILOT_VISUAL_REVIEW_BASE_URL, process.env.SITEPILOT_VISUAL_REVIEW_MODEL, process.env.SITEPILOT_VISUAL_REVIEW_API_KEY];
+  if (visualReviewSettings.some(Boolean) && visualReviewSettings.some((value) => !value)) throw new Error("Configure SITEPILOT_VISUAL_REVIEW_BASE_URL, SITEPILOT_VISUAL_REVIEW_MODEL and SITEPILOT_VISUAL_REVIEW_API_KEY together");
+  const visualCheckers = visualReviewSettings.every(Boolean) ? {
+    visual: createVisualReviewChecker({
+      readScreenshot: async (file) => `data:image/png;base64,${(await fs.readFile(file)).toString("base64")}`,
+      chat: async ({ prompt, images }) => {
+        const response = await fetch(`${process.env.SITEPILOT_VISUAL_REVIEW_BASE_URL.replace(/\/$/, "")}/chat/completions`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${process.env.SITEPILOT_VISUAL_REVIEW_API_KEY}` },
+          body: JSON.stringify({
+            model: process.env.SITEPILOT_VISUAL_REVIEW_MODEL,
+            messages: [{ role: "user", content: [{ type: "text", text: prompt }, ...images.map((image) => ({ type: "image_url", image_url: { url: image.dataUri } }))] }],
+          }),
+        });
+        if (!response.ok) throw new Error(`visual review model HTTP ${response.status}`);
+        const body = await response.json();
+        return body?.choices?.[0]?.message?.content || "";
+      },
+    }),
+  } : {};
+  const quality = process.env.SITEPILOT_QA_PREVIEWS && process.env.SITEPILOT_QA_ARTIFACT_ROOT ? new QualityAdapter({ preview: new PlaywrightPreviewAdapter({ previews: JSON.parse(process.env.SITEPILOT_QA_PREVIEWS), artifactRoot: process.env.SITEPILOT_QA_ARTIFACT_ROOT }), checkers: visualCheckers }) : null;
   const payloadBuildSettings = [process.env.SITEPILOT_PAYLOAD_SOURCE_ROOT, process.env.SITEPILOT_WORKTREE_ROOT, process.env.SITEPILOT_SANDBOX_IMAGE, process.env.SITEPILOT_PNPM_STORE_ROOT];
   const payloadBuild = payloadBuildSettings.every(Boolean) ? new PayloadBuildPipeline({ sourceRoot: process.env.SITEPILOT_PAYLOAD_SOURCE_ROOT, worktreeRoot: process.env.SITEPILOT_WORKTREE_ROOT, image: process.env.SITEPILOT_SANDBOX_IMAGE, pnpmStoreRoot: process.env.SITEPILOT_PNPM_STORE_ROOT, previewNetwork: process.env.SITEPILOT_PAYLOAD_PREVIEW_NETWORK }) : null;
   createServer(store, {}, evidence, registry, codeAtlas, payload, quality, { worktreeRoot: process.env.SITEPILOT_WORKTREE_ROOT }, grants, payloadBuild, null, createOpenAICompatibleIntakeAdapter, createPiModelRuntime, agentToolJournal).listen(port, host, () => console.log(`SitePilot API listening on http://${host}:${port}`));

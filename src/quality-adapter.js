@@ -27,12 +27,40 @@ export class QualityAdapter {
     const results = [];
     for (const check of checks) {
       const checker = this.checkers.get(check);
-      const result = checker ? await checker({ observations, routes, locales, viewports }) : observations?.checks?.[check];
+      const structural = observations?.checks?.[check];
+      // An injected checker (e.g. screenshot visual review) ADDS to
+      // the structural check; it never replaces or weakens it. Both
+      // must pass, and findings/scores ride the report (hash-bound)
+      // into the repair loop.
+      let result = structural;
+      if (checker) {
+        const judged = await checker({ observations: observations?.observations || [], routes, locales, viewports });
+        if (!judged || typeof judged.passed !== "boolean") {
+          result = { passed: false, details: "check produced no signed result" };
+        } else if (structural && typeof structural.passed === "boolean") {
+          result = {
+            passed: Boolean(structural.passed && judged.passed),
+            details: [structural.details, judged.details].filter(Boolean).join(" | "),
+            ...(judged.scores ? { scores: judged.scores } : {}),
+            ...(Number.isFinite(judged.overall) ? { overall: judged.overall } : {}),
+            ...(Array.isArray(judged.findings) ? { findings: judged.findings } : {}),
+          };
+        } else {
+          result = judged;
+        }
+      }
       if (!result || typeof result.passed !== "boolean") {
         results.push({ check, passed: false, details: "check produced no signed result" });
         continue;
       }
-      results.push({ check, passed: Boolean(result?.passed), details: result?.details || "" });
+      results.push({
+        check,
+        passed: Boolean(result.passed),
+        details: result.details || "",
+        ...(result.scores ? { scores: result.scores } : {}),
+        ...(Number.isFinite(result.overall) ? { overall: result.overall } : {}),
+        ...(Array.isArray(result.findings) && result.findings.length ? { findings: result.findings } : {}),
+      });
     }
     const passed = results.every((result) => result.passed);
     const reportHash = crypto.createHash("sha256").update(JSON.stringify({ candidateId, candidateHash, qaPreviewId, results })).digest("hex");
