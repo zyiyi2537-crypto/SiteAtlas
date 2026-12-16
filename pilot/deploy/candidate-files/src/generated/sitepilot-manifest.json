@@ -1,8 +1,8 @@
 {
   "planVersion": "page-plan-v1",
-  "projectId": "project_1bc481d1e62c4124a622de55f546d44c",
-  "runId": "run_1da27964d25a4c7d88a32e375e45c731",
-  "sourceManifestHash": "e40dd76d0ae6d33d0f060c0ee352a83e094c31a99001be8a0c20b0cb1f23785e",
+  "projectId": "lanfeng-quality",
+  "runId": "quality-upgrade-2026-12-16",
+  "sourceManifestHash": "6c8bd95be70f94f823b8e37a0384b0e4149035444f8652a71045268096e10248",
   "siteIdentity": {
     "wordmark": "LANFENG OUTDOORS",
     "lang": "en",
@@ -45,8 +45,8 @@
       "section": 64
     },
     "typography": {
-      "body": "system-ui",
-      "heading": "system-ui"
+      "body": "system-ui, sans-serif",
+      "heading": "system-ui, sans-serif"
     }
   },
   "routes": [
@@ -58,38 +58,56 @@
       "components": [
         {
           "name": "Hero",
-          "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+          "registryId": "blk_0",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/heros/RenderHero.tsx"
+            "path": "templates/website/src/blocks/Hero"
           }
         },
         {
           "name": "ProductGrid",
-          "registryId": "block_48c53aad694745939e511827f376b776",
+          "registryId": "blk_1",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
+            "path": "templates/website/src/blocks/ProductGrid"
           }
         },
         {
           "name": "TechnicalProof",
-          "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
+          "registryId": "blk_2",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
+            "path": "templates/website/src/blocks/TechnicalProof"
           }
         },
         {
           "name": "ContactForm",
-          "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
+          "registryId": "blk_3",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Form/Component.tsx"
+            "path": "templates/website/src/blocks/ContactForm"
+          }
+        },
+        {
+          "name": "CTA",
+          "registryId": "blk_4",
+          "source": {
+            "repository": "payloadcms/payload",
+            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+            "path": "templates/website/src/blocks/CTA"
+          }
+        },
+        {
+          "name": "FAQ",
+          "registryId": "blk_5",
+          "source": {
+            "repository": "payloadcms/payload",
+            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+            "path": "templates/website/src/blocks/FAQ"
           }
         }
       ]
@@ -102,38 +120,29 @@
       "components": [
         {
           "name": "Hero",
-          "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+          "registryId": "blk_0",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/heros/RenderHero.tsx"
-          }
-        },
-        {
-          "name": "ProductGrid",
-          "registryId": "block_48c53aad694745939e511827f376b776",
-          "source": {
-            "repository": "payloadcms-payload",
-            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
+            "path": "templates/website/src/blocks/Hero"
           }
         },
         {
           "name": "TechnicalProof",
-          "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
+          "registryId": "blk_2",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
+            "path": "templates/website/src/blocks/TechnicalProof"
           }
         },
         {
-          "name": "ContactForm",
-          "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
+          "name": "CTA",
+          "registryId": "blk_4",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Form/Component.tsx"
+            "path": "templates/website/src/blocks/CTA"
           }
         }
       ]
@@ -146,38 +155,38 @@
       "components": [
         {
           "name": "Hero",
-          "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+          "registryId": "blk_0",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/heros/RenderHero.tsx"
+            "path": "templates/website/src/blocks/Hero"
           }
         },
         {
           "name": "ProductGrid",
-          "registryId": "block_48c53aad694745939e511827f376b776",
+          "registryId": "blk_1",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
+            "path": "templates/website/src/blocks/ProductGrid"
           }
         },
         {
           "name": "TechnicalProof",
-          "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
+          "registryId": "blk_2",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
+            "path": "templates/website/src/blocks/TechnicalProof"
           }
         },
         {
           "name": "ContactForm",
-          "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
+          "registryId": "blk_3",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Form/Component.tsx"
+            "path": "templates/website/src/blocks/ContactForm"
           }
         }
       ]
@@ -190,38 +199,38 @@
       "components": [
         {
           "name": "Hero",
-          "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+          "registryId": "blk_0",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/heros/RenderHero.tsx"
-          }
-        },
-        {
-          "name": "ProductGrid",
-          "registryId": "block_48c53aad694745939e511827f376b776",
-          "source": {
-            "repository": "payloadcms-payload",
-            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
+            "path": "templates/website/src/blocks/Hero"
           }
         },
         {
           "name": "TechnicalProof",
-          "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
+          "registryId": "blk_2",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
+            "path": "templates/website/src/blocks/TechnicalProof"
           }
         },
         {
-          "name": "ContactForm",
-          "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
+          "name": "CTA",
+          "registryId": "blk_4",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Form/Component.tsx"
+            "path": "templates/website/src/blocks/CTA"
+          }
+        },
+        {
+          "name": "FAQ",
+          "registryId": "blk_5",
+          "source": {
+            "repository": "payloadcms/payload",
+            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+            "path": "templates/website/src/blocks/FAQ"
           }
         }
       ]
@@ -234,67 +243,39 @@
       "components": [
         {
           "name": "Hero",
-          "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+          "registryId": "blk_0",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/heros/RenderHero.tsx"
-          }
-        },
-        {
-          "name": "ProductGrid",
-          "registryId": "block_48c53aad694745939e511827f376b776",
-          "source": {
-            "repository": "payloadcms-payload",
-            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
-          }
-        },
-        {
-          "name": "TechnicalProof",
-          "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
-          "source": {
-            "repository": "payloadcms-payload",
-            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Content/Component.tsx"
+            "path": "templates/website/src/blocks/Hero"
           }
         },
         {
           "name": "ContactForm",
-          "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
+          "registryId": "blk_3",
           "source": {
-            "repository": "payloadcms-payload",
+            "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/Form/Component.tsx"
+            "path": "templates/website/src/blocks/ContactForm"
+          }
+        },
+        {
+          "name": "FAQ",
+          "registryId": "blk_5",
+          "source": {
+            "repository": "payloadcms/payload",
+            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+            "path": "templates/website/src/blocks/FAQ"
           }
         }
       ]
     }
   ],
-  "sources": [
-    {
-      "repository": "payloadcms-payload",
-      "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-      "path": "templates/website/src/heros/RenderHero.tsx",
-      "file": "src/generated/sources/payloadcms-payload-templates_website_src_heros_RenderHero.tsx"
-    },
-    {
-      "repository": "payloadcms-payload",
-      "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-      "path": "templates/website/src/blocks/Content/Component.tsx",
-      "file": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Content_Component.tsx"
-    },
-    {
-      "repository": "payloadcms-payload",
-      "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-      "path": "templates/website/src/blocks/Form/Component.tsx",
-      "file": "src/generated/sources/payloadcms-payload-templates_website_src_blocks_Form_Component.tsx"
-    }
-  ],
+  "sources": [],
   "design": {
-    "id": "design_f649b12e42b64967bb308da74efe1118",
-    "designHash": "839e29bbe9bf40e0a4bc0f348056bc02152317bff2742460e2bf5ef6c54e80c9",
-    "parentId": "design_b3fb83f42db04c598dc58cd46aeea725",
+    "id": "design_lanfeng",
+    "designHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "parentId": null,
     "designTokens": {
       "color": {
         "primary": "#14532d",
@@ -306,8 +287,8 @@
         "section": 64
       },
       "typography": {
-        "body": "system-ui",
-        "heading": "system-ui"
+        "body": "system-ui, sans-serif",
+        "heading": "system-ui, sans-serif"
       }
     },
     "siteName": "LANFENG OUTDOORS",
@@ -317,27 +298,39 @@
         "route": "/",
         "components": [
           {
-            "instanceId": "home:block_afc757d82e9d4aacabbad147a85aae64:0",
-            "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+            "instanceId": "Hero",
+            "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "home:block_48c53aad694745939e511827f376b776:1",
-            "registryId": "block_48c53aad694745939e511827f376b776",
+            "instanceId": "ProductGrid",
+            "registryId": "blk_1",
             "name": "ProductGrid",
             "props": {}
           },
           {
-            "instanceId": "home:block_c3c56ca441e646c6becc8322c9de5e53:2",
-            "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
+            "instanceId": "TechnicalProof",
+            "registryId": "blk_2",
             "name": "TechnicalProof",
             "props": {}
           },
           {
-            "instanceId": "home:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3",
-            "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
+            "instanceId": "ContactForm",
+            "registryId": "blk_3",
             "name": "ContactForm",
+            "props": {}
+          },
+          {
+            "instanceId": "CTA",
+            "registryId": "blk_4",
+            "name": "CTA",
+            "props": {}
+          },
+          {
+            "instanceId": "FAQ",
+            "registryId": "blk_5",
+            "name": "FAQ",
             "props": {}
           }
         ]
@@ -347,27 +340,21 @@
         "route": "/about-us",
         "components": [
           {
-            "instanceId": "about-us:block_afc757d82e9d4aacabbad147a85aae64:0",
-            "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+            "instanceId": "Hero",
+            "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "about-us:block_48c53aad694745939e511827f376b776:1",
-            "registryId": "block_48c53aad694745939e511827f376b776",
-            "name": "ProductGrid",
-            "props": {}
-          },
-          {
-            "instanceId": "about-us:block_c3c56ca441e646c6becc8322c9de5e53:2",
-            "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
+            "instanceId": "TechnicalProof",
+            "registryId": "blk_2",
             "name": "TechnicalProof",
             "props": {}
           },
           {
-            "instanceId": "about-us:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3",
-            "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
-            "name": "ContactForm",
+            "instanceId": "CTA",
+            "registryId": "blk_4",
+            "name": "CTA",
             "props": {}
           }
         ]
@@ -377,26 +364,26 @@
         "route": "/products",
         "components": [
           {
-            "instanceId": "products:block_afc757d82e9d4aacabbad147a85aae64:0",
-            "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+            "instanceId": "Hero",
+            "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "products:block_48c53aad694745939e511827f376b776:1",
-            "registryId": "block_48c53aad694745939e511827f376b776",
+            "instanceId": "ProductGrid",
+            "registryId": "blk_1",
             "name": "ProductGrid",
             "props": {}
           },
           {
-            "instanceId": "products:block_c3c56ca441e646c6becc8322c9de5e53:2",
-            "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
+            "instanceId": "TechnicalProof",
+            "registryId": "blk_2",
             "name": "TechnicalProof",
             "props": {}
           },
           {
-            "instanceId": "products:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3",
-            "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
+            "instanceId": "ContactForm",
+            "registryId": "blk_3",
             "name": "ContactForm",
             "props": {}
           }
@@ -407,27 +394,27 @@
         "route": "/factory-quality",
         "components": [
           {
-            "instanceId": "factory-quality:block_afc757d82e9d4aacabbad147a85aae64:0",
-            "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+            "instanceId": "Hero",
+            "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "factory-quality:block_48c53aad694745939e511827f376b776:1",
-            "registryId": "block_48c53aad694745939e511827f376b776",
-            "name": "ProductGrid",
-            "props": {}
-          },
-          {
-            "instanceId": "factory-quality:block_c3c56ca441e646c6becc8322c9de5e53:2",
-            "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
+            "instanceId": "TechnicalProof",
+            "registryId": "blk_2",
             "name": "TechnicalProof",
             "props": {}
           },
           {
-            "instanceId": "factory-quality:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3",
-            "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
-            "name": "ContactForm",
+            "instanceId": "CTA",
+            "registryId": "blk_4",
+            "name": "CTA",
+            "props": {}
+          },
+          {
+            "instanceId": "FAQ",
+            "registryId": "blk_5",
+            "name": "FAQ",
             "props": {}
           }
         ]
@@ -437,27 +424,21 @@
         "route": "/contact",
         "components": [
           {
-            "instanceId": "contact:block_afc757d82e9d4aacabbad147a85aae64:0",
-            "registryId": "block_afc757d82e9d4aacabbad147a85aae64",
+            "instanceId": "Hero",
+            "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "contact:block_48c53aad694745939e511827f376b776:1",
-            "registryId": "block_48c53aad694745939e511827f376b776",
-            "name": "ProductGrid",
-            "props": {}
-          },
-          {
-            "instanceId": "contact:block_c3c56ca441e646c6becc8322c9de5e53:2",
-            "registryId": "block_c3c56ca441e646c6becc8322c9de5e53",
-            "name": "TechnicalProof",
-            "props": {}
-          },
-          {
-            "instanceId": "contact:block_d6a2de0fd5af4b5cbaf8c8869435ea52:3",
-            "registryId": "block_d6a2de0fd5af4b5cbaf8c8869435ea52",
+            "instanceId": "ContactForm",
+            "registryId": "blk_3",
             "name": "ContactForm",
+            "props": {}
+          },
+          {
+            "instanceId": "FAQ",
+            "registryId": "blk_5",
+            "name": "FAQ",
             "props": {}
           }
         ]
