@@ -116,7 +116,7 @@ function shellHtml(active, crumb, inner) {
   return `<div class="layout">
     <aside class="sidebar${state.sidebarOpen ? " is-open" : ""}">
       <a class="brand" href="#" data-nav="dashboard">
-        <span class="brand-mark">S</span>
+        <svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 3.5c3.8 3.4 5.7 7.6 5.7 12.5S19.8 25.1 16 28.5c-3.8-3.4-5.7-7.6-5.7-12.5S12.2 6.9 16 3.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.8 12.2c4 2 20.4 2 24.4 0M3.8 19.8c4-2 20.4-2 24.4 0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>
         <span><strong>SiteAtlas</strong><small>全自动托管</small></span>
       </a>
       <nav class="nav" aria-label="主导航">
@@ -200,7 +200,7 @@ function renderAuth() {
 
   document.getElementById("app").innerHTML = `<div class="auth-split">
     <section class="auth-visual">
-      <a class="brand" href="#"><span class="brand-mark">S</span><span><strong>SiteAtlas</strong><small>全自动托管</small></span></a>
+      <a class="brand" href="#"><svg class="brand-mark" viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="16" r="12.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M16 3.5c3.8 3.4 5.7 7.6 5.7 12.5S19.8 25.1 16 28.5c-3.8-3.4-5.7-7.6-5.7-12.5S12.2 6.9 16 3.5Z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M3.8 12.2c4 2 20.4 2 24.4 0M3.8 19.8c4-2 20.4-2 24.4 0" fill="none" stroke="currentColor" stroke-width="1.5"/></svg><span><strong>SiteAtlas</strong><small>全自动托管</small></span></a>
       <div class="auth-hero">
         <div class="eyebrow">面向全球业务的官方网站</div>
         <h1>让好产品，<br>被世界看见。</h1>

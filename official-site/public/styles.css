@@ -520,3 +520,66 @@ a { color: var(--blue); }
 body{font-size:17px}
 .hero-lede{font-size:19px;line-height:1.6;color:#6e6e73}
 section{padding-block:24px}
+
+/* ===== Variant A final refinement 2026-12-17 (gpt-6.3-astra gaps:
+   glass depth / hierarchy restraint / unified brand mark) ===== */
+/* Stronger ambient colour field so glass blur is actually visible */
+body::before{
+  background:
+    radial-gradient(920px 640px at 10% -6%,rgba(0,113,227,.17),transparent 62%),
+    radial-gradient(820px 600px at 94% 2%,rgba(100,181,246,.14),transparent 62%),
+    radial-gradient(780px 660px at 80% 52%,rgba(0,113,227,.10),transparent 64%),
+    radial-gradient(840px 700px at 4% 84%,rgba(100,181,246,.09),transparent 64%),
+    linear-gradient(180deg,#fbfbfd 0%,#f5f5f7 46%,#f5f5f7 100%)}
+/* Deeper glass: layered translucency + specular edge + soft layered shadow */
+.site-header,.hero-panel,.service,.steps li,.principle-list li,
+.faq-list details,.inquiry-form,.section-alt .wrap,.cta-band,.boundary-col{
+  background:rgba(255,255,255,.52);
+  -webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);
+  border:1px solid rgba(255,255,255,.72);
+  box-shadow:0 18px 44px rgba(31,68,110,.09),0 3px 10px rgba(31,68,110,.05),
+    inset 0 1px 0 rgba(255,255,255,.92),inset 0 -1px 0 rgba(0,113,227,.05)}
+.hero-panel{background:rgba(255,255,255,.46)}
+.section-alt .wrap{background:rgba(255,255,255,.40)}
+.steps li,.faq-list details{background:rgba(255,255,255,.55)}
+.inquiry-form{background:rgba(255,255,255,.62)}
+.console-list li,.bp-row{background:rgba(255,255,255,.38)}
+.site-footer{background:rgba(255,255,255,.55);
+  -webkit-backdrop-filter:blur(28px) saturate(180%);backdrop-filter:blur(28px) saturate(180%);
+  border:1px solid rgba(255,255,255,.72);
+  box-shadow:0 18px 44px rgba(31,68,110,.08),inset 0 1px 0 rgba(255,255,255,.92)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){
+  .site-header,.hero-panel,.service,.steps li,.principle-list li,
+  .faq-list details,.inquiry-form,.section-alt .wrap,.cta-band,.boundary-col,.site-footer{background:rgba(255,255,255,.94)}}
+/* Unified brand mark sizing (same globe line-mark as console) */
+.brand{font-weight:650;letter-spacing:-.02em}
+.brand-mark{width:30px;height:30px;color:var(--blue)}
+/* Calmer hierarchy: blue only for primary CTA + links */
+h1,h2{font-weight:650}
+.service h3,.steps h3,.principle-list h3{font-weight:600}
+.hero-kicker{color:#424245;font-weight:500;background:rgba(255,255,255,.5)}
+.boundary-title{color:var(--ink);font-weight:650}
+.hero-points li::before,.boundary-col li::before{border-color:rgba(0,113,227,.55)}
+.service-index{background:rgba(0,0,0,.05);color:#424245;font-weight:550;border-color:transparent}
+.steps li::before{background:rgba(255,255,255,.72);color:#0060c9;font-weight:650;
+  border:1px solid rgba(255,255,255,.85);box-shadow:inset 0 1px 0 rgba(255,255,255,.95),0 4px 12px rgba(31,68,110,.08)}
+.console-list li::before{background:rgba(255,255,255,.75);color:#0060c9;font-weight:650;
+  border:1px solid rgba(255,255,255,.9);box-shadow:inset 0 1px 0 rgba(255,255,255,.95)}
+.chip-auto{background:rgba(0,0,0,.05);color:#424245}
+.chip-you{background:rgba(0,113,227,.10);color:#0060c9}
+.step-entry{background:rgba(0,0,0,.05);color:#424245;font-weight:550}
+.plan-price{border-color:rgba(0,0,0,.16);background:rgba(255,255,255,.45);font-weight:600}
+.bp-tag{background:rgba(0,113,227,.88);box-shadow:none}
+.bp-line{background:rgba(110,160,210,.38)}
+.bp-line.w70{background:rgba(80,140,205,.48)}
+.btn-primary{box-shadow:0 8px 20px rgba(0,113,227,.24),inset 0 1px 0 rgba(255,255,255,.35)}
+.footer-nav a:hover{color:var(--ink)}
+/* Whitespace discipline (restore generous section rhythm) */
+.section{padding:96px 0}
+.hero-inner{padding:84px 24px 96px}
+@media(max-width:920px){.section{padding:72px 0}.hero-inner{padding:60px 24px 72px}}
+@media(max-width:560px){
+  .section{padding:60px 0}
+  .site-header,.hero-panel,.service,.steps li,.principle-list li,
+  .faq-list details,.inquiry-form,.section-alt .wrap,.site-footer{
+    -webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%)}}
