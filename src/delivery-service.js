@@ -1103,7 +1103,7 @@ function reviewPrompt(project, evidence, copy, pages, forbidden) {
     "TASK: REVIEW",
     "You are the independent reviewer for a generated customer website. Check the rendered text against the customer evidence ONLY.",
     "Report a finding for every customer fact, number, price, certification, customer/case claim or location that is not supported by the evidence, and for any forbidden content.",
-    "Do NOT report: navigation/form labels, inquiry invitations, or sections marked Pending (missing material shown as Pending is correct).",
+    "Do NOT report: navigation/form labels, inquiry invitations, sections marked Pending (missing material shown as Pending is correct), or platform chrome text: the inquiry privacy note and consent label (\"We use the details you submit only to respond to your inquiry\" / \"I agree that my details may be used to respond to my inquiry\" and Chinese equivalents) are SiteAtlas platform policy shown on every site, not customer facts.",
     ...(forbidden.length ? [`Forbidden content: ${forbidden.join("; ")}`] : []),
     "Evidence:",
     JSON.stringify(evidence.map(({ id, source, text }) => ({ id, source, text })), null, 2),
