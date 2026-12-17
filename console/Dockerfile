@@ -14,6 +14,8 @@ WORKDIR /app
 COPY console ./console
 # Delivery core (src/delivery-service.js + its src/ dependencies, no npm deps).
 COPY src ./src/
+# Reviewed component library catalog (delivery-service binds only these).
+COPY library ./library/
 
 RUN mkdir -p /data && chown -R node:node /data /app
 USER node
