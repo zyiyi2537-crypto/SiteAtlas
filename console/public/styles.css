@@ -1115,3 +1115,61 @@ body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
     inset 0 1px 0 rgba(255,255,255,.9),inset 0 -1px 0 rgba(0,113,227,.05)}
 .auth-panel input{background:rgba(255,255,255,.68);border-color:rgba(255,255,255,.8)}
 .auth-panel label{font-weight:550}
+
+/* ===== Apple restraint pass (gpt-6.3-astra review 8.0 -> subtraction) ===== */
+/* Ambient wash cut ~65%: neutral gray first, blue only a whisper top-right */
+body::before{background:
+  radial-gradient(900px 620px at 88% -10%,rgba(0,113,227,.05),transparent 58%),
+  radial-gradient(760px 560px at -6% 108%,rgba(100,181,246,.035),transparent 60%)}
+/* Glass only on key layers; ordinary cards light and quiet */
+.card,.lead-card,.empty,.geo-empty{background:rgba(255,255,255,.62);
+  -webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);
+  border:1px solid rgba(255,255,255,.66);
+  box-shadow:0 8px 28px rgba(0,0,0,.05),inset 0 1px 0 rgba(255,255,255,.85)}
+.stat-card,.project-card{background:rgba(255,255,255,.68);border:1px solid rgba(0,0,0,.035);
+  border-radius:18px;box-shadow:0 2px 8px rgba(0,0,0,.035);
+  -webkit-backdrop-filter:blur(18px) saturate(130%);backdrop-filter:blur(18px) saturate(130%)}
+.sidebar,.topbar{background:rgba(251,251,253,.66);
+  -webkit-backdrop-filter:blur(28px) saturate(160%);backdrop-filter:blur(28px) saturate(160%)}
+/* Buttons: flat Apple pill, no glow, no inner highlight */
+.btn-primary{background:#0071e3;border:0;box-shadow:none;font-weight:500;padding:11px 22px}
+.btn-primary:hover{background:#0077ed;box-shadow:none}
+.btn{box-shadow:none}
+/* Sidebar selected state lighter, blue text like macOS */
+.nav-item.active{background:rgba(0,113,227,.07);color:#0071e3;font-weight:550;border-radius:10px}
+.nav-item{border-radius:10px;padding-block:9px}
+/* Type restraint */
+.page-head h1{font-size:32px;font-weight:650;letter-spacing:-.022em}
+.kpi-num{font-size:34px;font-weight:600;letter-spacing:-.02em}
+h2{font-weight:600;letter-spacing:-.015em}
+.eyebrow{display:none}
+.auth-panel form{box-shadow:0 12px 36px rgba(0,0,0,.07),inset 0 1px 0 rgba(255,255,255,.85)}
+.auth-panel input{background:rgba(255,255,255,.55);border:1px solid rgba(0,0,0,.14);border-radius:12px}
+[hidden]{display:none!important}
+.nav{gap:2px}
+.nav-item{padding:8px 12px;font-size:15px}
+.sidebar .nav-label,.nav-section{margin:18px 12px 6px}
+/* De-card inner rows: hairlines, not nested cards */
+.bp-row,.plan-row,.service-row{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:14px 2px}
+.bp-row+.bp-row,.plan-row+.plan-row{border-top:1px solid rgba(0,0,0,.06)!important}
+.card{background:rgba(255,255,255,.78)}
+.checklist li{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:13px 2px}
+.checklist li+li{border-top:1px solid rgba(0,0,0,.06)}
+.card{box-shadow:0 4px 20px rgba(0,0,0,.035),inset 0 1px 0 rgba(255,255,255,.85)}
+.sidebar{box-shadow:none}
+.chip{background:none;color:#6e6e73;padding:0}
+.chip-ok{color:#0071e3;background:none}
+.card h2{font-size:22px}
+.checklist{font-size:14px;line-height:1.55}
+.auth-panel .btn-ghost,.auth-switch button{background:none;border:0;color:#0071e3;box-shadow:none}
+body{font-size:15px}
+.muted{color:#6e6e73}
+.small{font-size:13px}
+.card{box-shadow:0 2px 6px rgba(0,0,0,.018),0 8px 24px rgba(0,0,0,.03)}
+.auth-panel form{box-shadow:0 8px 32px rgba(0,0,0,.05)}
+.empty,.geo-empty{padding-block:40px}
+.empty .checklist{max-width:460px;margin:28px auto;text-align:left;font-size:15px}
+.empty .checklist strong{color:#1d1d1f;font-weight:600}
+.empty h2{font-size:24px}
+.order-card{background:transparent!important;box-shadow:none!important;border:0!important;border-top:1px solid rgba(0,0,0,.08)!important;border-radius:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.empty{max-width:760px;margin-inline:auto;padding:40px 48px}

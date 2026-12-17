@@ -583,3 +583,45 @@ h1,h2{font-weight:650}
   .site-header,.hero-panel,.service,.steps li,.principle-list li,
   .faq-list details,.inquiry-form,.section-alt .wrap,.site-footer{
     -webkit-backdrop-filter:blur(18px) saturate(170%);backdrop-filter:blur(18px) saturate(170%)}}
+
+/* ===== Apple restraint pass (gpt-6.3-astra review 8.0 -> subtraction) ===== */
+body::before{background:
+  radial-gradient(980px 680px at 88% -8%,rgba(0,113,227,.055),transparent 58%),
+  radial-gradient(820px 620px at -8% 30%,rgba(100,181,246,.04),transparent 60%),
+  linear-gradient(180deg,#fbfbfd 0%,#f5f5f7 46%,#f5f5f7 100%)}
+.site-header,.hero-panel,.service,.steps li,.principle-list li,
+.faq-list details,.inquiry-form,.section-alt .wrap,.cta-band,.boundary-col,.site-footer{
+  background:rgba(255,255,255,.64);
+  -webkit-backdrop-filter:blur(24px) saturate(140%);backdrop-filter:blur(24px) saturate(140%);
+  border:1px solid rgba(255,255,255,.66);
+  box-shadow:0 8px 28px rgba(0,0,0,.05),inset 0 1px 0 rgba(255,255,255,.85)}
+.hero-panel{background:rgba(255,255,255,.55)}
+.section-alt .wrap{background:rgba(255,255,255,.5)}
+.btn-primary{background:#0071e3;border:0;box-shadow:none;font-weight:500}
+.btn-primary:hover{background:#0077ed;box-shadow:none}
+h1{font-weight:600;letter-spacing:-.025em}
+h2{font-weight:600;letter-spacing:-.02em}
+.hero-kicker{background:rgba(0,0,0,.045);border-color:transparent}
+/* De-card inner rows + calmer hero CTAs */
+.console-list li{background:transparent!important;border:0!important;border-radius:0!important;box-shadow:none!important;padding:13px 2px}
+.console-list li+li{border-top:1px solid rgba(0,0,0,.06)}
+.boundary-col{background:transparent!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;padding:8px 4px}
+.hero-actions .btn-ghost{background:transparent;border:0;box-shadow:none;color:#0071e3;font-weight:400}
+.panel-foot .btn-primary{background:transparent;color:#0071e3;font-weight:500;padding:8px 4px}
+.hero-lede{font-size:18px;line-height:1.55;max-width:460px}
+.site-header .btn-small{padding:8px 18px;font-size:14px}
+.hero-inner{padding-block:104px 112px}
+.hero h1{font-size:clamp(44px,4.5vw,64px);line-height:1.12;letter-spacing:-.035em;font-weight:600}
+.chip{background:none!important;color:#6e6e73;font-size:13px;padding:0}
+.chip-you{color:#0071e3}
+.console-step::before{color:#86868b!important}
+.service,.steps li,.faq-list details{background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.025);backdrop-filter:none;-webkit-backdrop-filter:none}
+.site-header{box-shadow:0 2px 12px rgba(0,0,0,.025)}
+.boundary{margin-top:44px;gap:40px}
+.boundary-section{padding-block:72px 8px}
+.boundary{grid-template-columns:1fr 1fr;max-width:880px}
+.hero-inner{align-items:center}
+.hero-kicker{background:none;padding:0;color:#6e6e73;font-size:14px}
+.hero h1{font-weight:600;line-height:1.14}
+.site-header,.hero-panel{box-shadow:0 2px 12px rgba(0,0,0,.025)}
+.service,.steps li,.faq-list details,.inquiry-form,.cta-band{box-shadow:0 2px 8px rgba(0,0,0,.025)}

@@ -292,7 +292,7 @@ function orderCard(order) {
   const gate = order.activationGate || {};
 
   return `
-    <section class="card glass">
+    <section class="card glass order-card">
       <div class="row row-between">
         <div>
           <div class="eyebrow">服务摘要</div>
@@ -433,17 +433,16 @@ function renderDashboard() {
   const inner = `
     <div class="page-head">
       <div>
-        <div class="eyebrow">SITEATLAS 控制台</div>
         <h1>欢迎，${esc(organizationName)}</h1>
         <p class="muted">从企业材料到网站上线，在这里管理网站建设、发布与托管。</p>
       </div>
-      <button class="btn btn-primary" id="toggle-create" type="button"
+      <button class="btn btn-primary" id="toggle-create" type="button"${projects.length || state.showCreate ? "" : " hidden"}
         aria-controls="create-card" aria-expanded="${esc(Boolean(state.showCreate))}">
         ${state.showCreate ? "收起创建表单" : "新建网站"}
       </button>
     </div>
 
-    <section class="stat-grid" aria-label="项目概况">
+    ${projects.length ? `<section class="stat-grid" aria-label="项目概况">
       ${[
         ["网站项目数", projects.length, "所有网站项目"],
         ["已上线托管", publishedCount, "已发布的网站"],
@@ -456,7 +455,7 @@ function renderDashboard() {
           <div class="muted small">${esc(hint)}</div>
         </div>
       `).join("")}
-    </section>
+    </section>` : ""}
 
     <section class="card" id="create-card"${state.showCreate ? "" : " hidden"}>
       <div class="eyebrow">创建网站</div>
