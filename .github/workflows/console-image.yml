@@ -9,6 +9,11 @@ on:
     paths:
       - console/**
       - src/code-generator.js
+      - src/delivery-service.js
+      - src/evidence.js
+      - src/component-library.js
+      - src/component-planner.js
+      - library/**
       - src/core.js
       - .github/workflows/console-image.yml
 
