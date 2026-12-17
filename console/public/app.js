@@ -1,15 +1,11 @@
-// SiteAtlas console SPA — customer self-serve, founder does not execute.
-// Flow: 登录/注册 → 项目 → 材料中心 → 生成 → 预览确认 → 发布托管 → 询盘 → GEO
 "use strict";
 
-const app = document.getElementById("app");
-const topbarActions = document.getElementById("topbar-actions");
 const state = {
   me: null,
   projects: [],
   order: null,
   project: null,
-  tab: "materials",
+  tab: "dashboard",
   job: null,
   jobTimer: null,
   leads: [],
@@ -18,612 +14,1601 @@ const state = {
   previewPage: "home",
   previewDevice: "desktop",
   authMode: "login",
+  showCreate: false,
+  sidebarOpen: false
 };
 
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let csrfToken = "";
+
 const STATUS_LABEL = {
-  draft: "草稿", generating: "生成中", ready: "待确认", confirmed: "已确认",
-  rejected: "已退回修改", published: "已上线托管",
+  draft: "待完善",
+  generating: "生成中",
+  ready: "待审核",
+  confirmed: "已确认",
+  rejected: "需修改",
+  published: "已发布"
 };
-const JOB_LABEL = { queued: "排队中", planning: "规划结构", generating: "生成页面", qa: "质量门禁", ready: "生成完成", failed: "生成失败" };
-const JOB_PROGRESS = { queued: 10, planning: 30, generating: 60, qa: 85, ready: 100, failed: 100 };
 
-function toast(message, isError = false) {
-  const el = document.getElementById("toast");
-  el.textContent = message;
-  el.className = `toast${isError ? " error" : ""}`;
-  el.hidden = false;
-  clearTimeout(toast.timer);
-  toast.timer = setTimeout(() => { el.hidden = true; }, 4200);
+const JOB_LABEL = { queued:"排队中", planning:"规划结构", generating:"生成页面", qa:"质量门禁", ready:"生成完成", failed:"生成失败" };
+
+const JOB_PROGRESS = { queued:10, planning:30, generating:60, qa:85, ready:100, failed:100 };
+
+function esc(value) {
+  return String(value ?? "").replace(/[&<>"']/g, char => ({
+    "&": "&amp;",
+    "<": "&lt;",
+    ">": "&gt;",
+    '"': "&quot;",
+    "'": "&#39;"
+  })[char]);
 }
 
-async function api(path, options = {}) {
-  const headers = { ...(options.headers || {}) };
-  let body = options.body;
-  if (body !== undefined && typeof body !== "string") {
-    headers["content-type"] = "application/json";
-    body = JSON.stringify(body);
+function toast(msg, isError = false) {
+  let node = document.querySelector(".toast");
+  if (!node) {
+    node = document.createElement("div");
+    node.className = "toast";
+    node.setAttribute("role", "status");
+    document.body.appendChild(node);
   }
-  if (state.me?.csrfToken && options.method && options.method !== "GET") {
-    headers["x-csrf-token"] = state.me.csrfToken;
+
+  node.textContent = String(msg ?? "");
+  node.classList.toggle("chip-bad", Boolean(isError));
+  node.classList.toggle("chip-ok", !isError);
+  node.hidden = false;
+
+  clearTimeout(node._toastTimer);
+  node._toastTimer = setTimeout(() => {
+    node.hidden = true;
+  }, 3200);
+}
+
+async function api(path, opts = {}) {
+  const headers = new Headers(opts.headers || {});
+  if (csrfToken) headers.set("x-csrf-token", csrfToken);
+
+  const hasBody = opts.body !== undefined && opts.body !== null;
+  if (hasBody && !(opts.body instanceof FormData) && !headers.has("content-type")) {
+    headers.set("content-type", "application/json");
   }
-  const response = await fetch(path, { ...options, headers, body, credentials: "same-origin" });
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.error || `请求失败（${response.status}）`);
+
+  const response = await fetch(path, {
+    ...opts,
+    headers,
+    credentials: "same-origin"
+  });
+
+  const text = await response.text();
+  let data = {};
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = { error: text };
+    }
+  }
+
+  if (!response.ok) {
+    throw new Error(data.error || `请求失败（${response.status}）`);
+  }
   return data;
 }
 
-const post = (path, body = {}) => api(path, { method: "POST", body });
-
-// ---------------------------------------------------------------- auth view
-
-function renderTopbar() {
-  if (!state.me) { topbarActions.innerHTML = ""; return; }
-  topbarActions.innerHTML = `<span>${esc(state.me.organization?.name || "")} · ${esc(state.me.user.email)}</span>
-    <button class="btn btn-ghost btn-small" id="logout-btn" type="button">退出登录</button>`;
-  document.getElementById("logout-btn").addEventListener("click", async () => {
-    try { await post("/api/auth/logout"); } catch { /* session already gone */ }
-    state.me = null; state.project = null;
-    render();
+function post(path, body = {}) {
+  return api(path, {
+    method: "POST",
+    body: JSON.stringify(body)
   });
 }
 
-function renderAuth() {
-  const registering = state.authMode === "register";
-  app.innerHTML = `<div class="auth-wrap">
-    <div class="card glass">
-      <span class="eyebrow">全自动托管</span>
-      <h1>${registering ? "注册并开通服务" : "登录控制台"}</h1>
-      <p class="muted">下单、提交材料、生成官网、预览确认、一键发布与托管，全部自助完成，无需等待人工执行。</p>
-      <form id="auth-form">
-        ${registering ? `<label>公司名称<input name="companyName" required maxlength="200" autocomplete="organization" placeholder="与营业执照一致"></label>` : ""}
-        <label>邮箱<input name="email" type="email" required maxlength="200" autocomplete="email"></label>
-        <label>密码<input name="password" type="password" required minlength="8" autocomplete="${registering ? "new-password" : "current-password"}" placeholder="至少 8 位"></label>
-        <button class="btn" type="submit" style="width:100%">${registering ? "注册并开通" : "登录"}</button>
-      </form>
-      <p class="small muted" style="margin-top:16px">${registering
-        ? `已有账号？<a href="#" id="auth-switch">直接登录</a>`
-        : `还没有账号？<a href="#" id="auth-switch">注册开通</a>`}</p>
-      <p class="small muted">当前先跑通全自动流程：注册后即可自助建站、发布与托管。</p>
-    </div>
-  </div>`;
-  document.getElementById("auth-switch").addEventListener("click", (event) => {
-    event.preventDefault();
-    state.authMode = registering ? "login" : "register";
-    renderAuth();
-  });
-  document.getElementById("auth-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = new FormData(event.target);
-    const payload = Object.fromEntries(form.entries());
-    try {
-      state.me = await post(registering ? "/api/auth/register" : "/api/auth/login", payload);
-      toast(registering ? "开通成功，欢迎使用 SiteAtlas" : "登录成功");
-      await loadProjects();
-      render();
-    } catch (error) { toast(error.message, true); }
-  });
-}
-
-// ---------------------------------------------------------------- dashboard
-
-async function loadProjects() {
-  const data = await api("/api/projects");
-  state.projects = data.projects;
-  state.order = data.order;
-}
-
-function orderCard(order) {
-  if (!order) return "";
-  const items = order.package.items.map((item) =>
-    `<li>${item.included ? "✓" : "○"} ${esc(item.label)}${item.status ? ` <span class="chip chip-warn">${esc(item.status)}</span>` : ""}</li>`).join("");
-  return `<section class="card glass">
-    <div class="row-between"><h2 style="margin:0">${esc(order.package.name)}</h2>
-    <span class="chip">价格：${esc(order.priceStatus)}</span></div>
-    <ul class="gap-list" style="list-style:none;padding:0;margin-top:14px">${items}</ul>
-    <p class="small muted" style="margin-top:12px">${esc(order.activationGate.label)}（状态：${esc(order.activationGate.status)}）</p>
-  </section>`;
-}
-
-function stepsHtml(project) {
-  const steps = [
-    ["提交材料", project.completeness.percent > 0],
-    ["自动生成", Boolean(project.generatedAt)],
-    ["预览确认", project.review.state === "confirmed"],
-    ["发布托管", Boolean(project.publish)],
+function shellHtml(active, crumb, inner) {
+  const projectTabs = [
+    ["materials", "材料中心"],
+    ["generate", "生成与预览"],
+    ["publish", "发布与托管"],
+    ["leads", "询盘"],
+    ["geo", "GEO"]
   ];
-  return `<div class="steps">${steps.map(([label, done]) =>
-    `<span class="step${done ? " done" : ""}">${done ? "✓ " : ""}${label}</span>`).join("")}</div>`;
-}
+  const projectName = state.project?.name || "选择项目";
+  const navItem = (key, label, href = "#") =>
+    `<a class="nav-item${active === key ? " active" : ""}" href="${esc(href)}" data-nav="${esc(key)}">${esc(label)}</a>`;
 
-function renderDashboard() {
-  const cards = state.projects.map((project) => `<article class="card glass" style="margin:0">
-      <div class="row-between"><h2 style="margin:0">${esc(project.name)}</h2>
-      <span class="chip${project.status === "published" ? "" : " chip-warn"}">${esc(STATUS_LABEL[project.status] || project.status)}</span></div>
-      <p class="muted small" style="margin-top:8px">站点地址：/sites/${esc(project.slug)}/ · 语言：${project.language === "en" ? "English" : "中文"} · 材料完整度 ${project.completeness.percent}%</p>
-      ${stepsHtml(project)}
-      <div class="row" style="margin-top:16px">
-        <button class="btn btn-small" data-open-project="${esc(project.id)}" type="button">进入项目</button>
-        ${project.publish ? `<a class="btn btn-ghost btn-small" href="${esc(project.siteUrl)}" target="_blank" rel="noopener">打开已上线站点</a>` : ""}
+  return `<div class="layout">
+    <aside class="sidebar${state.sidebarOpen ? " is-open" : ""}">
+      <a class="brand" href="#" data-nav="dashboard">
+        <span class="brand-mark">S</span>
+        <span><strong>SiteAtlas</strong><small>全自动托管</small></span>
+      </a>
+      <nav class="nav" aria-label="主导航">
+        ${navItem("dashboard", "总览")}
+        <div class="nav-section-title">项目页签</div>
+        <div class="nav-project-name">${esc(projectName)}</div>
+        ${projectTabs.map(([key, label]) =>
+          `<a class="nav-item${active === key ? " active" : ""}" href="#" data-nav="${esc(key)}">${esc(label)}</a>`
+        ).join("")}
+      </nav>
+      <div class="sidebar-foot">
+        <div class="package-name">${esc(state.order?.package?.name || "网站托管服务")}</div>
+        <div class="small muted">${esc(state.me?.user?.email || "")}</div>
+        <button class="btn btn-ghost btn-small" id="logout-btn" type="button">退出登录</button>
       </div>
-    </article>`).join("");
-  app.innerHTML = `
-    <span class="eyebrow">客户自助 · 全自动托管</span>
-    <h1>${esc(state.me.organization?.name || "我的项目")}</h1>
-    <p class="muted">从材料到上线全部自动完成：您只需提交材料、预览确认、点击发布。</p>
-    ${orderCard(state.order)}
-    <section class="card glass">
-      <h2>新建网站项目</h2>
-      <form id="create-project-form">
-        <div class="form-grid">
-          <label>项目名称<input name="name" required maxlength="120" placeholder="例如：公司官网"></label>
-          <label>站点地址（小写字母/数字/连字符）<input name="slug" required maxlength="63" pattern="[a-z0-9][a-z0-9-]*" placeholder="例如：my-company"></label>
-          <label>站点语言<select name="language"><option value="zh">中文</option><option value="en">English</option></select></label>
-          <label>风格<select name="style"><option>现代简约</option><option>专业稳重</option><option>清新自然</option><option>紧凑信息型</option></select></label>
-          <label>主色<input name="primary" type="color" value="#14532d"></label>
-          <label>背景色<input name="surface" type="color" value="#faf5eb"></label>
-          <label>文字色<input name="text" type="color" value="#1c2a21"></label>
+    </aside>
+    <div class="scrim${state.sidebarOpen ? " is-visible" : ""}" data-close-sidebar></div>
+    <div class="main-wrap">
+      <header class="topbar">
+        <button class="menu-btn" id="menu-btn" type="button" aria-label="打开导航">☰</button>
+        <div class="crumb">${esc(crumb || "SiteAtlas")}</div>
+        <div class="account">
+          <span class="account-org">${esc(state.me?.organization?.name || "")}</span>
+          <span class="account-avatar">${esc((state.me?.user?.email || "S").slice(0, 1).toUpperCase())}</span>
         </div>
-        <button class="btn" type="submit">创建项目</button>
-        <span class="small muted">发布后地址为 /sites/&lt;站点地址&gt;/</span>
-      </form>
-    </section>
-    <h2 style="margin:8px 0 16px">我的项目</h2>
-    ${state.projects.length ? `<div class="grid">${cards}</div>` : `<div class="card glass empty">暂无项目，先在上方创建第一个网站项目。</div>`}`;
-  document.getElementById("create-project-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const form = Object.fromEntries(new FormData(event.target).entries());
-    try {
-      const { project } = await post("/api/projects", {
-        name: form.name, slug: form.slug, language: form.language, style: form.style,
-        colors: { primary: form.primary, surface: form.surface, text: form.text },
-      });
-      await loadProjects();
-      await openProject(project.id);
-      toast("项目已创建，请在材料中心补充资料");
-    } catch (error) { toast(error.message, true); }
-  });
-  app.querySelectorAll("[data-open-project]").forEach((button) => {
-    button.addEventListener("click", () => openProject(button.dataset.openProject));
-  });
-}
-
-// ---------------------------------------------------------------- project workspace
-
-async function openProject(projectId) {
-  const { project } = await api(`/api/projects/${projectId}`);
-  state.project = project;
-  state.tab = "materials";
-  state.job = null;
-  state.health = null;
-  state.geo = null;
-  render();
-}
-
-async function refreshProject() {
-  const { project } = await api(`/api/projects/${state.project.id}`);
-  state.project = project;
-}
-
-function renderProject() {
-  const project = state.project;
-  const tabs = [
-    ["materials", "材料中心"], ["generate", "生成与预览"], ["publish", "发布与托管"],
-    ["leads", "询盘收件箱"], ["geo", "GEO 报告"],
-  ];
-  app.innerHTML = `
-    <button class="btn btn-ghost btn-small" id="back-btn" type="button">← 返回项目列表</button>
-    <div class="row-between" style="margin-top:16px">
-      <h1 style="margin:0">${esc(project.name)}</h1>
-      <span class="chip${project.status === "published" ? "" : " chip-warn"}">${esc(STATUS_LABEL[project.status] || project.status)}</span>
+      </header>
+      <main class="main">${inner || ""}</main>
     </div>
-    <p class="muted">站点地址：/sites/${esc(project.slug)}/ · 材料完整度 ${project.completeness.percent}%</p>
-    ${stepsHtml(project)}
-    <nav class="tabs" role="tablist">${tabs.map(([key, label]) =>
-      `<button class="tab" role="tab" aria-selected="${state.tab === key}" data-tab="${key}" type="button">${label}</button>`).join("")}</nav>
-    <div id="tab-body"></div>`;
-  document.getElementById("back-btn").addEventListener("click", async () => {
-    stopJobPolling();
-    state.project = null;
-    await loadProjects();
+  </div>`;
+}
+
+function bindShell() {
+  document.querySelector("#logout-btn")?.addEventListener("click", async () => {
+    try {
+      await post("/api/auth/logout", {});
+      state.me = null;
+      state.projects = [];
+      state.project = null;
+      csrfToken = "";
+      render();
+    } catch (error) {
+      toast(error.message, true);
+    }
+  });
+
+  document.querySelector("#menu-btn")?.addEventListener("click", () => {
+    state.sidebarOpen = !state.sidebarOpen;
     render();
   });
-  app.querySelectorAll("[data-tab]").forEach((button) => {
-    button.addEventListener("click", () => { state.tab = button.dataset.tab; renderProject(); });
+
+  document.querySelector("[data-close-sidebar]")?.addEventListener("click", () => {
+    state.sidebarOpen = false;
+    render();
   });
-  const body = document.getElementById("tab-body");
-  ({ materials: renderMaterials, generate: renderGenerate, publish: renderPublish, leads: renderLeads, geo: renderGeo }[state.tab])(body);
-}
 
-function gapsHtml(project) {
-  const { gaps, percent } = project.completeness;
-  return `<div class="card glass">
-    <div class="row-between"><h2 style="margin:0">材料完整度 ${percent}%</h2>
-    ${gaps.length ? `<span class="chip chip-warn">${gaps.length} 项待补充</span>` : `<span class="chip">材料齐全</span>`}</div>
-    <div class="progress"><div style="width:${percent}%"></div></div>
-    ${gaps.length
-      ? `<p class="small muted">缺项会在生成页面中以 Pending 明确呈现，系统不会编造价格、认证、案例或图片。补齐后重新生成即可自动更新。</p>
-         <ul class="gap-list">${gaps.map((gap) => `<li>${esc(gap.label)}${gap.severity === "required" ? ` <span class="chip chip-bad">必填</span>` : ""}</li>`).join("")}</ul>`
-      : `<p class="muted">材料已齐全，可以生成站点。</p>`}
-  </div>`;
-}
+  document.querySelectorAll("[data-nav]").forEach(link => {
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      const destination = link.dataset.nav;
+      state.sidebarOpen = false;
 
-function productEditor(product, index, assets) {
-  const specs = (product.specs || []).map((s) => `${s.label}：${s.value}`).join("\n");
-  const options = [`<option value="">不关联图片（显示待补充占位）</option>`]
-    .concat(assets.map((a) => `<option value="${esc(a.id)}"${product.assetId === a.id ? " selected" : ""}>${esc(a.originalName || a.fileName)}</option>`)).join("");
-  return `<div class="product-editor" data-product="${index}">
-    <div class="row-between"><strong>产品 ${index + 1}</strong>
-    <button class="btn btn-ghost btn-small" data-remove-product="${index}" type="button">删除</button></div>
-    <div class="form-grid" style="margin-top:12px">
-      <label>产品名称<input data-field="name" value="${esc(product.name)}" maxlength="200"></label>
-      <label>关联图片<select data-field="assetId">${options}</select></label>
-      <label>图片说明（alt）<input data-field="imageAlt" value="${esc(product.imageAlt)}" maxlength="200"></label>
-    </div>
-    <label>产品介绍<textarea data-field="description" rows="3" maxlength="2000">${esc(product.description)}</textarea></label>
-    <label>规格参数（每行一条，格式：标签：值）<textarea data-field="specs" rows="3" placeholder="例如：材质：不锈钢">${esc(specs)}</textarea></label>
-  </div>`;
-}
+      if (destination === "dashboard") {
+        state.tab = "dashboard";
+        render();
+        return;
+      }
 
-function renderMaterials(body) {
-  const project = state.project;
-  const m = project.materials;
-  body.innerHTML = `${gapsHtml(project)}
-  <form id="materials-form" class="card glass">
-    <h2>公司信息</h2>
-    <div class="form-grid">
-      <label>公司名称<input name="companyName" value="${esc(m.company.name)}" maxlength="200"></label>
-      <label>联系邮箱<input name="contactEmail" type="email" value="${esc(m.company.contactEmail)}" maxlength="200"></label>
-      <label>联系电话<input name="phone" value="${esc(m.company.phone)}" maxlength="60"></label>
-      <label>公司地址<input name="address" value="${esc(m.company.address)}" maxlength="300"></label>
-      <label>品牌标识文字（Logo 文字）<input name="logoText" value="${esc(m.brand.logoText)}" maxlength="80"></label>
-      <label>品牌主色（留空则用项目主色）<input name="primaryColor" type="color" value="${esc(m.brand.primaryColor || project.colors.primary)}"></label>
-    </div>
-    <label>公司简介<textarea name="intro" rows="4" maxlength="4000" placeholder="300–500 字；只写真实信息，系统不会替您编造">${esc(m.company.intro)}</textarea></label>
-    <label>目标客户<textarea name="audience" rows="2" maxlength="1000">${esc(m.audience)}</textarea></label>
-    <label>卖点（每行一条，建议 3–5 条）<textarea name="sellingPoints" rows="3">${esc(m.sellingPoints.join("\n"))}</textarea></label>
-    <label>禁止出现的内容（每行一条；如无禁忌请填「无」）<textarea name="forbiddenContent" rows="2">${esc(m.forbiddenContent)}</textarea></label>
-    <h3>产品 / 服务（最多 12 项）</h3>
-    <div id="products-editor">${m.products.map((p, i) => productEditor(p, i, project.assets)).join("")}</div>
-    <button class="btn btn-ghost btn-small" id="add-product" type="button">＋ 添加产品</button>
-    <div class="row" style="margin-top:20px">
-      <button class="btn" type="submit">保存材料</button>
-      <button class="btn btn-ghost" id="save-and-generate" type="button">保存并自动生成</button>
-    </div>
-  </form>
-  <section class="card glass">
-    <h2>图片素材</h2>
-    <p class="muted small">支持 PNG / JPG / WebP，单张不超过 2MB，最多 20 张。没有图片时页面会显示设计的待补充占位，不会使用假图。</p>
-    ${project.assets.length ? `<div class="asset-grid">${project.assets.map((a) => `<figure>
-      <img src="/console/preview/${esc(project.id)}/assets/${esc(a.fileName)}" alt="${esc(a.alt || a.originalName)}">
-      <figcaption class="small muted">${esc(a.originalName || a.fileName)}</figcaption>
-      <button class="btn btn-ghost btn-small" data-delete-asset="${esc(a.id)}" type="button">删除</button>
-    </figure>`).join("")}</div>` : `<p class="muted">暂无图片。</p>`}
-    <div class="row" style="margin-top:16px">
-      <input type="file" id="asset-file" accept="image/png,image/jpeg,image/webp" style="max-width:22rem">
-      <button class="btn btn-small" id="upload-asset" type="button">上传图片</button>
-    </div>
-  </section>`;
+      if (!state.project) {
+        toast("请先选择一个项目");
+        return;
+      }
 
-  const collectProducts = () => [...body.querySelectorAll("[data-product]")].map((el) => {
-    const get = (field) => el.querySelector(`[data-field="${field}"]`).value.trim();
-    return {
-      name: get("name"), description: get("description"), imageAlt: get("imageAlt"), assetId: get("assetId"),
-      specs: get("specs").split("\n").map((line) => {
-        const sep = line.search(/[:：]/);
-        return sep > 0 ? { label: line.slice(0, sep).trim(), value: line.slice(sep + 1).trim() } : null;
-      }).filter(Boolean),
-    };
-  }).filter((p) => p.name || p.description);
-
-  const save = async () => {
-    const form = Object.fromEntries(new FormData(document.getElementById("materials-form")).entries());
-    const materials = {
-      company: { name: form.companyName, intro: form.intro, contactEmail: form.contactEmail, phone: form.phone, address: form.address },
-      brand: { logoText: form.logoText, primaryColor: form.primaryColor },
-      products: collectProducts(),
-      audience: form.audience,
-      sellingPoints: form.sellingPoints.split("\n").map((s) => s.trim()).filter(Boolean),
-      forbiddenContent: form.forbiddenContent,
-    };
-    const data = await api(`/api/projects/${project.id}/materials`, { method: "PUT", body: materials });
-    state.project = data.project;
-  };
-
-  document.getElementById("materials-form").addEventListener("submit", async (event) => {
-    event.preventDefault();
-    try { await save(); toast("材料已保存"); renderProject(); } catch (error) { toast(error.message, true); }
-  });
-  document.getElementById("save-and-generate").addEventListener("click", async () => {
-    try {
-      await save();
-      state.tab = "generate";
-      renderProject();
-      await startGenerate();
-    } catch (error) { toast(error.message, true); }
-  });
-  document.getElementById("add-product").addEventListener("click", () => {
-    const editor = document.getElementById("products-editor");
-    if (editor.children.length >= 12) return toast("产品最多 12 项", true);
-    const wrapper = document.createElement("div");
-    wrapper.innerHTML = productEditor({ name: "", description: "", specs: [], imageAlt: "", assetId: "" }, editor.children.length, project.assets);
-    editor.appendChild(wrapper.firstElementChild);
-    bindProductRemoval(body);
-  });
-  bindProductRemoval(body);
-  document.getElementById("upload-asset").addEventListener("click", async () => {
-    const input = document.getElementById("asset-file");
-    const file = input.files?.[0];
-    if (!file) return toast("请先选择图片", true);
-    if (file.size > 2 * 1024 * 1024) return toast("图片不能超过 2MB", true);
-    try {
-      const dataBase64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1]);
-        reader.onerror = reject;
-        reader.readAsDataURL(file);
-      });
-      await post(`/api/projects/${project.id}/assets`, { fileName: file.name, contentType: file.type, dataBase64, alt: file.name.replace(/\.[^.]+$/, "") });
-      await refreshProject();
-      toast("图片已上传");
-      renderProject();
-    } catch (error) { toast(error.message, true); }
-  });
-  body.querySelectorAll("[data-delete-asset]").forEach((button) => {
-    button.addEventListener("click", async () => {
-      try {
-        await api(`/api/projects/${project.id}/assets/${button.dataset.deleteAsset}`, { method: "DELETE" });
-        await refreshProject();
-        renderProject();
-      } catch (error) { toast(error.message, true); }
+      state.tab = destination;
+      render();
     });
   });
 }
 
-function bindProductRemoval(body) {
-  body.querySelectorAll("[data-remove-product]").forEach((button) => {
-    button.onclick = () => button.closest("[data-product]").remove();
+function renderAuth() {
+  const isRegister = state.authMode === "register";
+
+  document.getElementById("app").innerHTML = `<div class="auth-split">
+    <section class="auth-visual">
+      <a class="brand" href="#"><span class="brand-mark">S</span><span><strong>SiteAtlas</strong><small>全自动托管</small></span></a>
+      <div class="auth-hero">
+        <div class="eyebrow">面向全球业务的官方网站</div>
+        <h1>让好产品，<br>被世界看见。</h1>
+        <p class="hero-note">从真实业务材料出发，快速构建、审核并托管您的多语言网站。</p>
+        <div class="auth-flow">
+          <div class="step"><span>01</span><strong>提交企业材料</strong><small>整理品牌与产品信息</small></div>
+          <div class="step"><span>02</span><strong>生成网站初稿</strong><small>预览并确认网站内容</small></div>
+          <div class="step"><span>03</span><strong>发布并持续运营</strong><small>集中管理网站与询盘</small></div>
+        </div>
+        <p class="small muted">内容以您提供的真实材料为依据，不编造企业信息。</p>
+      </div>
+    </section>
+    <section class="auth-panel">
+      <div class="auth-panel-inner">
+        <div class="eyebrow">${isRegister ? "开始使用" : "欢迎回来"}</div>
+        <h1>${isRegister ? "创建您的账户" : "登录 SiteAtlas"}</h1>
+        <p class="muted">${isRegister ? "创建账户，开始搭建企业官网。" : "登录以管理您的网站与业务询盘。"}</p>
+        <form id="auth-form">
+          ${isRegister ? `<label class="field">企业名称<input name="companyName" autocomplete="organization" required placeholder="例如：星海科技"></label>` : ""}
+          <label class="field">邮箱地址<input name="email" type="email" autocomplete="email" required placeholder="name@company.com"></label>
+          <label class="field">密码<input name="password" type="password" autocomplete="${isRegister ? "new-password" : "current-password"}" required minlength="8" placeholder="至少 8 位字符"></label>
+          <button class="btn btn-primary" type="submit" id="auth-submit">${isRegister ? "创建账户" : "登录"}</button>
+        </form>
+        <p class="auth-switch-line">
+          ${isRegister ? "已经有账户？" : "还没有账户？"}
+          <button class="btn btn-ghost" type="button" id="auth-switch">${isRegister ? "返回登录" : "免费注册"}</button>
+        </p>
+      </div>
+    </section>
+  </div>`;
+
+  document.querySelector("#auth-switch")?.addEventListener("click", () => {
+    state.authMode = isRegister ? "login" : "register";
+    renderAuth();
+  });
+
+  document.querySelector("#auth-form")?.addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    const submit = document.querySelector("#auth-submit");
+    const payload = Object.fromEntries(form.entries());
+
+    submit.disabled = true;
+    submit.textContent = isRegister ? "正在创建…" : "正在登录…";
+
+    try {
+      const result = isRegister
+        ? await post("/api/auth/register", {
+            companyName: payload.companyName,
+            email: payload.email,
+            password: payload.password
+          })
+        : await post("/api/auth/login", {
+            email: payload.email,
+            password: payload.password
+          });
+
+      if (result.csrfToken) csrfToken = result.csrfToken;
+      await loadProjects();
+      render();
+    } catch (error) {
+      toast(error.message, true);
+      submit.disabled = false;
+      submit.textContent = isRegister ? "创建账户" : "登录";
+    }
   });
 }
 
-// ---------------------------------------------------------------- generate & preview
+async function loadProjects() {
+  const meResult = await api("/api/auth/me");
+  state.me = meResult;
+  csrfToken = meResult.csrfToken || csrfToken;
+
+  const result = await api("/api/projects");
+  state.projects = result.projects || [];
+  state.order = result.order || null;
+
+  if (state.project) {
+    const refreshed = state.projects.find(project => project.id === state.project.id);
+    if (!refreshed) state.project = null;
+  }
+}
+
+function orderCard(order) {
+  if (!order) return "";
+
+  const pkg = order.package || {};
+  const items = Array.isArray(pkg.items) ? pkg.items : [];
+  const gate = order.activationGate || {};
+
+  return `
+    <section class="card glass">
+      <div class="row row-between">
+        <div>
+          <div class="eyebrow">服务摘要</div>
+          <h3>${esc(pkg.name || "网站建设与托管")}</h3>
+        </div>
+        ${order.priceStatus ? `<span class="chip">${esc(order.priceStatus)}</span>` : ""}
+      </div>
+      ${items.length ? `
+        <ul class="checklist small">
+          ${items.map(item => `
+            <li>
+              <span>${esc(item.label || "服务项目")}</span>
+              <span class="muted">${esc(item.status || (item.included ? "已包含" : "未包含"))}</span>
+            </li>
+          `).join("")}
+        </ul>
+      ` : `<p class="muted small">套餐服务信息将在这里展示。</p>`}
+      ${gate.label || gate.status ? `
+        <div class="divider"></div>
+        <div class="row row-between small">
+          <span>${esc(gate.label || "服务开通")}</span>
+          <span class="chip">${esc({pending_confirmation:"待确认开通",active:"已开通"}[gate.status] || gate.status || "待确认")}</span>
+        </div>
+      ` : ""}
+    </section>
+  `;
+}
+
+function stepsHtml(project) {
+  const status = project.status || "draft";
+  const percent = Number(project.completeness?.percent) || 0;
+  const published = status === "published" || Boolean(project.publish?.publishedAt);
+  const confirmed = status === "confirmed" || project.review?.state === "confirmed";
+  let current = 1;
+
+  if (status === "generating") current = 2;
+  else if (status === "ready" || status === "rejected") current = 3;
+  else if (confirmed || published) current = 4;
+  else if (percent >= 100) current = 2;
+
+  return `
+    <div class="steps" aria-label="网站建设进度">
+      ${["建项目", "补材料", "生成", "预览确认", "发布托管"].map((label, index) => {
+        const done = index < current || (index === 4 && published);
+        const active = index === current && !published;
+        return `
+          <div class="step${done ? " done" : ""}${active ? " current" : ""}"
+            ${active ? 'aria-current="step"' : ""}>
+            <span class="dot">${done ? "✓" : esc(index + 1)}</span>
+            <span>${esc(label)}</span>
+          </div>
+        `;
+      }).join("")}
+    </div>
+  `;
+}
+
+function nextStepFor(project) {
+  const status = project.status || "draft";
+  const percent = Number(project.completeness?.percent) || 0;
+
+  if (status === "published" || project.publish?.publishedAt) {
+    return {
+      title: "查看网站托管状态",
+      desc: "网站已上线，继续关注运行健康与客户询盘。",
+      tab: "publish",
+      cta: "查看托管"
+    };
+  }
+  if (status === "generating") {
+    return {
+      title: "查看网站生成进度",
+      desc: "网站正在生成，可以查看任务日志与检查结果。",
+      tab: "generate",
+      cta: "查看进度"
+    };
+  }
+  if (status === "rejected" || project.review?.state === "rejected") {
+    return {
+      title: "根据反馈完善网站材料",
+      desc: project.review?.comment || "完善材料后重新生成，再进行预览确认。",
+      tab: "materials",
+      cta: "修改材料"
+    };
+  }
+  if (status === "confirmed" || project.review?.state === "confirmed") {
+    return {
+      title: "发布网站并开启托管",
+      desc: "网站已确认，可以前往发布页面完成上线。",
+      tab: "publish",
+      cta: "前往发布"
+    };
+  }
+  if (status === "ready") {
+    return {
+      title: "预览并确认网站",
+      desc: "检查页面内容、产品信息与展示效果，确认后即可发布。",
+      tab: "preview",
+      cta: "预览网站"
+    };
+  }
+  if (percent < 100) {
+    return {
+      title: "补齐网站基础材料",
+      desc: "完善企业介绍、产品信息与联系方式，让网站内容更完整。",
+      tab: "materials",
+      cta: "继续填写"
+    };
+  }
+  return {
+    title: "生成网站初稿",
+    desc: "基础材料已齐备，现在可以生成网站并查看检查报告。",
+    tab: "generate",
+    cta: "开始生成"
+  };
+}
+
+function renderDashboard() {
+  const projects = Array.isArray(state.projects) ? state.projects : [];
+  const organizationName = state.me?.organization?.name || "您的团队";
+  const isPublished = project =>
+    project.status === "published" || Boolean(project.publish?.publishedAt);
+  const completeness = project =>
+    Math.max(0, Math.min(100, Number(project.completeness?.percent) || 0));
+  const publishedCount = projects.filter(isPublished).length;
+  const incompleteCount = projects.filter(project => completeness(project) < 100).length;
+  const average = projects.length
+    ? Math.round(projects.reduce((sum, project) => sum + completeness(project), 0) / projects.length)
+    : 0;
+  const pendingProject = projects.find(project => !isPublished(project));
+  const next = pendingProject ? nextStepFor(pendingProject) : null;
+  const statusClass = status => {
+    if (status === "published" || status === "confirmed") return "chip-ok";
+    if (status === "rejected") return "chip-bad";
+    if (status === "generating" || status === "ready") return "chip-warn";
+    return "";
+  };
+  const inner = `
+    <div class="page-head">
+      <div>
+        <div class="eyebrow">SITEATLAS 控制台</div>
+        <h1>欢迎，${esc(organizationName)}</h1>
+        <p class="muted">从企业材料到网站上线，在这里管理网站建设、发布与托管。</p>
+      </div>
+      <button class="btn btn-primary" id="toggle-create" type="button"
+        aria-controls="create-card" aria-expanded="${esc(Boolean(state.showCreate))}">
+        ${state.showCreate ? "收起创建表单" : "新建网站"}
+      </button>
+    </div>
+
+    <section class="stat-grid" aria-label="项目概况">
+      ${[
+        ["网站项目数", projects.length, "所有网站项目"],
+        ["已上线托管", publishedCount, "已发布的网站"],
+        ["待补材料", incompleteCount, "材料尚未完整的项目"],
+        ["平均材料完整度", `${average}%`, "全部项目的平均进度"]
+      ].map(([label, value, hint]) => `
+        <div class="stat-card">
+          <div class="muted small">${esc(label)}</div>
+          <div class="kpi-num">${esc(value)}</div>
+          <div class="muted small">${esc(hint)}</div>
+        </div>
+      `).join("")}
+    </section>
+
+    <section class="card" id="create-card"${state.showCreate ? "" : " hidden"}>
+      <div class="eyebrow">创建网站</div>
+      <h2>先为您的网站建立项目</h2>
+      <p class="muted">创建后即可填写企业与产品材料，逐步完成网站上线。</p>
+      <form id="create-project-form">
+        <div class="form-grid">
+          <label>项目名称
+            <input name="name" required maxlength="120" placeholder="例如 Atlas 企业官网">
+          </label>
+          <label>网站标识
+            <input name="slug" required maxlength="63"
+              pattern="[a-z0-9]+(-[a-z0-9]+)*"
+              placeholder="例如 atlas-industrial" aria-describedby="slug-hint">
+            <span class="field-hint" id="slug-hint">使用小写英文字母、数字和中划线，不能以中划线开头或结尾。</span>
+          </label>
+          <label>网站语言
+            <select name="language">
+              <option value="zh">简体中文</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+        </div>
+        <h3 id="create-style-label">视觉风格</h3>
+        <div class="style-options" role="group" aria-labelledby="create-style-label">
+          ${[
+            ["modern", "现代商务", "清晰布局，突出企业与产品"],
+            ["minimal", "简约清爽", "简洁留白，聚焦核心信息"],
+            ["industrial", "工业专业", "展示制造能力与产品规格"],
+            ["classic", "经典稳重", "传递可靠与成熟的品牌形象"]
+          ].map(([value, title, description], index) => `
+            <label class="style-option">
+              <input type="radio" name="style" value="${esc(value)}"${index === 0 ? " checked" : ""}>
+              <strong>${esc(title)}</strong>
+              <span class="muted small">${esc(description)}</span>
+            </label>
+          `).join("")}
+        </div>
+        <h3>品牌配色</h3>
+        <div class="form-grid">
+          <label class="color-field">品牌主色
+            <input type="color" name="primary" value="#14532d" required>
+          </label>
+          <label class="color-field">背景色
+            <input type="color" name="surface" value="#faf5eb" required>
+          </label>
+          <label class="color-field">文字色
+            <input type="color" name="text" value="#1c2a21" required>
+          </label>
+        </div>
+        <div class="divider"></div>
+        <button class="btn btn-primary" type="submit">创建并填写材料</button>
+      </form>
+    </section>
+
+    ${next ? `
+      <section class="card next-step">
+        <div>
+          <div class="eyebrow">下一步 · ${esc(pendingProject.name)}</div>
+          <h2>${esc(next.title)}</h2>
+          <p class="muted">${esc(next.desc)}</p>
+        </div>
+        <button class="btn btn-primary" type="button"
+          data-open="${esc(pendingProject.id)}" data-tab="${esc(next.tab)}">${esc(next.cta)}</button>
+      </section>
+    ` : ""}
+
+    ${projects.length ? `
+      <section>
+        <div class="page-head"><h2>网站项目</h2><span class="muted small">共 ${esc(projects.length)} 个项目</span></div>
+        <div class="project-grid">
+          ${projects.map(project => {
+            const url = project.publish?.url || project.siteUrl || "";
+            const safeUrl = /^https?:\/\//i.test(String(url)) ? url : "";
+            const percent = completeness(project);
+            return `
+              <article class="card project-card">
+                <div class="row row-between">
+                  <h3>${esc(project.name || "未命名项目")}</h3>
+                  <span class="chip ${esc(statusClass(project.status))}">${esc(STATUS_LABEL[project.status] || project.status || "草稿")}</span>
+                </div>
+                <p class="muted small">${esc(url || project.slug || "地址待生成")} · ${esc(project.language || "未设置语言")}</p>
+                <div class="row row-between small"><span>材料完整度</span><strong>${esc(percent)}%</strong></div>
+                <div class="progress" role="progressbar" aria-label="材料完整度"
+                  aria-valuemin="0" aria-valuemax="100" aria-valuenow="${esc(percent)}">
+                  <div style="width:${esc(percent)}%"></div>
+                </div>
+                ${stepsHtml(project)}
+                <div class="row">
+                  <button class="btn btn-primary btn-small" type="button" data-open="${esc(project.id)}">进入项目</button>
+                  ${safeUrl && isPublished(project) ? `<a class="btn btn-ghost btn-small" href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer">打开站点</a>` : ""}
+                </div>
+              </article>
+            `;
+          }).join("")}
+        </div>
+      </section>
+    ` : `
+      <section class="card empty">
+        <div class="eyebrow">开启您的企业网站</div>
+        <h2>把企业实力展示给更多客户</h2>
+        <p class="muted">准备企业介绍、产品信息和品牌素材，即可开始建设网站。</p>
+        <ol class="checklist">
+          <li><strong>建立项目</strong><span class="muted">选择语言、风格与品牌配色。</span></li>
+          <li><strong>补充材料</strong><span class="muted">填写企业资料并上传产品图片。</span></li>
+          <li><strong>生成与确认</strong><span class="muted">预览网站，检查内容与展示效果。</span></li>
+          <li><strong>发布与托管</strong><span class="muted">上线网站，持续查看健康状态与询盘。</span></li>
+        </ol>
+        <button class="btn btn-primary" type="button" data-create-first>创建第一个网站</button>
+      </section>
+    `}
+    ${orderCard(state.order)}
+  `;
+
+  document.getElementById("app").innerHTML = shellHtml("dashboard", "总览", inner);
+  bindShell();
+
+  document.getElementById("toggle-create").addEventListener("click", () => {
+    state.showCreate = !state.showCreate;
+    renderDashboard();
+    if (state.showCreate) document.querySelector('#create-project-form [name="name"]')?.focus();
+  });
+  document.querySelector("[data-create-first]")?.addEventListener("click", () => {
+    state.showCreate = true;
+    renderDashboard();
+    document.getElementById("create-card")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    document.querySelector('#create-project-form [name="name"]')?.focus();
+  });
+  document.querySelectorAll("[data-open]").forEach(button => {
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        await openProject(button.dataset.open, button.dataset.tab || "materials");
+      } catch (error) {
+        toast(error.message || String(error), true);
+      } finally {
+        button.disabled = false;
+      }
+    });
+  });
+  document.getElementById("create-project-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    const form = event.currentTarget;
+    if (form.dataset.submitting === "true" || !form.reportValidity()) return;
+    const values = new FormData(form);
+    const button = form.querySelector('[type="submit"]');
+    form.dataset.submitting = "true";
+    button.disabled = true;
+    try {
+      const result = await post("/api/projects", {
+        name: String(values.get("name") || "").trim(),
+        slug: String(values.get("slug") || "").trim(),
+        language: values.get("language"),
+        style: values.get("style"),
+        colors: {
+          primary: values.get("primary"),
+          surface: values.get("surface"),
+          text: values.get("text")
+        }
+      });
+      state.showCreate = false;
+      await loadProjects();
+      await openProject(result.project.id);
+      toast("网站项目已创建");
+    } catch (error) {
+      toast(error.message || String(error), true);
+    } finally {
+      delete form.dataset.submitting;
+      button.disabled = false;
+    }
+  });
+}
+
+async function openProject(id, tab = "materials") {
+  const { project } = await api(`/api/projects/${encodeURIComponent(id)}`);
+  if (state.jobTimer != null) clearTimeout(state.jobTimer);
+  state.project = project;
+  state.tab = tab;
+  state.job = null;
+  state.jobTimer = null;
+  state.health = null;
+  state.geo = null;
+  state.leads = [];
+  renderProject();
+}
+
+async function refreshProject() {
+  if (!state.project?.id) return;
+  const id = state.project.id;
+  const { project } = await api(`/api/projects/${encodeURIComponent(id)}`);
+  if (state.project?.id !== id) return;
+  state.project = project;
+  renderProject();
+}
+
+function gapsHtml(project) {
+  const completeness = project.completeness || {};
+  const gaps = Array.isArray(completeness.gaps) ? completeness.gaps : [];
+  const percent = Math.max(0, Math.min(100, Number(completeness.percent) || 0));
+
+  return `
+    <section class="card">
+      <div class="row row-between">
+        <div>
+          <h2>资料完整度</h2>
+          <p class="muted small">补充资料有助于生成更完整的网站。</p>
+        </div>
+        <strong>${percent}%</strong>
+      </div>
+      <div class="progress" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100">
+        <span style="width:${percent}%"></span>
+      </div>
+      ${
+        gaps.length
+          ? `<div class="checklist gap-list">${gaps
+              .map((gap) => {
+                const required = String(gap.severity || "").toLowerCase() === "required";
+                return `
+                  <div class="row">
+                    <span class="${required ? "chip chip-bad" : "chip chip-warn"}">${required ? "必填" : "建议"}</span>
+                    <span>${esc(gap.label || "")}</span>
+                  </div>`;
+              })
+              .join("")}</div>`
+          : `<div class="empty">资料齐全，可以继续下一步。</div>`
+      }
+    </section>`;
+}
+
+function productEditor(product = {}, index, assets = []) {
+  const specs = Array.isArray(product.specs) ? product.specs : [];
+  const asset = assets.find((item) => item.id === product.assetId);
+  const imageUrl = asset
+    ? `/console/preview/${encodeURIComponent(state.project.id)}/assets/${encodeURIComponent(asset.fileName)}`
+    : "";
+
+  return `
+    <article class="card product-editor" data-product-index="${index}">
+      <div class="row row-between">
+        <h3>产品或服务 ${index + 1}</h3>
+        <button class="btn btn-ghost btn-small" type="button" data-remove-product="${index}">删除</button>
+      </div>
+      <div class="form-grid">
+        <label class="field">
+          <span>名称</span>
+          <input name="name" data-field="name" value="${esc(product.name || "")}" maxlength="120">
+        </label>
+        <label class="field">
+          <span>图片替代文本</span>
+          <input name="imageAlt" data-field="imageAlt" value="${esc(product.imageAlt || "")}" maxlength="240">
+        </label>
+        <label class="field" style="grid-column:1/-1">
+          <span>产品或服务介绍</span>
+          <textarea name="description" data-field="description" rows="3">${esc(product.description || "")}</textarea>
+        </label>
+        <div class="field" style="grid-column:1/-1">
+          <span>规格参数</span>
+          <div class="spec-list">
+            ${
+              specs.length
+                ? specs
+                    .map(
+                      (spec, specIndex) => `
+                        <div class="row spec-row">
+                          <input aria-label="规格名称" data-spec-label value="${esc(spec.label || "")}" placeholder="规格名称">
+                          <input aria-label="规格值" data-spec-value value="${esc(spec.value || "")}" placeholder="规格值">
+                          <button type="button" class="btn btn-ghost btn-small" data-remove-spec="${specIndex}">删除</button>
+                        </div>`
+                    )
+                    .join("")
+                : `<p class="muted small">尚未添加规格。</p>`
+            }
+          </div>
+          <button type="button" class="btn btn-ghost btn-small" data-add-spec>添加规格</button>
+        </div>
+        ${
+          imageUrl
+            ? `<div class="field" style="grid-column:1/-1"><img src="${esc(imageUrl)}" alt="${esc(product.imageAlt || "")}" style="max-width:180px;max-height:120px"></div>`
+            : ""
+        }
+        <input type="hidden" data-field="assetId" value="${esc(product.assetId || "")}">
+      </div>
+    </article>`;
+}
+
+function renderProject() {
+  const project = state.project;
+  if (!project) {
+    return;
+  }
+
+  const status = STATUS_LABEL[project.status] || project.status || "草稿";
+  const percent = Number(project.completeness?.percent) || 0;
+  const inner = `
+    <header class="page-head">
+      <div>
+        <p class="eyebrow">项目</p>
+        <div class="row">
+          <h1>${esc(project.name || "未命名项目")}</h1>
+          <span class="chip">${esc(status)}</span>
+        </div>
+        <p class="muted small">
+          ${esc(project.siteUrl || "")}
+          ${project.siteUrl ? " · " : ""}
+          ${esc(project.language || "")}
+          ${project.language ? " · " : ""}
+          完整度 ${percent}%
+        </p>
+      </div>
+      <button id="back-btn" class="btn btn-ghost" type="button">返回列表</button>
+    </header>
+    ${stepsHtml(project)}
+    <nav class="tabs" aria-label="项目页面">
+      <button class="tab ${state.tab === "materials" ? "active" : ""}" data-tab="materials">材料中心</button>
+      <button class="tab ${state.tab === "generate" ? "active" : ""}" data-tab="generate">生成与预览</button>
+      <button class="tab ${state.tab === "publish" ? "active" : ""}" data-tab="publish">发布与托管</button>
+      <button class="tab ${state.tab === "leads" ? "active" : ""}" data-tab="leads">询盘</button>
+      <button class="tab ${state.tab === "geo" ? "active" : ""}" data-tab="geo">GEO 报告</button>
+    </nav>
+    <div id="tab-body"></div>`;
+
+  document.getElementById("app").innerHTML = shellHtml(state.tab, project.name || "项目", inner); bindShell();
+  document.querySelector("#back-btn")?.addEventListener("click", () => {
+    state.project = null;
+    state.tab = "projects";
+    refreshProject();
+  });
+  document.querySelectorAll("[data-tab]").forEach((button) => {
+    button.addEventListener("click", () => {
+      state.tab = button.dataset.tab;
+      renderProject();
+    });
+  });
+
+  const body = document.querySelector("#tab-body");
+  if (!body) return;
+  if (state.tab === "materials") renderMaterials(body);
+  else if (state.tab === "generate") renderGenerate(body);
+  else if (state.tab === "publish") renderPublish(body);
+  else if (state.tab === "leads") renderLeads(body);
+  else if (state.tab === "geo") renderGeo(body);
+}
+
+function renderMaterials(body) {
+  const project = state.project;
+  const materials = project.materials || {};
+  const company = materials.company || {};
+  const brand = materials.brand || {};
+  const products = Array.isArray(materials.products) ? materials.products : [];
+  const assets = Array.isArray(project.assets) ? project.assets : [];
+
+  body.innerHTML = `
+    ${gapsHtml(project)}
+    <form id="materials-form">
+      <section class="card">
+        <h2>公司信息</h2>
+        <div class="form-grid">
+          <label class="field">
+            <span>公司名称</span>
+            <input name="companyName" value="${esc(company.name || "")}" maxlength="160">
+          </label>
+          <label class="field">
+            <span>联系邮箱</span>
+            <input name="contactEmail" type="email" value="${esc(company.contactEmail || "")}" maxlength="254">
+          </label>
+          <label class="field">
+            <span>联系电话</span>
+            <input name="phone" value="${esc(company.phone || "")}" maxlength="80">
+          </label>
+          <label class="field">
+            <span>公司地址</span>
+            <input name="address" value="${esc(company.address || "")}" maxlength="240">
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>公司简介</span>
+            <textarea name="intro" rows="4">${esc(company.intro || "")}</textarea>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>目标客户与卖点</h2>
+        <div class="form-grid">
+          <label class="field" style="grid-column:1/-1">
+            <span>目标客户</span>
+            <textarea name="audience" rows="3">${esc(materials.audience || "")}</textarea>
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>核心卖点，每行一项</span>
+            <textarea name="sellingPoints" rows="4">${esc((materials.sellingPoints || []).join("\n"))}</textarea>
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>禁止出现的内容，每行一项</span>
+            <textarea name="forbiddenContent" rows="3">${esc((materials.forbiddenContent || []).join("\n"))}</textarea>
+          </label>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="row row-between">
+          <div>
+            <h2>产品与服务</h2>
+            <p class="muted small">最多添加 12 项。</p>
+          </div>
+          <button id="add-product" class="btn btn-ghost" type="button" ${products.length >= 12 ? "disabled" : ""}>添加产品或服务</button>
+        </div>
+        <div id="products-editor" class="grid">
+          ${
+            products.length
+              ? products.map((product, index) => productEditor(product, index, assets)).join("")
+              : `<div class="empty">尚未添加产品或服务。</div>`
+          }
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>品牌与联系</h2>
+        <div class="form-grid">
+          <label class="field">
+            <span>品牌文字</span>
+            <input name="logoText" value="${esc(brand.logoText || "")}" maxlength="80">
+          </label>
+          <label class="field color-field">
+            <span>品牌主色</span>
+            <input name="primaryColor" type="color" value="${esc(brand.primaryColor || project.colors?.primary || "#2563eb")}">
+          </label>
+        </div>
+      </section>
+
+      <div class="row">
+        <button class="btn btn-primary" type="submit">保存资料</button>
+        <button class="btn btn-ghost" type="button" id="save-generate">保存并生成</button>
+      </div>
+    </form>
+
+    <section class="card">
+      <h2>图片素材</h2>
+      <div class="asset-grid">
+        ${
+          assets.length
+            ? assets
+                .map((asset) => {
+                  const src = `/console/preview/${encodeURIComponent(project.id)}/assets/${encodeURIComponent(asset.fileName)}`;
+                  return `
+                    <article class="card">
+                      <img src="${esc(src)}" alt="${esc(asset.alt || "")}" style="max-width:100%;max-height:180px">
+                      <p>${esc(asset.originalName || asset.fileName || "")}</p>
+                      <p class="muted small">${esc(asset.alt || "")}</p>
+                      <button class="btn btn-danger btn-small" type="button" data-delete-asset="${esc(asset.id)}">删除</button>
+                    </article>`;
+                })
+                .join("")
+            : `<p class="empty">尚未上传图片。</p>`
+        }
+      </div>
+      <div class="upload-drop">
+        <label class="field">
+          <span>选择图片，最大 2 MB</span>
+          <input id="asset-file" type="file" accept="image/*">
+        </label>
+        <label class="field">
+          <span>图片替代文本</span>
+          <input id="asset-alt" maxlength="240" placeholder="简要描述图片内容">
+        </label>
+        <button id="upload-asset" class="btn btn-ghost" type="button">上传图片</button>
+      </div>
+    </section>`;
+
+  const editor = body.querySelector("#products-editor");
+  const addProduct = body.querySelector("#add-product");
+  addProduct?.addEventListener("click", () => {
+    const current = collectProducts(editor);
+    if (current.length >= 12) {
+      toast("最多添加 12 项", true);
+      return;
+    }
+    current.push({ name: "", description: "", specs: [], imageAlt: "", assetId: "" });
+    editor.innerHTML = current.map((product, index) => productEditor(product, index, assets)).join("");
+    bindProductRemoval(editor);
+  });
+  bindProductRemoval(editor);
+
+  const form = body.querySelector("#materials-form");
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    await saveMaterials(form, editor);
+  });
+  body.querySelector("#save-generate")?.addEventListener("click", async () => {
+    if (await saveMaterials(form, editor)) {
+      await startGeneration();
+    }
+  });
+  body.querySelectorAll("[data-delete-asset]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      try {
+        await api(`/api/projects/${encodeURIComponent(project.id)}/assets/${encodeURIComponent(button.dataset.deleteAsset)}`, { method: "DELETE" });
+        await openProject(project.id);
+        toast("图片已删除");
+      } catch (error) {
+        toast(error.message, true);
+      }
+    });
+  });
+  body.querySelector("#upload-asset")?.addEventListener("click", uploadAsset);
+}
+
+function collectProducts(editor) {
+  return [...(editor?.querySelectorAll(".product-editor") || [])].map((card) => {
+    const value = (field) => card.querySelector(`[data-field="${field}"]`)?.value.trim() || "";
+    const specs = [...card.querySelectorAll(".spec-row")]
+      .map((row) => ({
+        label: row.querySelector("[data-spec-label]")?.value.trim() || "",
+        value: row.querySelector("[data-spec-value]")?.value.trim() || ""
+      }))
+      .filter((spec) => spec.label || spec.value);
+
+    return {
+      name: value("name"),
+      description: value("description"),
+      specs,
+      imageAlt: value("imageAlt"),
+      assetId: value("assetId") || null
+    };
+  });
+}
+
+async function saveMaterials(form, editor) {
+  const project = state.project;
+  const data = new FormData(form);
+  const lines = (value) => String(value || "").split("\n").map((item) => item.trim()).filter(Boolean);
+  const payload = {
+    company: {
+      name: data.get("companyName").trim(),
+      intro: data.get("intro").trim(),
+      contactEmail: data.get("contactEmail").trim(),
+      phone: data.get("phone").trim(),
+      address: data.get("address").trim()
+    },
+    brand: {
+      logoText: data.get("logoText").trim(),
+      primaryColor: data.get("primaryColor")
+    },
+    products: collectProducts(editor),
+    audience: data.get("audience").trim(),
+    sellingPoints: lines(data.get("sellingPoints")),
+    forbiddenContent: lines(data.get("forbiddenContent"))
+  };
+
+  try {
+    await api(`/api/projects/${encodeURIComponent(project.id)}/materials`, {
+      method: "PUT",
+      body: JSON.stringify(payload)
+    });
+    await openProject(project.id);
+    toast("资料已保存");
+    return true;
+  } catch (error) {
+    toast(error.message, true);
+    return false;
+  }
+}
+
+function bindProductRemoval(editor) {
+  if (!editor) return;
+  editor.querySelectorAll("[data-remove-product]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const products = collectProducts(editor);
+      products.splice(Number(button.dataset.removeProduct), 1);
+      editor.innerHTML = products.length
+        ? products.map((product, index) => productEditor(product, index, state.project.assets || [])).join("")
+        : `<div class="empty">尚未添加产品或服务。</div>`;
+      bindProductRemoval(editor);
+    });
+  });
+  editor.querySelectorAll("[data-add-spec]").forEach((button) => {
+    button.addEventListener("click", () => {
+      const list = button.closest(".field").querySelector(".spec-list");
+      if (!list.querySelector(".spec-row")) list.innerHTML = "";
+      const row = document.createElement("div");
+      row.className = "row spec-row";
+      row.innerHTML = `
+        <input aria-label="规格名称" data-spec-label placeholder="规格名称">
+        <input aria-label="规格值" data-spec-value placeholder="规格值">
+        <button type="button" class="btn btn-ghost btn-small" data-remove-spec>删除</button>`;
+      list.append(row);
+      row.querySelector("[data-remove-spec]")?.addEventListener("click", () => row.remove());
+    });
+  });
+  editor.querySelectorAll("[data-remove-spec]").forEach((button) => {
+    button.addEventListener("click", () => button.closest(".spec-row")?.remove());
+  });
+}
+
+async function uploadAsset() {
+  const project = state.project;
+  const file = document.querySelector("#asset-file")?.files?.[0];
+  if (!file) {
+    toast("请先选择图片", true);
+    return;
+  }
+  if (file.size > 2 * 1024 * 1024) {
+    toast("图片不能超过 2 MB", true);
+    return;
+  }
+
+  try {
+    const dataBase64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+      reader.onerror = () => reject(new Error("读取图片失败"));
+      reader.readAsDataURL(file);
+    });
+    await api(`/api/projects/${encodeURIComponent(project.id)}/assets`, {
+      method: "POST",
+      body: JSON.stringify({
+        fileName: file.name,
+        contentType: file.type || "application/octet-stream",
+        dataBase64,
+        alt: document.querySelector("#asset-alt")?.value.trim() || ""
+      })
+    });
+    await openProject(project.id);
+    toast("图片已上传");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function startGeneration() {
+  try {
+    await api(`/api/projects/${encodeURIComponent(state.project.id)}/generate`, {
+      method: "POST",
+      body: JSON.stringify({})
+    });
+    state.tab = "generate";
+    await openProject(state.project.id);
+    toast("已开始生成");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+let jobPollTimer = null;
+let jobPollVersion = 0;
+let generateBusy = false;
+let reviewBusy = false;
+let previewPage = 'home';
+let previewDevice = 'desktop';
+
+const PREVIEW_PAGES = {
+  home: '首页',
+  about: '关于我们',
+  products: '产品中心',
+  'factory-quality': '工厂与品质',
+  contact: '联系我们'
+};
+const ACTIVE_JOB_STATES = new Set(['queued','planning','generating','qa']);
+const SUCCESS_JOB_STATES = new Set(['ready']);
+const FAILED_JOB_STATES = new Set(['failed', 'error', 'cancelled']);
 
 function stopJobPolling() {
-  if (state.jobTimer) clearInterval(state.jobTimer);
-  state.jobTimer = null;
+  clearTimeout(jobPollTimer);
+  jobPollTimer = null;
+  jobPollVersion += 1;
 }
 
-async function startGenerate() {
-  const { job } = await post(`/api/projects/${state.project.id}/generate`);
-  state.job = job;
-  renderProject();
-  pollJob();
+function projectPath(id) {
+  return `/api/projects/${encodeURIComponent(id)}`;
 }
 
-function pollJob() {
-  stopJobPolling();
-  state.jobTimer = setInterval(async () => {
-    try {
-      const { job } = await api(`/api/projects/${state.project.id}/generate`);
-      state.job = job;
-      if (!job || ["ready", "failed"].includes(job.state)) {
-        stopJobPolling();
-        await refreshProject();
-        if (job?.state === "ready") toast("生成完成，请预览确认");
-        if (job?.state === "failed") toast(job.error || "生成失败", true);
-      }
-      if (state.tab === "generate" && state.project) renderProject();
-    } catch { stopJobPolling(); }
-  }, 800);
+function jobIsActive(job) {
+  return !!job && !SUCCESS_JOB_STATES.has(job.state) &&
+    !FAILED_JOB_STATES.has(job.state);
 }
 
 function jobHtml(job) {
-  if (!job) return "";
-  const log = job.log.map((line) => `[${new Date(line.at).toLocaleTimeString()}] ${line.message}`).join("\n");
-  const checks = job.report?.checks?.map((check) => {
-    const chip = check.status === "pass" ? `<span class="chip">通过</span>`
-      : check.status === "fail" ? `<span class="chip chip-bad">未通过</span>`
-        : `<span class="chip chip-warn">未配置，未执行</span>`;
-    return `<li>${esc(check.label)} ${chip}${check.detail ? ` <span class="small muted">${esc(check.detail)}</span>` : ""}</li>`;
-  }).join("");
-  return `<div class="card glass">
-    <div class="row-between"><h2 style="margin:0">生成进度：${esc(JOB_LABEL[job.state] || job.state)}</h2>
-    ${job.state === "failed" ? `<span class="chip chip-bad">可修正材料后重试</span>` : ""}</div>
-    <div class="progress"><div style="width:${JOB_PROGRESS[job.state] || 0}%"></div></div>
-    <div class="log">${esc(log)}</div>
-    ${checks ? `<h3>质量门禁报告</h3><ul class="gap-list">${checks}</ul>` : ""}
-  </div>`;
+  if (!job) return '';
+  const status = String(job.state || 'pending');
+  const progressValue = Number(JOB_PROGRESS[status]);
+  const progress = Number.isFinite(progressValue)
+    ? Math.min(100, Math.max(0, progressValue))
+    : SUCCESS_JOB_STATES.has(status) ? 100 : 0;
+  const logs = Array.isArray(job.log) ? job.log : [];
+  const checks = Array.isArray(job.report?.checks) ? job.report.checks : [];
+  return `
+    <section class="job-card" aria-live="polite">
+      <div class="job-heading">
+        <strong>${esc(JOB_LABEL[status] || status)}</strong>
+        <span>${progress}%</span>
+      </div>
+      <progress class="job-progress" max="100" value="${progress}">
+        ${progress}%
+      </progress>
+      ${job.error ? `<p class="error">${esc(
+        typeof job.error === 'string' ? job.error : job.error.message || '生成失败'
+      )}</p>` : ''}
+      <details class="job-logs">
+        <summary>生成日志（${logs.length}）</summary>
+        ${logs.length ? `<ol>${logs.map(item => `
+          <li><time>${esc(item.at || '')}</time>
+          <span>${esc(item.message || '')}</span></li>
+        `).join('')}</ol>` : '<p class="muted">等待任务日志…</p>'}
+      </details>
+      ${checks.length ? `
+        <div class="job-checks">
+          <h4>发布门禁检查</h4>
+          <ul>${checks.map(check => `
+            <li>
+              <strong>${esc(check.label || '')}</strong>
+              <span class="check-status">${esc({pass:'通过',fail:'未通过',not_configured:'未配置，未执行'}[check.status] || check.status || '待检查')}</span>
+              ${check.detail ? `<p>${esc(check.status==='not_configured'?'视觉评审服务未开通，本次未执行，不视为通过；不影响您预览确认。':check.detail)}</p>` : ''}
+            </li>
+          `).join('')}</ul>
+        </div>
+      ` : ''}
+    </section>
+  `;
+}
+
+function updateJobSlot() {
+  const slot = document.getElementById('job-slot');
+  if (!slot) return;
+  const expanded = slot.querySelector('.job-logs')?.open;
+  slot.innerHTML = jobHtml(state.job);
+  if (expanded) slot.querySelector('.job-logs')?.setAttribute('open', '');
+}
+
+async function startGenerate() {
+  const project = state.project;
+  if (!project || generateBusy || jobIsActive(state.job)) return;
+  const id = project.id;
+  stopJobPolling();
+  const version = jobPollVersion;
+  generateBusy = true;
+  renderProject();
+  try {
+    const result = await post(`${projectPath(id)}/generate`, {});
+    if (version !== jobPollVersion || state.project?.id !== id) return;
+    state.job = result.job;
+    if (!state.job) throw new Error('生成接口未返回任务');
+    generateBusy = false;
+    renderProject();
+    if (jobIsActive(state.job)) {
+      pollJob(id);
+    } else {
+      await refreshProject();
+    }
+  } catch (error) {
+    if (state.project?.id === id && version === jobPollVersion) {
+      toast(error.message || '启动生成失败');
+    }
+  } finally {
+    generateBusy = false;
+    if (state.project?.id === id) renderProject();
+  }
+}
+
+function pollJob(id = state.project?.id) {
+  stopJobPolling();
+  if (id == null) return;
+  const version = jobPollVersion;
+  const current = () => version === jobPollVersion && state.project?.id === id;
+  const tick = async () => {
+    jobPollTimer = null;
+    if (!current()) return;
+    try {
+      const result = await api(`${projectPath(id)}/generate`);
+      if (!current()) return;
+      if (!result.job) throw new Error('查询接口未返回任务');
+      state.job = result.job;
+      updateJobSlot();
+      if (jobIsActive(state.job)) {
+        jobPollTimer = setTimeout(tick, 800);
+        return;
+      }
+      await refreshProject();
+      if (current()) renderProject();
+    } catch (error) {
+      if (!current()) return;
+      toast(error.message || '查询生成进度失败，请重试');
+      renderProject();
+    }
+  };
+  jobPollTimer = setTimeout(tick, 800);
+}
+
+async function submitReview(action, comment = '') {
+  const id = state.project?.id;
+  if (id == null || reviewBusy) return;
+  if (action === 'reject' && !comment.trim()) {
+    toast('请填写退回原因');
+    document.getElementById('reject-comment')?.focus();
+    return;
+  }
+  reviewBusy = true;
+  document.querySelectorAll('#confirm-btn, #reject-btn').forEach(button => {
+    button.disabled = true;
+  });
+  try {
+    await post(`${projectPath(id)}/${action}`,
+      action === 'reject' ? { comment: comment.trim() } : {});
+    if (state.project?.id !== id) return;
+    await refreshProject();
+    if (state.project?.id !== id) return;
+    toast(action === 'confirm' ? '已确认网站' : '已退回修改');
+  } catch (error) {
+    if (state.project?.id === id) toast(error.message || '提交审核失败');
+  } finally {
+    reviewBusy = false;
+    if (state.project?.id === id) renderProject();
+  }
 }
 
 function renderGenerate(body) {
   const project = state.project;
-  const pages = [["home", "首页"], ["about", "关于我们"], ["products", "产品中心"], ["factory-quality", "工厂与品质"], ["contact", "联系我们"]];
+  if (!project) {
+    body.innerHTML = '<div class="empty">请先选择一个项目。</div>';
+    return;
+  }
+  const busy = generateBusy || jobIsActive(state.job);
+  const hasPreview = Boolean(project.generatedAt);
+  const review = project.review || {};
+  const statusText = busy ? '正在生成网站，请稍候。'
+    : review.state === 'confirmed' ? '网站已确认。'
+    : review.state === 'rejected' ? '网站已退回，请完善资料后重新生成。'
+    : hasPreview ? '网站已生成，请预览各页面并提交审核。'
+    : '完善项目资料后，即可生成网站预览。';
   body.innerHTML = `
     ${gapsHtml(project)}
-    <section class="card glass">
-      <div class="row-between"><h2 style="margin:0">自动生成官网</h2>
-      <button class="btn" id="generate-btn" type="button" ${project.status === "generating" ? "disabled" : ""}>
-        ${project.generatedAt ? "重新生成" : "开始生成"}</button></div>
-      <p class="muted small" style="margin-top:10px">系统只使用您提交的材料生成 5 个页面；缺项以 Pending 呈现，不编造价格、认证、案例与图片。生成后请预览确认，再一键发布。</p>
-      ${project.review.state === "rejected" ? `<p><span class="chip chip-bad">已退回</span> 修改意见：${esc(project.review.comment)}</p>` : ""}
-      ${project.review.state === "confirmed" ? `<p><span class="chip">已确认</span> 可在「发布与托管」一键上线。</p>` : ""}
+    <section class="card generate-card">
+      <h3>生成网站</h3>
+      <p>根据当前项目资料生成五个页面，完成后可切换设备预览。</p>
+      <button id="generate-btn" class="btn btn-primary" type="button" ${busy || reviewBusy ? 'disabled' : ''}>
+        ${busy ? '生成中…' : hasPreview ? '重新生成' : '开始生成'}
+      </button>
+      <p class="status-hint" role="status">${esc(statusText)}</p>
+      ${review.comment ? `<p>审核意见：${esc(review.comment)}</p>` : ''}
+      <div id="job-slot">${jobHtml(state.job)}</div>
     </section>
-    <div id="job-slot">${jobHtml(state.job)}</div>
-    ${project.generatedAt ? `<section class="card glass">
-      <div class="row-between"><h2 style="margin:0">预览</h2>
-        <div class="row">
-          <select id="preview-page" style="width:auto">${pages.map(([key, label]) =>
-            `<option value="${key}"${state.previewPage === key ? " selected" : ""}>${label}</option>`).join("")}</select>
-          <button class="btn btn-ghost btn-small" data-device="desktop" type="button">桌面</button>
-          <button class="btn btn-ghost btn-small" data-device="mobile" type="button">移动</button>
+    ${hasPreview ? `
+      <section class="card preview-card">
+        <h3>网站预览</h3>
+        <div class="preview-toolbar">
+          <label for="preview-page">预览页面</label>
+          <select id="preview-page">${Object.entries(PREVIEW_PAGES).map(([key, label]) => `
+            <option value="${key}" ${previewPage === key ? 'selected' : ''}>${label}</option>
+          `).join('')}</select>
+          <div class="segmented" role="group" aria-label="预览设备">
+            ${[['desktop', '桌面'], ['mobile', '移动']].map(([device, label]) => `
+              <button type="button" data-device="${device}"
+                class="${previewDevice === device ? 'active' : ''}"
+                aria-pressed="${previewDevice === device}">${label}</button>
+            `).join('')}
+          </div>
         </div>
-      </div>
-      <div class="preview-shell" style="margin-top:16px">
-        <iframe class="preview-frame${state.previewDevice === "mobile" ? " mobile" : ""}" title="站点预览"
-          src="/console/preview/${esc(project.id)}/${esc(state.previewPage)}"></iframe>
-      </div>
-      <div class="row" style="margin-top:18px">
-        <button class="btn" id="confirm-btn" type="button">确认无误</button>
-        <input id="reject-comment" placeholder="退回修改意见（必填）" maxlength="1000" style="flex:1;min-width:14rem">
-        <button class="btn btn-ghost" id="reject-btn" type="button">退回修改</button>
-      </div>
-    </section>` : `<div class="card glass empty">尚未生成。补齐材料后点击「开始生成」，这里会出现可预览的站点。</div>`}`;
-
-  document.getElementById("generate-btn").addEventListener("click", async () => {
-    try { await startGenerate(); } catch (error) { toast(error.message, true); }
+        <div class="preview-shell">
+          <iframe class="preview-frame${previewDevice === 'mobile' ? ' mobile' : ''}"
+            title="网站预览" src="/console/preview/${encodeURIComponent(project.id)}/${previewPage}"></iframe>
+        </div>
+        <div class="review-actions">
+          <button id="confirm-btn" class="btn btn-primary" type="button" ${busy || reviewBusy ? 'disabled' : ''}>确认网站</button>
+          <label for="reject-comment">退回原因（退回时必填）</label>
+          <textarea id="reject-comment" placeholder="请说明需要修改的内容">${esc(review.comment || '')}</textarea>
+          <button id="reject-btn" class="btn btn-ghost" type="button" ${busy || reviewBusy ? 'disabled' : ''}>退回修改</button>
+        </div>
+      </section>
+    ` : '<div class="empty">暂无网站预览。请补充资料，点击“开始生成”。</div>'}
+  `;
+  body.querySelector('#generate-btn').addEventListener('click', startGenerate);
+  body.querySelector('#preview-page')?.addEventListener('change', event => {
+    previewPage = event.target.value;
+    body.querySelector('.preview-frame').src =
+      `/console/preview/${encodeURIComponent(project.id)}/${previewPage}`;
   });
-  if (project.status === "generating" && !state.jobTimer) {
-    api(`/api/projects/${project.id}/generate`).then(({ job }) => { state.job = job; pollJob(); }).catch(() => {});
-  }
-  const pageSelect = document.getElementById("preview-page");
-  if (pageSelect) pageSelect.addEventListener("change", () => { state.previewPage = pageSelect.value; renderProject(); });
-  body.querySelectorAll("[data-device]").forEach((button) => {
-    button.addEventListener("click", () => { state.previewDevice = button.dataset.device; renderProject(); });
+  body.querySelectorAll('[data-device]').forEach(button => {
+    button.addEventListener('click', () => {
+      previewDevice = button.dataset.device;
+      body.querySelector('.preview-frame')?.classList.toggle('mobile', previewDevice === 'mobile');
+      body.querySelectorAll('[data-device]').forEach(item => {
+        const active = item.dataset.device === previewDevice;
+        item.classList.toggle('active', active);
+        item.setAttribute('aria-pressed', String(active));
+      });
+    });
   });
-  const confirmBtn = document.getElementById("confirm-btn");
-  if (confirmBtn) confirmBtn.addEventListener("click", async () => {
-    try {
-      const { project: updated } = await post(`/api/projects/${project.id}/confirm`, {});
-      state.project = updated;
-      toast("已确认，可一键发布");
-      state.tab = "publish";
-      renderProject();
-    } catch (error) { toast(error.message, true); }
-  });
-  const rejectBtn = document.getElementById("reject-btn");
-  if (rejectBtn) rejectBtn.addEventListener("click", async () => {
-    const comment = document.getElementById("reject-comment").value.trim();
-    if (!comment) return toast("退回时请填写修改意见", true);
-    try {
-      const { project: updated } = await post(`/api/projects/${project.id}/reject`, { comment });
-      state.project = updated;
-      toast("已退回，请修改材料后重新生成");
-      renderProject();
-    } catch (error) { toast(error.message, true); }
+  body.querySelector('#confirm-btn')?.addEventListener('click', () => submitReview('confirm'));
+  body.querySelector('#reject-btn')?.addEventListener('click', () => {
+    submitReview('reject', body.querySelector('#reject-comment').value);
   });
 }
 
-// ---------------------------------------------------------------- publish / leads / geo
+const projPath = (suffix = '') =>
+  `/api/projects/${encodeURIComponent(state.project.id)}${suffix}`;
 
-function renderPublish(body) {
-  const project = state.project;
-  const publish = project.publish;
-  body.innerHTML = `<section class="card glass">
-    <h2>发布与全自动托管</h2>
-    ${publish ? `
-      <p><span class="chip">已上线托管</span> 上线时间：${esc(new Date(publish.publishedAt).toLocaleString())}</p>
-      <p>站点地址：<a href="${esc(publish.url)}" target="_blank" rel="noopener">${esc(location.origin + publish.url)}</a></p>
-      <h3>站点后台账号</h3>
-      <div class="table-wrap"><table><tbody>
-        <tr><th>用户名</th><td>${esc(publish.siteAdmin.username)}</td></tr>
-        <tr><th>角色</th><td>${esc(publish.siteAdmin.role)}</td></tr>
-        <tr><th>开通时间</th><td>${esc(new Date(publish.siteAdmin.provisionedAt).toLocaleString())}</td></tr>
-      </tbody></table></div>
-      <p class="small muted">日常运营（改材料、重新生成、看询盘）都在本控制台自助完成，发布动作始终由您确认。</p>
-      <div class="row" style="margin-top:16px">
-        <button class="btn" id="republish-btn" type="button">重新发布最新确认版</button>
-        <button class="btn btn-danger" id="unpublish-btn" type="button">下线站点</button>
-      </div>`
-    : `
-      <p class="muted">${project.review.state === "confirmed"
-        ? "站点已确认，点击下方按钮一键发布并开通托管。"
-        : "发布前需要先在「生成与预览」中预览并确认站点（发布动作始终由您确认，系统不会自动上线未确认内容）。"}</p>
-      <button class="btn" id="publish-btn" type="button" ${project.review.state === "confirmed" ? "" : "disabled"}>一键发布</button>`}
-  </section>
-  <section class="card glass"><div class="row-between"><h2 style="margin:0">健康状态</h2>
-    <button class="btn btn-ghost btn-small" id="health-btn" type="button">刷新检查</button></div>
-    <div id="health-slot" style="margin-top:14px">${state.health ? healthHtml(state.health) : `<p class="muted">点击刷新检查已发布文件与最近询盘。</p>`}</div>
-  </section>`;
+const dateText = value => {
+  if (!value) return '暂无';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime())
+    ? '时间未知'
+    : date.toLocaleString('zh-CN', { hour12: false });
+};
 
-  const doPublish = async () => {
-    try {
-      const { project: updated } = await post(`/api/projects/${project.id}/publish`);
-      state.project = updated;
-      state.health = await api(`/api/projects/${project.id}/health`);
-      toast("已发布上线，托管已开通");
-      renderProject();
-    } catch (error) { toast(error.message, true); }
-  };
-  document.getElementById("publish-btn")?.addEventListener("click", doPublish);
-  document.getElementById("republish-btn")?.addEventListener("click", doPublish);
-  document.getElementById("unpublish-btn")?.addEventListener("click", async () => {
-    try {
-      const { project: updated } = await post(`/api/projects/${project.id}/unpublish`);
-      state.project = updated;
-      state.health = null;
-      toast("站点已下线");
-      renderProject();
-    } catch (error) { toast(error.message, true); }
-  });
-  document.getElementById("health-btn").addEventListener("click", async () => {
-    try {
-      state.health = await api(`/api/projects/${project.id}/health`);
-      renderProject();
-    } catch (error) { toast(error.message, true); }
-  });
-  if (!state.health) {
-    api(`/api/projects/${project.id}/health`).then((health) => {
-      state.health = health;
-      if (state.tab === "publish" && state.project) renderProject();
-    }).catch(() => {});
+const errorText = error => error?.message || '请求失败，请稍后重试';
+const cellText = value => esc(String(value ?? '').trim() || '—');
+let panelVersion = 0;
+
+function safeSiteUrl(value) {
+  try {
+    const url = new URL(value);
+    return ['https:', 'http:'].includes(url.protocol) ? url.href : '';
+  } catch {
+    return '';
   }
 }
 
 function healthHtml(health) {
-  const label = { live: "正常运行", degraded: "文件不完整", not_published: "尚未发布" }[health.status] || health.status;
-  const chip = health.status === "live" ? "chip" : health.status === "degraded" ? "chip chip-bad" : "chip chip-warn";
-  return `<p><span class="${chip}">${esc(label)}</span>
-    页面文件：${Object.entries(health.files).map(([page, ok]) => `${esc(page)} ${ok ? "✓" : "✗"}`).join(" · ")}</p>
-    <p class="muted small">图片 ${health.assetsCount} 张 · 累计询盘 ${health.leadsCount} 条 ·
-    最近询盘：${health.lastInquiryAt ? esc(new Date(health.lastInquiryAt).toLocaleString()) : "暂无"} ·
-    检查时间：${esc(new Date(health.checkedAt).toLocaleString())}</p>`;
+  if (!health) {
+    return '<div class="empty">正在读取健康状态…</div>';
+  }
+  const labels = {
+    healthy: '运行正常',
+    ok: '运行正常',
+    degraded: '需要关注',
+    unhealthy: '检查异常',
+    unpublished: '尚未发布',
+    unknown: '发布后开始检测', not_published: '发布后开始检测', live: '运行正常'
+  };
+  const count = value =>
+    Number.isInteger(value) && value >= 0 ? String(value) : '暂无数据';
+  const files = health.files;
+  let filesHtml = '<p class="muted">暂无文件检查结果</p>';
+  if (Array.isArray(files)) {
+    filesHtml = files.length
+      ? `<ul class="health-files">${files.map(file => {
+          if (typeof file === 'string') return `<li>${esc(file)}</li>`;
+          return `<li><span>${cellText(file?.path ?? file?.name)}</span>
+            <span>${cellText(file?.status)}</span></li>`;
+        }).join('')}</ul>`
+      : '<p class="muted">未返回文件检查项</p>';
+  } else if (files && typeof files === 'object') {
+    filesHtml = `<ul class="health-files">${Object.entries(files)
+      .map(([name, value]) => {
+        const detail = typeof value === 'boolean'
+          ? (value ? '可用' : '不可用')
+          : (typeof value === 'object' ? value?.status : value);
+        return `<li><span>${esc(name)}</span><span>${cellText(detail)}</span></li>`;
+      }).join('')}</ul>`;
+  } else if (Number.isInteger(files)) {
+    filesHtml = `<p>文件数量：${count(files)}</p>`;
+  }
+  const status = labels[health.status] || '状态未知';
+  return `
+    <div class="health-summary">
+      <strong>${esc(status)}</strong>
+      <span class="muted">检查时间：${esc(dateText(health.checkedAt))}</span>
+    </div>
+    <div class="stats-grid">
+      <div class="stat"><span>资源数量</span><strong>${count(health.assetsCount)}</strong></div>
+      <div class="stat"><span>询盘数量</span><strong>${count(health.leadsCount)}</strong></div>
+      <div class="stat"><span>最近询盘</span><strong>${esc(dateText(health.lastInquiryAt))}</strong></div>
+    </div>
+    <details><summary>文件检查结果</summary>${filesHtml}</details>`;
+}
+
+function renderPublish(body) {
+  const version = ++panelVersion;
+  const project = state.project;
+  const publish = project.publish || {};
+  const published = Boolean(publish.publishedAt);
+  const siteUrl = safeSiteUrl(publish.url);
+  const admin = publish.siteAdmin;
+  const reviewStates = {
+    pending: '待审核', approved: '已通过', rejected: '未通过', draft: '草稿'
+  };
+  body.innerHTML = `
+    <section class="card publish-card">
+      <h2>站点发布</h2>
+      <p>${published ? '站点已发布，可查看线上地址或重新发布最新内容。' : '发布后，访客可以通过站点地址查看内容并提交询盘。'}</p>
+      <dl class="detail-list">
+        <dt>审核状态</dt><dd>${esc(reviewStates[project.review?.state] || project.review?.state || '暂无')}</dd>
+        <dt>发布时间</dt><dd>${esc(dateText(publish.publishedAt))}</dd>
+        <dt>访问地址</dt><dd>${siteUrl
+          ? `<a href="${esc(siteUrl)}" target="_blank" rel="noopener noreferrer">${esc(siteUrl)}</a>`
+          : '暂无可用地址'}</dd>
+      </dl>
+      ${admin ? `<h3>站点管理员</h3><dl class="detail-list">
+        <dt>用户名</dt><dd>${cellText(admin.username)}</dd>
+        <dt>角色</dt><dd>${cellText(admin.role)}</dd>
+        <dt>开通时间</dt><dd>${esc(dateText(admin.provisionedAt))}</dd>
+      </dl>` : '<p class="muted">暂无站点管理员开通信息。</p>'}
+      <div class="actions">
+        ${published
+          ? '<button id="republish-btn" class="btn btn-primary" type="button">重新发布</button><button id="unpublish-btn" type="button" class="btn btn-danger">取消发布</button>'
+          : `<button id="publish-btn" class="btn btn-primary" type="button" ${project.review?.state === 'confirmed' ? '' : 'disabled'}>发布站点</button>${project.review?.state === 'confirmed' ? '' : '<p class="small muted">发布前需先在「生成与预览」确认网站，确认后这里可一键发布。<button class="btn btn-ghost btn-small" type="button" data-goto-generate>去预览确认</button></p>'}`}
+      </div>
+      <p id="publish-error" role="alert"></p>
+    </section>
+    <section class="card health-card">
+      <div class="card-header"><h2>站点健康</h2>
+        <button id="health-btn" type="button" class="btn btn-ghost">刷新检查</button>
+      </div>
+      <div id="health-content" aria-live="polite">${healthHtml(null)}</div>
+    </section>`;
+  const active = () => version === panelVersion && body.isConnected && state.project?.id === project.id;
+  body.querySelector('[data-goto-generate]')?.addEventListener('click',()=>{state.tab='generate';renderProject();});
+  const healthButton = body.querySelector('#health-btn');
+  const healthContent = body.querySelector('#health-content');
+  async function loadHealth() {
+    healthButton.disabled = true;
+    healthContent.setAttribute('aria-busy', 'true');
+    try {
+      const health = await api(`/api/projects/${encodeURIComponent(project.id)}/health`);
+      if (active()) healthContent.innerHTML = healthHtml(health);
+    } catch (error) {
+      if (active()) healthContent.innerHTML = `<p role="alert">健康检查失败：${esc(errorText(error))}</p>`;
+    } finally {
+      if (active()) {
+        healthButton.disabled = false;
+        healthContent.removeAttribute('aria-busy');
+      }
+    }
+  }
+  let busy = false;
+  async function changePublication(action) {
+    if (busy) return;
+    busy = true;
+    const buttons = [...body.querySelectorAll('.publish-card button')];
+    buttons.forEach(button => { button.disabled = true; });
+    const feedback = body.querySelector('#publish-error');
+    feedback.textContent = '';
+    try {
+      const result = await post(`/api/projects/${encodeURIComponent(project.id)}/${action}`, {});
+      if (!result?.project) throw new Error('服务未返回项目数据，请刷新确认发布状态');
+      if (!active()) return;
+      state.project = result.project;
+      toast(action === 'unpublish' ? '已取消发布' : '发布成功');
+      renderPublish(body);
+    } catch (error) {
+      if (active()) feedback.textContent = errorText(error);
+    } finally {
+      busy = false;
+      if (active()) buttons.forEach(button => { button.disabled = false; });
+    }
+  }
+  body.querySelector('#publish-btn')?.addEventListener('click', () => changePublication('publish'));
+  body.querySelector('#republish-btn')?.addEventListener('click', () => changePublication('publish'));
+  body.querySelector('#unpublish-btn')?.addEventListener('click', () => changePublication('unpublish'));
+  healthButton.addEventListener('click', loadHealth);
+  void loadHealth();
 }
 
 function renderLeads(body) {
-  body.innerHTML = `<section class="card glass"><h2>询盘收件箱</h2><div id="leads-slot"><p class="muted">正在加载…</p></div></section>`;
-  api(`/api/projects/${state.project.id}/leads`).then(({ leads }) => {
-    const slot = document.getElementById("leads-slot");
-    if (!slot) return;
-    slot.innerHTML = leads.length ? `<div class="table-wrap"><table>
-      <thead><tr><th>时间</th><th>公司 / 联系人</th><th>邮箱</th><th>国家/地区</th><th>意向产品</th><th>留言</th></tr></thead>
-      <tbody>${leads.map((lead) => `<tr>
-        <td>${esc(new Date(lead.createdAt).toLocaleString())}</td>
-        <td>${esc(lead.company)}${lead.contactPerson ? `<br><span class="muted">${esc(lead.contactPerson)}</span>` : ""}</td>
-        <td><a href="mailto:${esc(lead.email)}">${esc(lead.email)}</a></td>
-        <td>${esc(lead.countryRegion)}</td><td>${esc(lead.productLine)}</td><td>${esc(lead.message)}</td>
-      </tr>`).join("")}</tbody></table></div>`
-      : `<div class="empty">暂无询盘。站点发布后，访客提交的询盘会出现在这里。</div>`;
-  }).catch((error) => toast(error.message, true));
+  const version = ++panelVersion;
+  const projectId = state.project.id;
+  body.innerHTML = `
+    <section class="card">
+      <div class="card-header"><h2>客户询盘</h2>
+        <button id="leads-refresh" type="button" class="secondary">刷新</button>
+      </div>
+      <p class="muted">查看访客提交的采购需求与联系信息，安排后续跟进。</p>
+      <div id="leads-content" aria-live="polite">正在加载询盘…</div>
+    </section>`;
+  const button = body.querySelector('#leads-refresh');
+  const content = body.querySelector('#leads-content');
+  const active = () => version === panelVersion && body.isConnected && state.project?.id === projectId;
+  async function load() {
+    button.disabled = true;
+    content.setAttribute('aria-busy', 'true');
+    try {
+      const result = await api(`/api/projects/${encodeURIComponent(projectId)}/leads`);
+      if (!active()) return;
+      if (!Array.isArray(result?.leads)) throw new Error('询盘数据格式异常');
+      const leads = result.leads.filter(item => item && typeof item === 'object');
+      const timestamps = leads.map(lead => new Date(lead.createdAt).getTime()).filter(Number.isFinite);
+      const latest = timestamps.length ? new Date(Math.max(...timestamps)) : null;
+      content.innerHTML = `
+        <div class="stats-grid">
+          <div class="stat"><span>已加载询盘</span><strong>${leads.length}</strong></div>
+          <div class="stat"><span>最近提交</span><strong>${esc(dateText(latest))}</strong></div>
+        </div>
+        ${leads.length ? `<div class="table-wrap" tabindex="0" role="region" aria-label="询盘列表">
+          <table><thead><tr>
+            <th scope="col">提交时间</th><th scope="col">公司</th>
+            <th scope="col">联系人</th><th scope="col">邮箱</th>
+            <th scope="col">国家 / 地区</th><th scope="col">产品线</th>
+            <th scope="col">需求详情</th>
+          </tr></thead><tbody>${leads.map(lead => `<tr>
+            <td>${esc(dateText(lead.createdAt))}</td>
+            <td>${cellText(lead.company)}</td><td>${cellText(lead.contactPerson)}</td>
+            <td>${cellText(lead.email)}</td><td>${cellText(lead.countryRegion)}</td>
+            <td>${cellText(lead.productLine)}</td>
+            <td style="white-space:pre-wrap;overflow-wrap:anywhere">${cellText(lead.message)}</td>
+          </tr>`).join('')}</tbody></table></div>` : `
+          <div class="empty leads-empty">
+            <h3>还没有收到询盘</h3>
+            <p>访客通过站点询盘表单提交需求后，会在这里显示公司、联系方式和采购信息。</p>
+            <ul><li>确认站点已发布且访问地址可用。</li>
+              <li>检查产品介绍与询盘入口是否清晰。</li>
+              <li>提交真实测试询盘后，点击刷新确认接收情况。</li></ul>
+            <p class="muted">这里仅展示服务端返回的真实询盘。</p>
+          </div>`}`;
+    } catch (error) {
+      if (active()) content.innerHTML = `<p role="alert">加载失败：${esc(errorText(error))}</p>`;
+    } finally {
+      if (active()) {
+        button.disabled = false;
+        content.removeAttribute('aria-busy');
+      }
+    }
+  }
+  button.addEventListener('click', load);
+  void load();
 }
 
 function renderGeo(body) {
-  body.innerHTML = `<section class="card glass"><h2>GEO 监测报告</h2><div id="geo-slot"><p class="muted">正在加载…</p></div></section>`;
-  api(`/api/projects/${state.project.id}/geo`).then((geo) => {
-    const slot = document.getElementById("geo-slot");
-    if (!slot) return;
-    slot.innerHTML = geo.status === "not_connected"
-      ? `<div class="empty"><p><span class="chip chip-warn">尚未开通</span></p>
-         <p>${esc(geo.reason)}，因此暂无监测数据。</p>
-         <p class="small">GEO 开通后，这里会展示品牌在 AI 搜索中的可见度与引用情况；开通前不会展示任何示例或估算数据。</p></div>`
-      : `<pre class="log">${esc(JSON.stringify(geo, null, 2))}</pre>`;
-  }).catch((error) => toast(error.message, true));
+  const version = ++panelVersion;
+  const projectId = state.project.id;
+  body.innerHTML = '<section class="card"><h2>GEO 状态</h2><div id="geo-empty" aria-live="polite">正在读取状态…</div></section>';
+  const content = body.querySelector('#geo-empty');
+  void (async () => {
+    try {
+      const geo = await api(`/api/projects/${encodeURIComponent(projectId)}/geo`);
+      if (version !== panelVersion || !body.isConnected || state.project?.id !== projectId) return;
+      content.innerHTML = `<div class="empty geo-empty">
+        <h3>${esc({not_connected:'GEO 监测尚未开通',connected:'GEO 监测已开通'}[geo?.status] || '状态未知')}</h3>
+        <p>${esc(geo?.reason || '服务端暂未提供具体原因。')}</p>
+        <p class="muted">开通后这里会展示品牌在 AI 搜索中的可见度、引用来源与变化趋势；开通前不展示任何示例或估算数据。如需开通，请联系您的服务方并提供品牌名与监测问题，配置完成后报告会自动出现在这里。</p>
+      </div>`;
+    } catch (error) {
+      if (version === panelVersion && body.isConnected && state.project?.id === projectId) {
+        content.innerHTML = `<p role="alert">GEO 状态加载失败：${esc(errorText(error))}</p>`;
+      }
+    }
+  })();
 }
 
-// ---------------------------------------------------------------- boot
-
 function render() {
-  renderTopbar();
+  ++panelVersion;
   if (!state.me) return renderAuth();
   if (state.project) return renderProject();
   return renderDashboard();
 }
 
-(async () => {
+(async function boot() {
   try {
-    state.me = await api("/api/auth/me");
+    state.me = await api('/api/auth/me');
+    if (state.me?.csrfToken) csrfToken = state.me.csrfToken;
     await loadProjects();
-  } catch {
+    render();
+  } catch (error) {
     state.me = null;
+    state.project = null;
+    render();
   }
-  render();
 })();
