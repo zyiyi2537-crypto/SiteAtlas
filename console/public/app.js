@@ -55,7 +55,7 @@ function stylePresetCards(name, selectedValue){
     ${STYLE_PRESETS.map(preset=>`
     <label class="style-option preset-card">
       <input type="radio" name="${esc(name)}" value="${esc(preset.value)}"${preset.value===selected?" checked":""}>
-      <span class="preset-preview" style="--pp:${preset.colors.primary};--ps:${preset.colors.surface};--pt:${preset.colors.text};--pr:${preset.radius}px" aria-hidden="true">
+      <span class="preset-preview preset-${esc(preset.value)}" style="--pp:${preset.colors.primary};--ps:${preset.colors.surface};--pt:${preset.colors.text};--pr:${preset.radius}px" aria-hidden="true">
         <span class="pp-nav"><i class="pp-logo"></i><i class="pp-link"></i><i class="pp-link"></i><i class="pp-link short"></i></span>
         <span class="pp-hero">
           <span class="pp-copy">
@@ -66,7 +66,7 @@ function stylePresetCards(name, selectedValue){
           <span class="pp-card"><i></i><i class="short"></i><i></i></span>
         </span>
       </span>
-      <strong>${esc(preset.title)}</strong>
+      <strong>${esc(preset.title)}<span class="preset-chosen">已选择</span></strong>
       <span class="muted small">${esc(preset.suits)}</span>
     </label>`).join("")}
   </div>`;

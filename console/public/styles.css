@@ -1193,3 +1193,14 @@ body{font-size:15px}
 .pp-card{flex:1;display:grid;gap:6px;background:color-mix(in srgb,var(--ps) 55%,#fff);border:1px solid color-mix(in srgb,var(--pt) 14%,transparent);border-radius:var(--pr);padding:12px}
 .pp-card i{height:6px;border-radius:99px;background:color-mix(in srgb,var(--pt) 28%,transparent)}
 .pp-card i.short{width:55%;background:var(--pp)}
+.preset-chosen{display:none;margin-left:8px;font-size:11px;font-weight:600;color:var(--brand)}
+.preset-card:has(input:checked) .preset-chosen{display:inline}
+.preset-classic .pp-copy b{font-family:Georgia,"Songti SC",serif;font-weight:600}
+.preset-classic .pp-hero,.preset-minimal .pp-hero{flex-direction:column;align-items:flex-start}
+.preset-classic .pp-card,.preset-minimal .pp-card{width:100%}
+.preset-industrial .pp-copy b{letter-spacing:.02em;text-transform:uppercase}
+.preset-industrial .pp-copy em{border-radius:4px}
+.preset-retail .pp-copy b{font-size:17px}
+.preset-retail .pp-card{transform:rotate(-2deg)}
+.preset-tech .pp-card{box-shadow:0 0 0 1px color-mix(in srgb,var(--pp) 45%,transparent),0 6px 18px rgb(0 0 0/35%)}
+.preset-minimal .pp-nav{margin-bottom:16px}
