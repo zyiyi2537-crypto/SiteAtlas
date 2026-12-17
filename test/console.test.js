@@ -5,6 +5,7 @@
 // isolation, auth requirement, and the completeness-gaps endpoint.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import http from "node:http";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -13,11 +14,11 @@ import { fileURLToPath } from "node:url";
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
-async function bootServer(t) {
+async function bootServer(t, extraEnv = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "siteatlas-console-test-"));
   const child = spawn(process.execPath, [path.join(repoRoot, "console", "server.mjs")], {
     cwd: repoRoot,
-    env: { ...process.env, PORT: "0", HOST: "127.0.0.1", CONSOLE_DATA_DIR: dataDir },
+    env: { ...process.env, PORT: "0", HOST: "127.0.0.1", CONSOLE_DATA_DIR: dataDir, ...extraEnv },
     stdio: ["ignore", "pipe", "pipe"],
   });
   t.after(() => {
@@ -42,8 +43,8 @@ async function bootServer(t) {
 function client(base) {
   let cookie = "";
   let csrf = "";
-  async function request(method, pathname, body) {
-    const headers = {};
+  async function request(method, pathname, body, extraHeaders = {}) {
+    const headers = { ...extraHeaders };
     if (cookie) headers.cookie = cookie;
     if (csrf && method !== "GET") headers["x-csrf-token"] = csrf;
     let payload;
@@ -67,6 +68,7 @@ function client(base) {
     put: (p, b) => request("PUT", p, b),
     patch: (p, b) => request("PATCH", p, b),
     delete: (p) => request("DELETE", p),
+    raw: (method, p, b, h) => request(method, p, b, h),
   };
 }
 
@@ -365,4 +367,218 @@ test("nginx conf: console/api/sites locations use ^~ so asset regex cannot shado
     assert.match(conf, new RegExp(`location \\^~ ${prefix.replace("/", "\\/")}`), `missing ^~ for ${prefix}`);
     assert.doesNotMatch(conf, new RegExp(`location ${prefix.replace("/", "\\/")} \\{`), `plain prefix location for ${prefix} would be shadowed`);
   }
+  // Audit 2026-12-17: XFF must be overwritten with $remote_addr (never
+  // appended client-supplied values) and /healthz proxied to console.
+  assert.doesNotMatch(conf, /proxy_add_x_forwarded_for/);
+  assert.match(conf, /proxy_set_header X-Forwarded-For \$remote_addr;/);
+  assert.match(conf, /location = \/healthz \{/);
+});
+
+test("official site copy is honest about unshipped capabilities", () => {
+  const html = fs.readFileSync(
+    path.join(repoRoot, "official-site", "public", "index.html"), "utf8");
+  assert.doesNotMatch(html, /AI 生成|AI生成/);
+  assert.match(html, /系统自动生成/);
+  assert.match(html, /已上线/);
+  assert.match(html, /即将推出/);
+  // Former now-tense false claims must not return.
+  for (const claim of [
+    "解析与证书配置由系统自动完成",
+    "每个站自带后台",
+    "可以查看每条内容来自哪份材料",
+    "可以在控制台导出",
+    "备份和 AI 搜索可见度监测都由系统持续托管",
+  ]) {
+    assert.ok(!html.includes(claim), `false claim still present: ${claim}`);
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Audit 2026-12-17 fixes
+
+async function waitJob(user, jobId) {
+  let job;
+  const deadline = Date.now() + 15000;
+  do {
+    job = (await user.get(`/api/jobs/${jobId}`)).json.job;
+    if (["ready", "failed"].includes(job.state)) return job;
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } while (Date.now() < deadline);
+  throw new Error(`job did not finish: ${JSON.stringify(job)}`);
+}
+
+test("audit: security headers, healthz, db.json carries no secret and is 0600", async (t) => {
+  const { base, dataDir } = await bootServer(t);
+  const anon = client(base);
+
+  const health = await anon.get("/healthz");
+  assert.equal(health.status, 200);
+  assert.equal(health.json.ok, true);
+  assert.equal(health.headers.get("x-frame-options"), "DENY");
+  assert.match(health.headers.get("content-security-policy"), /frame-ancestors 'none'/);
+
+  const page = await anon.get("/console");
+  assert.equal(page.status, 200);
+  assert.equal(page.headers.get("x-frame-options"), "DENY");
+  assert.match(page.headers.get("content-security-policy"), /default-src 'self'/);
+  assert.match(page.headers.get("content-security-policy"), /frame-src 'self'/);
+  assert.equal(page.headers.get("x-content-type-options"), "nosniff");
+
+  const api = await anon.get("/api/projects");
+  assert.equal(api.status, 401);
+  assert.equal(api.headers.get("x-frame-options"), "DENY");
+
+  const user = client(base);
+  const registered = await user.post("/api/auth/register", {
+    email: "sec@example.com", password: "password-123", companyName: "安全示例公司",
+  });
+  assert.equal(registered.status, 201, registered.text);
+  // Duplicate registration message must not confirm the email exists.
+  const duplicate = await client(base).post("/api/auth/register", {
+    email: "sec@example.com", password: "password-123", companyName: "另一家公司",
+  });
+  assert.equal(duplicate.status, 409);
+  assert.doesNotMatch(duplicate.json.error, /已注册/);
+  // Password cap.
+  assert.equal((await client(base).post("/api/auth/register", {
+    email: "long@example.com", password: "x".repeat(129), companyName: "长密码公司",
+  })).status, 400);
+  assert.equal((await client(base).post("/api/auth/login", {
+    email: "sec@example.com", password: "x".repeat(129),
+  })).status, 401);
+  // Unknown user: same generic 401 (dummy scrypt path).
+  const unknown = await client(base).post("/api/auth/login", {
+    email: "nobody@example.com", password: "password-123",
+  });
+  assert.equal(unknown.status, 401);
+  assert.equal(unknown.json.error, "邮箱或密码不正确");
+
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const dbRaw = fs.readFileSync(path.join(dataDir, "db.json"), "utf8");
+  assert.ok(!("secret" in JSON.parse(dbRaw)), "db.json must not persist a secret");
+  assert.equal(fs.statSync(path.join(dataDir, "db.json")).mode & 0o777, 0o600);
+});
+
+test("audit: spoofed first X-Forwarded-For entry cannot rotate past rate limit", async (t) => {
+  const { base } = await bootServer(t);
+  const anon = client(base);
+  let lastStatus = 0;
+  for (let i = 0; i < 31; i += 1) {
+    // Attacker rotates the first (client-supplied) XFF entry; the last
+    // entry is what our nginx appended and must be the rate-limit key.
+    const res = await anon.raw("POST", "/api/auth/login",
+      { email: "not-an-email", password: "x" },
+      { "x-forwarded-for": `10.0.0.${i}, 203.0.113.9` });
+    lastStatus = res.status;
+    if (i < 30) assert.equal(res.status, 400, `attempt ${i}`);
+  }
+  assert.equal(lastStatus, 429);
+});
+
+test("audit: per-email login failure throttling", async (t) => {
+  const { base } = await bootServer(t);
+  const user = client(base);
+  assert.equal((await user.post("/api/auth/register", {
+    email: "throttle@example.com", password: "password-123", companyName: "限流示例公司",
+  })).status, 201);
+  for (let i = 0; i < 10; i += 1) {
+    assert.equal((await client(base).post("/api/auth/login", {
+      email: "throttle@example.com", password: "wrong-password",
+    })).status, 401, `failure ${i}`);
+  }
+  // Even the correct password is throttled after 10 failures / 15 min.
+  assert.equal((await client(base).post("/api/auth/login", {
+    email: "throttle@example.com", password: "password-123",
+  })).status, 429);
+  // A different account is unaffected.
+  assert.equal((await client(base).post("/api/auth/login", {
+    email: "other@example.com", password: "password-123",
+  })).status, 401);
+});
+
+test("audit: QA-failed generation keeps preview; confirm/publish bind to version", async (t) => {
+  const { base } = await bootServer(t);
+  const user = client(base);
+  await user.post("/api/auth/register", {
+    email: "bind@example.com", password: "password-123", companyName: "绑定示例有限公司",
+  });
+  const created = await user.post("/api/projects", {
+    name: "官网", slug: "bind-demo", language: "zh",
+    colors: { primary: "#14532d", surface: "#faf5eb", text: "#1c2a21" },
+  });
+  const projectId = created.json.project.id;
+  const materials = {
+    company: { name: "绑定示例有限公司", intro: "绑定示例有限公司生产精密连接件，服务装备制造客户。", contactEmail: "sales@example.com" },
+    brand: { logoText: "绑定示例" },
+    products: [{ name: "精密连接件", description: "按客户图纸加工的精密连接件。" }],
+    forbiddenContent: "无",
+  };
+  await user.put(`/api/projects/${projectId}/materials`, materials);
+  const job1 = await waitJob(user, (await user.post(`/api/projects/${projectId}/generate`)).json.job.id);
+  assert.equal(job1.state, "ready", JSON.stringify(job1));
+  const previewBefore = (await user.get(`/console/preview/${projectId}/home`)).text;
+  const project1 = (await user.get(`/api/projects/${projectId}`)).json.project;
+  assert.ok(project1.generatedVersion?.hash);
+  assert.equal(project1.generatedVersion.qaPassed, true);
+  assert.equal(project1.materialsChangedSinceGeneration, false);
+  assert.equal((await user.post(`/api/projects/${projectId}/confirm`, {})).status, 200);
+
+  // Materials change after generation+confirm: confirm and publish refuse.
+  const tampered = { ...materials, forbiddenContent: "精密连接件" };
+  await user.put(`/api/projects/${projectId}/materials`, tampered);
+  const project2 = (await user.get(`/api/projects/${projectId}`)).json.project;
+  assert.equal(project2.materialsChangedSinceGeneration, true);
+  assert.equal((await user.post(`/api/projects/${projectId}/confirm`, {})).status, 409);
+  assert.equal((await user.post(`/api/projects/${projectId}/publish`)).status, 409);
+
+  // Regeneration with forbidden content fails QA and must not overwrite
+  // the previously generated preview or version binding.
+  const job2 = await waitJob(user, (await user.post(`/api/projects/${projectId}/generate`)).json.job.id);
+  assert.equal(job2.state, "failed", JSON.stringify(job2));
+  const previewAfter = (await user.get(`/console/preview/${projectId}/home`)).text;
+  assert.equal(previewAfter, previewBefore);
+  const project3 = (await user.get(`/api/projects/${projectId}`)).json.project;
+  assert.equal(project3.generatedVersion.hash, project1.generatedVersion.hash);
+  assert.equal((await user.post(`/api/projects/${projectId}/publish`)).status, 409);
+
+  // Restoring the exact confirmed inputs makes publish legal again.
+  await user.put(`/api/projects/${projectId}/materials`, materials);
+  const published = await user.post(`/api/projects/${projectId}/publish`);
+  assert.equal(published.status, 200, published.text);
+});
+
+test("audit: visual review malformed response fails closed, explicit pass passes", async (t) => {
+  let mode = "malformed";
+  const stub = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(mode === "pass" ? JSON.stringify({ pass: true, message: "ok" }) : JSON.stringify({}));
+  });
+  await new Promise((resolve) => stub.listen(0, "127.0.0.1", resolve));
+  t.after(() => stub.close());
+  const { base } = await bootServer(t, {
+    VISUAL_REVIEW_URL: `http://127.0.0.1:${stub.address().port}/review`,
+  });
+  const user = client(base);
+  await user.post("/api/auth/register", {
+    email: "visual@example.com", password: "password-123", companyName: "视觉示例有限公司",
+  });
+  const created = await user.post("/api/projects", { name: "官网", slug: "visual-demo", language: "zh" });
+  const projectId = created.json.project.id;
+  await user.put(`/api/projects/${projectId}/materials`, {
+    company: { name: "视觉示例有限公司", intro: "视觉示例有限公司生产工业零部件。", contactEmail: "sales@example.com" },
+    products: [{ name: "零部件", description: "工业零部件。" }],
+    forbiddenContent: "无",
+  });
+  const job1 = await waitJob(user, (await user.post(`/api/projects/${projectId}/generate`)).json.job.id);
+  assert.equal(job1.state, "failed", JSON.stringify(job1));
+  assert.equal(job1.report.visualReview.state, "failed");
+  // Nothing was swapped into preview.
+  assert.equal((await user.get(`/console/preview/${projectId}/home`)).status, 404);
+  assert.equal((await user.post(`/api/projects/${projectId}/confirm`, {})).status, 409);
+
+  mode = "pass";
+  const job2 = await waitJob(user, (await user.post(`/api/projects/${projectId}/generate`)).json.job.id);
+  assert.equal(job2.state, "ready", JSON.stringify(job2));
+  assert.equal(job2.report.visualReview.state, "passed");
+  assert.equal((await user.get(`/console/preview/${projectId}/home`)).status, 200);
 });

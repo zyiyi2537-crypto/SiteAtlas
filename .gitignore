@@ -5,3 +5,10 @@ ops/sitepilot.env
 node_modules/
 coverage/
 ci-results/
+
+# Console runtime data / secrets (audit 2026-12-17)
+console-data/
+db.json
+*.jsonl
+*.pem
+*.key

@@ -21,6 +21,7 @@ import fsp from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 
 import { themeCss } from "../src/code-generator.js";
 
@@ -53,22 +54,46 @@ const isEmail = (value) => typeof value === "string" && /^[^\s@]+@[^\s@]+\.[^\s@
 const isSlug = (value) => typeof value === "string" && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value) && !RESERVED_SLUGS.has(value);
 const truthy = (value) => value === true || ["yes", "on", "true", "1"].includes(String(value ?? "").trim().toLowerCase());
 
+// Version binding (audit 2026-12-17): a generation is bound to the exact
+// inputs that produced it. Confirm/publish compare this hash against the
+// current inputs, so editing materials/assets/settings after generation
+// (or after confirmation) can never silently publish unreviewed content.
+function materialsHash(project) {
+  return crypto.createHash("sha256").update(JSON.stringify({
+    name: project.name, slug: project.slug, language: project.language,
+    style: project.style, colors: project.colors, materials: project.materials,
+    assets: (project.assets || []).map((a) => ({ id: a.id, fileName: a.fileName, alt: a.alt })),
+  })).digest("hex");
+}
+
 function timingEq(a, b) {
   const ba = Buffer.from(String(a ?? ""));
   const bb = Buffer.from(String(b ?? ""));
   return ba.length === bb.length && ba.length > 0 && crypto.timingSafeEqual(ba, bb);
 }
 
-function hashPassword(password) {
+// Async scrypt: hashing must never block the event loop on the small
+// production host (a login burst would otherwise stall every request).
+const scryptAsync = promisify(crypto.scrypt);
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
+const MAX_PASSWORD_LENGTH = 128;
+// Valid-format dummy credential: unknown-user logins run the same scrypt
+// work as real ones so response timing does not enumerate accounts.
+const DUMMY_PASSWORD_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`;
+
+async function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString("hex");
-  const hash = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  const hash = (await scryptAsync(password, salt, 64, SCRYPT_PARAMS)).toString("hex");
   return `${salt}:${hash}`;
 }
 
-function verifyPassword(password, stored) {
+async function verifyPassword(password, stored) {
   const [salt, hash] = String(stored || "").split(":");
-  if (!salt || !hash) return false;
-  const candidate = crypto.scryptSync(password, salt, 64, { N: 16384, r: 8, p: 1 }).toString("hex");
+  if (!salt || !hash) {
+    await scryptAsync(String(password ?? ""), "0".repeat(32), 64, SCRYPT_PARAMS);
+    return false;
+  }
+  const candidate = (await scryptAsync(password, salt, 64, SCRYPT_PARAMS)).toString("hex");
   return timingEq(candidate, hash);
 }
 
@@ -77,9 +102,11 @@ function verifyPassword(password, stored) {
 fs.mkdirSync(DATA_DIR, { recursive: true });
 
 function emptyDb() {
+  // No secret is persisted: sessions are random tokens stored only as
+  // SHA-256 hashes, so db.json never needs to carry key material.
+  // (SESSION_SECRET was removed 2026-12-17 audit fix; it was unused.)
   return {
     version: 1,
-    secret: process.env.SESSION_SECRET || crypto.randomBytes(32).toString("hex"),
     users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [],
   };
 }
@@ -87,8 +114,7 @@ function emptyDb() {
 let db;
 if (fs.existsSync(DB_FILE)) {
   db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
-  if (process.env.SESSION_SECRET) db.secret = process.env.SESSION_SECRET;
-  if (!db.secret) db.secret = crypto.randomBytes(32).toString("hex");
+  delete db.secret; // legacy field: never persist key material in db.json
   for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions"]) {
     if (!Array.isArray(db[key])) db[key] = [];
   }
@@ -105,7 +131,28 @@ for (const job of db.jobs) {
     job.updatedAt = nowIso();
     job.finishedAt = nowIso();
     const project = db.projects.find((p) => p.id === job.projectId);
-    if (project && project.status === "generating") project.status = project.generatedAt ? "ready" : "draft";
+    if (project && project.status === "generating") {
+      project.status = project.publish ? "published"
+        : project.review?.state === "confirmed" ? "confirmed"
+        : project.generatedAt ? "ready" : "draft";
+    }
+  }
+}
+
+// Legacy projects generated before version binding existed: generatedAt
+// was only ever set after QA passed, so bind them to their current
+// inputs once (only when generated files actually exist) instead of
+// breaking confirm/publish for already-live sites.
+for (const project of db.projects) {
+  if (project.generatedAt && !project.generatedVersion
+      && fs.existsSync(path.join(DATA_DIR, "generated", project.id, "index.html"))) {
+    project.generatedVersion = {
+      hash: materialsHash(project), generatedAt: project.generatedAt,
+      jobId: project.lastJobId || null, qaPassed: true, legacy: true,
+    };
+    if (project.review?.state === "confirmed" && !project.review.confirmedVersionHash) {
+      project.review.confirmedVersionHash = project.generatedVersion.hash;
+    }
   }
 }
 
@@ -114,7 +161,8 @@ function persist() {
   const snapshot = JSON.stringify(db, null, 2);
   saveChain = saveChain.then(async () => {
     const tmp = `${DB_FILE}.${process.pid}.tmp`;
-    await fsp.writeFile(tmp, snapshot, "utf8");
+    await fsp.writeFile(tmp, snapshot, { encoding: "utf8", mode: 0o600 });
+    await fsp.chmod(tmp, 0o600); // writeFile mode only applies on create
     await fsp.rename(tmp, DB_FILE); // atomic on same filesystem
   }).catch((error) => console.error("[console] persist failed:", error));
   return saveChain;
@@ -136,6 +184,47 @@ function sendJson(res, status, body, extraHeaders = {}) {
 function sendHtml(res, status, html) {
   res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
   res.end(html);
+}
+
+// Security headers for console/API/preview responses (audit 2026-12-17).
+// The SPA needs inline style attributes (style-src 'unsafe-inline') and
+// same-origin preview iframes (frame-src 'self'); generated-site preview
+// pages carry inline <style>/<script>, so preview allows those but only
+// same-origin framing. Published customer sites (/sites/*) are not
+// console responses and keep their own policy (nosniff only).
+const SECURITY_HEADERS = {
+  console: {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  },
+  api: {
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  },
+  preview: {
+    "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  },
+  site: {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  },
+};
+
+function applySecurityHeaders(req, res, pathname) {
+  const kind = pathname.startsWith("/console/preview/") ? "preview"
+    : pathname === "/console" || pathname.startsWith("/console/") ? "console"
+    : pathname.startsWith("/sites/") ? "site"
+    : "api";
+  for (const [name, value] of Object.entries(SECURITY_HEADERS[kind])) {
+    res.setHeader(name, value);
+  }
 }
 
 class HttpError extends Error {
@@ -174,8 +263,19 @@ function parseCookies(req) {
 }
 
 function clientIp(req) {
-  const forwarded = String(req.headers["x-forwarded-for"] || "").split(",")[0].trim();
-  return forwarded || req.socket.remoteAddress || "unknown";
+  // Rate-limit identity must not be client-spoofable. nginx sets
+  // X-Real-IP and X-Forwarded-For to $remote_addr (see
+  // official-site/deploy/nginx-atcode.conf), overwriting anything the
+  // client sent. If a proxy chain ever appends instead, only the LAST
+  // X-Forwarded-For entry was written by our own proxy; earlier entries
+  // are client-supplied and must never be trusted (audit 2026-12-17:
+  // first-entry trust let attackers rotate fake IPs past rate limits).
+  const realIp = String(req.headers["x-real-ip"] || "").trim();
+  if (realIp) return realIp;
+  const forwarded = String(req.headers["x-forwarded-for"] || "")
+    .split(",").map((part) => part.trim()).filter(Boolean);
+  if (forwarded.length) return forwarded[forwarded.length - 1];
+  return req.socket.remoteAddress || "unknown";
 }
 
 // In-process rate limiter (single-instance deployment; resets on restart).
@@ -192,6 +292,23 @@ function rateLimited(key, max, windowMs) {
     }
   }
   return false;
+}
+
+// Failure-only throttling (login): successes never consume the budget,
+// and a success clears prior failures for that identity.
+function failureCount(key, windowMs) {
+  const now = Date.now();
+  const recent = (rateBuckets.get(key) || []).filter((at) => now - at < windowMs);
+  rateBuckets.set(key, recent);
+  return recent.length;
+}
+function recordFailure(key) {
+  const recent = rateBuckets.get(key) || [];
+  recent.push(Date.now());
+  rateBuckets.set(key, recent);
+}
+function clearFailures(key) {
+  rateBuckets.delete(key);
 }
 
 // ---------------------------------------------------------------- auth
@@ -387,6 +504,9 @@ function publicProject(project) {
     review: project.review,
     publish: project.publish,
     generatedAt: project.generatedAt,
+    generatedVersion: project.generatedVersion || null,
+    materialsChangedSinceGeneration: Boolean(project.generatedVersion)
+      && project.generatedVersion.hash !== materialsHash(project),
     lastJobId: project.lastJobId,
     siteUrl: project.publish ? `/sites/${project.slug}/` : null,
     completeness: completeness(project),
@@ -711,8 +831,11 @@ async function visualReviewGate(project) {
       signal: AbortSignal.timeout(15000),
     });
     const body = await response.json().catch(() => ({}));
-    if (!response.ok || body.pass === false) {
-      return { state: "failed", note: str(body.message, 500) || `视觉评审未通过（HTTP ${response.status}）` };
+    // Fail closed: only an explicit pass===true on an OK response passes.
+    // A malformed/empty/unexpected body is a failure, never a pass
+    // (audit 2026-12-17). not_configured policy is unchanged.
+    if (!response.ok || body.pass !== true) {
+      return { state: "failed", note: str(body.message, 500) || `视觉评审未通过（HTTP ${response.status}，响应未明确 pass）` };
     }
     return { state: "passed", note: str(body.message, 500) || "视觉评审通过" };
   } catch (error) {
@@ -752,10 +875,16 @@ async function processJob(job) {
     await persist(); await tick();
 
     const pages = renderSite(project);
+    const versionHash = materialsHash(project);
+    // Stage to a temp dir; the live preview/confirmed version is only
+    // swapped in after every QA gate passes. A QA-failed generation
+    // leaves the previous preview byte-for-byte intact.
     const dir = projectGeneratedDir(project.id);
-    await fsp.mkdir(dir, { recursive: true });
+    const stagingDir = `${dir}.staging-${job.id}`;
+    await fsp.rm(stagingDir, { recursive: true, force: true });
+    await fsp.mkdir(stagingDir, { recursive: true });
     for (const page of PAGES) {
-      await fsp.writeFile(path.join(dir, PAGE_FILES[page]), pages[page], "utf8");
+      await fsp.writeFile(path.join(stagingDir, PAGE_FILES[page]), pages[page], "utf8");
     }
 
     jobLog(job, "qa", "执行质量门禁：链接、表单、Meta、重复段落、证据红线、视觉评审…");
@@ -769,13 +898,23 @@ async function processJob(job) {
       status: visualReview.state === "passed" ? "pass" : visualReview.state === "failed" ? "fail" : "not_configured",
       detail: visualReview.note,
     });
-    job.report = { checks, visualReview, gaps: gaps.gaps, completenessPercent: gaps.percent, pages: PAGES };
+    job.report = { checks, visualReview, gaps: gaps.gaps, completenessPercent: gaps.percent, pages: PAGES, versionHash };
     const failed = checks.filter((c) => c.status === "fail");
     if (failed.length) {
+      await fsp.rm(stagingDir, { recursive: true, force: true });
       throw new Error(`质量门禁未通过：${failed.map((c) => `${c.label}${c.detail ? `（${c.detail}）` : ""}`).join("；")}。请修正资料后重新生成。`);
     }
 
+    // QA passed: swap staging into place (rename old aside first so the
+    // preview never observes a half-written directory).
+    const retiredDir = `${dir}.retired-${job.id}`;
+    await fsp.rm(retiredDir, { recursive: true, force: true });
+    if (fs.existsSync(dir)) await fsp.rename(dir, retiredDir);
+    await fsp.rename(stagingDir, dir);
+    await fsp.rm(retiredDir, { recursive: true, force: true });
+
     project.generatedAt = nowIso();
+    project.generatedVersion = { hash: versionHash, generatedAt: project.generatedAt, jobId: job.id, qaPassed: true };
     project.review = { state: "pending", comment: "", at: null, by: null };
     project.status = "ready";
     project.updatedAt = nowIso();
@@ -788,7 +927,11 @@ async function processJob(job) {
     job.error = error.message;
     jobLog(job, "failed", error.message);
     job.finishedAt = nowIso();
-    if (project.status === "generating") project.status = project.generatedAt ? "ready" : "draft";
+    if (project.status === "generating") {
+      project.status = project.publish ? "published"
+        : project.review?.state === "confirmed" ? "confirmed"
+        : project.generatedAt ? "ready" : "draft";
+    }
     project.updatedAt = nowIso();
     await persist();
   }
@@ -841,9 +984,14 @@ async function handleAuth(req, res, action) {
     const companyName = str(body.companyName, 200);
     if (!companyName) throw new HttpError(400, "公司名称不能为空");
     if (password.length < 8) throw new HttpError(400, "密码至少 8 位");
-    if (db.users.some((u) => u.email === email)) throw new HttpError(409, "该邮箱已注册，请直接登录");
+    if (password.length > MAX_PASSWORD_LENGTH) throw new HttpError(400, `密码不能超过 ${MAX_PASSWORD_LENGTH} 位`);
+    // Neutral wording: do not confirm whether the email is registered.
+    // (Full enumeration resistance needs an email-verification flow,
+    // which does not exist yet; status stays 409 so the UI can guide
+    // the user to login instead of dead-ending.)
+    if (db.users.some((u) => u.email === email)) throw new HttpError(409, "该邮箱无法用于注册，请直接登录或换一个邮箱");
     const org = { id: id("org"), name: companyName, ownerUserId: null, createdAt: nowIso() };
-    const user = { id: id("usr"), email, passwordHash: hashPassword(password), orgId: org.id, createdAt: nowIso() };
+    const user = { id: id("usr"), email, passwordHash: await hashPassword(password), orgId: org.id, createdAt: nowIso() };
     org.ownerUserId = user.id;
     db.orgs.push(org);
     db.users.push(user);
@@ -853,11 +1001,23 @@ async function handleAuth(req, res, action) {
     return sendJson(res, 201, mePayload({ session, user }), { "set-cookie": sessionCookie(req, token, SESSION_TTL_MS / 1000) });
   }
 
-  // login
+  // login: per-email failure throttling on top of the per-IP limit, so
+  // rotating IPs cannot brute-force one account.
+  const failKey = `login-fail:${email}`;
+  if (failureCount(failKey, 15 * 60 * 1000) >= 10) {
+    throw new HttpError(429, "登录失败次数过多，请 15 分钟后再试");
+  }
   const user = db.users.find((u) => u.email === email);
-  if (!user || !verifyPassword(password, user.passwordHash)) {
+  // Unknown user / overlong password still run a full scrypt against a
+  // dummy hash: same work, same message, no timing enumeration.
+  const passwordOk = user && password.length <= MAX_PASSWORD_LENGTH
+    ? await verifyPassword(password, user.passwordHash)
+    : await verifyPassword(password.slice(0, MAX_PASSWORD_LENGTH), DUMMY_PASSWORD_HASH);
+  if (!user || !passwordOk) {
+    recordFailure(failKey);
     throw new HttpError(401, "邮箱或密码不正确");
   }
+  clearFailures(failKey);
   const { token, session } = createSession(user.id);
   await persist();
   return sendJson(res, 200, mePayload({ session, user }), { "set-cookie": sessionCookie(req, token, SESSION_TTL_MS / 1000) });
@@ -882,7 +1042,7 @@ async function handleProjects(req, res, segments, url) {
         materials: emptyMaterials(), assets: [],
         status: "draft",
         review: { state: "none", comment: "", at: null, by: null },
-        publish: null, generatedAt: null, lastJobId: null,
+        publish: null, generatedAt: null, generatedVersion: null, lastJobId: null,
         createdAt: nowIso(), updatedAt: nowIso(),
       };
       // Prefill company name from the organization (customer-supplied at S0).
@@ -914,6 +1074,12 @@ async function handleProjects(req, res, segments, url) {
     if (method === "DELETE") {
       requireCsrf(req, auth);
       await fsp.rm(projectGeneratedDir(project.id), { recursive: true, force: true });
+      const generatedParent = path.join(DATA_DIR, "generated");
+      for (const entry of await fsp.readdir(generatedParent).catch(() => [])) {
+        if (entry.startsWith(`${project.id}.staging-`) || entry.startsWith(`${project.id}.retired-`)) {
+          await fsp.rm(path.join(generatedParent, entry), { recursive: true, force: true });
+        }
+      }
       await fsp.rm(projectAssetsDir(project.id), { recursive: true, force: true });
       if (project.publish) await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
       db.projects = db.projects.filter((p) => p.id !== project.id);
@@ -1004,9 +1170,17 @@ async function handleProjects(req, res, segments, url) {
 
   if (sub === "confirm" && method === "POST") {
     requireCsrf(req, auth);
-    if (!project.generatedAt) throw new HttpError(409, "尚未生成站点，不能确认");
+    if (!project.generatedAt || !project.generatedVersion) throw new HttpError(409, "尚未生成站点，不能确认");
+    if (!project.generatedVersion.qaPassed) throw new HttpError(409, "当前生成版本未通过质量门禁，不能确认，请重新生成");
+    if (project.generatedVersion.hash !== materialsHash(project)) {
+      throw new HttpError(409, "材料已在生成后变更，请重新生成并预览后再确认");
+    }
     const body = await readBody(req);
-    project.review = { state: "confirmed", comment: str(body.comment, 1000), at: nowIso(), by: auth.user.email };
+    project.review = {
+      state: "confirmed", comment: str(body.comment, 1000), at: nowIso(), by: auth.user.email,
+      confirmedVersionHash: project.generatedVersion.hash,
+      confirmedGeneratedAt: project.generatedVersion.generatedAt,
+    };
     if (!project.publish) project.status = "confirmed";
     project.updatedAt = nowIso();
     await persist();
@@ -1027,6 +1201,11 @@ async function handleProjects(req, res, segments, url) {
   if (sub === "publish" && method === "POST") {
     requireCsrf(req, auth);
     if (project.review.state !== "confirmed") throw new HttpError(409, "请先预览并确认站点，再发布");
+    if (!project.generatedVersion?.qaPassed) throw new HttpError(409, "当前生成版本未通过质量门禁，不能发布，请重新生成");
+    if (project.review.confirmedVersionHash !== project.generatedVersion.hash
+        || project.generatedVersion.hash !== materialsHash(project)) {
+      throw new HttpError(409, "材料已在生成/确认后变更，请重新生成、预览并确认后再发布");
+    }
     const generatedDir = projectGeneratedDir(project.id);
     for (const page of PAGES) {
       if (!fs.existsSync(path.join(generatedDir, PAGE_FILES[page]))) {
@@ -1181,7 +1360,7 @@ async function handleOfficialInquiry(req, res) {
   if (!record.company || !record.contact || !(record.need || record.message) || !record.consent) {
     throw new HttpError(400, "请填写公司、联系方式、需求，并勾选同意");
   }
-  await fsp.appendFile(OFFICIAL_INQUIRIES_FILE, `${JSON.stringify(record)}\n`, "utf8");
+  await fsp.appendFile(OFFICIAL_INQUIRIES_FILE, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
   return sendJson(res, 201, { ok: true });
 }
 
@@ -1254,6 +1433,7 @@ async function route(req, res) {
   const url = new URL(req.url, "http://localhost");
   const pathname = decodeURIComponent(url.pathname);
   const segments = pathname.split("/").filter(Boolean);
+  applySecurityHeaders(req, res, pathname);
 
   if (pathname === "/healthz") return sendJson(res, 200, { ok: true, service: "siteatlas-console" });
   if (pathname === "/") {

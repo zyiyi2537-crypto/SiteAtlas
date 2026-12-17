@@ -34,9 +34,12 @@ docker run -d --name siteatlas-console \
   siteatlas-console
 ```
 
-nginx 把 `/console`、`/api/`、`/sites/` 反代到 `127.0.0.1:3330`，
-官网静态站继续占 `/`；注意透传 `X-Forwarded-Proto`（决定会话 Cookie
-的 `Secure` 标记）与 `X-Forwarded-For`（限流按真实 IP）。
+nginx 把 `/console`、`/api/`、`/sites/` 与 `/healthz` 反代到
+`127.0.0.1:3330`，官网静态站继续占 `/`；注意透传
+`X-Forwarded-Proto`（决定会话 Cookie 的 `Secure` 标记），且
+`X-Real-IP`/`X-Forwarded-For` 必须由 nginx 覆写为 `$remote_addr`
+（绝不透传/追加客户端自带值，否则限流可被伪造 IP 绕过；控制台
+只信任 `X-Real-IP` 或 XFF 最后一项）。
 
 ## 环境变量
 
@@ -45,7 +48,7 @@ nginx 把 `/console`、`/api/`、`/sites/` 反代到 `127.0.0.1:3330`，
 | `PORT` | `3330` | 监听端口（`0` = 随机端口，启动日志打印实际端口） |
 | `HOST` | `0.0.0.0` | 监听地址 |
 | `CONSOLE_DATA_DIR` | `./console-data` | 数据目录（见下） |
-| `SESSION_SECRET` | 自动生成并持久化 | 会话密钥；不设置则首次启动生成存入 `db.json` |
+| `SESSION_SECRET` | — | 已移除（2026-12-17 审计修复）：会话是随机令牌、仅存 SHA-256 哈希，`db.json` 不再持久化任何密钥材料，设置此变量会被忽略 |
 | `VISUAL_REVIEW_URL` | 未配置 | 视觉评审服务地址；未配置时生成报告如实记录 `not_configured`，不视为通过 |
 | `VISUAL_REVIEW_TOKEN` | — | 视觉评审服务的 Bearer token（可选） |
 
@@ -59,7 +62,13 @@ published/<slug>/          已发布站点文件（/sites/<slug>/ 来源）
 official-inquiries.jsonl   官网询盘（兼容既有官网，逐行 JSON）
 ```
 
-密码用 scrypt（`node:crypto`）哈希；会话 Cookie `HttpOnly` +
+密码用异步 scrypt（`node:crypto`，上限 128 位，未知用户走 dummy
+哈希防时序枚举，登录按邮箱失败限流）哈希；`db.json` 以 0600
+权限原子写；控制台/API 响应带 CSP 与 `X-Frame-Options: DENY`
+（预览页为 SAMEORIGIN 以便控制台内嵌）；生成先写暂存目录、QA
+全过才换入预览，确认/发布绑定生成版本哈希，材料变更后必须
+重新生成确认；视觉评审仅明确 `pass===true` 才算通过（畸形响应
+fail-closed，`not_configured` 策略不变）。会话 Cookie `HttpOnly` +
 `SameSite=Lax`（HTTPS 时加 `Secure`）；所有变更接口要求
 `x-csrf-token`（登录/注册/`/api/auth/me` 返回）；认证与询盘接口限流；
 项目按组织隔离，跨组织访问一律 404。
