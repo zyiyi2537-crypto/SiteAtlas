@@ -1,8 +1,10 @@
 // SiteAtlas customer console — full-automation self-serve MVP (S0–S6).
 //
 // Zero-dependency Node 24 (node:http only) so it fits the 1.8 GiB server.
-// The only repo import is the existing design system: themeCss() +
-// sp-* classes from src/code-generator.js, reused for generated sites.
+// Site generation runs the real delivery core
+// (src/delivery-service.js runDeliveryPipeline: evidence -> planning ->
+// component library -> model copy -> review -> QA); the console owns
+// auth, materials, jobs, preview/confirm, publish gates and rollback.
 //
 // Evidence red line: generated copy comes only from customer-supplied
 // materials. Missing material renders as an explicit Pending panel;
@@ -23,7 +25,7 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
-import { themeCss } from "../src/code-generator.js";
+import { runDeliveryPipeline } from "../src/delivery-service.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -172,6 +174,7 @@ persist();
 const projectAssetsDir = (projectId) => path.join(DATA_DIR, "assets", projectId);
 const projectGeneratedDir = (projectId) => path.join(DATA_DIR, "generated", projectId);
 const publishedDir = (slug) => path.join(DATA_DIR, "published", slug);
+const publishedPreviousDir = (slug) => path.join(DATA_DIR, "published", `${slug}.previous`);
 
 // ---------------------------------------------------------------- http helpers
 
@@ -509,6 +512,8 @@ function publicProject(project) {
       && project.generatedVersion.hash !== materialsHash(project),
     lastJobId: project.lastJobId,
     siteUrl: project.publish ? `/sites/${project.slug}/` : null,
+    rollbackAvailable: Boolean(project.publish?.previous)
+      && fs.existsSync(publishedPreviousDir(project.slug)),
     completeness: completeness(project),
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
@@ -571,195 +576,6 @@ function validateProjectFields(input, { partial = false } = {}) {
     out.colors = { ...preset };
   }
   return out;
-}
-
-// ---------------------------------------------------------------- site generation
-
-const LABELS = {
-  zh: {
-    home: "首页", about: "关于我们", products: "产品中心", "factory-quality": "工厂与品质", contact: "联系我们",
-    pending: "待补充", pendingTitle: "资料待补充",
-    pendingBody: "这部分内容将在资料补充后自动更新。",
-    photoPending: "产品图片待补充",
-    productsTitle: "产品与服务", sellingPoints: "我们的优势", audience: "服务对象",
-    specsPending: "规格参数待补充", descriptionPending: "产品介绍待补充",
-    introPending: "公司简介待补充", contactPending: "联系方式待补充",
-    inquiryTitle: "发送询盘", inquiryLede: "填写下表，我们会通过您留下的邮箱回复。",
-    viewProducts: "查看产品", sendInquiry: "发送询盘",
-    form: { company: "公司名称", contactPerson: "联系人", email: "邮箱", countryRegion: "国家/地区", productLine: "意向产品", message: "留言", consent: "我同意贵方使用我提交的信息回复本次询盘。", privacy: "您提交的信息仅用于回复本次询盘。", submit: "发送询盘" },
-    footerNote: "发送询盘后，我们会通过邮箱回复您。",
-    received: "已收到您的询盘，谢谢。", failed: "询盘发送失败，请检查表单后重试。",
-    address: "地址", phone: "电话", emailLabel: "邮箱",
-  },
-  en: {
-    home: "Home", about: "About", products: "Products", "factory-quality": "Factory & Quality", contact: "Contact",
-    pending: "Pending", pendingTitle: "Information pending",
-    pendingBody: "This section will update automatically once the material is supplied.",
-    photoPending: "Product photo to be supplied",
-    productsTitle: "Products & Services", sellingPoints: "Why work with us", audience: "Who we serve",
-    specsPending: "Specifications to be supplied", descriptionPending: "Product description to be supplied",
-    introPending: "Company introduction to be supplied", contactPending: "Contact details to be supplied",
-    inquiryTitle: "Send an inquiry", inquiryLede: "Tell us what you need and we will reply by email.",
-    viewProducts: "View products", sendInquiry: "Send an inquiry",
-    form: { company: "Company", contactPerson: "Contact person", email: "Email", countryRegion: "Country / region", productLine: "Product line", message: "Message", consent: "I agree that my details may be used to respond to my inquiry.", privacy: "We use the details you submit only to respond to your inquiry.", submit: "Send inquiry" },
-    footerNote: "Send an inquiry and we will reply by email.",
-    received: "Thank you. Your inquiry has been received.", failed: "Your inquiry could not be sent. Please check the form and try again.",
-    address: "Address", phone: "Phone", emailLabel: "Email",
-  },
-};
-
-function excerpt(text, max) {
-  const clean = String(text || "").replace(/\s+/g, " ").trim();
-  if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max);
-  const boundary = cut.lastIndexOf(" ");
-  return `${(boundary > max * 0.6 ? cut.slice(0, boundary) : cut).trim()}…`;
-}
-
-function pendingPanel(label, L) {
-  return `<div class="sp-pending-panel"><span class="sp-pending-tag">${esc(L.pending)}</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
-}
-
-function productMedia(project, product, L) {
-  const asset = project.assets.find((a) => a.id === product.assetId)
-    || (product.imageAlt ? project.assets.find((a) => a.alt && a.alt === product.imageAlt) : null);
-  if (asset) {
-    return `<figure class="sp-media"><img src="assets/${esc(asset.fileName)}" alt="${esc(product.imageAlt || asset.alt || product.name)}" loading="lazy"></figure>`;
-  }
-  return `<div class="sp-image-placeholder" role="img" aria-label="${esc(L.photoPending)}">${esc(L.photoPending)}</div>`;
-}
-
-function productCard(project, product, L, { full = false } = {}) {
-  const description = product.description
-    ? `<p>${esc(full ? product.description : excerpt(product.description, 55))}</p>`
-    : `<p><span class="sp-pending-tag">${esc(L.pending)}</span> ${esc(L.descriptionPending)}</p>`;
-  let specs = "";
-  if (full) {
-    specs = product.specs.length
-      ? `<table class="sp-spec-table"><tbody>${product.specs.map((s) => `<tr><th>${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table>`
-      : `<p style="margin-top:16px"><span class="sp-pending-tag">${esc(L.pending)}</span> ${esc(L.specsPending)}</p>`;
-  }
-  return `<article class="sp-card">${productMedia(project, product, L)}<h3>${esc(product.name)}</h3>${description}${specs}</article>`;
-}
-
-function inquiryForm(project, L) {
-  const f = L.form;
-  const field = (name, label, type = "text", required = false, maxLength = 200) =>
-    `<label>${esc(label)}<input name="${name}" type="${type}" maxlength="${maxLength}"${required ? " required" : ""}></label>`;
-  return `<form class="sp-form" method="post" action="/api/sites/${esc(project.slug)}/inquiry" data-siteatlas-form="inquiry">
-<div data-siteatlas-inquiry-status hidden role="status"></div>
-${field("company", f.company)}
-${field("contactPerson", f.contactPerson, "text", false, 120)}
-${field("email", f.email, "email", true)}
-${field("countryRegion", f.countryRegion, "text", false, 120)}
-${field("productLine", f.productLine)}
-<label>${esc(f.message)}<textarea name="message" rows="5" maxlength="4000" required></textarea></label>
-<label class="sp-consent"><input name="consent" type="checkbox" value="yes" required><span>${esc(f.consent)}</span></label>
-<p data-siteatlas-privacy-note>${esc(f.privacy)}</p>
-<button type="submit">${esc(f.submit)}</button>
-</form>
-<script>(function(){var p=new URLSearchParams(location.search);var s=p.get("inquiry");if(s!=="received"&&s!=="error")return;document.querySelectorAll("[data-siteatlas-inquiry-status]").forEach(function(el){el.textContent=s==="received"?${JSON.stringify(L.received)}:${JSON.stringify(L.failed)};el.hidden=false;el.scrollIntoView({block:"center"});});var u=new URL(location.href);u.searchParams.delete("inquiry");history.replaceState(null,"",u.toString());})();</script>`;
-}
-
-function contactLines(m, L) {
-  const lines = [];
-  if (m.company.contactEmail) lines.push(`<li>${esc(L.emailLabel)}：<a href="mailto:${esc(m.company.contactEmail)}">${esc(m.company.contactEmail)}</a></li>`);
-  if (m.company.phone) lines.push(`<li>${esc(L.phone)}：${esc(m.company.phone)}</li>`);
-  if (m.company.address) lines.push(`<li>${esc(L.address)}：${esc(m.company.address)}</li>`);
-  return lines;
-}
-
-function renderSite(project) {
-  const m = project.materials;
-  const L = LABELS[project.language] || LABELS.zh;
-  const companyName = m.company.name || project.name;
-  const wordmark = m.brand.logoText || companyName;
-  const primary = m.brand.primaryColor || project.colors.primary;
-  const css = themeCss({
-    color: { primary, surface: project.colors.surface, text: project.colors.text },
-    spacing: { unit: 4, section: /紧凑|compact/i.test(project.style) ? 64 : 96 },
-    typography: {
-      body: "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
-      heading: "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
-    },
-  });
-
-  const nav = PAGES.map((page) => `<a href="./${page === "home" ? "" : page}">${esc(L[page])}</a>`).join("");
-  const shell = (page, title, description, main) => `<!doctype html>
-<html lang="${project.language === "en" ? "en" : "zh-CN"}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)} | ${esc(companyName)}</title>
-<meta name="description" content="${esc(description)}">
-<style>${css}</style>
-</head>
-<body>
-<header class="sp-header"><a class="sp-wordmark" href="./">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${nav}</nav></header>
-<main class="sp-main">${main}</main>
-<footer class="sp-footer"><div class="sp-footer-inner">
-<div><span class="sp-footer-name">${esc(wordmark)}</span><p class="sp-footer-note">${esc(L.footerNote)}</p>
-<p style="margin-top:20px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>
-<nav class="sp-nav" aria-label="Footer">${nav}</nav>
-</div><div class="sp-footer-legal"><span>© ${esc(companyName)}</span></div></footer>
-</body>
-</html>`;
-
-  const heroLede = m.audience
-    ? excerpt(m.audience, 50)
-    : (m.company.intro ? excerpt(m.company.intro, 50) : L.introPending);
-  const sellingPanel = m.sellingPoints.length
-    ? `<div class="sp-hero-panel"><h2>${esc(L.sellingPoints)}</h2><ul>${m.sellingPoints.map((p) => `<li>${esc(p)}</li>`).join("")}</ul></div>`
-    : `<div class="sp-hero-panel"><span class="sp-pending-tag">${esc(L.pending)}</span><h2 style="margin-top:12px">${esc(L.sellingPoints)}</h2><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
-  const productGrid = (full) => (m.products.length
-    ? `<div class="sp-grid">${m.products.map((p) => productCard(project, p, L, { full })).join("")}</div>`
-    : pendingPanel(L.productsTitle, L));
-
-  const pages = {};
-  pages.home = shell("home", L.home, excerpt(m.company.intro || companyName, 150), `
-<section class="sp-hero"><div class="sp-hero-grid">
-<div><span class="sp-eyebrow">${esc(L.home)}</span><h1 class="sp-hero-title">${esc(companyName)}</h1>
-<p class="sp-hero-lede">${esc(heroLede)}</p>
-<div class="sp-hero-actions"><a class="sp-button" href="./products">${esc(L.viewProducts)}</a><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></div></div>
-${sellingPanel}
-</div></section>
-<section class="sp-section"><div class="sp-section-head"><span class="sp-eyebrow">${esc(L.products)}</span><h2>${esc(L.productsTitle)}</h2></div>
-${productGrid(false)}</section>
-<section class="sp-section"><div class="sp-cta"><div><h2>${esc(L.inquiryTitle)}</h2><p>${esc(L.inquiryLede)}</p></div><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></div></section>`);
-
-  pages.about = shell("about", L.about, excerpt(m.company.intro || companyName, 150), `
-<section class="sp-hero sp-hero-compact"><span class="sp-eyebrow">${esc(L.about)}</span><h1 class="sp-hero-title">${esc(companyName)}</h1></section>
-<section class="sp-section"><div class="sp-section-head"><h2>${esc(L.about)}</h2></div>
-${m.company.intro ? `<p style="max-width:46rem;font-size:1.125rem">${esc(m.company.intro)}</p>` : pendingPanel(L.introPending, L)}
-</section>
-${m.audience ? `<section class="sp-section"><div class="sp-section-head"><h2>${esc(L.audience)}</h2><p>${esc(m.audience)}</p></div></section>` : ""}
-${m.sellingPoints.length ? `<section class="sp-section"><div class="sp-section-head"><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-chip-row">${m.sellingPoints.map((p) => `<span class="sp-chip">${esc(p)}</span>`).join("")}</div></section>` : ""}`);
-
-  pages.products = shell("products", L.products, `${L.productsTitle} — ${companyName}`, `
-<section class="sp-hero sp-hero-compact"><span class="sp-eyebrow">${esc(L.products)}</span><h1 class="sp-hero-title">${esc(L.productsTitle)}</h1></section>
-<section class="sp-section">${productGrid(true)}</section>`);
-
-  const specRows = m.products.flatMap((p) => p.specs.map((s) => ({ product: p.name, ...s })));
-  pages["factory-quality"] = shell("factory-quality", L["factory-quality"], `${L["factory-quality"]} — ${companyName}`, `
-<section class="sp-hero sp-hero-compact"><span class="sp-eyebrow">${esc(L["factory-quality"])}</span><h1 class="sp-hero-title">${esc(L["factory-quality"])}</h1></section>
-<section class="sp-section">
-${specRows.length
-    ? `<div class="sp-card"><h3>${esc(L.productsTitle)}</h3><table class="sp-spec-table"><tbody>${specRows.map((s) => `<tr><th>${esc(s.product)} · ${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table></div>`
-    : pendingPanel(L.specsPending, L)}
-</section>
-${project.assets.length ? `<section class="sp-section"><div class="sp-grid">${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy"></figure>`).join("")}</div></section>` : ""}`);
-
-  const lines = contactLines(m, L);
-  pages.contact = shell("contact", L.contact, `${L.contact} — ${companyName}`, `
-<section class="sp-hero sp-hero-compact"><span class="sp-eyebrow">${esc(L.contact)}</span><h1 class="sp-hero-title">${esc(L.contact)}</h1></section>
-<section class="sp-section"><div class="sp-contact-grid">
-<aside class="sp-contact-aside"><h2>${esc(companyName)}</h2>
-${lines.length ? `<ul class="sp-spec-list" style="margin-top:16px">${lines.join("")}</ul>` : `<div style="margin-top:16px">${pendingPanel(L.contactPending, L)}</div>`}
-</aside>
-<div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L)}</div>
-</div></section>`);
-
-  return pages;
 }
 
 // ---------------------------------------------------------------- QA gates
@@ -861,6 +677,212 @@ async function visualReviewGate(project) {
   }
 }
 
+
+// ---------------------------------------------------------------- delivery pipeline wiring
+
+// Model chat for the delivery core, built from env only:
+// MODEL_API_URL (OpenAI-compatible base or full /chat/completions URL)
+// + MODEL_API_KEY + MODEL_NAME. Any of them unset -> null, and the
+// pipeline must report modelCopy not_configured (never a fake pass).
+// The key is only ever sent as the Authorization header: never logged,
+// never persisted, never echoed in errors.
+// chat(input) accepts "prompt", {prompt, system?, images?} or
+// {messages, temperature?, maxTokens?, responseFormat?/json?} and
+// resolves to the reply text (same convention as src/visual-review.js).
+function buildModelChat(env = process.env) {
+  const apiUrl = str(env.MODEL_API_URL, 500);
+  const apiKey = typeof env.MODEL_API_KEY === "string" ? env.MODEL_API_KEY.trim() : "";
+  const model = str(env.MODEL_NAME, 200);
+  if (!apiUrl || !apiKey || !model) return null;
+  let endpoint;
+  try {
+    const url = new URL(apiUrl);
+    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return null;
+    const pathname = url.pathname.replace(/\/+$/, "");
+    url.pathname = pathname.endsWith("/chat/completions") ? pathname : `${pathname}/chat/completions`;
+    url.search = "";
+    url.hash = "";
+    endpoint = url.toString();
+  } catch {
+    return null;
+  }
+  const timeoutMs = Math.min(300000, Math.max(1000, Number(env.MODEL_TIMEOUT_MS) || 120000));
+  async function chat(input = {}) {
+    let messages;
+    let options = {};
+    if (typeof input === "string") {
+      messages = [{ role: "user", content: input }];
+    } else if (Array.isArray(input)) {
+      messages = input;
+    } else if (input && typeof input === "object") {
+      options = input;
+      if (Array.isArray(input.messages) && input.messages.length) {
+        messages = input.messages.map((m) => ({ role: str(m?.role, 20) || "user", content: m?.content ?? "" }));
+      } else {
+        messages = [];
+        if (input.system) messages.push({ role: "system", content: String(input.system) });
+        messages.push({ role: "user", content: String(input.prompt ?? "") });
+      }
+      const images = Array.isArray(input.images) ? input.images : [];
+      if (images.length) {
+        const parts = images.map((image) => ({
+          type: "image_url",
+          image_url: { url: typeof image === "string" ? image : (image?.dataUri || image?.url || "") },
+        })).filter((part) => part.image_url.url);
+        const lastUser = [...messages].reverse().find((m) => m.role === "user");
+        if (lastUser && parts.length) {
+          lastUser.content = [
+            ...(typeof lastUser.content === "string" && lastUser.content
+              ? [{ type: "text", text: lastUser.content }] : []),
+            ...parts,
+          ];
+        }
+      }
+    } else {
+      messages = [{ role: "user", content: String(input ?? "") }];
+    }
+    const body = { model, messages };
+    if (Number.isFinite(options.temperature)) body.temperature = options.temperature;
+    const maxTokens = options.maxTokens ?? options.max_tokens;
+    if (Number.isFinite(maxTokens)) body.max_tokens = maxTokens;
+    const responseFormat = options.responseFormat ?? options.response_format
+      ?? (options.json ? { type: "json_object" } : undefined);
+    if (responseFormat) body.response_format = responseFormat;
+    let response;
+    try {
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify(body),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+    } catch (error) {
+      throw new Error(error?.name === "TimeoutError" || error?.name === "AbortError"
+        ? "模型服务请求超时" : "模型服务不可用");
+    }
+    if (!response.ok) throw new Error(`模型服务请求失败（HTTP ${response.status}）`);
+    const payload = await response.json().catch(() => null);
+    const content = payload?.choices?.[0]?.message?.content ?? payload?.output_text;
+    const text = typeof content === "string" ? content
+      : Array.isArray(content)
+        ? content.map((part) => (typeof part === "string" ? part : part?.text || "")).join("")
+        : "";
+    if (!text.trim()) throw new Error("模型服务未返回可用文案");
+    return text;
+  }
+  chat.model = model;
+  return chat;
+}
+
+// Normalize the delivery report into a bounded, persistable summary.
+// The pipeline owns the exact shapes; the console only relies on
+// state strings for gates and counts/refs for display, and fails
+// closed (state "unknown", never "passed") on anything unexpected.
+function gateSummary(value) {
+  let state = "unknown";
+  let note = "";
+  if (typeof value === "string") {
+    state = value;
+  } else if (value && typeof value === "object") {
+    state = str(value.state || value.status, 40)
+      || (value.passed === true || value.ok === true || value.deliverable === true ? "passed"
+        : value.passed === false || value.ok === false || value.deliverable === false ? "failed" : "unknown");
+    note = str(value.note || value.message || value.detail || value.reason, 500);
+  }
+  const normalized = { pass: "passed", ok: "passed", fail: "failed" }[state.toLowerCase()]
+    || state.toLowerCase();
+  return { state: normalized, ...(note ? { note } : {}) };
+}
+
+function refList(value, keys) {
+  const items = Array.isArray(value) ? value
+    : value && typeof value === "object"
+      ? (value.refs || value.items || value.sources || value.list
+        || Object.values(value).flatMap((entry) => (Array.isArray(entry) ? entry : [entry])))
+      : [];
+  if (!Array.isArray(items)) return [];
+  return items.slice(0, 100).map((item) => {
+    if (typeof item === "string" || typeof item === "number") return String(item).slice(0, 200);
+    if (item && typeof item === "object") {
+      for (const key of keys) {
+        if (item[key]) return String(item[key]).slice(0, 200);
+      }
+    }
+    return "";
+  }).filter(Boolean);
+}
+
+function deliverySummary(report) {
+  const src = report && typeof report === "object" ? report : {};
+  const evidenceRefs = refList(src.evidence, ["ref", "id", "source", "label", "title"]);
+  const evidenceCount = Array.isArray(src.evidence) ? src.evidence.length
+    : Number.isFinite(src.evidence?.count) ? src.evidence.count
+    : evidenceRefs.length;
+  const componentsUsed = refList(src.componentsUsed, ["id", "componentId", "name", "component"]);
+  const libraryVersion = typeof src.libraryVersion === "string" || typeof src.libraryVersion === "number"
+    ? String(src.libraryVersion).slice(0, 100)
+    : str(src.libraryVersion?.version || src.libraryVersion?.id, 100) || null;
+  const stages = (Array.isArray(src.stages) ? src.stages : []).slice(0, 50).map((stage) => {
+    if (typeof stage === "string") return { stage };
+    if (stage && typeof stage === "object") {
+      return {
+        stage: str(stage.stage || stage.name || stage.state, 60),
+        ...(str(stage.message || stage.label || stage.detail, 300)
+          ? { message: str(stage.message || stage.label || stage.detail, 300) } : {}),
+      };
+    }
+    return { stage: "" };
+  }).filter((stage) => stage.stage);
+  return {
+    evidenceCount,
+    evidenceRefs,
+    componentsUsed,
+    componentsCount: componentsUsed.length,
+    libraryVersion,
+    review: gateSummary(src.review),
+    modelCopy: gateSummary(src.modelCopy),
+    stages,
+  };
+}
+
+// Publish gates, fail-closed: visual review AND delivery review AND
+// model copy must all have actually passed for this exact generated
+// version. not_configured is a blocker with a clear reason, never a
+// pass. Preview/confirm are unaffected.
+function publishGateBlockers(project) {
+  const delivery = project.generatedVersion?.delivery;
+  if (!delivery) {
+    return ["当前版本不是由交付流水线生成（或生成于发布门禁上线前），请重新生成后再发布"];
+  }
+  const blockers = [];
+  const visual = delivery.visualReview?.state || "unknown";
+  if (visual !== "passed") {
+    blockers.push(visual === "not_configured"
+      ? "视觉评审未配置（VISUAL_REVIEW_URL），未执行，不视为通过"
+      : `视觉评审未通过（状态：${visual}${delivery.visualReview?.note ? `，${delivery.visualReview.note}` : ""}）`);
+  }
+  const review = delivery.review?.state || "unknown";
+  if (review !== "passed") {
+    blockers.push(`交付评审未通过（状态：${review}${delivery.review?.note ? `，${delivery.review.note}` : ""}）`);
+  }
+  const modelCopy = delivery.modelCopy?.state || "unknown";
+  if (modelCopy !== "passed") {
+    blockers.push(modelCopy === "not_configured"
+      ? "模型文案未配置（MODEL_API_URL / MODEL_API_KEY / MODEL_NAME），未生成模型文案，不视为通过"
+      : `模型文案未通过校验（状态：${modelCopy}${delivery.modelCopy?.note ? `，${delivery.modelCopy.note}` : ""}）`);
+  }
+  return blockers;
+}
+
+const PIPELINE_STAGE_LABELS = {
+  evidence: "整理客户资料证据",
+  planning: "规划站点结构",
+  components: "从组件库选择组件",
+  generating: "生成页面与文案",
+  review: "交付评审",
+  qa: "质量门禁",
+};
+
 // ---------------------------------------------------------------- generation jobs
 
 const jobQueue = [];
@@ -883,22 +905,56 @@ async function processJob(job) {
     await persist();
     return;
   }
+  const dir = projectGeneratedDir(project.id);
+  const stagingDir = `${dir}.staging-${job.id}`;
   try {
     job.startedAt = nowIso();
-    jobLog(job, "planning", "规划站点结构（5 个页面）与资料完整度…");
+    // Snapshot the exact inputs this generation is bound to; edits made
+    // while the pipeline runs change the live hash and therefore block
+    // confirm/publish until a regeneration (version binding).
+    const snapshot = structuredClone(project);
+    const gaps = completeness(snapshot);
+    const versionHash = materialsHash(snapshot);
+    jobLog(job, "evidence",
+      `整理客户资料证据（资料完整度 ${gaps.percent}%，缺口 ${gaps.gaps.length} 项将以 Pending 呈现，绝不编造）…`);
     await persist(); await tick();
 
-    const gaps = completeness(project);
-    jobLog(job, "generating", `根据客户资料生成页面（资料完整度 ${gaps.percent}%，缺口 ${gaps.gaps.length} 项将以 Pending 呈现）…`);
-    await persist(); await tick();
+    // Pipeline stage callbacks drive job state/log. Accept
+    // onStage("planning"), onStage("planning", "msg") and
+    // onStage({stage, message}) so the console tracks the delivery
+    // core without coupling to one exact call shape.
+    const onStage = async (...args) => {
+      let stage = "";
+      let message = "";
+      if (typeof args[0] === "string") {
+        stage = args[0];
+        message = typeof args[1] === "string" ? args[1] : "";
+      } else if (args[0] && typeof args[0] === "object") {
+        stage = str(args[0].stage || args[0].name || args[0].state, 60);
+        message = str(args[0].message || args[0].label || args[0].detail, 500);
+      }
+      if (!stage) return;
+      const known = Object.hasOwn(PIPELINE_STAGE_LABELS, stage);
+      const state = known ? stage : job.state;
+      const text = message || (known ? `${PIPELINE_STAGE_LABELS[stage]}…` : stage);
+      const last = job.log.at(-1);
+      if (last && last.state === state && last.message === text) return;
+      jobLog(job, state, text);
+      await persist();
+    };
 
-    const pages = renderSite(project);
-    const versionHash = materialsHash(project);
+    const chat = buildModelChat();
+    const result = await runDeliveryPipeline({ project: snapshot, chat, onStage });
+    const pages = result?.pages;
+    const missing = PAGES.filter((page) => typeof pages?.[page] !== "string" || !pages[page].trim());
+    if (missing.length) {
+      throw new Error(`交付流水线未返回完整页面（缺：${missing.join(", ")}），请重试或联系服务方。`);
+    }
+    const delivery = deliverySummary(result.report);
+
     // Stage to a temp dir; the live preview/confirmed version is only
     // swapped in after every QA gate passes. A QA-failed generation
     // leaves the previous preview byte-for-byte intact.
-    const dir = projectGeneratedDir(project.id);
-    const stagingDir = `${dir}.staging-${job.id}`;
     await fsp.rm(stagingDir, { recursive: true, force: true });
     await fsp.mkdir(stagingDir, { recursive: true });
     for (const page of PAGES) {
@@ -908,16 +964,32 @@ async function processJob(job) {
     jobLog(job, "qa", "执行质量门禁：链接、表单、Meta、重复段落、证据红线、视觉评审…");
     await persist(); await tick();
 
-    const checks = runQa(project, pages);
-    const visualReview = await visualReviewGate(project);
-    checks.push({
-      key: "visual_review",
-      label: "视觉评审",
-      status: visualReview.state === "passed" ? "pass" : visualReview.state === "failed" ? "fail" : "not_configured",
-      detail: visualReview.note,
+    const checks = runQa(snapshot, pages);
+    const visualReview = await visualReviewGate(snapshot);
+    const gateCheck = (key, label, gate) => ({
+      key,
+      label,
+      status: gate.state === "passed" ? "pass" : gate.state === "not_configured" ? "not_configured" : "fail",
+      detail: gate.note || (gate.state === "passed" ? "已通过"
+        : gate.state === "not_configured" ? "未配置，未执行，不视为通过；可预览确认，但发布将被拦截。"
+        : `状态：${gate.state}；可预览确认，但发布将被拦截。`),
     });
-    job.report = { checks, visualReview, gaps: gaps.gaps, completenessPercent: gaps.percent, pages: PAGES, versionHash };
-    const failed = checks.filter((c) => c.status === "fail");
+    checks.push(gateCheck("visual_review", "视觉评审", visualReview));
+    checks.push(gateCheck("delivery_review", "交付评审", delivery.review));
+    checks.push(gateCheck("model_copy", "模型文案", delivery.modelCopy));
+    job.report = {
+      checks, visualReview, delivery,
+      evidenceCount: delivery.evidenceCount,
+      componentsUsed: delivery.componentsUsed,
+      libraryVersion: delivery.libraryVersion,
+      gaps: gaps.gaps, completenessPercent: gaps.percent, pages: PAGES, versionHash,
+    };
+    // Console QA + visual review fail the generation (nothing swaps
+    // into preview). Delivery-review / model-copy states do not: the
+    // customer may preview and confirm, but publish stays blocked
+    // until every gate has actually passed (publishGateBlockers).
+    const failed = checks.filter((c) => c.status === "fail"
+      && !["delivery_review", "model_copy"].includes(c.key));
     if (failed.length) {
       await fsp.rm(stagingDir, { recursive: true, force: true });
       throw new Error(`质量门禁未通过：${failed.map((c) => `${c.label}${c.detail ? `（${c.detail}）` : ""}`).join("；")}。请修正资料后重新生成。`);
@@ -932,16 +1004,21 @@ async function processJob(job) {
     await fsp.rm(retiredDir, { recursive: true, force: true });
 
     project.generatedAt = nowIso();
-    project.generatedVersion = { hash: versionHash, generatedAt: project.generatedAt, jobId: job.id, qaPassed: true };
+    project.generatedVersion = {
+      hash: versionHash, generatedAt: project.generatedAt, jobId: job.id, qaPassed: true,
+      delivery: { ...delivery, visualReview },
+    };
     project.review = { state: "pending", comment: "", at: null, by: null };
     project.status = "ready";
     project.updatedAt = nowIso();
-    jobLog(job, "ready", visualReview.state === "not_configured"
-      ? "生成完成，等待客户确认（视觉评审未配置，未执行）。"
-      : "生成完成，等待客户确认。");
+    const blockers = publishGateBlockers(project);
+    jobLog(job, "ready", blockers.length
+      ? `生成完成，等待客户确认（发布门禁未满足：${blockers.join("；")}）。`
+      : "生成完成，等待客户确认（发布门禁已全部通过）。");
     job.finishedAt = nowIso();
     await persist();
   } catch (error) {
+    await fsp.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
     job.error = error.message;
     jobLog(job, "failed", error.message);
     job.finishedAt = nowIso();
@@ -1099,7 +1176,10 @@ async function handleProjects(req, res, segments, url) {
         }
       }
       await fsp.rm(projectAssetsDir(project.id), { recursive: true, force: true });
-      if (project.publish) await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
+      if (project.publish) {
+        await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
+        await fsp.rm(publishedPreviousDir(project.slug), { recursive: true, force: true });
+      }
       db.projects = db.projects.filter((p) => p.id !== project.id);
       db.jobs = db.jobs.filter((j) => j.projectId !== project.id);
       db.leads = db.leads.filter((l) => l.projectId !== project.id);
@@ -1230,20 +1310,59 @@ async function handleProjects(req, res, segments, url) {
         || project.generatedVersion.hash !== materialsHash(project)) {
       throw new HttpError(409, "材料已在生成/确认后变更，请重新生成、预览并确认后再发布");
     }
+    // Fail-closed publish gates: visual + delivery review + model copy
+    // must all have passed for this version. Preview/confirm above are
+    // unaffected; only publishing is blocked, with the exact reasons.
+    const blockers = publishGateBlockers(project);
+    if (blockers.length) {
+      throw new HttpError(409,
+        `发布门禁未满足：${blockers.join("；")}。预览与确认不受影响；补齐配置后请重新生成、确认再发布。`);
+    }
     const generatedDir = projectGeneratedDir(project.id);
     for (const page of PAGES) {
       if (!fs.existsSync(path.join(generatedDir, PAGE_FILES[page]))) {
         throw new HttpError(409, "生成文件不完整，请重新生成后再发布");
       }
     }
+    // Atomic publish: stage the new version beside the live one, move
+    // the live version to <slug>.previous (rollback target), then swap
+    // the staged version in. Visitors never see a half-copied site,
+    // and a failed swap restores the previous live version.
     const dir = publishedDir(project.slug);
-    await fsp.mkdir(dir, { recursive: true });
-    for (const page of PAGES) {
-      await fsp.copyFile(path.join(generatedDir, PAGE_FILES[page]), path.join(dir, PAGE_FILES[page]));
+    const previousDir = publishedPreviousDir(project.slug);
+    const stagingDir = path.join(DATA_DIR, "published", `${project.slug}.staging-${crypto.randomBytes(6).toString("hex")}`);
+    await fsp.rm(stagingDir, { recursive: true, force: true });
+    await fsp.mkdir(stagingDir, { recursive: true });
+    try {
+      for (const page of PAGES) {
+        await fsp.copyFile(path.join(generatedDir, PAGE_FILES[page]), path.join(stagingDir, PAGE_FILES[page]));
+      }
+    } catch (error) {
+      await fsp.rm(stagingDir, { recursive: true, force: true });
+      throw error;
+    }
+    const hadLive = fs.existsSync(dir);
+    const previousPublish = hadLive && project.publish
+      ? { publishedAt: project.publish.publishedAt, versionHash: project.publish.versionHash || null }
+      : null;
+    if (hadLive) {
+      await fsp.rm(previousDir, { recursive: true, force: true });
+      await fsp.rename(dir, previousDir);
+    } else {
+      await fsp.rm(previousDir, { recursive: true, force: true });
+    }
+    try {
+      await fsp.rename(stagingDir, dir);
+    } catch (error) {
+      if (hadLive && fs.existsSync(previousDir)) await fsp.rename(previousDir, dir).catch(() => {});
+      await fsp.rm(stagingDir, { recursive: true, force: true });
+      throw error;
     }
     project.publish = {
       publishedAt: nowIso(),
       url: `/sites/${project.slug}/`,
+      versionHash: project.generatedVersion.hash,
+      previous: previousPublish,
       siteAdmin: {
         username: auth.user.email,
         role: "site-admin",
@@ -1255,9 +1374,41 @@ async function handleProjects(req, res, segments, url) {
     await persist();
     return sendJson(res, 200, { project: publicProject(project) });
   }
+  if (sub === "rollback" && method === "POST") {
+    requireCsrf(req, auth);
+    const dir = publishedDir(project.slug);
+    const previousDir = publishedPreviousDir(project.slug);
+    if (!project.publish?.previous || !fs.existsSync(previousDir) || !fs.existsSync(dir)) {
+      throw new HttpError(409, "没有可回滚的上一版本");
+    }
+    // Swap live <-> previous atomically; rolling back again returns to
+    // the version that was live before, so rollback is reversible.
+    const swapDir = path.join(DATA_DIR, "published", `${project.slug}.rollback-${crypto.randomBytes(6).toString("hex")}`);
+    await fsp.rename(dir, swapDir);
+    try {
+      await fsp.rename(previousDir, dir);
+    } catch (error) {
+      await fsp.rename(swapDir, dir).catch(() => {});
+      throw error;
+    }
+    await fsp.rename(swapDir, previousDir);
+    const current = project.publish;
+    project.publish = {
+      ...current,
+      publishedAt: current.previous.publishedAt,
+      versionHash: current.previous.versionHash || null,
+      previous: { publishedAt: current.publishedAt, versionHash: current.versionHash || null },
+      rolledBackAt: nowIso(),
+    };
+    project.status = "published";
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
   if (sub === "unpublish" && method === "POST") {
     requireCsrf(req, auth);
     await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
+    await fsp.rm(publishedPreviousDir(project.slug), { recursive: true, force: true });
     project.publish = null;
     project.status = project.review.state === "confirmed" ? "confirmed" : (project.generatedAt ? "ready" : "draft");
     project.updatedAt = nowIso();

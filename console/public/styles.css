@@ -1204,3 +1204,13 @@ body{font-size:15px}
 .preset-retail .pp-card{transform:rotate(-2deg)}
 .preset-tech .pp-card{box-shadow:0 0 0 1px color-mix(in srgb,var(--pp) 45%,transparent),0 6px 18px rgb(0 0 0/35%)}
 .preset-minimal .pp-nav{margin-bottom:16px}
+
+/* delivery pipeline stages + report summary (variant A tokens only) */
+.pipeline-stages{display:flex;gap:6px;flex-wrap:wrap;margin:14px 0 4px}
+.pipeline-stages li{padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-size:12.5px;background:var(--glass)}
+.pipeline-stages li.done{color:var(--brand);border-color:rgba(0,113,227,.35);background:var(--brand-soft)}
+.pipeline-stages li.active{color:#fff;background:var(--brand);border-color:var(--brand);font-weight:600}
+.delivery-summary{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
+.delivery-summary dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 18px;margin:10px 0}
+.delivery-summary dt{color:var(--muted);font-size:12.5px}
+.delivery-summary dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}

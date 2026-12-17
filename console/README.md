@@ -4,9 +4,10 @@
 （S2/S3）→ 预览确认 → 一键发布（S4）→ 托管与自助运营（S5）→ 询盘收件箱
 → GEO 报告（S6，未开通时诚实空状态）。
 
-零依赖 Node 24（`node:http`），适配 1.8 GiB 服务器。唯一仓库内依赖是
-既有设计系统 `src/code-generator.js` 的 `themeCss()` + `sp-*` 类，
-生成站点直接复用。
+零依赖 Node 24（`node:http`），适配 1.8 GiB 服务器。生成走交付核心
+`src/delivery-service.js` 的 `runDeliveryPipeline`（证据 → 规划 →
+组件库 → 模型文案 → 交付评审 → QA），控制台负责账号、材料、任务、
+预览确认、发布门禁与回滚。
 
 无通配 DNS 的路由约定：
 
@@ -26,7 +27,7 @@
 PORT=3330 CONSOLE_DATA_DIR=./console-data node console/server.mjs
 # 打开 http://127.0.0.1:3330/console
 
-# Docker（构建上下文必须是仓库根目录，镜像内含 src/code-generator.js + src/core.js）
+# Docker（构建上下文必须是仓库根目录，镜像内含 src/ 交付核心）
 docker build -f console/Dockerfile -t siteatlas-console .
 docker run -d --name siteatlas-console \
   -p 127.0.0.1:3330:3330 \
@@ -49,7 +50,11 @@ nginx 把 `/console`、`/api/`、`/sites/` 与 `/healthz` 反代到
 | `HOST` | `0.0.0.0` | 监听地址 |
 | `CONSOLE_DATA_DIR` | `./console-data` | 数据目录（见下） |
 | `SESSION_SECRET` | — | 已移除（2026-12-17 审计修复）：会话是随机令牌、仅存 SHA-256 哈希，`db.json` 不再持久化任何密钥材料，设置此变量会被忽略 |
-| `VISUAL_REVIEW_URL` | 未配置 | 视觉评审服务地址；未配置时生成报告如实记录 `not_configured`，不视为通过 |
+| `VISUAL_REVIEW_URL` | 未配置 | 视觉评审服务地址；未配置时生成报告如实记录 `not_configured`，不视为通过，且发布被拦截 |
+| `MODEL_API_URL` | 未配置 | OpenAI 兼容模型接口（base 或完整 `/chat/completions` 地址）；与下两项任一缺失则模型文案为 `not_configured`，发布被拦截 |
+| `MODEL_API_KEY` | 未配置 | 模型接口密钥；仅作 Authorization 头发送，绝不落盘/打日志 |
+| `MODEL_NAME` | 未配置 | 模型名称 |
+| `MODEL_TIMEOUT_MS` | `120000` | 模型请求超时（1000–300000） |
 | `VISUAL_REVIEW_TOKEN` | — | 视觉评审服务的 Bearer token（可选） |
 
 ## 数据布局（`CONSOLE_DATA_DIR`）
@@ -59,6 +64,7 @@ db.json                    用户/组织/订单权益/项目/任务/询盘/会�
 assets/<projectId>/        客户上传图片（PNG/JPG/WebP，魔数校验，≤2MB，≤20 张）
 generated/<projectId>/     生成的 5 页静态 HTML（预览来源）
 published/<slug>/          已发布站点文件（/sites/<slug>/ 来源）
+published/<slug>.previous/ 上一发布版本（回滚目标，发布时原子换入）
 official-inquiries.jsonl   官网询盘（兼容既有官网，逐行 JSON）
 ```
 
@@ -90,19 +96,23 @@ fail-closed，`not_configured` 策略不变）。会话 Cookie `HttpOnly` +
 `POST/GET/DELETE /api/projects/:id/assets[/:assetId]`（base64 JSON 上传）。
 
 生成：`POST /api/projects/:id/generate`（202，异步任务
-queued→planning→generating→qa→ready/failed，含时间戳与日志）、
-`GET /api/projects/:id/generate`、`GET /api/jobs/:id`。生成 5 页静态
-HTML（`themeCss` + `sp-*`），文案只来自客户材料，缺项渲染 Pending
-面板；QA 门禁：站内链接、询盘表单、每页 title/meta、跨页整段重复、
-材料外价格/认证词、客户禁止内容、视觉评审（未配置如实记录）。
+queued→evidence→planning→components→generating→review→qa→ready/failed，
+含时间戳与日志）、`GET /api/projects/:id/generate`、`GET /api/jobs/:id`。
+交付流水线生成 5 页静态 HTML，任务报告含证据条数/引用、所用组件与
+组件库版本、交付评审与模型文案状态；文案只来自客户材料，缺项渲染
+Pending 面板；QA 门禁：站内链接、询盘表单、每页 title/meta、跨页整段
+重复、材料外价格/认证词、客户禁止内容、视觉评审（未配置如实记录）。
 失败给出可操作原因，可修正材料后重试。
 
 确认与发布：`POST /api/projects/:id/confirm {comment?}`、
 `POST /api/projects/:id/reject {comment 必填}`、
-`POST /api/projects/:id/publish`（必须已确认；开通站点后台账号记录
-`{username: 客户邮箱, role: "site-admin", provisionedAt}`）、
-`POST /api/projects/:id/unpublish`、`GET /api/projects/:id/health`
-（已发布文件 + 最近询盘）。
+`POST /api/projects/:id/publish`（必须已确认，且视觉评审、交付评审、
+模型文案三道门禁全部实际通过——任一 `not_configured`/未通过都以 409
+拦截并说明原因，预览确认不受影响；发布原子换入并保留上一版本；
+开通站点后台账号记录 `{username: 客户邮箱, role: "site-admin",
+provisionedAt}`）、`POST /api/projects/:id/rollback`（回滚到上一发布
+版本，再次回滚可换回）、`POST /api/projects/:id/unpublish`（同时删除
+上一版本）、`GET /api/projects/:id/health`（已发布文件 + 最近询盘）。
 
 询盘与 GEO：`POST /api/sites/:slug/inquiry`（公开，表单或 JSON；
 字段 company/contactPerson/email/countryRegion/productLine/message/
@@ -124,9 +134,10 @@ contactPerson/contact/need/message/consent + 蜜罐 `websiteUrl`，
 
 - **GEO 未接通**：独角兽 GEO API key 未配置，接口与 UI 都是空状态，
   无任何示例/估算数据。接入时按镜像优先原则拉到本地再分析。
-- **视觉评审未配置**：`VISUAL_REVIEW_URL` 未设置时门禁状态为
-  `not_configured` 并写入任务报告，不冒充通过；配置后评审失败会使
-  生成任务失败。
+- **视觉评审/模型文案未配置时不能发布**：`VISUAL_REVIEW_URL` 或
+  `MODEL_API_URL`/`MODEL_API_KEY`/`MODEL_NAME` 未设置时对应门禁为
+  `not_configured` 并写入任务报告，不冒充通过；可预览确认，发布被
+  409 拦截并说明缺哪项。视觉评审配置后评审失败会使生成任务失败。
 - **无在线支付**：订单/权益与激活门已记录（价格待定/开通后确认），
   激活门当前不拦截自助生成与发布；定价与支付方式决策后在此收口。
 - **站点后台账号是开通记录**：日常运营在控制台内自助完成（改材料、

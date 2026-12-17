@@ -12,8 +12,8 @@ ENV NODE_ENV=production \
 
 WORKDIR /app
 COPY console ./console
-# themeCss() + sp-* design system reused for generated sites (no npm deps).
-COPY src/code-generator.js src/core.js ./src/
+# Delivery core (src/delivery-service.js + its src/ dependencies, no npm deps).
+COPY src ./src/
 
 RUN mkdir -p /data && chown -R node:node /data /app
 USER node

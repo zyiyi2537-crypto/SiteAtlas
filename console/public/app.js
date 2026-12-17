@@ -29,9 +29,9 @@ const STATUS_LABEL = {
   published: "已发布"
 };
 
-const JOB_LABEL = { queued:"排队中", planning:"规划结构", generating:"生成页面", qa:"质量门禁", ready:"生成完成", failed:"生成失败" };
+const JOB_LABEL = { queued:"排队中", evidence:"整理资料证据", planning:"规划结构", components:"选择组件", generating:"生成页面", review:"交付评审", qa:"质量门禁", ready:"生成完成", failed:"生成失败" };
 
-const JOB_PROGRESS = { queued:10, planning:30, generating:60, qa:85, ready:100, failed:100 };
+const JOB_PROGRESS = { queued:5, evidence:15, planning:30, components:45, generating:65, review:80, qa:90, ready:100, failed:100 };
 
 
 // Style presets: customers pick a look they can see, not raw colors.
@@ -1127,7 +1127,7 @@ const PREVIEW_PAGES = {
   'factory-quality': '工厂与品质',
   contact: '联系我们'
 };
-const ACTIVE_JOB_STATES = new Set(['queued','planning','generating','qa']);
+const ACTIVE_JOB_STATES = new Set(['queued','evidence','planning','components','generating','review','qa']);
 const SUCCESS_JOB_STATES = new Set(['ready']);
 const FAILED_JOB_STATES = new Set(['failed', 'error', 'cancelled']);
 
@@ -1155,6 +1155,35 @@ function jobHtml(job) {
     : SUCCESS_JOB_STATES.has(status) ? 100 : 0;
   const logs = Array.isArray(job.log) ? job.log : [];
   const checks = Array.isArray(job.report?.checks) ? job.report.checks : [];
+  const delivery = job.report?.delivery || null;
+  const gateText = gate => ({passed:'已通过',not_configured:'未配置，未执行',failed:'未通过'}[gate?.state] || (gate?.state ? `状态：${gate.state}` : '暂无数据'));
+  const stageOrder = ['evidence','planning','components','generating','review','qa'];
+  const reportedStages = new Set((Array.isArray(delivery?.stages) ? delivery.stages : [])
+    .map(item => typeof item === 'string' ? item : item?.stage).filter(Boolean));
+  const currentStage = stageOrder.indexOf(status);
+  const stagesHtml = `
+      <ol class="pipeline-stages" aria-label="生成流水线">
+        ${stageOrder.map((stage, index) => {
+          const done = status === 'ready' || reportedStages.has(stage)
+            || (currentStage > index);
+          const active = status === stage;
+          return `<li class="${done ? 'done' : ''}${active ? ' active' : ''}">${esc(JOB_LABEL[stage] || stage)}</li>`;
+        }).join('')}
+      </ol>`;
+  const components = Array.isArray(delivery?.componentsUsed) ? delivery.componentsUsed : [];
+  const deliveryHtml = delivery ? `
+      <div class="delivery-summary">
+        <h4>交付报告</h4>
+        <dl>
+          <div><dt>资料证据</dt><dd>${esc(String(delivery.evidenceCount ?? 0))} 条</dd></div>
+          <div><dt>所用组件</dt><dd>${components.length} 个${delivery.libraryVersion ? `（组件库 ${esc(String(delivery.libraryVersion))}）` : ''}</dd></div>
+          <div><dt>交付评审</dt><dd>${esc(gateText(delivery.review))}</dd></div>
+          <div><dt>模型文案</dt><dd>${esc(gateText(delivery.modelCopy))}</dd></div>
+        </dl>
+        ${components.length ? `<p class="muted small">${esc(components.slice(0, 12).join('、'))}${components.length > 12 ? ` 等 ${components.length} 个` : ''}</p>` : ''}
+        ${(delivery.review?.state !== 'passed' || delivery.modelCopy?.state !== 'passed')
+          ? '<p class="muted small">评审或模型文案未实际通过时可以预览确认，但发布会被拦截，不会冒充通过。</p>' : ''}
+      </div>` : '';
   return `
     <section class="job-card" aria-live="polite">
       <div class="job-heading">
@@ -1167,6 +1196,8 @@ function jobHtml(job) {
       ${job.error ? `<p class="error">${esc(
         typeof job.error === 'string' ? job.error : job.error.message || '生成失败'
       )}</p>` : ''}
+      ${stagesHtml}
+      ${deliveryHtml}
       <details class="job-logs">
         <summary>生成日志（${logs.length}）</summary>
         ${logs.length ? `<ol>${logs.map(item => `
@@ -1181,7 +1212,7 @@ function jobHtml(job) {
             <li>
               <strong>${esc(check.label || '')}</strong>
               <span class="check-status">${esc({pass:'通过',fail:'未通过',not_configured:'未配置，未执行'}[check.status] || check.status || '待检查')}</span>
-              ${check.detail ? `<p>${esc(check.status==='not_configured'?'视觉评审服务未开通，本次未执行，不视为通过；不影响您预览确认。':check.detail)}</p>` : ''}
+              ${check.detail ? `<p>${esc(check.key==='visual_review' && check.status==='not_configured' ? '视觉评审服务未开通，本次未执行，不视为通过；不影响您预览确认，但发布会被拦截。' : check.detail)}</p>` : ''}
             </li>
           `).join('')}</ul>
         </div>
@@ -1443,8 +1474,21 @@ function renderPublish(body) {
   const siteUrl = safeSiteUrl(publish.url);
   const admin = publish.siteAdmin;
   const reviewStates = {
-    pending: '待审核', approved: '已通过', rejected: '未通过', draft: '草稿'
+    pending: '待审核', approved: '已通过', rejected: '未通过', draft: '草稿',
+    confirmed: '已确认', none: '尚未生成'
   };
+  const delivery = project.generatedVersion?.delivery || null;
+  const gateText = gate => ({passed:'已通过',not_configured:'未配置，未执行',failed:'未通过'}[gate?.state] || (gate?.state ? `状态：${gate.state}` : '暂无数据'));
+  const gatesHtml = delivery ? `
+      <h3>发布门禁</h3>
+      <dl class="detail-list">
+        <dt>视觉评审</dt><dd>${esc(gateText(delivery.visualReview))}</dd>
+        <dt>交付评审</dt><dd>${esc(gateText(delivery.review))}</dd>
+        <dt>模型文案</dt><dd>${esc(gateText(delivery.modelCopy))}</dd>
+      </dl>
+      ${(delivery.visualReview?.state === 'passed' && delivery.review?.state === 'passed' && delivery.modelCopy?.state === 'passed')
+        ? '<p class="muted small">三道门禁已全部实际通过，可以发布。</p>'
+        : '<p class="muted small">门禁未全部实际通过时发布会被拦截并说明原因；预览与确认不受影响，补齐配置后重新生成即可。</p>'}` : '';
   body.innerHTML = `
     <section class="card publish-card">
       <h2>站点发布</h2>
@@ -1456,6 +1500,8 @@ function renderPublish(body) {
           ? `<a href="${esc(siteUrl)}" target="_blank" rel="noopener noreferrer">${esc(siteUrl)}</a>`
           : '暂无可用地址'}</dd>
       </dl>
+      ${gatesHtml}
+      ${publish.previous ? `<p class="muted small">上一版本发布时间：${esc(dateText(publish.previous.publishedAt))}，可一键回滚（再次回滚可换回当前版本）。</p>` : ''}
       ${admin ? `<h3>站点管理员</h3><dl class="detail-list">
         <dt>用户名</dt><dd>${cellText(admin.username)}</dd>
         <dt>角色</dt><dd>${cellText(admin.role)}</dd>
@@ -1463,7 +1509,7 @@ function renderPublish(body) {
       </dl>` : '<p class="muted">暂无站点管理员开通信息。</p>'}
       <div class="actions">
         ${published
-          ? '<button id="republish-btn" class="btn btn-primary" type="button">重新发布</button><button id="unpublish-btn" type="button" class="btn btn-danger">取消发布</button>'
+          ? `<button id="republish-btn" class="btn btn-primary" type="button">重新发布</button>${project.rollbackAvailable ? '<button id="rollback-btn" class="btn btn-ghost" type="button">回滚上一版本</button>' : ''}<button id="unpublish-btn" type="button" class="btn btn-danger">取消发布</button>`
           : `<button id="publish-btn" class="btn btn-primary" type="button" ${project.review?.state === 'confirmed' ? '' : 'disabled'}>发布站点</button>${project.review?.state === 'confirmed' ? '' : '<p class="small muted">发布前需先在「生成与预览」确认网站，确认后这里可一键发布。<button class="btn btn-ghost btn-small" type="button" data-goto-generate>去预览确认</button></p>'}`}
       </div>
       <p id="publish-error" role="alert"></p>
@@ -1506,7 +1552,7 @@ function renderPublish(body) {
       if (!result?.project) throw new Error('服务未返回项目数据，请刷新确认发布状态');
       if (!active()) return;
       state.project = result.project;
-      toast(action === 'unpublish' ? '已取消发布' : '发布成功');
+      toast(action === 'unpublish' ? '已取消发布' : action === 'rollback' ? '已回滚到上一版本' : '发布成功');
       renderPublish(body);
     } catch (error) {
       if (active()) feedback.textContent = errorText(error);
@@ -1518,6 +1564,7 @@ function renderPublish(body) {
   body.querySelector('#publish-btn')?.addEventListener('click', () => changePublication('publish'));
   body.querySelector('#republish-btn')?.addEventListener('click', () => changePublication('publish'));
   body.querySelector('#unpublish-btn')?.addEventListener('click', () => changePublication('unpublish'));
+  body.querySelector('#rollback-btn')?.addEventListener('click', () => changePublication('rollback'));
   healthButton.addEventListener('click', loadHealth);
   void loadHealth();
 }

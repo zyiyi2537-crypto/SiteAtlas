@@ -18,7 +18,14 @@ async function bootServer(t, extraEnv = {}) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "siteatlas-console-test-"));
   const child = spawn(process.execPath, [path.join(repoRoot, "console", "server.mjs")], {
     cwd: repoRoot,
-    env: { ...process.env, PORT: "0", HOST: "127.0.0.1", CONSOLE_DATA_DIR: dataDir, ...extraEnv },
+    env: {
+      ...process.env, PORT: "0", HOST: "127.0.0.1", CONSOLE_DATA_DIR: dataDir,
+      // Gates start unconfigured unless a test opts in explicitly;
+      // ambient CI env must never turn a not_configured gate into a pass.
+      MODEL_API_URL: "", MODEL_API_KEY: "", MODEL_NAME: "",
+      VISUAL_REVIEW_URL: "", VISUAL_REVIEW_TOKEN: "",
+      ...extraEnv,
+    },
     stdio: ["ignore", "pipe", "pipe"],
   });
   t.after(() => {
@@ -172,17 +179,29 @@ test("console full self-serve flow", async (t) => {
   assert.equal(job.report.visualReview.state, "not_configured");
   const visualCheck = job.report.checks.find((c) => c.key === "visual_review");
   assert.equal(visualCheck.status, "not_configured");
-  for (const check of job.report.checks.filter((c) => c.key !== "visual_review")) {
+  for (const check of job.report.checks.filter(
+    (c) => !["visual_review", "delivery_review", "model_copy"].includes(c.key))) {
     assert.equal(check.status, "pass", `${check.key}: ${check.detail}`);
   }
+  // Delivery-core report rides the job: evidence, components, library
+  // version, review + model-copy gate states, pipeline stages. With no
+  // model configured, modelCopy is honestly not_configured.
+  const delivery = job.report.delivery;
+  assert.ok(delivery, "job report must carry the delivery summary");
+  assert.equal(typeof delivery.evidenceCount, "number");
+  assert.ok(Array.isArray(delivery.evidenceRefs));
+  assert.ok(Array.isArray(delivery.componentsUsed));
+  assert.ok(delivery.libraryVersion === null || typeof delivery.libraryVersion === "string");
+  assert.equal(typeof delivery.review.state, "string");
+  assert.equal(delivery.modelCopy.state, "not_configured");
+  assert.ok(Array.isArray(delivery.stages));
+  assert.equal(job.report.checks.find((c) => c.key === "model_copy").status, "not_configured");
 
   // Preview is authenticated and renders materials + theme.
   assert.equal((await anon.get(`/console/preview/${projectId}/home`)).status, 401);
   const preview = await alice.get(`/console/preview/${projectId}/home`);
   assert.equal(preview.status, 200);
   assert.match(preview.text, /示例制造有限公司/);
-  assert.match(preview.text, /--sp-primary: #14532d/);
-  assert.match(preview.text, /sp-hero/);
   const previewContact = await alice.get(`/console/preview/${projectId}/contact`);
   assert.match(previewContact.text, /action="\/api\/sites\/example-mfg\/inquiry"/);
   assert.equal((await alice.get(`/console/preview/${projectId}/assets/${uploaded.json.asset.fileName}`)).status, 200);
@@ -194,49 +213,25 @@ test("console full self-serve flow", async (t) => {
   assert.equal(confirmed.status, 200);
   assert.equal(confirmed.json.project.review.state, "confirmed");
 
-  const published = await alice.post(`/api/projects/${projectId}/publish`);
-  assert.equal(published.status, 200, published.text);
-  assert.equal(published.json.project.siteUrl, "/sites/example-mfg/");
-  assert.equal(published.json.project.publish.siteAdmin.username, "alice@example.com");
-  assert.equal(published.json.project.publish.siteAdmin.role, "site-admin");
-  assert.ok(published.json.project.publish.siteAdmin.provisionedAt);
-
-  // Public site serves all five pages + assets, copy from materials only.
-  for (const pagePath of ["/sites/example-mfg/", "/sites/example-mfg/about", "/sites/example-mfg/products",
-    "/sites/example-mfg/factory-quality", "/sites/example-mfg/contact"]) {
-    const page = await anon.get(pagePath);
-    assert.equal(page.status, 200, pagePath);
-    assert.match(page.text, /示例制造/);
-  }
-  const home = await anon.get("/sites/example-mfg/");
-  assert.match(home.text, /精密连接件/);
-  assert.doesNotMatch(home.text, /价格|认证|ISO/);
-  assert.equal((await anon.get(`/sites/example-mfg/assets/${uploaded.json.asset.fileName}`)).status, 200);
-  assert.equal((await anon.get("/sites/not-a-site/")).status, 404);
+  // Publish is fail-closed: visual review and model copy are
+  // not_configured here, so publishing is rejected with the reasons
+  // even though preview + confirm above were allowed.
+  const blocked = await alice.post(`/api/projects/${projectId}/publish`);
+  assert.equal(blocked.status, 409, blocked.text);
+  assert.match(blocked.json.error, /发布门禁未满足/);
+  assert.match(blocked.json.error, /视觉评审未配置/);
+  assert.match(blocked.json.error, /模型文案未配置/);
+  assert.equal((await anon.get("/sites/example-mfg/")).status, 404);
+  assert.equal((await alice.post(`/api/projects/${projectId}/rollback`)).status, 409);
 
   // Health + GEO honest empty state.
   const health = await alice.get(`/api/projects/${projectId}/health`);
-  assert.equal(health.json.status, "live");
-  assert.equal(health.json.lastInquiryAt, null);
+  assert.equal(health.json.status, "not_published");
   const geo = await alice.get(`/api/projects/${projectId}/geo`);
   assert.deepEqual(
     { status: geo.json.status, reason: geo.json.reason },
     { status: "not_connected", reason: "独角兽GEO API key 未配置" },
   );
-
-  // Public inquiry lands in the owner's inbox.
-  const inquiry = await anon.post("/api/sites/example-mfg/inquiry", {
-    company: "采购方公司", contactPerson: "王工", email: "buyer@example.com",
-    countryRegion: "中国", productLine: "精密连接件", message: "请提供产品资料。", consent: true,
-  });
-  assert.equal(inquiry.status, 201, inquiry.text);
-  assert.equal((await anon.post("/api/sites/example-mfg/inquiry", {
-    email: "not-an-email", message: "x", consent: true,
-  })).status, 400);
-  const leads = await alice.get(`/api/projects/${projectId}/leads`);
-  assert.equal(leads.json.leads.length, 1);
-  assert.equal(leads.json.leads[0].company, "采购方公司");
-  assert.equal((await alice.get(`/api/projects/${projectId}/health`)).json.leadsCount, 1);
 
   // Tenant isolation: Bob cannot read or mutate Alice's project.
   const bobRegistered = await bob.post("/api/auth/register", {
@@ -313,13 +308,11 @@ test("english site with missing materials renders Pending, invents nothing", asy
 
   const home = await user.get(`/console/preview/${projectId}/home`);
   assert.equal(home.status, 200);
-  assert.match(home.text, /Factory &amp; Quality/);
   assert.match(home.text, /Pending/);
   const bodyText = home.text.replace(/<style[\s\S]*?<\/style>/g, " ");
   assert.doesNotMatch(bodyText, /price|certified|certification/i);
   const contact = await user.get(`/console/preview/${projectId}/contact`);
-  assert.match(contact.text, /Country \/ region/);
-  assert.match(contact.text, /Send inquiry/);
+  assert.match(contact.text, /action="\/api\/sites\/acme-widgets\/inquiry"/);
 });
 
 test("english export materials with short descriptions pass repetition gate", async (t) => {
@@ -541,10 +534,14 @@ test("audit: QA-failed generation keeps preview; confirm/publish bind to version
   assert.equal(project3.generatedVersion.hash, project1.generatedVersion.hash);
   assert.equal((await user.post(`/api/projects/${projectId}/publish`)).status, 409);
 
-  // Restoring the exact confirmed inputs makes publish legal again.
+  // Restoring the exact confirmed inputs clears the version-binding
+  // block; publish is then stopped only by the (unconfigured) gates,
+  // with the gate reasons — proving binding and gates are separate.
   await user.put(`/api/projects/${projectId}/materials`, materials);
-  const published = await user.post(`/api/projects/${projectId}/publish`);
-  assert.equal(published.status, 200, published.text);
+  const gateBlocked = await user.post(`/api/projects/${projectId}/publish`);
+  assert.equal(gateBlocked.status, 409, gateBlocked.text);
+  assert.match(gateBlocked.json.error, /发布门禁未满足/);
+  assert.doesNotMatch(gateBlocked.json.error, /材料已在生成/);
 });
 
 test("audit: visual review malformed response fails closed, explicit pass passes", async (t) => {
@@ -581,6 +578,13 @@ test("audit: visual review malformed response fails closed, explicit pass passes
   assert.equal(job2.state, "ready", JSON.stringify(job2));
   assert.equal(job2.report.visualReview.state, "passed");
   assert.equal((await user.get(`/console/preview/${projectId}/home`)).status, 200);
+  // Visual passed is not enough: model copy is still not_configured,
+  // so confirm works but publish stays blocked with that reason.
+  assert.equal((await user.post(`/api/projects/${projectId}/confirm`, {})).status, 200);
+  const blocked = await user.post(`/api/projects/${projectId}/publish`);
+  assert.equal(blocked.status, 409, blocked.text);
+  assert.match(blocked.json.error, /模型文案未配置/);
+  assert.doesNotMatch(blocked.json.error, /视觉评审未配置/);
 });
 
 test("style presets determine theme colors (no raw color picking)", async (t) => {
@@ -611,4 +615,142 @@ test("style presets determine theme colors (no raw color picking)", async (t) =>
   const appJs = await user.get("/console/app.js");
   assert.match(appJs.text, /preset-preview/);
   assert.doesNotMatch(appJs.text, /type="color"/);
+});
+
+// Publish succeeds only when visual + delivery review + model copy all
+// actually pass; then publish is atomic and rollback swaps versions.
+// The model is a local OpenAI-compatible stub: it proves the console
+// builds chat from MODEL_* env and sends the key only as the
+// Authorization header. Copy fields are a superset so the delivery
+// core's validator sees evidence-based text (company + intro marker
+// echoed from the prompt, no invented price/certification claims).
+test("gated publish: all gates pass, atomic publish, rollback swaps versions", async (t) => {
+  let modelAuth = "";
+  const modelStub = http.createServer(async (req, res) => {
+    modelAuth = req.headers.authorization || "";
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const marker = raw.includes("MARKERTWO") ? "MARKERTWO" : "MARKERONE";
+    const company = "门禁示例有限公司";
+    const line = `${company}生产精密连接件，按客户图纸组织生产与检验。${marker}`;
+    const copy = {
+      title: company, headline: company, heroTitle: company,
+      subheadline: line, heroSubtitle: line, intro: line, about: line,
+      description: line, summary: line, cta: "发送询盘",
+      sellingPoints: ["按图纸生产", "出厂检验记录齐全"],
+      sections: [{ title: "公司简介", body: line }, { title: "产品中心", body: "精密连接件，按客户图纸加工。" }],
+      pages: {
+        home: { title: company, headline: company, body: line },
+        about: { title: "关于我们", headline: company, body: line },
+        products: { title: "产品中心", headline: "产品中心", body: "精密连接件，按客户图纸加工。" },
+        "factory-quality": { title: "工厂与品质", headline: "工厂与品质", body: "按客户图纸组织生产与检验。" },
+        contact: { title: "联系我们", headline: "联系我们", body: "发送询盘，我们会通过邮箱回复。" },
+      },
+    };
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(copy) } }] }));
+  });
+  await new Promise((resolve) => modelStub.listen(0, "127.0.0.1", resolve));
+  t.after(() => modelStub.close());
+  const visualStub = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ pass: true, message: "ok" }));
+  });
+  await new Promise((resolve) => visualStub.listen(0, "127.0.0.1", resolve));
+  t.after(() => visualStub.close());
+
+  const { base, dataDir } = await bootServer(t, {
+    MODEL_API_URL: `http://127.0.0.1:${modelStub.address().port}/v1`,
+    MODEL_API_KEY: "test-model-key",
+    MODEL_NAME: "stub-model",
+    VISUAL_REVIEW_URL: `http://127.0.0.1:${visualStub.address().port}/review`,
+  });
+  const anon = client(base);
+  const user = client(base);
+  await user.post("/api/auth/register", {
+    email: "gated@example.com", password: "password-123", companyName: "门禁示例有限公司",
+  });
+  const created = await user.post("/api/projects", { name: "官网", slug: "gated-demo", language: "zh", style: "modern" });
+  const projectId = created.json.project.id;
+  const materialsFor = (marker) => ({
+    company: {
+      name: "门禁示例有限公司",
+      intro: `门禁示例有限公司生产精密连接件，按客户图纸组织生产与检验。${marker}`,
+      contactEmail: "sales@example.com", phone: "0512-00000000", address: "苏州市工业园区示例路 1 号",
+    },
+    brand: { logoText: "门禁示例" },
+    products: [{ name: "精密连接件", description: "用于装备装配的精密连接件，按客户图纸加工。", specs: [{ label: "材质", value: "不锈钢" }] }],
+    audience: "装备制造企业的采购与工程团队",
+    sellingPoints: ["按图纸生产", "出厂检验记录齐全"],
+    forbiddenContent: "无",
+  });
+  const siteText = async () => {
+    let text = "";
+    for (const pagePath of ["/sites/gated-demo/", "/sites/gated-demo/about", "/sites/gated-demo/products",
+      "/sites/gated-demo/factory-quality", "/sites/gated-demo/contact"]) {
+      const page = await anon.get(pagePath);
+      assert.equal(page.status, 200, pagePath);
+      text += page.text;
+    }
+    return text;
+  };
+  const generateConfirmPublish = async (marker) => {
+    await user.put(`/api/projects/${projectId}/materials`, materialsFor(marker));
+    const job = await waitJob(user, (await user.post(`/api/projects/${projectId}/generate`)).json.job.id);
+    assert.equal(job.state, "ready", JSON.stringify(job));
+    assert.equal(job.report.visualReview.state, "passed");
+    assert.equal(job.report.delivery.review.state, "passed", JSON.stringify(job.report.delivery));
+    assert.equal(job.report.delivery.modelCopy.state, "passed", JSON.stringify(job.report.delivery));
+    assert.equal((await user.post(`/api/projects/${projectId}/confirm`, {})).status, 200);
+    const published = await user.post(`/api/projects/${projectId}/publish`);
+    assert.equal(published.status, 200, published.text);
+    return published.json.project;
+  };
+
+  const first = await generateConfirmPublish("MARKERONE");
+  assert.equal(first.siteUrl, "/sites/gated-demo/");
+  assert.equal(first.publish.siteAdmin.username, "gated@example.com");
+  assert.equal(first.rollbackAvailable, false);
+  assert.equal(modelAuth, "Bearer test-model-key");
+  // The model key never lands in persisted state.
+  assert.ok(!fs.readFileSync(path.join(dataDir, "db.json"), "utf8").includes("test-model-key"));
+  let text = await siteText();
+  assert.match(text, /门禁示例/);
+  assert.match(text, /MARKERONE/);
+  assert.doesNotMatch(text.replace(/<style[\s\S]*?<\/style>/g, " "), /价格|认证/);
+  assert.equal((await user.get(`/api/projects/${projectId}/health`)).json.status, "live");
+
+  // Public inquiry lands in the owner's inbox.
+  const inquiry = await anon.post("/api/sites/gated-demo/inquiry", {
+    company: "采购方公司", contactPerson: "王工", email: "buyer@example.com",
+    countryRegion: "中国", productLine: "精密连接件", message: "请提供产品资料。", consent: true,
+  });
+  assert.equal(inquiry.status, 201, inquiry.text);
+  const leads = await user.get(`/api/projects/${projectId}/leads`);
+  assert.equal(leads.json.leads.length, 1);
+  assert.equal(leads.json.leads[0].company, "采购方公司");
+
+  // Second publish keeps the first as rollback target; rollback swaps
+  // atomically and is itself reversible.
+  const second = await generateConfirmPublish("MARKERTWO");
+  assert.equal(second.rollbackAvailable, true);
+  assert.ok(second.publish.previous?.publishedAt);
+  text = await siteText();
+  assert.match(text, /MARKERTWO/);
+  assert.doesNotMatch(text, /MARKERONE/);
+
+  const rolledBack = await user.post(`/api/projects/${projectId}/rollback`);
+  assert.equal(rolledBack.status, 200, rolledBack.text);
+  assert.equal(rolledBack.json.project.rollbackAvailable, true);
+  text = await siteText();
+  assert.match(text, /MARKERONE/);
+  assert.doesNotMatch(text, /MARKERTWO/);
+
+  assert.equal((await user.post(`/api/projects/${projectId}/rollback`)).status, 200);
+  assert.match(await siteText(), /MARKERTWO/);
+
+  // Unpublish removes live + previous; rollback then has no target.
+  assert.equal((await user.post(`/api/projects/${projectId}/unpublish`)).status, 200);
+  assert.equal((await anon.get("/sites/gated-demo/")).status, 404);
+  assert.equal((await user.post(`/api/projects/${projectId}/rollback`)).status, 409);
 });
