@@ -582,3 +582,33 @@ test("audit: visual review malformed response fails closed, explicit pass passes
   assert.equal(job2.report.visualReview.state, "passed");
   assert.equal((await user.get(`/console/preview/${projectId}/home`)).status, 200);
 });
+
+test("style presets determine theme colors (no raw color picking)", async (t) => {
+  const { base } = await bootServer(t);
+  const user = client(base);
+  await user.post("/api/auth/register", {
+    email: "preset@example.com", password: "password-123", companyName: "预设示例有限公司",
+  });
+  // Client-sent colors are overridden by the chosen preset palette.
+  const created = await user.post("/api/projects", {
+    name: "官网", slug: "preset-demo", language: "zh", style: "tech",
+    colors: { primary: "#ff0000", surface: "#00ff00", text: "#0000ff" },
+  });
+  assert.equal(created.status, 201, created.text);
+  assert.deepEqual(created.json.project.colors,
+    { primary: "#57c7b5", surface: "#15212b", text: "#f3f7fa" });
+  const projectId = created.json.project.id;
+  // Switching preset in materials updates style + colors + brand primary.
+  const switched = await user.put(`/api/projects/${projectId}/materials`, {
+    company: { name: "预设示例有限公司" }, stylePreset: "retail",
+  });
+  assert.equal(switched.status, 200, switched.text);
+  assert.equal(switched.json.project.style, "retail");
+  assert.deepEqual(switched.json.project.colors,
+    { primary: "#a92748", surface: "#fff5f1", text: "#3b2025" });
+  assert.equal(switched.json.project.materials.brand.primaryColor, "#a92748");
+  // Console UI offers preset preview cards, not color inputs.
+  const appJs = await user.get("/console/app.js");
+  assert.match(appJs.text, /preset-preview/);
+  assert.doesNotMatch(appJs.text, /type="color"/);
+});

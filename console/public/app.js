@@ -33,6 +33,45 @@ const JOB_LABEL = { queued:"排队中", planning:"规划结构", generating:"生
 
 const JOB_PROGRESS = { queued:10, planning:30, generating:60, qa:85, ready:100, failed:100 };
 
+
+// Style presets: customers pick a look they can see, not raw colors.
+// Each preset maps to theme tokens the generator already consumes.
+const STYLE_PRESETS = [
+  { value:"modern", title:"现代商务", suits:"咨询、金融与企业服务，可靠专业", radius:14, colors:{primary:"#2457a7",surface:"#f4f7fb",text:"#172b4d"} },
+  { value:"minimal", title:"简约清爽", suits:"健康、美容与生活服务，清晰轻松", radius:18, colors:{primary:"#087e75",surface:"#f5f8f6",text:"#18332f"} },
+  { value:"industrial", title:"工业专业", suits:"制造、工程与维修，突出规格能力", radius:6, colors:{primary:"#b84d16",surface:"#f5f1eb",text:"#2e2924"} },
+  { value:"classic", title:"经典稳重", suits:"法律、会计与教育，传递长期口碑", radius:10, colors:{primary:"#1f3a5f",surface:"#f6f4ef",text:"#23272e"} },
+  { value:"retail", title:"活力零售", suits:"零售、餐饮与消费品牌，吸引注意", radius:20, colors:{primary:"#a92748",surface:"#fff5f1",text:"#3b2025"} },
+  { value:"tech", title:"深色科技", suits:"软件、科技与数字服务，创新感强", radius:14, colors:{primary:"#57c7b5",surface:"#15212b",text:"#f3f7fa"} }
+];
+
+function presetByValue(value){ return STYLE_PRESETS.find(p=>p.value===value) || STYLE_PRESETS[0]; }
+
+// Mini rendered hero mockup in the preset's own palette/typography —
+// the customer sees the look, not three color swatches.
+function stylePresetCards(name, selectedValue){
+  const selected = presetByValue(selectedValue).value;
+  return `<div class="style-options" role="radiogroup" aria-label="网站风格">
+    ${STYLE_PRESETS.map(preset=>`
+    <label class="style-option preset-card">
+      <input type="radio" name="${esc(name)}" value="${esc(preset.value)}"${preset.value===selected?" checked":""}>
+      <span class="preset-preview" style="--pp:${preset.colors.primary};--ps:${preset.colors.surface};--pt:${preset.colors.text};--pr:${preset.radius}px" aria-hidden="true">
+        <span class="pp-nav"><i class="pp-logo"></i><i class="pp-link"></i><i class="pp-link"></i><i class="pp-link short"></i></span>
+        <span class="pp-hero">
+          <span class="pp-copy">
+            <b>把企业实力<br>展示给更多客户</b>
+            <i class="pp-line"></i><i class="pp-line short"></i>
+            <em>发送询盘</em>
+          </span>
+          <span class="pp-card"><i></i><i class="short"></i><i></i></span>
+        </span>
+      </span>
+      <strong>${esc(preset.title)}</strong>
+      <span class="muted small">${esc(preset.suits)}</span>
+    </label>`).join("")}
+  </div>`;
+}
+
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, char => ({
     "&": "&amp;",
@@ -277,6 +316,8 @@ async function loadProjects() {
   const result = await api("/api/projects");
   state.projects = result.projects || [];
   state.order = result.order || null;
+  // Landing: existing customers see their projects, not a create form.
+  state.showCreate = state.projects.length === 0;
 
   if (state.project) {
     const refreshed = state.projects.find(project => project.id === state.project.id);
@@ -433,12 +474,14 @@ function renderDashboard() {
   const inner = `
     <div class="page-head">
       <div>
-        <h1>欢迎，${esc(organizationName)}</h1>
-        <p class="muted">从企业材料到网站上线，在这里管理网站建设、发布与托管。</p>
+        <h1>${projects.length ? "我的网站项目" : "第一步：创建您的网站项目"}</h1>
+        <p class="muted">${projects.length
+          ? `${esc(organizationName)}，在这里查看项目状态、继续填写材料或新建项目。`
+          : "您还没有网站项目。先创建项目并选好风格，接下来填写企业与产品材料。"}</p>
       </div>
-      <button class="btn btn-primary" id="toggle-create" type="button"${projects.length || state.showCreate ? "" : " hidden"}
+      <button class="btn btn-primary" id="toggle-create" type="button"${projects.length ? "" : " hidden"}
         aria-controls="create-card" aria-expanded="${esc(Boolean(state.showCreate))}">
-        ${state.showCreate ? "收起创建表单" : "新建网站"}
+        ${state.showCreate ? "收起创建表单" : "新建项目"}
       </button>
     </div>
 
@@ -479,33 +522,9 @@ function renderDashboard() {
             </select>
           </label>
         </div>
-        <h3 id="create-style-label">视觉风格</h3>
-        <div class="style-options" role="group" aria-labelledby="create-style-label">
-          ${[
-            ["modern", "现代商务", "清晰布局，突出企业与产品"],
-            ["minimal", "简约清爽", "简洁留白，聚焦核心信息"],
-            ["industrial", "工业专业", "展示制造能力与产品规格"],
-            ["classic", "经典稳重", "传递可靠与成熟的品牌形象"]
-          ].map(([value, title, description], index) => `
-            <label class="style-option">
-              <input type="radio" name="style" value="${esc(value)}"${index === 0 ? " checked" : ""}>
-              <strong>${esc(title)}</strong>
-              <span class="muted small">${esc(description)}</span>
-            </label>
-          `).join("")}
-        </div>
-        <h3>品牌配色</h3>
-        <div class="form-grid">
-          <label class="color-field">品牌主色
-            <input type="color" name="primary" value="#14532d" required>
-          </label>
-          <label class="color-field">背景色
-            <input type="color" name="surface" value="#faf5eb" required>
-          </label>
-          <label class="color-field">文字色
-            <input type="color" name="text" value="#1c2a21" required>
-          </label>
-        </div>
+        <h3 id="create-style-label">选择网站风格</h3>
+        <p class="muted small">不用自己配色，选一个看起来顺眼的例子，网站会按这个样子生成。</p>
+        ${stylePresetCards("style", "modern")}
         <div class="divider"></div>
         <button class="btn btn-primary" type="submit">创建并填写材料</button>
       </form>
@@ -555,16 +574,16 @@ function renderDashboard() {
       </section>
     ` : `
       <section class="card empty">
-        <div class="eyebrow">开启您的企业网站</div>
-        <h2>把企业实力展示给更多客户</h2>
+        <div class="eyebrow">接下来</div>
+        <h2>创建之后会发生什么</h2>
         <p class="muted">准备企业介绍、产品信息和品牌素材，即可开始建设网站。</p>
         <ol class="checklist">
-          <li><strong>建立项目</strong><span class="muted">选择语言、风格与品牌配色。</span></li>
+          <li><strong>建立项目</strong><span class="muted">选择语言和喜欢的网站风格。</span></li>
           <li><strong>补充材料</strong><span class="muted">填写企业资料并上传产品图片。</span></li>
           <li><strong>生成与确认</strong><span class="muted">预览网站，检查内容与展示效果。</span></li>
           <li><strong>发布与托管</strong><span class="muted">上线网站，持续查看健康状态与询盘。</span></li>
         </ol>
-        <button class="btn btn-primary" type="button" data-create-first>创建第一个网站</button>
+        
       </section>
     `}
     ${orderCard(state.order)}
@@ -610,11 +629,7 @@ function renderDashboard() {
         slug: String(values.get("slug") || "").trim(),
         language: values.get("language"),
         style: values.get("style"),
-        colors: {
-          primary: values.get("primary"),
-          surface: values.get("surface"),
-          text: values.get("text")
-        }
+        colors: presetByValue(values.get("style")).colors
       });
       state.showCreate = false;
       await loadProjects();
@@ -878,11 +893,10 @@ function renderMaterials(body) {
             <span>品牌文字</span>
             <input name="logoText" value="${esc(brand.logoText || "")}" maxlength="80">
           </label>
-          <label class="field color-field">
-            <span>品牌主色</span>
-            <input name="primaryColor" type="color" value="${esc(brand.primaryColor || project.colors?.primary || "#2563eb")}">
-          </label>
         </div>
+        <h3>网站风格</h3>
+        <p class="muted small">换一个风格例子，重新生成后网站配色随之更新。</p>
+        ${stylePresetCards("stylePreset", project.style)}
       </section>
 
       <div class="row">
@@ -996,8 +1010,9 @@ async function saveMaterials(form, editor) {
     },
     brand: {
       logoText: data.get("logoText").trim(),
-      primaryColor: data.get("primaryColor")
+      primaryColor: presetByValue(data.get("stylePreset")).colors.primary
     },
+    stylePreset: data.get("stylePreset"),
     products: collectProducts(editor),
     audience: data.get("audience").trim(),
     sellingPoints: lines(data.get("sellingPoints")),

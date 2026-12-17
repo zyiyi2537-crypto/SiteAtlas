@@ -523,6 +523,19 @@ function ownProject(auth, projectId) {
   return project;
 }
 
+
+// Style presets chosen visually by customers (mini hero preview cards in
+// console). Server is authoritative: a known preset determines theme colors,
+// so generated sites always use a designed palette, never raw picker values.
+const STYLE_PRESETS = {
+  modern:     { primary: "#2457a7", surface: "#f4f7fb", text: "#172b4d" },
+  minimal:    { primary: "#087e75", surface: "#f5f8f6", text: "#18332f" },
+  industrial: { primary: "#b84d16", surface: "#f5f1eb", text: "#2e2924" },
+  classic:    { primary: "#1f3a5f", surface: "#f6f4ef", text: "#23272e" },
+  retail:     { primary: "#a92748", surface: "#fff5f1", text: "#3b2025" },
+  tech:       { primary: "#57c7b5", surface: "#15212b", text: "#f3f7fa" },
+};
+
 function validateProjectFields(input, { partial = false } = {}) {
   const out = {};
   if (!partial || input.name !== undefined) {
@@ -537,7 +550,7 @@ function validateProjectFields(input, { partial = false } = {}) {
     out.language = input.language === "en" ? "en" : "zh";
   }
   if (!partial || input.style !== undefined) {
-    out.style = str(input.style, 60) || "现代简约";
+    out.style = str(input.style, 60) || "modern";
   }
   if (!partial || input.colors !== undefined) {
     const colors = input.colors && typeof input.colors === "object" ? input.colors : {};
@@ -551,6 +564,11 @@ function validateProjectFields(input, { partial = false } = {}) {
         throw new HttpError(400, `颜色 ${key} 必须是 #rrggbb 格式`);
       }
     }
+  }
+  // Known preset wins over any client-sent colors (designed palette).
+  const preset = STYLE_PRESETS[out.style ?? input.style];
+  if (preset && (!partial || input.style !== undefined || input.colors !== undefined)) {
+    out.colors = { ...preset };
   }
   return out;
 }
@@ -1095,6 +1113,12 @@ async function handleProjects(req, res, segments, url) {
     requireCsrf(req, auth);
     const body = await readBody(req, 512 * 1024);
     project.materials = sanitizeMaterials(body?.materials && typeof body.materials === "object" ? body.materials : body);
+    const preset = STYLE_PRESETS[body?.stylePreset];
+    if (preset) {
+      project.style = body.stylePreset;
+      project.colors = { ...preset };
+      project.materials.brand.primaryColor = preset.primary;
+    }
     project.updatedAt = nowIso();
     await persist();
     return sendJson(res, 200, { project: publicProject(project), completeness: completeness(project) });
