@@ -630,25 +630,26 @@ test("gated publish: all gates pass, atomic publish, rollback swaps versions", a
     modelAuth = req.headers.authorization || "";
     let raw = "";
     for await (const chunk of req) raw += chunk;
-    const marker = raw.includes("MARKERTWO") ? "MARKERTWO" : "MARKERONE";
-    const company = "门禁示例有限公司";
-    const line = `${company}生产精密连接件，按客户图纸组织生产与检验。${marker}`;
-    const copy = {
-      title: company, headline: company, heroTitle: company,
-      subheadline: line, heroSubtitle: line, intro: line, about: line,
-      description: line, summary: line, cta: "发送询盘",
-      sellingPoints: ["按图纸生产", "出厂检验记录齐全"],
-      sections: [{ title: "公司简介", body: line }, { title: "产品中心", body: "精密连接件，按客户图纸加工。" }],
-      pages: {
-        home: { title: company, headline: company, body: line },
-        about: { title: "关于我们", headline: company, body: line },
-        products: { title: "产品中心", headline: "产品中心", body: "精密连接件，按客户图纸加工。" },
-        "factory-quality": { title: "工厂与品质", headline: "工厂与品质", body: "按客户图纸组织生产与检验。" },
-        contact: { title: "联系我们", headline: "联系我们", body: "发送询盘，我们会通过邮箱回复。" },
-      },
-    };
+    const body = JSON.parse(raw || "{}");
+    const prompt = (body.messages || []).map((m) => m.content).join("\n");
+    let content;
+    if (prompt.startsWith("TASK: REVIEW")) {
+      content = JSON.stringify({ findings: [] });
+    } else {
+      const evidence = JSON.parse(prompt.match(/Evidence:\n(\[[\s\S]*?\])\nSlots:/)[1]);
+      const byId = new Map(evidence.map((r) => [r.id, r]));
+      const slots = {};
+      for (const line of prompt.split("\n")) {
+        const match = line.match(/^- (\w+): max \d+ characters; allowed evidence ids: (.+)$/);
+        if (!match) continue;
+        const ids = match[2].split(", ");
+        slots[match[1]] = { text: byId.get(ids[0]).text.slice(0, 300), evidenceIds: [ids[0]] };
+      }
+      if (slots.heroLede) slots.heroLede.text = slots.heroLede.text.slice(0, 50);
+      content = JSON.stringify({ slots });
+    }
     res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content: JSON.stringify(copy) } }] }));
+    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }));
   });
   await new Promise((resolve) => modelStub.listen(0, "127.0.0.1", resolve));
   t.after(() => modelStub.close());
