@@ -352,3 +352,17 @@ test("english export materials with short descriptions pass repetition gate", as
   }
   assert.equal(job.state, "ready", JSON.stringify(job));
 });
+
+test("nginx conf: console/api/sites locations use ^~ so asset regex cannot shadow them", () => {
+  // Production incident 2026-12-17: plain prefix locations lost to the
+  // regex static-asset location, /console/styles.css + app.js 404'd and
+  // the console page hung unstyled.
+  const conf = fs.readFileSync(
+    path.join(repoRoot, "official-site", "deploy", "nginx-atcode.conf"),
+    "utf8",
+  );
+  for (const prefix of ["/console", "/api/", "/sites/"]) {
+    assert.match(conf, new RegExp(`location \\^~ ${prefix.replace("/", "\\/")}`), `missing ^~ for ${prefix}`);
+    assert.doesNotMatch(conf, new RegExp(`location ${prefix.replace("/", "\\/")} \\{`), `plain prefix location for ${prefix} would be shadowed`);
+  }
+});
