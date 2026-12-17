@@ -1,0 +1,11 @@
+[Unit]
+Description=SiteAtlas daily backup (console data, inquiries, Lanfeng MongoDB, nginx, deploy env)
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+ExecStart=/usr/local/sbin/siteatlas-backup.sh
+Nice=10
+IOSchedulingClass=idle
