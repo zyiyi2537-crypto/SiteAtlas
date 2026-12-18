@@ -260,7 +260,7 @@ img { max-width: 100%; display: block; }
 .sp-form label:has(input[name="productLine"]) { grid-column: 1 / -1; }
 .sp-form-required-note { color: var(--sp-muted); font-size: 0.9375rem; margin-bottom: calc(var(--sp-unit) * 5); }
 .sp-form label { position: relative; }
-.sp-form label:has(> input[required])::after, .sp-form label:has(> textarea[required])::after { content: "Required"; position: absolute; top: 2px; right: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sp-primary); }
+.sp-form label:not(.sp-consent):has(> input[required])::after, .sp-form label:not(.sp-consent):has(> textarea[required])::after { content: "Required"; position: absolute; top: 2px; right: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sp-primary); }
 .sp-form input, .sp-form textarea, .sp-form select { font: inherit; width: 100%; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 4); border: 1px solid var(--sp-line); border-radius: 14px; background: color-mix(in srgb, white 75%, var(--sp-surface)); color: var(--sp-text); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .sp-form input:focus, .sp-form textarea:focus, .sp-form select:focus { outline: none; border-color: var(--sp-primary); box-shadow: 0 0 0 4px var(--sp-primary-soft); }
 .sp-form .sp-consent { display: flex; align-items: flex-start; gap: calc(var(--sp-unit) * 3); font-weight: 500; cursor: pointer; }
