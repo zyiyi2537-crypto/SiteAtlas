@@ -30,6 +30,7 @@ import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
 import { runDeliveryPipeline } from "../src/delivery-service.js";
+import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -91,6 +92,46 @@ function timingEq(a, b) {
   return ba.length === bb.length && ba.length > 0 && crypto.timingSafeEqual(ba, bb);
 }
 
+
+// Mail route: no SMTP credentials exist on the server. If
+// MAIL_WEBHOOK_URL is configured we POST JSON there; otherwise mail is
+// appended to a 0600 outbox file in DATA_DIR (honest, inspectable) and
+// the UI tells the user delivery is not yet configured.
+const MAIL_OUTBOX_FILE = path.join(DATA_DIR, "mail-outbox.jsonl");
+async function sendMail({ to, subject, text }) {
+  const webhook = process.env.MAIL_WEBHOOK_URL;
+  if (webhook) {
+    try {
+      const r = await fetch(webhook, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ to, subject, text }), signal: AbortSignal.timeout(10000) });
+      if (r.ok) return { delivered: true, via: "webhook" };
+    } catch { /* fall through to outbox */ }
+  }
+  await fsp.appendFile(MAIL_OUTBOX_FILE, JSON.stringify({ to, subject, text, queuedAt: nowIso() }) + "\n", { encoding: "utf8", mode: 0o600 });
+  return { delivered: false, via: "outbox" };
+}
+function notify(orgId, type, title, body, projectId = null) {
+  db.notifications.push({ id: id("ntf"), orgId, projectId, type, title, body, readAt: null, createdAt: nowIso() });
+}
+const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || "https://atcode.asia").replace(/\/+$/, "");
+async function writeSeoArtifacts(dir, project) {
+  const base = `${PUBLIC_BASE}/sites/${project.slug}`;
+  const paths = ["/", "/about.html", "/products.html", "/factory-quality.html", "/contact.html"];
+  await fsp.writeFile(path.join(dir, "sitemap.xml"), sitemapXml(base, paths));
+  await fsp.writeFile(path.join(dir, "robots.txt"), robotsTxt(base));
+  for (const page of PAGES) {
+    const f = path.join(dir, PAGE_FILES[page]);
+    if (!fs.existsSync(f)) continue;
+    let html = await fsp.readFile(f, "utf8");
+    if (html.includes('rel="canonical"')) continue;
+    const title = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || project.name;
+    const desc = (html.match(/<meta name="description" content="([^"]*)"/i) || [])[1] || "";
+    const url = page === "home" ? `${base}/` : `${base}/${PAGE_FILES[page]}`;
+    html = html.replace(/<\/head>/i, `${seoMetaTags({ title, description: desc, url })}\n</head>`);
+    await fsp.writeFile(f, html);
+  }
+}
+
 // Async scrypt: hashing must never block the event loop on the small
 // production host (a login burst would otherwise stall every request).
 const scryptAsync = promisify(crypto.scrypt);
@@ -126,7 +167,7 @@ function emptyDb() {
   // (SESSION_SECRET was removed 2026-12-17 audit fix; it was unused.)
   return {
     version: 1,
-    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [],
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [],
   };
 }
 
@@ -134,7 +175,7 @@ let db;
 if (fs.existsSync(DB_FILE)) {
   db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
   delete db.secret; // legacy field: never persist key material in db.json
-  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions"]) {
+  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications"]) {
     if (!Array.isArray(db[key])) db[key] = [];
   }
 } else {
@@ -1553,6 +1594,38 @@ async function handleAuth(req, res, action) {
   const body = await readBody(req);
   const email = str(body.email, 200).toLowerCase();
   const password = typeof body.password === "string" ? body.password : "";
+
+  if (action === "forgot") {
+    // Always generic 200: never confirm account existence.
+    if (isEmail(email) && !rateLimited(`forgot:${email}`, 3, 60 * 60 * 1000)) {
+      const user = db.users.find((u) => u.email === email);
+      if (user) {
+        const token = crypto.randomBytes(32).toString("base64url");
+        db.passwordResets = db.passwordResets.filter((r) => r.userId !== user.id);
+        db.passwordResets.push({ id: id("rst"), userId: user.id,
+          tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(), usedAt: null, createdAt: nowIso() });
+        await persist();
+        await sendMail({ to: email, subject: "SiteAtlas 密码重置",
+          text: `您好，点击链接在 1 小时内重置密码：${PUBLIC_BASE}/console?reset=${token}\n如非本人操作请忽略。` });
+      }
+    }
+    return sendJson(res, 200, { ok: true, message: "如该邮箱已注册，重置链接已发送（邮件通道未配置时请联系管理员）。" });
+  }
+  if (action === "reset") {
+    const token = str(body.token, 200);
+    if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) throw new HttpError(400, "密码至少 8 位");
+    const hash = crypto.createHash("sha256").update(token).digest("hex");
+    const rec = db.passwordResets.find((r) => timingEq(r.tokenHash, hash) && !r.usedAt && r.expiresAt > nowIso());
+    if (!rec) throw new HttpError(400, "重置链接无效或已过期，请重新申请");
+    const user = db.users.find((u) => u.id === rec.userId);
+    if (!user) throw new HttpError(400, "重置链接无效或已过期，请重新申请");
+    user.passwordHash = await hashPassword(password);
+    rec.usedAt = nowIso();
+    db.sessions = db.sessions.filter((x) => x.userId !== user.id);
+    await persist();
+    return sendJson(res, 200, { ok: true });
+  }
   if (!isEmail(email)) throw new HttpError(400, "邮箱格式不正确");
 
   if (action === "register") {
@@ -1813,6 +1886,7 @@ async function handleProjects(req, res, segments, url) {
       for (const page of PAGES) {
         await fsp.copyFile(path.join(generatedDir, PAGE_FILES[page]), path.join(stagingDir, PAGE_FILES[page]));
       }
+      await writeSeoArtifacts(stagingDir, project);
     } catch (error) {
       await fsp.rm(stagingDir, { recursive: true, force: true });
       throw error;
@@ -2257,7 +2331,11 @@ async function handleSiteInquiry(req, res, slug) {
     return redirectBackToForm(req, res, "error");
   }
   db.leads.push(lead);
+  notify(project.orgId, "inquiry", "收到新询盘", `${lead.company || lead.email}：${lead.message.slice(0, 120)}`, project.id);
   await persist();
+  const owner = db.users.find((u) => u.orgId === project.orgId);
+  if (owner) sendMail({ to: owner.email, subject: `【SiteAtlas】${project.name} 收到新询盘`,
+    text: `公司：${lead.company}\n联系人：${lead.contactPerson}\n邮箱：${lead.email}\n留言：${lead.message}\n查看：${PUBLIC_BASE}/console` }).catch(() => {});
   if (wantsJson) return sendJson(res, 201, { ok: true, leadId: lead.id });
   return redirectBackToForm(req, res, "received");
 }
@@ -2360,6 +2438,12 @@ async function handlePublishedSite(req, res, segments) {
     }
     return serveFile(res, path.join(projectAssetsDir(project.id), asset.fileName), "public, max-age=3600");
   }
+  if (segments[1] === "sitemap.xml" || segments[1] === "robots.txt") {
+    const f = path.join(publishedDir(slug), segments[1]);
+    if (!fs.existsSync(f)) await writeSeoArtifacts(publishedDir(slug), project);
+    res.writeHead(200, { "content-type": segments[1].endsWith(".xml") ? "application/xml; charset=utf-8" : "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" });
+    return res.end(await fsp.readFile(f));
+  }
   const page = !segments[1] || segments[1] === "index" ? "home" : segments[1].replace(/\.html$/, "");
   if (!PAGES.includes(page)) throw new HttpError(404, "页面不存在");
   const filePath = path.join(publishedDir(slug), PAGE_FILES[page]);
@@ -2382,10 +2466,25 @@ async function route(req, res) {
   }
 
   if (segments[0] === "api") {
-    if (segments[1] === "auth" && ["register", "login", "logout", "me"].includes(segments[2])) {
+    if (segments[1] === "auth" && ["register", "login", "logout", "me", "forgot", "reset"].includes(segments[2])) {
       if (segments[2] === "me" && req.method !== "GET") throw new HttpError(405, "方法不支持");
       if (segments[2] !== "me" && req.method !== "POST") throw new HttpError(405, "方法不支持");
       return handleAuth(req, res, segments[2]);
+    }
+    if (segments[1] === "notifications") {
+      const auth = requireAuth(req);
+      if (req.method === "GET") {
+        const list = db.notifications.filter((n) => n.orgId === auth.user.orgId)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50);
+        return sendJson(res, 200, { notifications: list, unread: list.filter((n) => !n.readAt).length });
+      }
+      if (req.method === "POST" && segments[2] === "read") {
+        requireCsrf(req, auth);
+        for (const n of db.notifications) if (n.orgId === auth.user.orgId && !n.readAt) n.readAt = nowIso();
+        await persist();
+        return sendJson(res, 200, { ok: true });
+      }
+      throw new HttpError(405, "方法不支持");
     }
     if (segments[1] === "projects") return handleProjects(req, res, segments.slice(2), url);
     if (segments[1] === "jobs" && segments[2] && req.method === "GET") {

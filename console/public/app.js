@@ -15,7 +15,8 @@ const state = {
   previewDevice: "desktop",
   authMode: "login",
   showCreate: false,
-  sidebarOpen: false
+  sidebarOpen: false,
+  unread: 0
 };
 
 let csrfToken = "";
@@ -146,7 +147,7 @@ function shellHtml(active, crumb, inner) {
     ["materials", "材料中心"],
     ["generate", "生成与预览"],
     ["publish", "发布与托管"],
-    ["leads", "询盘"],
+    ["leads", `询盘${state.unread ? ` (${state.unread})` : ""}`],
     ["geo", "GEO"]
   ];
   const projectName = state.project?.name || "选择项目";
@@ -264,6 +265,7 @@ function renderAuth() {
           <label class="field">密码<input name="password" type="password" autocomplete="${isRegister ? "new-password" : "current-password"}" required minlength="8" placeholder="至少 8 位字符"></label>
           <button class="btn btn-primary" type="submit" id="auth-submit">${isRegister ? "创建账户" : "登录"}</button>
         </form>
+        ${isRegister ? "" : `<p class="auth-switch-line"><button class="btn btn-ghost" type="button" id="forgot-btn">忘记密码？</button></p>`}
         <p class="auth-switch-line">
           ${isRegister ? "已经有账户？" : "还没有账户？"}
           <button class="btn btn-ghost" type="button" id="auth-switch">${isRegister ? "返回登录" : "免费注册"}</button>
@@ -272,6 +274,12 @@ function renderAuth() {
     </section>
   </div>`;
 
+  document.querySelector("#forgot-btn")?.addEventListener("click", async () => {
+    const email = document.querySelector('input[name="email"]')?.value?.trim();
+    if (!email) { toast("请先填写邮箱", true); return; }
+    try { const r = await post("/api/auth/forgot", { email }); toast(r.message || "如该邮箱已注册，重置链接已发送"); }
+    catch (e) { toast(e.message, true); }
+  });
   document.querySelector("#auth-switch")?.addEventListener("click", () => {
     state.authMode = isRegister ? "login" : "register";
     renderAuth();
@@ -321,6 +329,7 @@ async function loadProjects() {
   state.me = meResult;
   csrfToken = meResult.csrfToken || csrfToken;
 
+  try { const n = await api("/api/notifications"); state.unread = n.unread || 0; } catch { state.unread = 0; }
   const result = await api("/api/projects");
   state.projects = result.projects || [];
   state.order = result.order || null;
@@ -798,7 +807,7 @@ function renderProject() {
       <button class="tab ${state.tab === "materials" ? "active" : ""}" data-tab="materials">材料中心</button>
       <button class="tab ${state.tab === "generate" ? "active" : ""}" data-tab="generate">生成与预览</button>
       <button class="tab ${state.tab === "publish" ? "active" : ""}" data-tab="publish">发布与托管</button>
-      <button class="tab ${state.tab === "leads" ? "active" : ""}" data-tab="leads">询盘</button>
+      <button class="tab ${state.tab === "leads" ? "active" : ""}" data-tab="leads">询盘${state.unread ? ` (${state.unread})` : ""}</button>
       <button class="tab ${state.tab === "geo" ? "active" : ""}" data-tab="geo">GEO 报告</button>
     </nav>
     <div id="tab-body"></div>`;
@@ -1600,7 +1609,7 @@ function renderLeads(body) {
     button.disabled = true;
     content.setAttribute('aria-busy', 'true');
     try {
-      const result = await api(`/api/projects/${encodeURIComponent(projectId)}/leads`);
+      const result = await api(`/api/projects/${encodeURIComponent(projectId)}/leads`); post('/api/notifications/read', {}).then(() => { state.unread = 0; }).catch(() => {});
       if (!active()) return;
       if (!Array.isArray(result?.leads)) throw new Error('询盘数据格式异常');
       const leads = result.leads.filter(item => item && typeof item === 'object');
@@ -1675,6 +1684,15 @@ function render() {
 }
 
 (async function boot() {
+  const resetToken = new URLSearchParams(location.search).get("reset");
+  if (resetToken) {
+    const pw = prompt("设置新密码（至少 8 位）");
+    if (pw) {
+      try { await post("/api/auth/reset", { token: resetToken, password: pw }); toast("密码已重置，请登录"); }
+      catch (e) { toast(e.message, true); }
+    }
+    history.replaceState(null, "", location.pathname);
+  }
   try {
     state.me = await api('/api/auth/me');
     if (state.me?.csrfToken) csrfToken = state.me.csrfToken;
