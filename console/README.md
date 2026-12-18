@@ -59,7 +59,9 @@ nginx 把 `/console`、`/api/`、`/sites/` 与 `/healthz` 反代到
 | `MODEL_API_KEY` | 未配置 | 模型接口密钥；仅作 Authorization 头发送，绝不落盘/打日志 |
 | `MODEL_NAME` | 未配置 | 模型名称 |
 | `MODEL_TIMEOUT_MS` | `120000` | 模型请求超时（1000–300000） |
-| `VISUAL_REVIEW_TOKEN` | — | 视觉评审服务的 Bearer token（可选） |
+| `VISUAL_REVIEW_TOKEN` | — | 视觉评审服务的 Bearer 令牌（生产必填；服务无令牌时拒绝评审） |
+| `VISUAL_REVIEW_TIMEOUT_MS` | `240000` | 视觉评审请求超时（15000–300000；含截图与视觉模型调用） |
+| `VISUAL_REVIEW_MODEL` | `gpt-6.3-astra` | 视觉评审服务使用的视觉模型（与 `MODEL_API_URL`/`MODEL_API_KEY` 共用接口） |
 
 ## 数据布局（`CONSOLE_DATA_DIR`）
 

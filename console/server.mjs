@@ -648,30 +648,54 @@ function runQa(project, pages) {
   return checks;
 }
 
-async function visualReviewGate(project) {
+async function visualReviewGate(project, pages) {
   const url = process.env.VISUAL_REVIEW_URL;
   if (!url) {
     // Honest empty state: not configured is NOT a pass.
     return { state: "not_configured", note: "未配置视觉评审服务（VISUAL_REVIEW_URL），本次未执行视觉评审，不视为通过。" };
   }
   try {
+    // Send the exact staged HTML plus referenced customer images as
+    // data URIs. The reviewer renders screenshots from this payload;
+    // it never fetches preview URLs (which are authenticated and not
+    // yet swapped in) and never sees console credentials.
+    const assets = {};
+    const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+    let assetBytes = 0;
+    for (const asset of project.assets || []) {
+      const referenced = PAGES.some((page) => pages[page].includes(`assets/${asset.fileName}`));
+      if (!referenced) continue;
+      const data = await fsp.readFile(path.join(projectAssetsDir(project.id), asset.fileName));
+      assetBytes += data.length;
+      if (assetBytes > 12 * 1024 * 1024) throw new Error("客户图片总量超过视觉评审上限（12MB）");
+      assets[asset.fileName] = `data:${mime[path.extname(asset.fileName).toLowerCase()] || "application/octet-stream"};base64,${data.toString("base64")}`;
+    }
+    const timeoutMs = Math.min(300000, Math.max(15000, Number(process.env.VISUAL_REVIEW_TIMEOUT_MS) || 240000));
     const response = await fetch(url, {
       method: "POST",
       headers: {
         "content-type": "application/json",
         ...(process.env.VISUAL_REVIEW_TOKEN ? { authorization: `Bearer ${process.env.VISUAL_REVIEW_TOKEN}` } : {}),
       },
-      body: JSON.stringify({ projectId: project.id, slug: project.slug, pages: PAGES }),
-      signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({
+        projectId: project.id, slug: project.slug, pages: PAGES, pagesHtml: pages, assets,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const body = await response.json().catch(() => ({}));
+    const detail = {
+      ...(body.scores && typeof body.scores === "object" ? { scores: body.scores } : {}),
+      ...(Number.isFinite(body.overall) ? { overall: body.overall } : {}),
+      ...(Array.isArray(body.findings) ? { findings: body.findings.slice(0, 12) } : {}),
+      ...(Number.isFinite(body.screenshots) ? { screenshots: body.screenshots } : {}),
+    };
     // Fail closed: only an explicit pass===true on an OK response passes.
     // A malformed/empty/unexpected body is a failure, never a pass
     // (audit 2026-12-17). not_configured policy is unchanged.
     if (!response.ok || body.pass !== true) {
-      return { state: "failed", note: str(body.message, 500) || `视觉评审未通过（HTTP ${response.status}，响应未明确 pass）` };
+      return { state: "failed", note: str(body.message, 500) || `视觉评审未通过（HTTP ${response.status}，响应未明确 pass）`, ...detail };
     }
-    return { state: "passed", note: str(body.message, 500) || "视觉评审通过" };
+    return { state: "passed", note: str(body.message, 500) || "视觉评审通过", ...detail };
   } catch (error) {
     return { state: "failed", note: `视觉评审服务调用失败：${error.message}` };
   }
@@ -965,7 +989,7 @@ async function processJob(job) {
     await persist(); await tick();
 
     const checks = runQa(snapshot, pages);
-    const visualReview = await visualReviewGate(snapshot);
+    const visualReview = await visualReviewGate(snapshot, pages);
     const gateCheck = (key, label, gate) => ({
       key,
       label,
