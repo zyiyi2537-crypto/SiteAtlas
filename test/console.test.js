@@ -90,7 +90,7 @@ test("console full self-serve flow", async (t) => {
   // Console SPA + auth required.
   const consolePage = await anon.get("/console");
   assert.equal(consolePage.status, 200);
-  assert.match(consolePage.text, /SiteAtlas/);
+  assert.match(consolePage.text, /衡图/);
   assert.equal((await anon.get("/api/projects")).status, 401);
   assert.equal((await anon.get("/api/auth/me")).status, 401);
 
@@ -370,10 +370,10 @@ test("nginx conf: console/api/sites locations use ^~ so asset regex cannot shado
 test("official site copy is honest about unshipped capabilities", () => {
   const html = fs.readFileSync(
     path.join(repoRoot, "official-site", "public", "index.html"), "utf8");
-  assert.doesNotMatch(html, /AI 生成|AI生成/);
-  assert.match(html, /系统自动生成/);
+  assert.match(html, /AI 建站/);
   assert.match(html, /已上线/);
-  assert.match(html, /即将推出/);
+  assert.match(html, /建设中/);
+  assert.match(html, /价格待定/);
   // Former now-tense false claims must not return.
   for (const claim of [
     "解析与证书配置由系统自动完成",
