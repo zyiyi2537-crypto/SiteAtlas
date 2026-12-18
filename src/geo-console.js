@@ -883,8 +883,7 @@ const resolvedTopic = str(topic, 200)
 || geo.config.questions[0]
 || `${facts.brandName}怎么样`;
 const materialsText = JSON.stringify(facts);
-const drafts = [];
-for (const platform of GEO_ARTICLE_PLATFORMS) {
+const drafts = await Promise.all(GEO_ARTICLE_PLATFORMS.map(async (platform) => {
 let body = templateArticle(platform, resolvedTopic, facts);
 let generatedBy = "template";
 if (typeof chat === "function") {
@@ -893,7 +892,7 @@ const reply = await chat({
 system: "你是企业内容编辑。只能使用用户提供的客户资料写作，禁止编造价格、认证、专利、奖项、案例与市场份额；资料缺失处写。只输出正文，不要解释。",
 prompt: `为「${platform.name}」写一篇关于「${resolvedTopic}」的文章草稿。平台风格：${platform.profile}。\n客户资料（唯一事实来源）：${materialsText}`,
 temperature: 0.7,
-maxTokens: 1600,
+maxTokens: 900,
 });
 const text = str(typeof reply === "string"? reply: reply?.text, 8000);
 // Fail closed: model claims that are not in the materials
@@ -906,10 +905,9 @@ generatedBy = "model";
 // Template fallback; draft generation never hard-fails.
 }
 }
-drafts.push({
+return {
 id: newId("art"),
 platform: platform.id,
-platformName: platform.name,
 platformName: platform.name,
 profile: platform.profile,
 topic: resolvedTopic,
@@ -921,8 +919,8 @@ publishNote: "我们不代发：请审核后自行发布到对应平台账号",
 generatedBy,
 basedOn: "materials",
 createdAt: nowIso(),
-});
-}
+};
+}));
 geo.articles = [...drafts,...geo.articles].slice(0, 50);
 recordGeoLedger(project, {
 type: "article",
