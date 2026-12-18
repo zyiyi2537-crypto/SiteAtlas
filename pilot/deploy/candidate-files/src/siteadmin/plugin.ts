@@ -218,7 +218,7 @@ export const siteAdminPlugin = (): Plugin => (config) => ({
       const existing: any = await (payload as any).findGlobal({
         slug: 'site-content', draft: false, depth: 0, overrideAccess: true,
       } as never)
-      if (!existing?.companyName) {
+      if (!existing?.id && !existing?.createdAt) {
         await (payload as any).updateGlobal({
           slug: 'site-content', data: defaultSiteContent, draft: false, overrideAccess: true,
         } as never)
