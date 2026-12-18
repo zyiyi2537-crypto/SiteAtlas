@@ -31,6 +31,7 @@ import { promisify } from "node:util";
 
 import { runDeliveryPipeline } from "../src/delivery-service.js";
 import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
+import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -1199,7 +1200,8 @@ async function visualReviewGate(project, pages) {
 
 // Model chat for the delivery core, built from env only:
 // MODEL_API_URL (OpenAI-compatible base or full /chat/completions URL)
-// + MODEL_API_KEY + MODEL_NAME. Any of them unset -> null, and the
+// + MODEL_API_KEY + MODEL_NAME, optional FALLBACK_MODEL_API_URL/KEY/NAME
+// failover on funds/429/5xx/timeout. None configured -> null, and the
 // pipeline must report modelCopy not_configured (never a fake pass).
 // The key is only ever sent as the Authorization header: never logged,
 // never persisted, never echoed in errors.
@@ -1207,22 +1209,8 @@ async function visualReviewGate(project, pages) {
 // {messages, temperature?, maxTokens?, responseFormat?/json?} and
 // resolves to the reply text (same convention as src/visual-review.js).
 function buildModelChat(env = process.env) {
-  const apiUrl = str(env.MODEL_API_URL, 500);
-  const apiKey = typeof env.MODEL_API_KEY === "string" ? env.MODEL_API_KEY.trim() : "";
-  const model = str(env.MODEL_NAME, 200);
-  if (!apiUrl || !apiKey || !model) return null;
-  let endpoint;
-  try {
-    const url = new URL(apiUrl);
-    if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) return null;
-    const pathname = url.pathname.replace(/\/+$/, "");
-    url.pathname = pathname.endsWith("/chat/completions") ? pathname : `${pathname}/chat/completions`;
-    url.search = "";
-    url.hash = "";
-    endpoint = url.toString();
-  } catch {
-    return null;
-  }
+  const providers = providersFromEnv(env);
+  if (!providers.length) return null;
   const timeoutMs = Math.min(300000, Math.max(1000, Number(env.MODEL_TIMEOUT_MS) || 120000));
   async function chat(input = {}) {
     let messages;
@@ -1258,36 +1246,40 @@ function buildModelChat(env = process.env) {
     } else {
       messages = [{ role: "user", content: String(input ?? "") }];
     }
-    const body = { model, messages };
-    if (Number.isFinite(options.temperature)) body.temperature = options.temperature;
+    const baseBody = { messages };
+    if (Number.isFinite(options.temperature)) baseBody.temperature = options.temperature;
     const maxTokens = options.maxTokens ?? options.max_tokens;
-    if (Number.isFinite(maxTokens)) body.max_tokens = maxTokens;
+    if (Number.isFinite(maxTokens)) baseBody.max_tokens = maxTokens;
     const responseFormat = options.responseFormat ?? options.response_format
       ?? (options.json ? { type: "json_object" } : undefined);
-    if (responseFormat) body.response_format = responseFormat;
-    let response;
+    if (responseFormat) baseBody.response_format = responseFormat;
     try {
-      response = await fetch(endpoint, {
-        method: "POST",
-        headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-        body: JSON.stringify(body),
-        signal: AbortSignal.timeout(timeoutMs),
+      const { value } = await callWithFallback(providers, async (provider) => {
+        const response = await fetch(provider.endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${provider.apiKey}` },
+          body: JSON.stringify({ ...baseBody, model: provider.model }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!response.ok) throw new ModelHttpError(response.status);
+        const payload = await response.json().catch(() => null);
+        const content = payload?.choices?.[0]?.message?.content ?? payload?.output_text;
+        const text = typeof content === "string" ? content
+          : Array.isArray(content)
+            ? content.map((part) => (typeof part === "string" ? part : part?.text || "")).join("")
+            : "";
+        if (!text.trim()) throw new Error("empty_model_reply");
+        return text;
       });
+      return value;
     } catch (error) {
+      if (error instanceof ModelHttpError) throw new Error(`模型服务请求失败（HTTP ${error.status}）`);
       throw new Error(error?.name === "TimeoutError" || error?.name === "AbortError"
         ? "模型服务请求超时" : "模型服务不可用");
     }
-    if (!response.ok) throw new Error(`模型服务请求失败（HTTP ${response.status}）`);
-    const payload = await response.json().catch(() => null);
-    const content = payload?.choices?.[0]?.message?.content ?? payload?.output_text;
-    const text = typeof content === "string" ? content
-      : Array.isArray(content)
-        ? content.map((part) => (typeof part === "string" ? part : part?.text || "")).join("")
-        : "";
-    if (!text.trim()) throw new Error("模型服务未返回可用文案");
-    return text;
   }
-  chat.model = model;
+  chat.model = providers[0].model;
+  chat.providers = providers.map((p) => p.label);
   return chat;
 }
 

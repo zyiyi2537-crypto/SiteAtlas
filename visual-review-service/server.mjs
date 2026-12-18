@@ -22,6 +22,8 @@ import {
   parseVisualVerdict,
   visualVerdictPassed,
 } from "../src/visual-review.js";
+import { providersFromEnv, callWithFallback, ModelHttpError, modelEndpoint } from "../src/model-fallback.js";
+export { modelEndpoint };
 
 const PAGES = ["home", "about", "products", "factory-quality", "contact"];
 const MOBILE_PAGES = new Set(["home", "products", "contact"]);
@@ -216,23 +218,13 @@ export async function captureScreenshots(pagesHtml, assets, {
   }
 }
 
-export function modelEndpoint(apiUrl) {
-  const url = new URL(apiUrl);
-  if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) {
-    throw new Error("MODEL_API_URL is invalid");
-  }
-  const pathname = url.pathname.replace(/\/+$/, "");
-  url.pathname = pathname.endsWith("/chat/completions") ? pathname : `${pathname}/chat/completions`;
-  url.search = "";
-  url.hash = "";
-  return url.toString();
-}
-
 export async function callVisionModel(shots, env = process.env, fetchImpl = fetch) {
-  const apiUrl = str(env.MODEL_API_URL, 500);
-  const apiKey = typeof env.MODEL_API_KEY === "string" ? env.MODEL_API_KEY.trim() : "";
-  const model = str(env.VISUAL_REVIEW_MODEL, 200) || "gpt-6.3-astra";
-  if (!apiUrl || !apiKey) throw new Error("visual review model is not configured");
+  const providers = providersFromEnv(env, {
+    modelVar: "VISUAL_REVIEW_MODEL",
+    fallbackModelVar: "FALLBACK_VISUAL_REVIEW_MODEL",
+    defaultModel: "gpt-6.3-astra",
+  });
+  if (!providers.length) throw new Error("visual review model is not configured");
   const timeoutMs = Math.min(300000, Math.max(10000, Number(env.VISUAL_REVIEW_MODEL_TIMEOUT_MS) || 180000));
   const content = [
     { type: "text", text: visualReviewPrompt({ routes: [...new Set(shots.map((s) => s.route))] }) },
@@ -241,22 +233,25 @@ export async function callVisionModel(shots, env = process.env, fetchImpl = fetc
       image_url: { url: shot.dataUri },
     })),
   ];
-  const response = await fetchImpl(modelEndpoint(apiUrl), {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-    body: JSON.stringify({
-      model,
-      messages: [{ role: "user", content }],
-      max_tokens: 2000,
-      reasoning_effort: "high",
-    }),
-    signal: AbortSignal.timeout(timeoutMs),
+  const { value } = await callWithFallback(providers, async (provider) => {
+    const response = await fetchImpl(provider.endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json", authorization: `Bearer ${provider.apiKey}` },
+      body: JSON.stringify({
+        model: provider.model,
+        messages: [{ role: "user", content }],
+        max_tokens: 2000,
+        reasoning_effort: "high",
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!response.ok) throw new ModelHttpError(response.status);
+    const body = await response.json().catch(() => null);
+    const text = body?.choices?.[0]?.message?.content;
+    if (typeof text !== "string" || !text.trim()) throw new Error("vision model returned no verdict text");
+    return text;
   });
-  if (!response.ok) throw new Error(`vision model HTTP ${response.status}`);
-  const body = await response.json().catch(() => null);
-  const text = body?.choices?.[0]?.message?.content;
-  if (typeof text !== "string" || !text.trim()) throw new Error("vision model returned no verdict text");
-  return text;
+  return value;
 }
 
 export function createVisualReviewServer({

@@ -17,6 +17,7 @@ ENV NODE_ENV=production \
 WORKDIR /app
 COPY visual-review-service ./visual-review-service
 COPY src/visual-review.js ./src/visual-review.js
+COPY src/model-fallback.js ./src/model-fallback.js
 
 RUN chown -R node:node /app
 USER node

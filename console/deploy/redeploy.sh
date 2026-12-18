@@ -5,7 +5,9 @@
 # --env-file; they are never in images, repo, or logs.
 # Env file keys: MODEL_API_URL, MODEL_API_KEY, MODEL_NAME,
 # VISUAL_REVIEW_URL=http://visual-review:3340/review,
-# VISUAL_REVIEW_TOKEN, VISUAL_REVIEW_MODEL (optional).
+# VISUAL_REVIEW_TOKEN, VISUAL_REVIEW_MODEL (optional),
+# FALLBACK_MODEL_API_URL/KEY/NAME + FALLBACK_VISUAL_REVIEW_MODEL
+# (optional failover relay; absent = primary only).
 set -eu
 CONSOLE_IMAGE="${CONSOLE_IMAGE:-ghcr.dockerproxy.net/zyiyi2537-crypto/siteatlas-console:latest}"
 VISUAL_IMAGE="${VISUAL_IMAGE:-ghcr.dockerproxy.net/zyiyi2537-crypto/siteatlas-visual-review:latest}"
