@@ -323,7 +323,7 @@ const LABELS = {
     productsPending: "产品资料待补充", sellingPending: "优势说明待补充",
     companyDetailsPending: "公司历史与团队资料待补充", factoryPending: "工厂与质量资料待补充",
     inquiryTitle: "发送询盘", inquiryLede: "填写下表，我们会通过您留下的邮箱回复。",
-    productsCtaLede: "对以上产品感兴趣？发送询盘告诉我们您的需求。",
+    productsCtaLede: "对以上产品感兴趣？发送询盘告诉我们您的需求。", qualityCtaLede: "对品质与规格有疑问？发送询盘，我们会逐项回复。",
     viewProducts: "查看产品", sendInquiry: "发送询盘",
     form: {
       company: "公司名称", contactPerson: "联系人", email: "邮箱",
@@ -347,7 +347,7 @@ const LABELS = {
     productsPending: "Product information to be supplied", sellingPending: "Selling points to be supplied",
     companyDetailsPending: "Company history and team details to be supplied", factoryPending: "Factory and quality details to be supplied",
     inquiryTitle: "Send an inquiry", inquiryLede: "Tell us what you need and we will reply by email.",
-    productsCtaLede: "Interested in the products above? Send an inquiry and tell us what you need.",
+    productsCtaLede: "Interested in the products above? Send an inquiry and tell us what you need.", qualityCtaLede: "Questions about quality or specifications? Send an inquiry and we will answer item by item.",
     viewProducts: "View products", sendInquiry: "Send an inquiry",
     form: {
       company: "Company", contactPerson: "Contact person", email: "Email",
@@ -434,10 +434,8 @@ function planPages(project, evidence, index) {
       // until factory/QC material exists in the materials model, the
       // gap leads as an explicit designed Pending state, never implied.
       pendingSection("factory-quality", "factoryPending"),
-      hasSpecs
-        ? section("factory-quality", "specs", specIds)
-        : pendingSection("factory-quality", "specsPending"),
       ...(hasAssets ? [section("factory-quality", "media", assetAltIds)] : []),
+      section("factory-quality", "cta", []),
     ],
     contact: [
       section("contact", "hero-inner", companyIds),
@@ -810,7 +808,7 @@ function copyPrompt(project, plan, evidence, forbidden, problems) {
 // -------------------------------------------------------------- render
 
 function pendingPanel(label, L) {
-  return `<div class="sp-pending-panel"><span class="sp-pending-tag">Pending</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
+  return `<div class="sp-pending-panel"><span class="sp-pending-tag">Pending</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(L.pendingBody)}</p><p style="margin-top:16px"><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></p></div>`;
 }
 
 function productMedia(project, product, L) {
@@ -842,7 +840,7 @@ function productCard(project, product, L, { full = false } = {}) {
 function inquiryForm(project, L) {
   const f = L.form;
   const field = (name, label, type = "text", required = false, maxLength = 200) => (
-    `<label>${esc(label)}<input name="${name}" type="${type}" maxlength="${maxLength}"${required ? " required" : ""}></label>`
+    `<label>${esc(label)}${required ? " *" : ""}<input name="${name}" type="${type}" maxlength="${maxLength}"${required ? " required" : ""}></label>`
   );
   return `<form class="sp-form" method="post" action="/api/sites/${esc(project.slug)}/inquiry" data-siteatlas-form="inquiry">
 <div data-siteatlas-inquiry-status data-sitepilot-inquiry-status hidden role="status"></div>
@@ -851,7 +849,7 @@ ${field("contactPerson", f.contactPerson, "text", false, 120)}
 ${field("email", f.email, "email", true)}
 ${field("countryRegion", f.countryRegion, "text", false, 120)}
 ${field("productLine", f.productLine)}
-<label>${esc(f.message)}<textarea name="message" rows="5" maxlength="4000" required></textarea></label>
+<label>${esc(f.message)} *<textarea name="message" rows="5" maxlength="4000" required></textarea></label>
 <label class="sp-consent"><input name="consent" type="checkbox" value="yes" required><span>${esc(f.consent)}</span></label>
 <p data-siteatlas-privacy-note data-sitepilot-privacy-note>${esc(f.privacy)}</p>
 <button type="submit">${esc(f.submit)}</button>
@@ -902,9 +900,7 @@ function renderPages(project, plan, bound, copy) {
     if (asset) {
       return `<div class="sp-hero-panel"><img src="assets/${esc(asset.fileName)}" alt="${esc(asset.alt || companyName)}" loading="lazy"></div>`;
     }
-    if (m.products.length) {
-      return `<div class="sp-hero-panel"><h2>${esc(L.inquiryTitle)}</h2><p>${esc(L.inquiryLede)}</p><p style="margin-top:16px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>`;
-    }
+    if (m.products.length) return "";
     return `<div class="sp-hero-panel"><span class="sp-pending-tag">Pending</span><h2 style="margin-top:12px">${esc(L.productsTitle)}</h2><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
   };
 
@@ -960,7 +956,7 @@ ${heroPanel()}
       case "contact-form":
         return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L)}</div></section>`;
       case "cta": {
-        const lede = section.page === "products" ? L.productsCtaLede : L.inquiryLede;
+        const lede = section.page === "products" ? L.productsCtaLede : section.page === "factory-quality" ? L.qualityCtaLede : L.inquiryLede;
         return `<section class="sp-section"${attrs}><div class="sp-cta"><div><h2>${esc(L.inquiryTitle)}</h2><p>${esc(lede)}</p></div><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></div></section>`;
       }
       default:

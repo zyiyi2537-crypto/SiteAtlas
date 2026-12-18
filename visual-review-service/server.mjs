@@ -14,8 +14,7 @@ import fsp from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import crypto from "node:crypto";
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -24,7 +23,6 @@ import {
   visualVerdictPassed,
 } from "../src/visual-review.js";
 
-const execFileAsync = promisify(execFile);
 const PAGES = ["home", "about", "products", "factory-quality", "contact"];
 const MOBILE_PAGES = new Set(["home", "products", "contact"]);
 const MAX_BODY_BYTES = 20 * 1024 * 1024;
@@ -86,48 +84,134 @@ function sandboxHtml(html, assets) {
   return `<!doctype html><html><head><meta charset="utf-8">${csp}</head><body>${out}</body></html>`;
 }
 
+function cdpClient(wsUrl) {
+  const ws = new WebSocket(wsUrl);
+  let nextId = 1;
+  const pending = new Map();
+  const listeners = new Map();
+  ws.addEventListener("message", (event) => {
+    const msg = JSON.parse(String(event.data));
+    if (msg.id && pending.has(msg.id)) {
+      const { resolve, reject } = pending.get(msg.id);
+      pending.delete(msg.id);
+      if (msg.error) reject(new Error(msg.error.message || "CDP error"));
+      else resolve(msg.result || {});
+    } else if (msg.method && listeners.has(msg.method)) {
+      for (const resolve of listeners.get(msg.method).splice(0)) resolve(msg.params || {});
+    }
+  });
+  const ready = new Promise((resolve, reject) => {
+    ws.addEventListener("open", resolve, { once: true });
+    ws.addEventListener("error", () => reject(new Error("CDP websocket failed")), { once: true });
+  });
+  return {
+    async call(method, params = {}) {
+      await ready;
+      const id = nextId++;
+      const result = new Promise((resolve, reject) => pending.set(id, { resolve, reject }));
+      ws.send(JSON.stringify({ id, method, params }));
+      return Promise.race([
+        result,
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`CDP ${method} timed out`)), 45000)),
+      ]);
+    },
+    waitEvent(method, timeoutMs = 45000) {
+      return Promise.race([
+        new Promise((resolve) => {
+          if (!listeners.has(method)) listeners.set(method, []);
+          listeners.get(method).push(resolve);
+        }),
+        new Promise((_, reject) => setTimeout(() => reject(new Error(`CDP event ${method} timed out`)), timeoutMs)),
+      ]);
+    },
+    close() { try { ws.close(); } catch {} },
+  };
+}
+
 export async function captureScreenshots(pagesHtml, assets, {
   chromiumBin = process.env.CHROMIUM_BIN || "chromium",
 } = {}) {
   const dir = await fsp.mkdtemp(path.join(os.tmpdir(), "siteatlas-visual-"));
+  const profile = path.join(dir, "profile");
+  const child = spawn(chromiumBin, [
+    "--headless=new",
+    "--no-sandbox",
+    "--disable-gpu",
+    "--disable-dev-shm-usage",
+    "--hide-scrollbars",
+    "--force-prefers-reduced-motion",
+    "--remote-debugging-address=127.0.0.1",
+    "--remote-debugging-port=0",
+    `--user-data-dir=${profile}`,
+    "about:blank",
+  ], { stdio: ["ignore", "ignore", "pipe"] });
   try {
-    const shots = [];
-    for (const page of PAGES) {
-      const htmlPath = path.join(dir, `${page}.html`);
-      await fsp.writeFile(htmlPath, sandboxHtml(pagesHtml[page], assets), "utf8");
-      const variants = [
-        { name: "desktop", width: 1440, height: 6000, scale: "0.5" },
-        ...(MOBILE_PAGES.has(page)
-          ? [{ name: "mobile", width: 390, height: 6000, scale: "0.75" }]
-          : []),
-      ];
-      for (const variant of variants) {
-        const shotPath = path.join(dir, `${page}-${variant.name}.png`);
-        await execFileAsync(chromiumBin, [
-          "--headless=new",
-          "--no-sandbox",
-          "--disable-gpu",
-          "--disable-dev-shm-usage",
-          "--hide-scrollbars",
-          "--force-prefers-reduced-motion",
-          `--force-device-scale-factor=${variant.scale}`,
-          `--window-size=${variant.width},${variant.height}`,
-          `--screenshot=${shotPath}`,
-          `file://${htmlPath}`,
-        ], { timeout: 45000, maxBuffer: 1024 * 1024 });
-        const png = await fsp.readFile(shotPath);
-        if (png.length < 1000 || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") {
-          throw new Error(`screenshot for ${page}/${variant.name} is not a valid PNG`);
+    const wsBrowserUrl = await new Promise((resolve, reject) => {
+      let buffer = "";
+      const timer = setTimeout(() => reject(new Error("Chromium DevTools did not start")), 30000);
+      child.stderr.on("data", (chunk) => {
+        buffer += chunk;
+        const match = buffer.match(/DevTools listening on (ws:\/\/\S+)/);
+        if (match) { clearTimeout(timer); resolve(match[1]); }
+      });
+      child.on("exit", (code) => { clearTimeout(timer); reject(new Error(`Chromium exited ${code}`)); });
+    });
+    const debugPort = new URL(wsBrowserUrl).port;
+    const targetResponse = await fetch(`http://127.0.0.1:${debugPort}/json/new?about:blank`, { method: "PUT" });
+    if (!targetResponse.ok) throw new Error(`Chromium target creation HTTP ${targetResponse.status}`);
+    const target = await targetResponse.json();
+    const cdp = cdpClient(target.webSocketDebuggerUrl);
+    try {
+      await cdp.call("Page.enable");
+      await cdp.call("Runtime.enable");
+      const shots = [];
+      for (const page of PAGES) {
+        const htmlPath = path.join(dir, `${page}.html`);
+        await fsp.writeFile(htmlPath, sandboxHtml(pagesHtml[page], assets), "utf8");
+        const variants = [
+          { name: "desktop", width: 1440, height: 1000, scale: 0.5, mobile: false },
+          ...(MOBILE_PAGES.has(page)
+            ? [{ name: "mobile", width: 390, height: 844, scale: 0.75, mobile: true }]
+            : []),
+        ];
+        for (const variant of variants) {
+          await cdp.call("Emulation.setDeviceMetricsOverride", {
+            width: variant.width,
+            height: variant.height,
+            deviceScaleFactor: variant.scale,
+            mobile: variant.mobile,
+          });
+          const loaded = cdp.waitEvent("Page.loadEventFired");
+          await cdp.call("Page.navigate", { url: `file://${htmlPath}` });
+          await loaded;
+          await new Promise((resolve) => setTimeout(resolve, 250));
+          const metrics = await cdp.call("Runtime.evaluate", {
+            expression: "Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)",
+            returnByValue: true,
+          });
+          const contentHeight = Math.min(12000, Math.max(variant.height, Math.ceil(metrics.result?.value || variant.height)));
+          const shot = await cdp.call("Page.captureScreenshot", {
+            format: "png",
+            captureBeyondViewport: true,
+            clip: { x: 0, y: 0, width: variant.width, height: contentHeight, scale: 1 },
+          });
+          const png = Buffer.from(shot.data || "", "base64");
+          if (png.length < 1000 || png.subarray(0, 8).toString("hex") !== "89504e470d0a1a0a") {
+            throw new Error(`screenshot for ${page}/${variant.name} is not a valid PNG`);
+          }
+          shots.push({
+            route: page === "home" ? "/" : `/${page}`,
+            viewport: variant.name,
+            dataUri: `data:image/png;base64,${png.toString("base64")}`,
+          });
         }
-        shots.push({
-          route: page === "home" ? "/" : `/${page}`,
-          viewport: variant.name,
-          dataUri: `data:image/png;base64,${png.toString("base64")}`,
-        });
       }
+      return shots;
+    } finally {
+      cdp.close();
     }
-    return shots;
   } finally {
+    child.kill("SIGTERM");
     await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
   }
 }

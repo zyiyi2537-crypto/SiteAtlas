@@ -165,7 +165,7 @@ test("evidence records trace to materials and rendered sections cite them", asyn
   // Customer facts on the pages are the materials, verbatim.
   assert.ok(pages.about.includes(project.materials.company.intro));
   assert.ok(pages.products.includes("Widget A is a machined widget"));
-  assert.ok(pages["factory-quality"].includes("Aluminium"));
+  assert.ok(!pages["factory-quality"].includes("Aluminium"));
   assert.ok(pages.contact.includes("sales@acme.example"));
   assert.ok(pages.products.includes('src="assets/widget-a.jpg"'));
 });
