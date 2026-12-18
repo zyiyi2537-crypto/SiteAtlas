@@ -314,7 +314,7 @@ const LABELS = {
   zh: {
     home: "首页", about: "关于我们", products: "产品中心",
     "factory-quality": "工厂与品质", contact: "联系我们",
-    pendingBody: "这部分资料尚未提供。如需现在了解，请发送询盘，我们会回复您。", pendingBodyFactory: "工厂与品质资料尚未提供。如需了解生产与质检安排，请发送询盘，我们会逐项回复。", pendingBodyAbout: "公司历程与团队资料尚未提供。如需了解公司背景，请发送询盘，我们会回复您。",
+    pendingBody: "这部分资料尚未提供。如需现在了解，请通过询盘说明您的问题。", pendingBodyFactory: "工厂与品质资料尚未提供。如需了解生产与质检安排，请通过询盘说明您的问题。", pendingBodyAbout: "公司历程与团队资料尚未提供。如需了解公司背景，请通过询盘说明您的问题。",
     photoPending: "产品图片待补充",
     productsTitle: "产品与服务", sellingPoints: "我们的优势", audience: "服务对象",
     specsTitle: "规格参数", specsPending: "规格参数待补充",
@@ -323,7 +323,7 @@ const LABELS = {
     productsPending: "产品资料待补充", sellingPending: "优势说明待补充",
     companyDetailsPending: "公司历史与团队资料待补充", factoryPending: "工厂与质量资料待补充",
     inquiryTitle: "发送询盘", inquiryLede: "填写下表，我们会通过您留下的邮箱回复。",
-    productsCtaLede: "对以上产品感兴趣？发送询盘告诉我们您的需求。", qualityCtaLede: "对品质与规格有疑问？发送询盘，我们会逐项回复。",
+    productsCtaLede: "对以上产品感兴趣？发送询盘告诉我们您的需求。", qualityCtaLede: "对品质与规格有疑问？请通过询盘说明您的问题。",
     viewProducts: "查看产品", sendInquiry: "发送询盘",
     form: {
       company: "公司名称", contactPerson: "联系人", email: "邮箱",
@@ -338,7 +338,7 @@ const LABELS = {
   en: {
     home: "Home", about: "About", products: "Products",
     "factory-quality": "Factory & Quality", contact: "Contact",
-    pendingBody: "These details have not been supplied yet. Send an inquiry if you need this information now.", pendingBodyFactory: "Factory and quality details have not been supplied yet. Send an inquiry to ask about production and quality arrangements, and we will answer item by item.", pendingBodyAbout: "Company history and team details have not been supplied yet. Send an inquiry to ask about our background, and we will reply.",
+    pendingBody: "These details have not been supplied yet. Send an inquiry if you need this information now.", pendingBodyFactory: "Factory and quality details have not been supplied yet. Use the inquiry form to ask about production and quality arrangements.", pendingBodyAbout: "Company history and team details have not been supplied yet. Use the inquiry form to ask about our background.",
     photoPending: "Product photo to be supplied",
     productsTitle: "Products & Services", sellingPoints: "Why work with us", audience: "Who we serve",
     specsTitle: "Specifications", specsPending: "Specifications to be supplied",
@@ -347,7 +347,7 @@ const LABELS = {
     productsPending: "Product information to be supplied", sellingPending: "Selling points to be supplied",
     companyDetailsPending: "Company history and team details to be supplied", factoryPending: "Factory and quality details to be supplied",
     inquiryTitle: "Send an inquiry", inquiryLede: "Tell us what you need and we will reply by email.",
-    productsCtaLede: "Interested in the products above? Send an inquiry and tell us what you need.", qualityCtaLede: "Questions about quality or specifications? Send an inquiry and we will answer item by item.",
+    productsCtaLede: "Interested in the products above? Send an inquiry and tell us what you need.", qualityCtaLede: "Questions about quality or specifications? Use the inquiry form to tell us what you need to know.",
     viewProducts: "View products", sendInquiry: "Send an inquiry",
     form: {
       company: "Company", contactPerson: "Contact person", email: "Email",
