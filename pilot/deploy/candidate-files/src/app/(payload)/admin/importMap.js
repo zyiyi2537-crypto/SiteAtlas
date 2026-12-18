@@ -32,6 +32,9 @@ import { QueryPresetsWhereField as QueryPresetsWhereField_3817bf644402e67bfe6577
 import { CollectionQuerySortField as CollectionQuerySortField_3817bf644402e67bfe6577f60ef982de } from '@payloadcms/ui'
 import { RecentlyViewedWidget as RecentlyViewedWidget_ab83ff7e88da8d3530831f296ec4756a } from '@payloadcms/ui/rsc'
 import { RecentlyViewedCollectionsField as RecentlyViewedCollectionsField_3817bf644402e67bfe6577f60ef982de } from '@payloadcms/ui'
+import { default as default_siteadminDashboard } from '@/siteadmin/admin/Dashboard'
+import { default as default_siteadminAiAssistant } from '@/siteadmin/admin/AiAssistant'
+import { default as default_siteadminNavLinks } from '@/siteadmin/admin/NavLinks'
 
 /** @type import('payload').ImportMap */
 export const importMap = {
@@ -68,5 +71,8 @@ export const importMap = {
   "@payloadcms/ui#QueryPresetsWhereField": QueryPresetsWhereField_3817bf644402e67bfe6577f60ef982de,
   "@payloadcms/ui#CollectionQuerySortField": CollectionQuerySortField_3817bf644402e67bfe6577f60ef982de,
   "@payloadcms/ui/rsc#RecentlyViewedWidget": RecentlyViewedWidget_ab83ff7e88da8d3530831f296ec4756a,
-  "@payloadcms/ui#RecentlyViewedCollectionsField": RecentlyViewedCollectionsField_3817bf644402e67bfe6577f60ef982de
+  "@payloadcms/ui#RecentlyViewedCollectionsField": RecentlyViewedCollectionsField_3817bf644402e67bfe6577f60ef982de,
+  "@/siteadmin/admin/Dashboard#default": default_siteadminDashboard,
+  "@/siteadmin/admin/AiAssistant#default": default_siteadminAiAssistant,
+  "@/siteadmin/admin/NavLinks#default": default_siteadminNavLinks
 }

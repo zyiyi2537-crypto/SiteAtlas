@@ -21,6 +21,7 @@ export type SiteContent = {
   contactEmail: string
   contactPhone: string
   contactAddress: string
+  stylePreset: string
   products: SiteProduct[]
 }
 
@@ -36,6 +37,7 @@ export const defaultSiteContent: SiteContent = {
   contactEmail: '',
   contactPhone: '',
   contactAddress: '',
+  stylePreset: 'modern',
   products: [
     {
       name: '折叠露营椅', slug: 'folding-camping-chairs',
@@ -86,7 +88,8 @@ export function normalizeSiteContent(input: unknown): SiteContent {
     ? src.products.slice(0, 12).map((raw: any, index: number) => {
         const fallback = defaultSiteContent.products[index] || defaultSiteContent.products[0]
         const uploaded = mediaUrl(raw?.image)
-        const imageKind = raw?.imageKind === 'real' && (uploaded || raw?.imageUrl) ? 'real' : 'virtual'
+        const imageId = typeof raw?.image === 'string' ? raw.image : raw?.image?.id
+        const imageKind = raw?.imageKind === 'real' && (uploaded || raw?.imageUrl || imageId) ? 'real' : 'virtual'
         return {
           name: text(raw?.name, fallback.name),
           slug: text(raw?.slug, fallback.slug),
@@ -98,9 +101,9 @@ export function normalizeSiteContent(input: unknown): SiteContent {
               }))
             : fallback.specs,
           imageKind,
-          imageUrl: uploaded || text(raw?.imageUrl, fallback.imageUrl),
+          imageUrl: uploaded || (typeof raw?.imageUrl === 'string' && raw.imageUrl ? raw.imageUrl : imageId ? '' : fallback.imageUrl),
           imageAlt: text(raw?.imageAlt, fallback.imageAlt),
-          image: raw?.image,
+          image: imageId || undefined,
         } satisfies SiteProduct
       })
     : defaultSiteContent.products
@@ -116,6 +119,8 @@ export function normalizeSiteContent(input: unknown): SiteContent {
     contactEmail: typeof src.contactEmail === 'string' ? src.contactEmail.trim() : '',
     contactPhone: typeof src.contactPhone === 'string' ? src.contactPhone.trim() : '',
     contactAddress: typeof src.contactAddress === 'string' ? src.contactAddress.trim() : '',
+    stylePreset: ['modern', 'minimal', 'industrial', 'classic', 'retail', 'tech'].includes(src.stylePreset)
+      ? src.stylePreset : 'modern',
     products,
   }
 }
