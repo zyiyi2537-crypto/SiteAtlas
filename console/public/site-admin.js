@@ -336,9 +336,7 @@
     const recentLeads = data.leads.slice(0, 4);
     const recentAudit = data.audit.slice(0, 5);
     return `
-      ${pageHead("工作台", `${esc(data.draft.companyName || site.name || "")} · /sites/${esc(site.slug || slug)}/admin`,
-        `${published ? `<a class="btn btn-ghost" href="${esc(site.siteUrl)}" target="_blank" rel="noopener noreferrer">查看线上站点</a>` : ""}
-`)}
+      ${pageHead("工作台", "")}
       <div class="sa-stats">
         <div class="sa-stat"><b>${published ? "已发布" : "未发布"}</b><span>${published ? `${esc(dateText(site.publish.publishedAt))} 发布` : "完成发布流程后访客可见"}</span></div>
         <div class="sa-stat"><b>${esc(percent)}%</b><span>资料完整度${gaps.length ? ` · 还缺 ${gaps.length} 项` : " · 资料齐全"}</span></div>
@@ -1199,20 +1197,20 @@
       <div class="sa-main">
         <header class="sa-top">
           <button type="button" class="btn btn-ghost btn-small sa-menu-btn" data-action="nav-open" aria-label="打开菜单">菜单</button>
-          <div class="sa-top-site"><strong>${esc(data.draft.companyName || site.name || slug)}</strong>
-            <span>草稿 v${esc(data.draftRevision ?? "—")} · ${data.publishedRevision ? `已发布 v${esc(data.publishedRevision)}` : "尚未发布"}</span></div>
-          ${published ? (unpublished ? pill("已上线 · 有待发布修改", "warn") : pill("已上线 · 与线上一致", "ok")) : pill("未发布", "warn")}
+          <div class="sa-top-status"><span class="sa-dot ${published ? (unpublished ? "warn" : "ok") : ""}" aria-hidden="true"></span>
+            ${published ? (unpublished ? "已上线 · 有待发布修改" : "已上线 · 与线上一致") : "未发布"}
+            <span class="sa-top-meta">草稿 v${esc(data.draftRevision ?? "—")} · ${data.publishedRevision ? `已发布 v${esc(data.publishedRevision)}` : "尚未发布"}</span></div>
           <div class="sa-top-actions">
             <a class="btn btn-ghost btn-small" href="/console/preview/${encodeURIComponent(site.projectId)}/home" target="_blank" rel="noopener noreferrer">预览</a>
             ${published ? `<a class="btn btn-ghost btn-small" href="${esc(site.siteUrl)}" target="_blank" rel="noopener noreferrer">查看站点</a>` : ""}
           </div>
         </header>
-        <div class="sa-tabs" role="tablist" aria-label="已打开的页面">
+        ${state.tabs.length > 1 ? `<div class="sa-tabs" role="tablist" aria-label="已打开的页面">
           ${state.tabs.map((view) => `<span class="sa-tab ${view === state.view ? "active" : ""}">
             <button type="button" class="sa-tab-x" style="color:inherit;font:inherit;padding:0" data-action="nav" data-view="${view}">${esc(VIEW_LABELS[view] || view)}</button>
             ${view !== "dashboard" ? `<button type="button" class="sa-tab-x" data-action="tab-close" data-view="${view}" aria-label="关闭${esc(VIEW_LABELS[view] || view)}">×</button>` : ""}
           </span>`).join("")}
-        </div>
+        </div>` : ""}
         <main class="sa-view">${(VIEWS[state.view] || viewDashboard)()}</main>
       </div>
     </div>`;
