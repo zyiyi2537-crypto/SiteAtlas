@@ -257,6 +257,8 @@ img { max-width: 100%; display: block; }
 .sp-form { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--sp-unit) * 5); }
 .sp-form label { display: grid; gap: calc(var(--sp-unit) * 2); font-weight: 600; font-size: 0.9375rem; }
 .sp-form label:has(textarea), .sp-form .sp-consent, .sp-form [data-sitepilot-privacy-note], .sp-form [data-sitepilot-inquiry-status], .sp-form button { grid-column: 1 / -1; }
+.sp-form label:has(input[name="productLine"]) { grid-column: 1 / -1; }
+.sp-form-required-note { color: var(--sp-muted); font-size: 0.9375rem; margin-bottom: calc(var(--sp-unit) * 5); }
 .sp-form input, .sp-form textarea, .sp-form select { font: inherit; width: 100%; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 4); border: 1px solid var(--sp-line); border-radius: 14px; background: color-mix(in srgb, white 75%, var(--sp-surface)); color: var(--sp-text); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .sp-form input:focus, .sp-form textarea:focus, .sp-form select:focus { outline: none; border-color: var(--sp-primary); box-shadow: 0 0 0 4px var(--sp-primary-soft); }
 .sp-form .sp-consent { display: flex; align-items: flex-start; gap: calc(var(--sp-unit) * 3); font-weight: 500; cursor: pointer; }
@@ -281,7 +283,9 @@ img { max-width: 100%; display: block; }
    desktop, a bottom action bar on mobile. Hidden on the contact
    page itself, where the form is already the page. No phone button
    is rendered unless the customer supplied a real number. */
-.sp-sticky-cta { position: fixed; right: clamp(16px, 4vw, 36px); bottom: clamp(16px, 4vw, 32px); z-index: 60; display: flex; gap: calc(var(--sp-unit) * 2); padding: calc(var(--sp-unit) * 2); border-radius: 999px; background: color-mix(in srgb, var(--sp-primary-deep) 88%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: var(--sp-shadow-lift); }
+.sp-sticky-cta { position: fixed; right: clamp(16px, 4vw, 36px); bottom: clamp(16px, 4vw, 32px); z-index: 60; display: flex; opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s; }
+.sp-sticky-cta.sp-sticky-visible { opacity: 1; visibility: visible; transform: none; }
+.sp-sticky-cta { gap: calc(var(--sp-unit) * 2); padding: calc(var(--sp-unit) * 2); border-radius: 999px; background: color-mix(in srgb, var(--sp-primary-deep) 88%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: var(--sp-shadow-lift); }
 .sp-sticky-cta a { font-weight: 700; font-size: 0.9375rem; text-decoration: none; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 6); border-radius: 999px; color: var(--sp-surface); }
 .sp-sticky-cta .sp-sticky-primary { background: var(--sp-surface); color: var(--sp-primary-deep); }
 body:has(main[data-sitepilot-page="contact"]) .sp-sticky-cta { display: none; }
@@ -294,11 +298,15 @@ body:has(main[data-sitepilot-page="contact"]) .sp-sticky-cta { display: none; }
   .sp-sticky-cta { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); justify-content: stretch; }
   .sp-sticky-cta a { flex: 1 1 0; text-align: center; }
   body { padding-bottom: 76px; }
+  .sp-compare { min-width: 0; font-size: 0.8125rem; }
+  .sp-compare th, .sp-compare td { padding: calc(var(--sp-unit) * 2.5) calc(var(--sp-unit) * 3); }
+  .sp-compare tbody th { position: static; width: 24%; }
+  .sp-compare thead th { font-size: 0.9375rem; }
   body:has(main[data-sitepilot-page="contact"]) { padding-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .sp-card, .sp-button, .sp-form button, .sp-header-cta, .sp-faq summary::after { transition: none; }
+  .sp-card, .sp-button, .sp-form button, .sp-header-cta, .sp-faq summary::after, .sp-sticky-cta { transition: none; }
 }
 `;
 }
@@ -368,6 +376,7 @@ ${nav}
         <div className="sp-sticky-cta" aria-label="Quick actions">${stickyProducts}
           <a className="sp-sticky-primary" href=${JSON.stringify(contactRoute)}>Send an inquiry</a>
         </div>
+        <script dangerouslySetInnerHTML={{ __html: "(function(){var bar=document.querySelector('.sp-sticky-cta');if(!bar)return;var form=document.getElementById('contact');var overForm=false;function update(){bar.classList.toggle('sp-sticky-visible',window.scrollY>560&&!overForm);}window.addEventListener('scroll',update,{passive:true});if(form&&'IntersectionObserver' in window){new IntersectionObserver(function(entries){overForm=entries[0].isIntersecting;update();}).observe(form);}update();})();" }} />
       </body>
     </html>
   );
@@ -1081,7 +1090,7 @@ function pageSource(route, plan, content) {
       TechnicalProof: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-proof-title">${head("Details", "sitepilot-proof-title", "Specifications", ["proof-intro", "To be supplied."])}<div className="sp-pending-panel"><span className="sp-pending-tag">Pending</span><ul className="sp-spec-list"><li data-proof="pending">Specifications to be supplied.</li></ul></div></section>`,
       // Conversion block with expectation-setting (KGU pattern G2):
       // what to include and what comes back, beside the form.
-      ContactForm: `<section className="sp-section" ${marker} id="contact" aria-labelledby="sitepilot-contact-title"><div className="sp-contact-grid"><div className="sp-contact-aside"><div className="sp-section-kicker"><span className="sp-section-index" aria-hidden="true">${index}</span><span className="sp-eyebrow">Contact</span></div><h2 id="sitepilot-contact-title">Send an inquiry</h2><p data-copy="contact-intro">Tell us which product line you are sourcing and where it will be sold. We reply with the product information available for your market.</p><ul className="sp-expect-list" data-copy="expectations"><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li></ul></div><div className="sp-form-card"><form className="sp-form" method="post" action="/inquiry" data-sitepilot-form="inquiry">${inquiryFormInnerMarkup()}</form></div></div></section>`,
+      ContactForm: `<section className="sp-section" ${marker} id="contact" aria-labelledby="sitepilot-contact-title"><div className="sp-contact-grid"><div className="sp-contact-aside"><div className="sp-section-kicker"><span className="sp-section-index" aria-hidden="true">${index}</span><span className="sp-eyebrow">Contact</span></div><h2 id="sitepilot-contact-title">Send an inquiry</h2><p data-copy="contact-intro">Tell us which product line you are sourcing and where it will be sold. We reply with the product information available for your market.</p><ul className="sp-expect-list" data-copy="expectations"><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li></ul></div><div className="sp-form-card"><p className="sp-form-required-note">Email, message and consent are required. The other fields help us scope the reply.</p><form className="sp-form" method="post" action="/inquiry" data-sitepilot-form="inquiry">${inquiryFormInnerMarkup()}</form></div></div></section>`,
       FAQ: `<section className="sp-section sp-faq" ${marker} aria-labelledby="sitepilot-faq-title">${head("FAQ", "sitepilot-faq-title", "Frequently asked questions", null)}<details><summary>Frequently asked question</summary><p>To be supplied.</p></details><details><summary>Frequently asked question</summary><p>To be supplied.</p></details><details><summary>Frequently asked question</summary><p>To be supplied.</p></details></section>`,
       CTA: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-cta-title"><div className="sp-cta"><div><h2 id="sitepilot-cta-title">Sourcing for your market?</h2><p data-copy="cta">Send an inquiry with your product line and destination market.</p></div><div className="sp-hero-actions" style={{ marginTop: 0 }}><a className="sp-button" href="${inquiryHref}">Send an inquiry</a><a className="sp-button sp-button-ghost" href="/products">View products</a></div></div></section>`,
     };

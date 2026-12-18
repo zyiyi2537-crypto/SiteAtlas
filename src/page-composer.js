@@ -37,8 +37,8 @@ function pageName(value) {
 // evidence for a block simply never gets it.
 const PAGE_ROLE_BLOCKS = [
   [/^home$/, null], // null = all strategy blocks (minus redundant CTA, below)
-  [/contact/, ["Hero", "ProcessSteps", "ContactForm", "FAQ"]],
-  [/product/, ["Hero", "ProductGrid", "ProductCompare", "ProcessSteps", "TechnicalProof", "FAQ", "ContactForm"]],
+  [/contact/, ["Hero", "ContactForm", "FAQ"]],
+  [/product/, ["Hero", "ProductGrid", "ProductCompare", "TechnicalProof", "FAQ", "ContactForm"]],
   [/about|company|story/, ["Hero", "CompanyContext", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]],
   [/factory|quality|manufactur|process/, ["Hero", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]],
   [/faq|support|help/, ["Hero", "FAQ", "CTA"]],
@@ -49,10 +49,16 @@ export function blocksForPage(page, blockNames) {
       if (!allowed) {
         // Home is the full funnel; when it already carries the inquiry
         // form, a CTA band repeating the same ask is conversion noise
-        // (form + sticky CTA + footer already cover it).
-        return blockNames.includes("ContactForm")
-          ? blockNames.filter((name) => name !== "CTA")
-          : [...blockNames];
+        // (form + sticky CTA + footer already cover it). Likewise the
+        // evidence trust strip is the inner-page tail (pattern C2):
+        // on home the CompanyContext section already carries those
+        // facts, and repeating them scored as duplication in the
+        // 2026-12-18 visual review. ProcessSteps likewise lives on
+        // home only — products/contact convert via compare table,
+        // expectation list and form, not a repeated process chain.
+        return blockNames.filter((name) =>
+          !(name === "CTA" && blockNames.includes("ContactForm"))
+          && !(name === "TrustStrip" && blockNames.includes("CompanyContext")));
       }
       const kept = blockNames.filter((name) => allowed.includes(name));
       return kept.length ? kept : blockNames.slice(0, 1);

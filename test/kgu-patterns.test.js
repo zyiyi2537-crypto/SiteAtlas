@@ -17,15 +17,15 @@ const ALL_BLOCKS = ["Hero", "CompanyContext", "BuyerGuide", "ProductGrid", "Prod
 
 test("page roles sequence the funnel and give inner pages a trust+conversion tail", () => {
   // Home: full funnel, CTA dropped because the form is the conversion.
-  assert.deepEqual(blocksForPage("home", ALL_BLOCKS), ALL_BLOCKS.filter((name) => name !== "CTA"));
+  assert.deepEqual(blocksForPage("home", ALL_BLOCKS), ALL_BLOCKS.filter((name) => name !== "CTA" && name !== "TrustStrip"));
   assert.deepEqual(blocksForPage("products", ALL_BLOCKS),
-    ["Hero", "ProductGrid", "ProductCompare", "ProcessSteps", "TechnicalProof", "ContactForm", "FAQ"]);
+    ["Hero", "ProductGrid", "ProductCompare", "TechnicalProof", "ContactForm", "FAQ"]);
   assert.deepEqual(blocksForPage("about-us", ALL_BLOCKS),
     ["Hero", "CompanyContext", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]);
   assert.deepEqual(blocksForPage("factory-quality", ALL_BLOCKS),
     ["Hero", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]);
   assert.deepEqual(blocksForPage("contact", ALL_BLOCKS),
-    ["Hero", "ProcessSteps", "ContactForm", "FAQ"]);
+    ["Hero", "ContactForm", "FAQ"]);
   // A strategy without the new blocks keeps the old shape (no forced
   // sections a customer has no evidence for).
   const legacy = ["Hero", "ProductGrid", "TechnicalProof", "ContactForm"];
@@ -68,12 +68,12 @@ async function materializeLanfengShape() {
 test("scaffold renders the new pattern blocks with numbered section rhythm", async () => {
   const { writes } = await materializeLanfengShape();
   const home = writes["src/app/(frontend)/page.tsx"];
-  for (const hook of ["sp-mechanism", "sp-context-strip", "sp-context-item", "sp-guide-card", "sp-compare", "sp-steps", "sp-trust-strip", "sp-expect-list", "data-component=\"CompanyContext\"", "data-component=\"BuyerGuide\"", "data-component=\"ProductCompare\"", "data-component=\"ProcessSteps\"", "data-component=\"TrustStrip\""]) {
+  for (const hook of ["sp-mechanism", "sp-context-strip", "sp-context-item", "sp-guide-card", "sp-compare", "sp-steps", "sp-expect-list", "data-component=\"CompanyContext\"", "data-component=\"BuyerGuide\"", "data-component=\"ProductCompare\"", "data-component=\"ProcessSteps\""]) {
     assert.ok(home.includes(hook), `home scaffold includes ${hook}`);
   }
   // Section indices are the real funnel sequence, starting after hero.
   const indices = [...home.matchAll(/sp-section-index" aria-hidden="true">(\d+)</g)].map((match) => match[1]);
-  assert.deepEqual(indices, ["01", "02", "03", "04", "05", "06", "07", "08", "09"]);
+  assert.deepEqual(indices, ["01", "02", "03", "04", "05", "06", "07", "08"]);
   // No CTA band on home (form present), FAQ carries three slots.
   assert.equal(home.includes("data-component=\"CTA\""), false);
   assert.equal((home.match(/<details>/g) || []).length, 3);
@@ -81,7 +81,8 @@ test("scaffold renders the new pattern blocks with numbered section rhythm", asy
   assert.ok(about.includes("data-component=\"TrustStrip\"") && about.includes("data-component=\"CTA\""));
   assert.equal(about.includes("data-component=\"ContactForm\""), false, "about converts via CTA + sticky entry, not a second form");
   const contact = writes["src/app/(frontend)/contact/page.tsx"];
-  assert.ok(contact.indexOf("data-component=\"ProcessSteps\"") < contact.indexOf("data-component=\"ContactForm\""), "process certainty precedes the form");
+  assert.equal(contact.includes("data-component=\"ProcessSteps\""), false, "contact goes straight to the form; expectation list carries guidance");
+  assert.ok(contact.includes("sp-form-required-note"), "required fields are stated before the form");
   // Scaffold copy stays honest staging language everywhere.
   for (const [file, content] of Object.entries(writes)) {
     assert.deepEqual(findScaffoldText(content), [], `${file} must not contain scaffold markers`);
