@@ -104,3 +104,17 @@ Agent endpoints require Payload login and only create/confirm draft tasks:
 `POST /api/site-admin/agent/tasks`, `.../:id/confirm`, `.../:id/reject`.
 Confirmation writes a draft, never publishes. Publishing remains the
 customer's explicit action in Payload admin.
+
+## CMS collections (2026-12-18)
+
+`src/siteadmin/collections.ts` is the reference CMS implementation for
+SiteAtlas customer sites (Payload second-development): 文章管理
+(`site-articles`, draft/published versions), 栏目管理 (`site-columns`),
+标签管理 (`site-tags`), 友情链接 (`site-links`), 广告 / Banner
+(`site-banners`), all Chinese-labelled under 内容管理， with a `site`
+slug field (default `lanfeng`) as the future multi-tenant key. The
+plugin also groups/labels template collections in the sidebar
+（内容管理 / 客户咨询 / AI助手 / 日志审计 / 系统设置 / 用户管理） and must
+stay last in `src/plugins/index.ts` so plugin-added collections
+(forms/redirects/search) are grouped too. Front-end pages do not read
+these collections yet.

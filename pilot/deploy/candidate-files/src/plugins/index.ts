@@ -25,7 +25,6 @@ const generateURL: GenerateURL<Post | Page> = ({ doc }) => {
 }
 
 export const plugins: Plugin[] = [
-  siteAdminPlugin(),
   redirectsPlugin({
     collections: ['pages', 'posts'],
     overrides: {
@@ -91,4 +90,7 @@ export const plugins: Plugin[] = [
       },
     },
   }),
+  // Last on purpose: siteAdminPlugin groups/labels the collections the
+  // plugins above add (forms, redirects, search) in the admin sidebar.
+  siteAdminPlugin(),
 ]

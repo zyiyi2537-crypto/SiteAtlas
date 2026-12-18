@@ -1,5 +1,6 @@
 import type { CollectionConfig, Endpoint, GlobalConfig, Plugin } from 'payload'
 
+import { ADMIN_GROUPS, cmsCollections } from './collections'
 import { defaultSiteContent, normalizeSiteContent } from './defaults'
 
 const authenticated = ({ req }: { req: any }) => Boolean(req.user)
@@ -11,6 +12,7 @@ export const SiteContentGlobal: GlobalConfig = {
   label: '站点内容',
   access: { read: () => true, update: authenticated },
   admin: {
+    group: ADMIN_GROUPS.content,
     description: '编辑后先保存草稿，确认无误再发布；前台只读取已发布版本。虚拟产品图必须保留标注，换成真实图片后把图片类型改为真实图片。',
   },
   fields: [
@@ -59,7 +61,7 @@ export const AgentTasks: CollectionConfig = {
   slug: 'site-agent-tasks',
   labels: { singular: 'Agent 草稿任务', plural: 'Agent 草稿任务' },
   access: { create: authenticated, read: authenticated, update: authenticated, delete: authenticated },
-  admin: { useAsTitle: 'instruction', defaultColumns: ['status', 'instruction', 'requestedBy', 'updatedAt'] },
+  admin: { group: ADMIN_GROUPS.ai, useAsTitle: 'instruction', defaultColumns: ['status', 'instruction', 'requestedBy', 'updatedAt'] },
   fields: [
     { name: 'instruction', label: '运营指令', type: 'textarea', required: true },
     {
@@ -85,7 +87,7 @@ export const SiteAudit: CollectionConfig = {
   slug: 'site-audit-events',
   labels: { singular: '站点审计记录', plural: '站点审计记录' },
   access: { create: () => false, read: authenticated, update: () => false, delete: () => false },
-  admin: { useAsTitle: 'type', defaultColumns: ['type', 'actor', 'taskId', 'createdAt'] },
+  admin: { group: ADMIN_GROUPS.audit, useAsTitle: 'type', defaultColumns: ['type', 'actor', 'taskId', 'createdAt'] },
   fields: [
     { name: 'type', label: '事件', type: 'text', required: true, index: true },
     { name: 'actor', label: '操作人', type: 'text', required: true },
@@ -207,10 +209,58 @@ const endpoints: Endpoint[] = [
   { path: '/site-admin/agent/tasks/:id/reject', method: 'post', handler: (req) => decideAgentTask(req, 'reject') },
 ]
 
+/**
+ * Sidebar grouping + Chinese labels for collections/globals that come
+ * from the Payload website template and its plugins (forms, redirects,
+ * search...). This plugin must run LAST in the plugins array so those
+ * plugin-added collections are already present to be grouped.
+ * Only admin presentation is touched; slugs/fields/access are unchanged.
+ */
+const EXISTING_COLLECTION_ADMIN: Record<string, { group: string; singular: string; plural: string }> = {
+  pages: { group: ADMIN_GROUPS.content, singular: '页面', plural: '页面管理' },
+  posts: { group: ADMIN_GROUPS.content, singular: '博客文章（模板）', plural: '博客文章（模板）' },
+  categories: { group: ADMIN_GROUPS.content, singular: '文章分类（模板）', plural: '文章分类（模板）' },
+  media: { group: ADMIN_GROUPS.content, singular: '媒体文件', plural: '媒体库' },
+  forms: { group: ADMIN_GROUPS.inquiries, singular: '表单', plural: '表单管理' },
+  'form-submissions': { group: ADMIN_GROUPS.inquiries, singular: '询价 / 表单提交', plural: '询价 / 表单提交' },
+  users: { group: ADMIN_GROUPS.users, singular: '用户', plural: '用户管理' },
+  redirects: { group: ADMIN_GROUPS.system, singular: '重定向', plural: '重定向' },
+  search: { group: ADMIN_GROUPS.system, singular: '站内搜索索引', plural: '站内搜索索引' },
+}
+
+const EXISTING_GLOBAL_ADMIN: Record<string, { group: string; label: string }> = {
+  header: { group: ADMIN_GROUPS.system, label: '页眉设置' },
+  footer: { group: ADMIN_GROUPS.system, label: '页脚设置' },
+}
+
 export const siteAdminPlugin = (): Plugin => (config) => ({
   ...config,
-  collections: [...(config.collections || []), AgentTasks, SiteAudit],
-  globals: [...(config.globals || []), SiteContentGlobal],
+  collections: [
+    ...(config.collections || []).map((collection) => {
+      const presentation = EXISTING_COLLECTION_ADMIN[collection.slug]
+      if (!presentation) return collection
+      return {
+        ...collection,
+        labels: { singular: presentation.singular, plural: presentation.plural },
+        admin: { ...(collection.admin || {}), group: presentation.group },
+      }
+    }),
+    ...cmsCollections,
+    AgentTasks,
+    SiteAudit,
+  ],
+  globals: [
+    ...(config.globals || []).map((global) => {
+      const presentation = EXISTING_GLOBAL_ADMIN[global.slug]
+      if (!presentation) return global
+      return {
+        ...global,
+        label: presentation.label,
+        admin: { ...(global.admin || {}), group: presentation.group },
+      }
+    }),
+    SiteContentGlobal,
+  ],
   endpoints: [...(config.endpoints || []), ...endpoints],
   onInit: async (payload) => {
     if (config.onInit) await config.onInit(payload)

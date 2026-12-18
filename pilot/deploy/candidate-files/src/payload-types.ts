@@ -131,6 +131,13 @@ export interface Config {
     'payload-locked-documents': PayloadLockedDocument;
     'payload-preferences': PayloadPreference;
     'payload-migrations': PayloadMigration;
+    'site-articles': SiteArticle;
+    'site-columns': SiteColumn;
+    'site-tags': SiteTag;
+    'site-links': SiteLink;
+    'site-banners': SiteBanner;
+    'site-agent-tasks': SiteAgentTask;
+    'site-audit-events': SiteAuditEvent;
   };
   collectionsJoins: {};
   collectionsSelect: {
@@ -158,6 +165,7 @@ export interface Config {
     header: Header;
     footer: Footer;
     'payload-jobs-stats': PayloadJobsStat;
+    'site-content': SiteContent;
   };
   globalsSelect: {
     header: HeaderSelect<false> | HeaderSelect<true>;
@@ -2044,6 +2052,129 @@ export type SerializedInlineBlockNode<TFields extends { blockType: string }> = T
   fields: { id: string } & Omit<TFields, 'id'>;
 } : never;
 
+
+/**
+ * Hand-added 2026-12-18 for the siteadmin plugin (see Config above);
+ * superseded by the next `payload generate:types` run.
+ */
+export interface SiteColumn {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  parent?: (string | null) | SiteColumn;
+  sort?: number | null;
+  visible?: boolean | null;
+  site: string;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface SiteTag {
+  id: string;
+  name: string;
+  slug: string;
+  description?: string | null;
+  site: string;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface SiteArticle {
+  id: string;
+  title: string;
+  slug?: string | null;
+  column?: (string | null) | SiteColumn;
+  tags?: (string | SiteTag)[] | null;
+  cover?: (string | null) | Media;
+  summary?: string | null;
+  body?: string | null;
+  publishedAt?: string | null;
+  featured?: boolean | null;
+  sort?: number | null;
+  site: string;
+  updatedAt: string;
+  createdAt: string;
+  _status?: ('draft' | 'published') | null;
+}
+
+export interface SiteLink {
+  id: string;
+  name: string;
+  url: string;
+  logo?: (string | null) | Media;
+  description?: string | null;
+  sort?: number | null;
+  visible?: boolean | null;
+  site: string;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface SiteBanner {
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  image?: (string | null) | Media;
+  linkUrl?: string | null;
+  position: 'home-hero' | 'home-middle' | 'inner-top';
+  sort?: number | null;
+  visible?: boolean | null;
+  site: string;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface SiteAgentTask {
+  id: string;
+  instruction: string;
+  status: 'awaiting_confirmation' | 'needs_material' | 'confirmed' | 'rejected' | 'failed';
+  summary?: string | null;
+  proposedContent?: unknown;
+  requestedBy?: string | null;
+  confirmedBy?: string | null;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface SiteAuditEvent {
+  id: string;
+  type: string;
+  actor: string;
+  taskId?: string | null;
+  data?: unknown;
+  updatedAt: string;
+  createdAt: string;
+}
+
+export interface SiteContent {
+  id: string;
+  companyName: string;
+  brandName: string;
+  heroTitle: string;
+  heroIntro: string;
+  aboutTitle: string;
+  aboutIntro: string;
+  contactTitle: string;
+  contactIntro: string;
+  contactEmail?: string | null;
+  contactPhone?: string | null;
+  contactAddress?: string | null;
+  products?: {
+    name: string;
+    slug: string;
+    description: string;
+    specs?: { label: string; value: string; id?: string | null }[] | null;
+    imageKind: 'virtual' | 'real';
+    image?: (string | null) | Media;
+    imageUrl?: string | null;
+    imageAlt?: string | null;
+    id?: string | null;
+  }[] | null;
+  updatedAt?: string | null;
+  createdAt?: string | null;
+  _status?: ('draft' | 'published') | null;
+}
 
 declare module 'payload' {
   export interface GeneratedTypes extends Config {}
