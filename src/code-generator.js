@@ -259,6 +259,8 @@ img { max-width: 100%; display: block; }
 .sp-form label:has(textarea), .sp-form .sp-consent, .sp-form [data-sitepilot-privacy-note], .sp-form [data-sitepilot-inquiry-status], .sp-form button { grid-column: 1 / -1; }
 .sp-form label:has(input[name="productLine"]) { grid-column: 1 / -1; }
 .sp-form-required-note { color: var(--sp-muted); font-size: 0.9375rem; margin-bottom: calc(var(--sp-unit) * 5); }
+.sp-form label { position: relative; }
+.sp-form label:has(> input[required])::after, .sp-form label:has(> textarea[required])::after { content: "Required"; position: absolute; top: 2px; right: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sp-primary); }
 .sp-form input, .sp-form textarea, .sp-form select { font: inherit; width: 100%; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 4); border: 1px solid var(--sp-line); border-radius: 14px; background: color-mix(in srgb, white 75%, var(--sp-surface)); color: var(--sp-text); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .sp-form input:focus, .sp-form textarea:focus, .sp-form select:focus { outline: none; border-color: var(--sp-primary); box-shadow: 0 0 0 4px var(--sp-primary-soft); }
 .sp-form .sp-consent { display: flex; align-items: flex-start; gap: calc(var(--sp-unit) * 3); font-weight: 500; cursor: pointer; }
@@ -292,13 +294,16 @@ body:has(main[data-sitepilot-page="contact"]) .sp-sticky-cta { display: none; }
 @media (max-width: 860px) {
   .sp-hero-grid, .sp-contact-grid, .sp-footer-inner { grid-template-columns: 1fr; }
   .sp-form { grid-template-columns: 1fr; }
-  .sp-header { padding-inline: 20px; }
+  .sp-header { padding: calc(var(--sp-unit) * 3) 20px; gap: calc(var(--sp-unit) * 2); }
+  .sp-wordmark { font-size: 1rem; }
+  .sp-nav a { font-size: 0.875rem; }
   .sp-nav a { padding: calc(var(--sp-unit) * 2) calc(var(--sp-unit) * 3); }
   .sp-header-cta { display: none; }
   .sp-sticky-cta { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); justify-content: stretch; }
   .sp-sticky-cta a { flex: 1 1 0; text-align: center; }
   body { padding-bottom: 76px; }
-  .sp-compare { min-width: 0; font-size: 0.8125rem; }
+  .sp-compare { min-width: 0; font-size: 0.8125rem; table-layout: fixed; }
+  .sp-compare th, .sp-compare td { overflow-wrap: anywhere; }
   .sp-compare th, .sp-compare td { padding: calc(var(--sp-unit) * 2.5) calc(var(--sp-unit) * 3); }
   .sp-compare tbody th { position: static; width: 24%; }
   .sp-compare thead th { font-size: 0.9375rem; }
@@ -1061,7 +1066,7 @@ function pageSource(route, plan, content) {
       // works here in three steps the customer actually offers.
       Hero: route.page === "contact"
         ? `<section className="sp-hero sp-hero-compact" ${marker} aria-labelledby="sitepilot-hero-title"><span className="sp-eyebrow" data-copy="eyebrow">To be supplied</span><h1 className="sp-hero-title" id="sitepilot-hero-title">${route.displayName || route.page}</h1><p className="sp-hero-lede" data-copy="hero">To be supplied.</p></section>`
-        : `<section className="sp-hero" ${marker} aria-labelledby="sitepilot-hero-title"><div className="sp-hero-grid"><div><span className="sp-eyebrow" data-copy="eyebrow">To be supplied</span><h1 className="sp-hero-title" id="sitepilot-hero-title">${route.displayName || route.page}</h1><p className="sp-hero-lede" data-copy="hero">To be supplied.</p><div className="sp-hero-actions"><a className="sp-button" href="${inquiryHref}">Send an inquiry</a><a className="sp-button sp-button-ghost" href="/products">View products</a></div></div><aside className="sp-hero-panel" data-copy="hero-panel"><h2>${route.page === "home" ? "Product lines" : route.page === "products" ? "How to compare" : "On this page"}</h2><ul><li>To be supplied</li></ul></aside></div><ol className="sp-mechanism" data-copy="mechanism"><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li></ol></section>`,
+        : `<section className="sp-hero" ${marker} aria-labelledby="sitepilot-hero-title"><div className="sp-hero-grid"><div><span className="sp-eyebrow" data-copy="eyebrow">To be supplied</span><h1 className="sp-hero-title" id="sitepilot-hero-title">${route.displayName || route.page}</h1><p className="sp-hero-lede" data-copy="hero">To be supplied.</p><div className="sp-hero-actions"><a className="sp-button" href="${inquiryHref}">Send an inquiry</a><a className="sp-button sp-button-ghost" href="/products">View products</a></div></div><aside className="sp-hero-panel" data-copy="hero-panel"><h2>${route.page === "home" ? "Product lines" : route.page === "products" ? "How to compare" : "On this page"}</h2><ul><li>To be supplied</li></ul></aside></div>${route.page === "home" ? `<ol className="sp-mechanism" data-copy="mechanism"><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li></ol>` : ""}</section>`,
       // Company context: who / where / lines / who it serves, as four
       // supplied facts. First-class styled block (the Lanfeng copy
       // pass previously invented this section with no CSS behind it).

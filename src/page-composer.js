@@ -39,7 +39,7 @@ const PAGE_ROLE_BLOCKS = [
   [/^home$/, null], // null = all strategy blocks (minus redundant CTA, below)
   [/contact/, ["Hero", "ContactForm", "FAQ"]],
   [/product/, ["Hero", "ProductGrid", "ProductCompare", "TechnicalProof", "FAQ", "ContactForm"]],
-  [/about|company|story/, ["Hero", "CompanyContext", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]],
+  [/about|company|story/, ["Hero", "CompanyContext", "TechnicalProof", "FAQ", "CTA"]],
   [/factory|quality|manufactur|process/, ["Hero", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]],
   [/faq|support|help/, ["Hero", "FAQ", "CTA"]],
 ];

@@ -21,7 +21,7 @@ test("page roles sequence the funnel and give inner pages a trust+conversion tai
   assert.deepEqual(blocksForPage("products", ALL_BLOCKS),
     ["Hero", "ProductGrid", "ProductCompare", "TechnicalProof", "ContactForm", "FAQ"]);
   assert.deepEqual(blocksForPage("about-us", ALL_BLOCKS),
-    ["Hero", "CompanyContext", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]);
+    ["Hero", "CompanyContext", "TechnicalProof", "FAQ", "CTA"]);
   assert.deepEqual(blocksForPage("factory-quality", ALL_BLOCKS),
     ["Hero", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]);
   assert.deepEqual(blocksForPage("contact", ALL_BLOCKS),
@@ -78,7 +78,9 @@ test("scaffold renders the new pattern blocks with numbered section rhythm", asy
   assert.equal(home.includes("data-component=\"CTA\""), false);
   assert.equal((home.match(/<details>/g) || []).length, 3);
   const about = writes["src/app/(frontend)/about-us/page.tsx"];
-  assert.ok(about.includes("data-component=\"TrustStrip\"") && about.includes("data-component=\"CTA\""));
+  assert.ok(about.includes("data-component=\"CTA\""), "about keeps CTA tail");
+  assert.equal(about.includes("sp-mechanism"), false, "mechanism chain is home-only");
+  assert.ok(home.includes("sp-mechanism"), "home hero carries the mechanism chain");
   assert.equal(about.includes("data-component=\"ContactForm\""), false, "about converts via CTA + sticky entry, not a second form");
   const contact = writes["src/app/(frontend)/contact/page.tsx"];
   assert.equal(contact.includes("data-component=\"ProcessSteps\""), false, "contact goes straight to the form; expectation list carries guidance");
