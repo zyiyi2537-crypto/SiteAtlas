@@ -539,6 +539,9 @@ const STYLE_PRESETS = {
   classic:    { primary: "#1f3a5f", surface: "#f6f4ef", text: "#23272e" },
   retail:     { primary: "#a92748", surface: "#fff5f1", text: "#3b2025" },
   tech:       { primary: "#57c7b5", surface: "#15212b", text: "#f3f7fa" },
+  // AUX-learned dynamic corporate: full-bleed banner hero + motion
+  // system in the generator; palette is a generic deep corporate blue.
+  corporate:  { primary: "#0b4f8a", surface: "#f4f7fa", text: "#14212e" },
 };
 
 function validateProjectFields(input, { partial = false } = {}) {

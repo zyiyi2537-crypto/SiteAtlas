@@ -42,7 +42,8 @@ const STYLE_PRESETS = [
   { value:"industrial", title:"工业专业", suits:"制造、工程与维修，突出规格能力", radius:6, colors:{primary:"#b84d16",surface:"#f5f1eb",text:"#2e2924"} },
   { value:"classic", title:"经典稳重", suits:"法律、会计与教育，传递长期口碑", radius:10, colors:{primary:"#1f3a5f",surface:"#f6f4ef",text:"#23272e"} },
   { value:"retail", title:"活力零售", suits:"零售、餐饮与消费品牌，吸引注意", radius:20, colors:{primary:"#a92748",surface:"#fff5f1",text:"#3b2025"} },
-  { value:"tech", title:"深色科技", suits:"软件、科技与数字服务，创新感强", radius:14, colors:{primary:"#57c7b5",surface:"#15212b",text:"#f3f7fa"} }
+  { value:"tech", title:"深色科技", suits:"软件、科技与数字服务，创新感强", radius:14, colors:{primary:"#57c7b5",surface:"#15212b",text:"#f3f7fa"} },
+  { value:"corporate", title:"集团动态", suits:"制造集团与大型企业，全幅横幅、动态展示与数据计数", radius:8, colors:{primary:"#0b4f8a",surface:"#f4f7fa",text:"#14212e"} }
 ];
 
 function presetByValue(value){ return STYLE_PRESETS.find(p=>p.value===value) || STYLE_PRESETS[0]; }

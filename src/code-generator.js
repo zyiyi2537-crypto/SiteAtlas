@@ -260,7 +260,7 @@ img { max-width: 100%; display: block; }
 .sp-form label:has(input[name="productLine"]) { grid-column: 1 / -1; }
 .sp-form-required-note { color: var(--sp-muted); font-size: 0.9375rem; margin-bottom: calc(var(--sp-unit) * 5); }
 .sp-form label { position: relative; }
-.sp-form label:not(.sp-consent):has(> input[required])::after, .sp-form label:not(.sp-consent):has(> textarea[required])::after { content: "Required"; position: absolute; top: 2px; right: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sp-primary); }
+.sp-form label:not(.sp-consent):has(> input[required])::after, .sp-form label:not(.sp-consent):has(> textarea[required])::after { content: "必填"; position: absolute; top: 2px; right: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sp-primary); }
 .sp-form input, .sp-form textarea, .sp-form select { font: inherit; width: 100%; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 4); border: 1px solid var(--sp-line); border-radius: 14px; background: color-mix(in srgb, white 75%, var(--sp-surface)); color: var(--sp-text); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .sp-form input:focus, .sp-form textarea:focus, .sp-form select:focus { outline: none; border-color: var(--sp-primary); box-shadow: 0 0 0 4px var(--sp-primary-soft); }
 .sp-form .sp-consent { display: flex; align-items: flex-start; gap: calc(var(--sp-unit) * 3); font-weight: 500; cursor: pointer; }
@@ -314,7 +314,101 @@ body:has(main[data-sitepilot-page="contact"]) .sp-sticky-cta { display: none; }
   html { scroll-behavior: auto; }
   .sp-card, .sp-button, .sp-form button, .sp-header-cta, .sp-faq summary::after, .sp-sticky-cta { transition: none; }
 }
+
+/* ===== AUX-learned dynamic corporate system (2026-12-18) =====
+   Patterns learned from large-group corporate sites (full-bleed banner
+   hero, bilingual display type, showcase cards, evidenced counters,
+   product-line marquee, alternating bands, large-type mission band).
+   Patterns only: no third-party content, imagery, logo or trade dress.
+   Motion language: 240ms micro / 640ms reveal, cubic-bezier(.22,1,.36,1),
+   staggered 90ms; ambient banner drift 18s alternate. All ambient and
+   reveal motion is disabled under prefers-reduced-motion, and reveal
+   hidden states exist ONLY when JS adds .sp-motion to <html>, so no-JS
+   and screenshot renders always show complete content. */
+:root { --sp-ease: cubic-bezier(0.22, 1, 0.36, 1); --sp-dur-micro: 240ms; --sp-dur-reveal: 640ms; }
+.sp-hero-banner { position: relative; isolation: isolate; margin-inline: calc(50% - 50vw); margin-top: 0; border-radius: 0; padding: clamp(64px, 10vw, 128px) clamp(20px, 6vw, 96px); min-height: min(78vh, 720px); display: grid; align-content: center; }
+.sp-hero-banner::before, .sp-hero-banner::after { content: ""; position: absolute; inset: -20%; z-index: -1; pointer-events: none; }
+.sp-hero-banner::before { background: radial-gradient(42% 55% at 82% 18%, color-mix(in srgb, white 34%, transparent), transparent 65%), radial-gradient(38% 50% at 12% 88%, color-mix(in srgb, var(--sp-primary) 65%, white 10%), transparent 62%), linear-gradient(120deg, var(--sp-primary-deep), var(--sp-primary) 58%, color-mix(in srgb, var(--sp-primary) 62%, black)); animation: sp-banner-drift 18s ease-in-out infinite alternate; }
+.sp-hero-banner::after { background: repeating-radial-gradient(circle at 88% 8%, rgb(255 255 255 / 0.09) 0 1px, transparent 1px 72px), linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px); background-size: auto, 100% 72px; mask-image: linear-gradient(100deg, transparent 42%, black); -webkit-mask-image: linear-gradient(100deg, transparent 42%, black); }
+@keyframes sp-banner-drift { from { transform: translate3d(-1.5%, -1%, 0) scale(1.02); } to { transform: translate3d(1.5%, 1.5%, 0) scale(1.08); } }
+.sp-hero-banner .sp-hero-title { font-size: clamp(2.6rem, 6.4vw, 4.9rem); letter-spacing: -0.025em; max-width: 15ch; }
+.sp-hero-banner .sp-eyebrow { letter-spacing: 0.22em; justify-self: start; }
+html.sp-motion [data-reveal] { opacity: 0; transform: translateY(26px); transition: opacity var(--sp-dur-reveal) var(--sp-ease), transform var(--sp-dur-reveal) var(--sp-ease); transition-delay: calc(var(--sp-reveal-i, 0) * 90ms); }
+html.sp-motion [data-reveal].sp-revealed { opacity: 1; transform: none; }
+.sp-counter-row { display: flex; flex-wrap: wrap; gap: clamp(20px, 4vw, 56px); margin-top: clamp(32px, 5vw, 52px); padding-top: clamp(20px, 3vw, 32px); border-top: 1px solid rgb(255 255 255 / 0.3); }
+.sp-counter { display: grid; gap: 2px; }
+.sp-counter-value { font-family: var(--sp-font-heading); font-size: clamp(2rem, 4.2vw, 3.2rem); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.sp-counter-value small { font-size: 0.42em; font-weight: 700; margin-left: 0.18em; letter-spacing: 0.04em; }
+.sp-counter-label { font-size: 0.875rem; font-weight: 600; color: color-mix(in srgb, var(--sp-surface) 82%, transparent); }
+.sp-marquee { overflow: hidden; margin-inline: calc(50% - 50vw); padding: 18px 0; background: var(--sp-primary-deep); color: var(--sp-surface); }
+.sp-marquee-track { display: flex; gap: 0; width: max-content; animation: sp-marquee 36s linear infinite; }
+.sp-marquee:hover .sp-marquee-track { animation-play-state: paused; }
+.sp-marquee-item { display: inline-flex; align-items: center; gap: 28px; padding-right: 28px; font-family: var(--sp-font-heading); font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; }
+.sp-marquee-item::after { content: ""; width: 7px; height: 7px; border-radius: 50%; background: color-mix(in srgb, var(--sp-surface) 65%, transparent); }
+@keyframes sp-marquee { to { transform: translateX(-50%); } }
+.sp-card .sp-media, .sp-card .sp-image-placeholder { overflow: hidden; transition: transform var(--sp-dur-micro) var(--sp-ease); }
+.sp-card:hover .sp-media, .sp-card:hover .sp-image-placeholder { transform: scale(1.025); }
+.sp-card { transition: transform var(--sp-dur-micro) var(--sp-ease), box-shadow var(--sp-dur-micro) var(--sp-ease); }
+.sp-steps { position: relative; }
+.sp-steps::before { content: ""; position: absolute; top: 34px; left: 4%; right: 4%; height: 2px; background: linear-gradient(90deg, var(--sp-primary), var(--sp-primary-tint)); transform-origin: left; }
+html.sp-motion .sp-steps::before { transform: scaleX(0); transition: transform 1100ms var(--sp-ease) 150ms; }
+html.sp-motion .sp-steps.sp-revealed::before { transform: scaleX(1); }
+.sp-mission { margin-inline: calc(50% - 50vw); padding: clamp(56px, 9vw, 112px) clamp(20px, 6vw, 96px); background: linear-gradient(135deg, var(--sp-primary-deep), var(--sp-primary)); color: var(--sp-surface); }
+.sp-mission p { font-family: var(--sp-font-heading); font-size: clamp(1.7rem, 3.8vw, 3rem); font-weight: 750; line-height: 1.3; max-width: 24ch; }
+.sp-hero-banner.sp-hero-compact { min-height: 0; padding-block: clamp(36px, 5vw, 56px); }
+.sp-hero-banner.sp-hero-compact .sp-hero-title { font-size: clamp(2.1rem, 4vw, 3.1rem); }
+/* AI-generated product imagery (user rule 2026-12-18) is allowed ONLY
+   with a clearly visible label on the image itself — never fine print. */
+.sp-media { position: relative; }
+.sp-virtual-label { position: absolute; left: 12px; bottom: 12px; z-index: 2; background: rgb(0 0 0 / 0.62); color: #fff; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.04em; padding: 5px 12px; border-radius: 999px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.sp-band { margin-inline: calc(50% - 50vw); padding-inline: clamp(20px, 6vw, 96px); background: var(--sp-primary-soft); }
+@media (max-width: 860px) { .sp-hero-banner { min-height: 0; padding-block: 56px; } .sp-steps::before { display: none; }
+  .sp-header { flex-wrap: nowrap; } .sp-nav { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } .sp-nav::-webkit-scrollbar { display: none; } .sp-nav a { white-space: nowrap; } }
+@media (prefers-reduced-motion: reduce) {
+  .sp-hero-banner::before, .sp-marquee-track { animation: none; }
+  html.sp-motion [data-reveal] { opacity: 1; transform: none; transition: none; }
+  html.sp-motion .sp-steps::before { transform: none; transition: none; }
+  .sp-card, .sp-card .sp-media, .sp-card .sp-image-placeholder { transition: none; }
+}
 `;
+}
+
+// AUX-learned motion runtime: scroll reveal (staggered per section),
+// evidenced-number counters (value always rendered true; animation is
+// emphasis only, never a misleading intermediate spec), marquee CSS.
+// no-IntersectionObserver visitors get final states immediately; the
+// counter's rendered text is already the true value, animation only
+// interpolates toward it. Exported as a string so static delivery
+// pages and the Payload layout share one implementation.
+export function dynamicMotionScript() {
+  return `(function(){var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;if(reduce||!("IntersectionObserver" in window))return;document.documentElement.classList.add("sp-motion");document.querySelectorAll("[data-reveal-group]").forEach(function(g){Array.prototype.forEach.call(g.querySelectorAll("[data-reveal]"),function(el,i){el.style.setProperty("--sp-reveal-i",Math.min(i,6));});});var io=new IntersectionObserver(function(entries){entries.forEach(function(e){if(!e.isIntersecting)return;e.target.classList.add("sp-revealed");io.unobserve(e.target);e.target.querySelectorAll("[data-counter]").forEach(runCounter);if(e.target.hasAttribute("data-counter"))runCounter(e.target);});},{threshold:0.18,rootMargin:"0px 0px -6% 0px"});document.querySelectorAll("[data-reveal],[data-counter]").forEach(function(el){io.observe(el);});function runCounter(el){if(el.dataset.counted)return;el.dataset.counted="1";if(el.animate)el.animate([{transform:"translateY(10px)",opacity:0.35},{transform:"none",opacity:1}],{duration:700,easing:"cubic-bezier(0.22,1,0.36,1)"});}})();`;
+}
+
+// Evidenced counters only: derive display counters from supplied
+// product/spec facts. A number may animate only if it appears in the
+// customer's own materials (product-line count, a numeric spec value);
+// scale claims (revenue, factories, countries) are never synthesized.
+export function evidencedCounters(products = [], evidenceText = "") {
+  const counters = [];
+  // The line count animates only when the materials themselves state
+  // that number (digit or English word) — otherwise the deterministic
+  // evidence review rightly rejects an untraceable rendered number.
+  const WORDS = { 2: "two", 3: "three", 4: "four", 5: "five", 6: "six" };
+  const corpus = String(evidenceText).toLowerCase();
+  if (products.length >= 2 && (corpus.includes(String(products.length)) || (WORDS[products.length] && corpus.includes(WORDS[products.length])))) {
+    counters.push({ value: products.length, suffix: "", label: "Product lines" });
+  }
+  for (const product of products) {
+    for (const spec of product?.specs || []) {
+      const match = String(spec?.value || "").match(/^(\d+(?:\.\d+)?)\s*(kg|g|cm|mm|m|W|h|levels?|级)?$/i);
+      if (match && counters.length < 4) {
+        counters.push({ value: Number(match[1]), suffix: match[2] ? ` ${match[2]}` : "", label: `${product.name} · ${spec.label}` });
+        break;
+      }
+    }
+    if (counters.length >= 4) break;
+  }
+  return counters;
 }
 
 // The generated site's shared layout (LANFENG pilot review #2,
@@ -383,6 +477,7 @@ ${nav}
           <a className="sp-sticky-primary" href=${JSON.stringify(contactRoute)}>Send an inquiry</a>
         </div>
         <script dangerouslySetInnerHTML={{ __html: "(function(){var bar=document.querySelector('.sp-sticky-cta');if(!bar)return;var form=document.getElementById('contact');var overForm=false;function update(){bar.classList.toggle('sp-sticky-visible',window.scrollY>560&&!overForm);}window.addEventListener('scroll',update,{passive:true});if(form&&'IntersectionObserver' in window){new IntersectionObserver(function(entries){overForm=entries[0].isIntersecting;update();}).observe(form);}update();})();" }} />
+        <script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(dynamicMotionScript())} }} />
       </body>
     </html>
   );

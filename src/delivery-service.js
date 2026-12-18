@@ -46,7 +46,7 @@ import {
 } from "./component-library.js";
 import { planComponents } from "./component-planner.js";
 import { BlockRegistry } from "./registry.js";
-import { findScaffoldText, themeCss } from "./code-generator.js";
+import { dynamicMotionScript, evidencedCounters, findScaffoldText, themeCss } from "./code-generator.js";
 
 export const DELIVERY_PAGES = Object.freeze([
   "home", "about", "products", "factory-quality", "contact",
@@ -67,6 +67,7 @@ const TAXONOMY_BY_STYLE = new Map([
   ["retail", "retail-lively"],
   ["retail-lively", "retail-lively"],
   ["tech", "tech"],
+  ["corporate", "business-steady"],
 ]);
 
 function taxonomyForStyle(style) {
@@ -75,6 +76,7 @@ function taxonomyForStyle(style) {
   if (/科技|tech|software|软件|ai/.test(raw)) return "tech";
   if (/极简|minimal|简约/.test(raw)) return "minimal";
   if (/零售|retail|活泼|餐饮|消费/.test(raw)) return "retail-lively";
+  if (/集团|corporate|dynamic|动态/.test(raw)) return "business-steady";
   if (/工业|制造|industrial|传统|工程/.test(raw)) return "traditional";
   return "business-steady";
 }
@@ -836,7 +838,7 @@ function productCard(project, product, L, { full = false } = {}) {
       ? `<table class="sp-spec-table"><tbody>${product.specs.map((s) => `<tr><th>${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table>`
       : `<p style="margin-top:16px"><span class="sp-pending-tag">Pending</span> ${esc(L.specsPending)}</p>`;
   }
-  return `<article class="sp-card">${productMedia(project, product, L)}<h3>${esc(product.name)}</h3>${description}${specs}</article>`;
+  return `<article class="sp-card" data-reveal>${productMedia(project, product, L)}<h3>${esc(product.name)}</h3>${description}${specs}</article>`;
 }
 
 function inquiryForm(project, L) {
@@ -924,35 +926,39 @@ function renderPages(project, plan, bound, copy) {
         const lede = copy.heroLede
           ? `<p class="sp-hero-lede">${esc(copy.heroLede.text)}</p>`
           : `<p class="sp-hero-lede"><span class="sp-pending-tag">Pending</span> ${esc(L.introPending)}</p>`;
-        return `<section class="sp-hero"${attrs}><div class="sp-hero-grid">
-<div><span class="sp-eyebrow">${esc(L.home)}</span><h1 class="sp-hero-title">${esc(companyName)}</h1>
+        const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "));
+        const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
+        const marqueeItems = m.products.map((prod) => prod.name).filter(Boolean);
+        const marquee = marqueeItems.length >= 2 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name) => `<span class="sp-marquee-item">${esc(name)}</span>`).join("")}</div></div>` : "";
+        return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
+<div data-reveal-group><span class="sp-eyebrow" data-reveal>${esc(L.home)}</span><h1 class="sp-hero-title" data-reveal>${esc(companyName)}</h1>
 ${lede}
-<div class="sp-hero-actions"><a class="sp-button" href="./products">${esc(L.viewProducts)}</a><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></div></div>
+<div class="sp-hero-actions" data-reveal><a class="sp-button" href="./products">${esc(L.viewProducts)}</a><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></div>${counterRow}</div>
 ${heroPanel()}
-</div></section>`;
+</div></section>${marquee}`;
       }
       case "hero-inner": {
         const title = section.page === "about" ? companyName : L[section.page];
         return `<section class="sp-hero sp-hero-compact"${attrs}><span class="sp-eyebrow">${esc(L[section.page])}</span><h1 class="sp-hero-title">${esc(title)}</h1></section>`;
       }
       case "feature":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-grid">${m.sellingPoints.map((point) => `<article class="sp-card"><p>${esc(point)}</p></article>`).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-grid" data-reveal-group>${m.sellingPoints.map((point) => `<article class="sp-card"><p>${esc(point)}</p></article>`).join("")}</div></section>`;
       case "feature-alt":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-chip-row">${m.sellingPoints.map((point) => `<span class="sp-chip">${esc(point)}</span>`).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-chip-row">${m.sellingPoints.map((point) => `<span class="sp-chip">${esc(point)}</span>`).join("")}</div></section>`;
       case "product-preview":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head"><span class="sp-eyebrow">${esc(L.products)}</span><h2>${esc(L.productsTitle)}</h2></div><div class="sp-grid">${m.products.map((p) => productCard(project, p, L)).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><span class="sp-eyebrow">${esc(L.products)}</span><h2>${esc(L.productsTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L)).join("")}</div></section>`;
       case "product-grid":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.productsTitle)}</h2></div><div class="sp-grid">${m.products.map((p) => productCard(project, p, L, { full: true })).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.productsTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L, { full: true })).join("")}</div></section>`;
       case "content-intro":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.about)}</h2></div><p style="max-width:46rem;font-size:1.125rem">${esc(copy.aboutIntro?.text || m.company.intro)}</p></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.about)}</h2></div><p style="max-width:46rem;font-size:1.125rem">${esc(copy.aboutIntro?.text || m.company.intro)}</p></section>`;
       case "content-audience":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.audience)}</h2><p>${esc(copy.audienceText?.text || m.audience)}</p></div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.audience)}</h2><p>${esc(copy.audienceText?.text || m.audience)}</p></div></section>`;
       case "specs": {
         const rows = m.products.flatMap((p) => p.specs.map((s) => ({ product: p.name, ...s })));
-        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.specsTitle)}</h2></div><div class="sp-card"><table class="sp-spec-table"><tbody>${rows.map((s) => `<tr><th>${esc(s.product)} · ${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table></div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.specsTitle)}</h2></div><div class="sp-card"><table class="sp-spec-table"><tbody>${rows.map((s) => `<tr><th>${esc(s.product)} · ${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table></div></section>`;
       }
       case "media":
-        return `<section class="sp-section"${attrs}><div class="sp-grid">${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy"></figure>`).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy"></figure>`).join("")}</div></section>`;
       case "content-contact":
         return `<section class="sp-section"${attrs}><div class="sp-contact-grid"><aside class="sp-contact-aside"><h2>${esc(companyName)}</h2><ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></aside></div></section>`;
       case "contact-form":
@@ -991,6 +997,7 @@ ${heroPanel()}
 <p style="margin-top:20px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>
 <nav class="sp-nav" aria-label="Footer">${nav}</nav>
 </div><div class="sp-footer-legal"><span>© ${esc(companyName)}</span></div></footer>
+<script>${dynamicMotionScript()}</script>
 </body>
 </html>`;
   }

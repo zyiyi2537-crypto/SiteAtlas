@@ -26,7 +26,7 @@ export function visualReviewPrompt({ routes = [] } = {}) {
     `Pages: ${routes.join(", ") || "see screenshots"}.`,
     "Score each dimension 0-10 (integers):",
     ...VISUAL_RUBRIC.map((item) => `- ${item.id}: ${item.label}`),
-    "Judge only what is visible. Missing product photos are acceptable ONLY as a clearly designed 'photo to be supplied' state; invented-looking imagery or broken placeholders score low. Repeated sentences across pages/sections score repetition low.",
+    "Judge only what is visible. Product imagery is acceptable as a designed 'photo to be supplied' state OR as AI-generated imagery carrying a clearly visible '虚拟产品仅供浏览' (virtual product, for browsing only) label on the image; unlabeled invented-looking imagery or broken placeholders score low. Repeated sentences across pages/sections score repetition low.",
     "Shared site chrome (header navigation, footer) repeating on every page is normal website structure, not a repetition defect; repetition scores page-body copy and structure.",
     "Context: this generator may only publish facts the customer supplied. 'Pending' labels are the honest state for material not yet supplied (history, factory details, extra specs) — the site must never invent them. Judge how well pending states are presented and whether the page still serves the buyer with the facts available; do not score down merely because a pending fact is absent, and never suggest inventing credentials, history, or specifications. Trust is judged on presentation coherence: consistent branding, clear product information, honest gaps, working inquiry path.",
     "Reply with ONLY a JSON object, no markdown fences:",

@@ -1214,3 +1214,14 @@ body{font-size:15px}
 .delivery-summary dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px 18px;margin:10px 0}
 .delivery-summary dt{color:var(--muted);font-size:12.5px}
 .delivery-summary dd{margin:2px 0 0;font-weight:600;overflow-wrap:anywhere}
+
+/* 集团动态 preset preview: animated full-bleed banner + counter strip,
+   mirroring the generated site's dynamic hero (reduced-motion safe). */
+.preset-corporate .pp-hero{position:relative;border-radius:6px;padding:12px;background:linear-gradient(120deg,color-mix(in srgb,var(--pp) 72%,black),var(--pp) 60%,color-mix(in srgb,var(--pp) 55%,white));background-size:180% 180%;animation:pp-banner 7s ease-in-out infinite alternate;color:#fff;overflow:hidden}
+.preset-corporate .pp-copy b{color:#fff;font-size:16px;letter-spacing:.01em}
+.preset-corporate .pp-copy .pp-line{background:rgb(255 255 255/55%)}
+.preset-corporate .pp-copy em{background:#fff;color:var(--pp)}
+.preset-corporate .pp-card{background:rgb(255 255 255/16%);border:1px solid rgb(255 255 255/40%);backdrop-filter:blur(6px)}
+.preset-corporate .pp-card i{background:rgb(255 255 255/75%)}
+@keyframes pp-banner{from{background-position:0% 40%}to{background-position:100% 60%}}
+@media (prefers-reduced-motion:reduce){.preset-corporate .pp-hero{animation:none}}
