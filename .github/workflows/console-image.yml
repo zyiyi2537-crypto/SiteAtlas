@@ -16,6 +16,8 @@ on:
       - src/project-services.js
       - src/model-fallback.js
       - src/seo-artifacts.js
+      - src/geo-console.js
+      - src/seo-console.js
       - src/component-planner.js
       - library/**
       - src/core.js
