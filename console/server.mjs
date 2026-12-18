@@ -44,6 +44,15 @@ import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model
 import { finalArtifactProblems } from "../src/final-artifact-guard.js";
 import { listSkus, getSku } from "../src/sku-catalog.js";
 import {
+  ensureGeo, normalizeGeoConfig, geoEstimate, geoOverview, syncGeo,
+  generateArticleDrafts, buildGeoReport, geoLedgerSummary,
+  geoMirrorForReport, GEO_DEMO_LABEL,
+} from "../src/geo-console.js";
+import {
+  auditSite, contentSeoCheck, suggestFixes, createKeywordProvider,
+  normalizeKeywords, seoReportSection,
+} from "../src/seo-console.js";
+import {
   createModuleEventBus, createJsonlOutbox,
 } from "../src/module-events.js";
 import {
@@ -102,6 +111,18 @@ const MAX_PRODUCTS = 12;
 const PAGES = ["home", "about", "products", "factory-quality", "contact"];
 const PAGE_FILES = { home: "index.html", about: "about.html", products: "products.html", "factory-quality": "factory-quality.html", contact: "contact.html" };
 const RESERVED_SLUGS = new Set(["console", "api", "sites", "admin", "www", "assets", "healthz", "login", "register"]);
+// SEO draft store (project.seo, see ensureSeo below). Declared here
+// because materialsHash() runs during DB load migration, before the
+// SEO helper section further down the file is evaluated.
+const SEO_PAGE_META_CAPS = {
+  title: 300, metaDescription: 500, h1: 300, canonical: 1000,
+  ogTitle: 300, ogDescription: 500, ogUrl: 1000, ogType: 60,
+  lang: 35, viewport: 200,
+};
+const SEO_FIX_FIELDS = new Set([
+  ...Object.keys(SEO_PAGE_META_CAPS),
+  "structuredData", "imageAlt", "sitemap", "robots",
+]);
 
 // ---------------------------------------------------------------- utils
 
@@ -119,9 +140,15 @@ const truthy = (value) => value === true || ["yes", "on", "true", "1"].includes(
 // current inputs, so editing materials/assets/settings after generation
 // (or after confirmation) can never silently publish unreviewed content.
 function materialsHash(project) {
+  // Draft SEO fixes (pageMeta / sitemap / robots confirmed in the SEO
+  // tab) are generation/publish inputs: applying them after generation
+  // or confirmation must block publish until regenerated + re-confirmed.
+  // Absent/empty SEO draft adds no key, so legacy hashes stay exact.
+  const seoDraft = seoDraftForHash(project);
   return crypto.createHash("sha256").update(JSON.stringify({
     name: project.name, slug: project.slug, language: project.language,
     style: project.style, colors: project.colors, materials: project.materials,
+    ...(seoDraft ? { seo: seoDraft } : {}),
     // Draft site content is a generation input: editing it after
     // generation/confirmation must block publish until regenerated.
     draft: project.siteContent?.draft || null,
@@ -464,19 +491,108 @@ function notify(orgId, type, title, body, projectId = null) {
   db.notifications.push({ id: id("ntf"), orgId, projectId, type, title, body, readAt: null, createdAt: nowIso() });
 }
 const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || "https://atcode.asia").replace(/\/+$/, "");
-async function writeSeoArtifacts(dir, project) {
+
+// Apply customer-confirmed draft SEO meta (project.seo.pageMeta, from
+// the SEO tab's preview -> confirm flow) to one rendered page. Only
+// ever called on the publish staging copy, after every publish gate
+// has passed — never on the live directory or the generated preview.
+function applySeoMetaToHtml(html, meta, pageUrl) {
+  if (!meta || typeof meta !== "object") return html;
+  let out = html;
+  const insertHead = (tag) => {
+    out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${tag}\n</head>`) : `${tag}\n${out}`;
+  };
+  const setMeta = (attr, name, value) => {
+    if (!value) return;
+    const tag = `<meta ${attr}="${name}" content="${esc(value)}">`;
+    const re = new RegExp(`<meta\\b[^>]*\\b${attr}\\s*=\\s*["']${name.replace(/[:]/g, "\\:")}["'][^>]*>`, "i");
+    if (re.test(out)) out = out.replace(re, tag);
+    else insertHead(tag);
+  };
+  if (meta.title) {
+    const tag = `<title>${esc(meta.title)}</title>`;
+    if (/<title\b[^>]*>[\s\S]*?<\/title\s*>/i.test(out)) {
+      out = out.replace(/<title\b[^>]*>[\s\S]*?<\/title\s*>/i, tag);
+    } else insertHead(tag);
+  }
+  setMeta("name", "description", meta.metaDescription);
+  setMeta("name", "viewport", meta.viewport);
+  setMeta("property", "og:title", meta.ogTitle);
+  setMeta("property", "og:description", meta.ogDescription);
+  // Canonical / og:url are structural: always recomputed from the
+  // current publish base so a slug change can never publish stale URLs.
+  if (meta.canonical || meta.ogUrl) {
+    const tag = `<link rel="canonical" href="${esc(pageUrl)}">`;
+    const re = /<link\b[^>]*\brel\s*=\s*["'][^"']*\bcanonical\b[^"']*["'][^>]*>/i;
+    if (re.test(out)) out = out.replace(re, tag);
+    else insertHead(tag);
+    setMeta("property", "og:url", pageUrl);
+  }
+  setMeta("property", "og:type", meta.ogType);
+  if (meta.structuredData && !/application\/ld\+json/i.test(out)) {
+    const json = JSON.stringify(meta.structuredData).replace(/<\//g, "<\\/");
+    insertHead(`<script type="application/ld+json">${json}</script>`);
+  }
+  if (meta.lang) {
+    out = out.replace(/<html\b([^>]*)>/i, (m, attrs) => (/\blang\s*=/i.test(attrs)
+      ? `<html${attrs.replace(/\blang\s*=\s*(["'])[^"']*\1/i, `lang="${esc(meta.lang)}"`)}>`
+      : `<html lang="${esc(meta.lang)}"${attrs}>`));
+  }
+  if (meta.h1 && !/<h1\b/i.test(out)) {
+    out = /<body\b[^>]*>/i.test(out)
+      ? out.replace(/<body\b[^>]*>/i, (m) => `${m}\n<h1>${esc(meta.h1)}</h1>`)
+      : `<h1>${esc(meta.h1)}</h1>\n${out}`;
+  }
+  for (const entry of Array.isArray(meta.imageAlts) ? meta.imageAlts : []) {
+    const baseName = String(entry.src || "").split(/[?#]/)[0].split("/").pop();
+    if (!baseName || !entry.alt) continue;
+    out = out.replace(/<img\b[^>]*>/gi, (tag) => {
+      const src = (tag.match(/\bsrc\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
+      if (src.split(/[?#]/)[0].split("/").pop() !== baseName) return tag;
+      if (/\balt\s*=\s*["'][^"']+["']/i.test(tag)) return tag; // keep real alt
+      if (/\balt\s*=/i.test(tag)) {
+        return tag.replace(/\balt\s*=\s*(["'])[^"']*\1/i, `alt="${esc(entry.alt)}"`);
+      }
+      return tag.replace(/<img\b/i, `<img alt="${esc(entry.alt)}"`);
+    });
+  }
+  return out;
+}
+
+async function writeSeoArtifacts(dir, project, { applyDraftSeo = false } = {}) {
   const base = `${PUBLIC_BASE}/sites/${project.slug}`;
   const paths = ["/", "/about.html", "/products.html", "/factory-quality.html", "/contact.html"];
-  await fsp.writeFile(path.join(dir, "sitemap.xml"), sitemapXml(base, paths));
-  await fsp.writeFile(path.join(dir, "robots.txt"), robotsTxt(base));
+  // Draft SEO (confirmed fixes) is applied only on the publish staging
+  // copy. The lazy sitemap/robots backfill for an already-live site
+  // calls this without applyDraftSeo and must never let unconfirmed /
+  // unpublished draft fixes leak onto the live site.
+  const seo = applyDraftSeo ? ensureSeo(project) : null;
+  const draftSitemap = seo?.sitemapUrls?.length
+    && seo.sitemapUrls.every((u) => u === `${base}/` || u.startsWith(`${base}/`))
+    ? seo.sitemapUrls : null;
+  await fsp.writeFile(path.join(dir, "sitemap.xml"), draftSitemap
+    ? `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${draftSitemap.map((u) => `  <url><loc>${esc(u)}</loc></url>`).join("\n")}\n</urlset>\n`
+    : sitemapXml(base, paths));
+  const draftRobots = seo?.robotsTxt
+    && (!/^\s*sitemap\s*:/im.test(seo.robotsTxt)
+      || seo.robotsTxt.includes(`Sitemap: ${base}/sitemap.xml`))
+    ? seo.robotsTxt : null;
+  await fsp.writeFile(path.join(dir, "robots.txt"),
+    draftRobots ? (draftRobots.endsWith("\n") ? draftRobots : `${draftRobots}\n`) : robotsTxt(base));
   for (const page of PAGES) {
     const f = path.join(dir, PAGE_FILES[page]);
     if (!fs.existsSync(f)) continue;
     let html = await fsp.readFile(f, "utf8");
+    const url = page === "home" ? `${base}/` : `${base}/${PAGE_FILES[page]}`;
+    const meta = seo?.pageMeta?.[page === "home" ? "/" : `/${PAGE_FILES[page]}`];
+    if (meta) {
+      const next = applySeoMetaToHtml(html, meta, url);
+      if (next !== html) await fsp.writeFile(f, next);
+      continue;
+    }
     if (html.includes('rel="canonical"')) continue;
     const title = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || project.name;
     const desc = (html.match(/<meta name="description" content="([^"]*)"/i) || [])[1] || "";
-    const url = page === "home" ? `${base}/` : `${base}/${PAGE_FILES[page]}`;
     html = html.replace(/<\/head>/i, `${seoMetaTags({ title, description: desc, url })}\n</head>`);
     await fsp.writeFile(f, html);
   }
@@ -2110,8 +2226,10 @@ function recordFeedbackForBuild(project, job, report, visualReview, qaPassed) {
   }
 }
 
-// GEO local mirror (独角兽GEO sync target). Absent file = honestly
-// not_connected; present file is whitelist-summarized, never echoed raw.
+// GEO local mirror file (legacy 独角兽GEO sync target). Present file
+// is whitelist-summarized, never echoed raw; absent file falls back to
+// the project GEO module mirror / labelled demo fixture
+// (src/geo-console.js geoMirrorForReport).
 function readGeoMirror(projectId) {
   try {
     const raw = JSON.parse(fs.readFileSync(
@@ -2121,6 +2239,9 @@ function readGeoMirror(projectId) {
       brandMentions: Number.isFinite(raw.brandMentions) ? raw.brandMentions : null,
       citations: Number.isFinite(raw.citations) ? raw.citations : null,
       queries: Number.isFinite(raw.queries) ? raw.queries : null,
+      demo: raw.demo === true,
+      source: typeof raw.source === "string" ? raw.source : "unicorn",
+      label: raw.demo === true ? GEO_DEMO_LABEL : null,
     };
   } catch {
     return null;
@@ -2194,6 +2315,391 @@ async function handleAdmin(req, res, segments) {
     return sendJson(res, 200, result);
   }
   throw new HttpError(404, "接口不存在");
+}
+
+// ---------------------------------------------------------------- SEO module
+//
+// project.seo = {
+//   keywords: [..],                       // customer-configured targets
+//   pageMeta: { "/": {title, metaDescription, h1, canonical, ogTitle,
+//               ogDescription, ogUrl, ogType, structuredData, lang,
+//               viewport, imageAlts:[{src,alt}]}, ... },
+//   sitemapUrls: [..] | null, robotsTxt: string | null,
+//   pendingFixes: {id, at, by, source, auditScore, fixes:[op]} | null,
+//   lastAudit: {at, score, summary, source, pageCount, keyword,
+//               checks:[{id,label,status}]} | null,
+//   lastFixes: {at, by, count, applied:[op+appliedTo], skipped:[..]} | null,
+// }
+// Confirm-to-draft semantics: fixes are previewed into pendingFixes
+// first and only written to the draft store (pageMeta / asset alt /
+// draft product imageAlt) when the customer confirms via apply. The
+// live site is never touched here; draft SEO enters materialsHash, so
+// publish still requires regenerate -> preview -> confirm -> the
+// unchanged fail-closed publish gates, and writeSeoArtifacts applies
+// pageMeta to the publish staging copy only.
+// Keyword rankings are never faked: the Search Console provider
+// reports not_connected with null ranking fields until really wired.
+
+function sanitizeSeoFix(op) {
+  const src = op && typeof op === "object" ? op : {};
+  const field = str(src.field, 60);
+  if (!SEO_FIX_FIELDS.has(field)) return null;
+  const page = src.page === null || src.page === undefined
+    ? null : str(src.page, 200) || null;
+  const cleanValue = (value) => {
+    if (typeof value === "string") return value.slice(0, 4000);
+    if (Array.isArray(value)) {
+      return value.map((v) => str(v, 1000)).filter(Boolean).slice(0, 100);
+    }
+    if (value && typeof value === "object") {
+      const out = {};
+      for (const key of ["@context", "@type", "name", "url", "description"]) {
+        if (typeof value[key] === "string") out[key] = value[key].slice(0, 500);
+      }
+      return Object.keys(out).length ? out : null;
+    }
+    return null;
+  };
+  const after = cleanValue(src.after);
+  if (after === null || after === "" || (Array.isArray(after) && !after.length)) return null;
+  return {
+    type: "seo_fix", field, page,
+    before: cleanValue(src.before),
+    after,
+    reason: str(src.reason, 500),
+    ...(Array.isArray(src.appliedTo)
+      ? { appliedTo: src.appliedTo.map((v) => str(v, 200)).filter(Boolean).slice(0, 10) }
+      : {}),
+  };
+}
+
+function sanitizeSeo(input, project) {
+  const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  // First touch: seed target keywords from the CMS settings the
+  // customer already filled in the site backend (never invented).
+  // An explicitly saved empty list stays empty (no re-seeding).
+  const keywords = Array.isArray(src.keywords) || typeof src.keywords === "string"
+    ? normalizeKeywords(src.keywords)
+    : normalizeKeywords(project?.cms?.settings?.seoKeywords || []);
+  const pageMeta = {};
+  const rawMeta = src.pageMeta && typeof src.pageMeta === "object" ? src.pageMeta : {};
+  for (const [rawPath, rawEntry] of Object.entries(rawMeta).slice(0, 50)) {
+    const pagePath = str(rawPath, 200);
+    if (!/^\/[A-Za-z0-9._\-/]*$/.test(pagePath)) continue;
+    const entry = rawEntry && typeof rawEntry === "object" ? rawEntry : {};
+    const clean = {};
+    for (const [field, cap] of Object.entries(SEO_PAGE_META_CAPS)) {
+      const value = str(entry[field], cap);
+      if (value) clean[field] = value;
+    }
+    if (entry.structuredData && typeof entry.structuredData === "object") {
+      const ld = {};
+      for (const key of ["@context", "@type", "name", "url", "description"]) {
+        if (typeof entry.structuredData[key] === "string") {
+          ld[key] = entry.structuredData[key].slice(0, 500);
+        }
+      }
+      if (ld["@type"]) clean.structuredData = ld;
+    }
+    if (Array.isArray(entry.imageAlts)) {
+      const alts = entry.imageAlts.slice(0, 50).map((item) => ({
+        src: str(item?.src, 1000), alt: str(item?.alt, 200),
+      })).filter((item) => item.src && item.alt);
+      if (alts.length) clean.imageAlts = alts;
+    }
+    if (Object.keys(clean).length) pageMeta[pagePath] = clean;
+  }
+  const fixesOf = (value) => (Array.isArray(value) ? value : [])
+    .map(sanitizeSeoFix).filter(Boolean).slice(0, 100);
+  const pending = src.pendingFixes && typeof src.pendingFixes === "object"
+    ? {
+        id: str(src.pendingFixes.id, 80) || null,
+        at: str(src.pendingFixes.at, 40) || null,
+        by: str(src.pendingFixes.by, 200) || null,
+        source: str(src.pendingFixes.source, 40) || null,
+        auditScore: Number.isFinite(src.pendingFixes.auditScore)
+          ? src.pendingFixes.auditScore : null,
+        fixes: fixesOf(src.pendingFixes.fixes),
+      }
+    : null;
+  const lastFixes = src.lastFixes && typeof src.lastFixes === "object"
+    ? {
+        at: str(src.lastFixes.at, 40) || null,
+        by: str(src.lastFixes.by, 200) || null,
+        count: Number.isFinite(src.lastFixes.count) ? src.lastFixes.count : 0,
+        applied: fixesOf(src.lastFixes.applied),
+        skipped: (Array.isArray(src.lastFixes.skipped) ? src.lastFixes.skipped : [])
+          .slice(0, 100).map((item) => ({
+            field: str(item?.field, 60), page: str(item?.page, 200) || null,
+            reason: str(item?.reason, 300),
+          })),
+      }
+    : null;
+  const lastAudit = src.lastAudit && typeof src.lastAudit === "object"
+    ? {
+        at: str(src.lastAudit.at, 40) || null,
+        by: str(src.lastAudit.by, 200) || null,
+        score: Number.isFinite(src.lastAudit.score) ? src.lastAudit.score : null,
+        summary: src.lastAudit.summary && typeof src.lastAudit.summary === "object"
+          ? {
+              pass: Number(src.lastAudit.summary.pass) || 0,
+              warn: Number(src.lastAudit.summary.warn) || 0,
+              fail: Number(src.lastAudit.summary.fail) || 0,
+              total: Number(src.lastAudit.summary.total) || 0,
+            }
+          : null,
+        source: str(src.lastAudit.source, 40) || null,
+        pageCount: Number.isFinite(src.lastAudit.pageCount) ? src.lastAudit.pageCount : 0,
+        keyword: str(src.lastAudit.keyword, 100) || null,
+        checks: (Array.isArray(src.lastAudit.checks) ? src.lastAudit.checks : [])
+          .slice(0, 60).map((check) => ({
+            id: str(check?.id, 80), label: str(check?.label, 120),
+            status: ["pass", "warn", "fail"].includes(check?.status) ? check.status : "warn",
+          })),
+      }
+    : null;
+  return {
+    keywords,
+    pageMeta,
+    sitemapUrls: Array.isArray(src.sitemapUrls)
+      ? src.sitemapUrls.map((u) => str(u, 1000)).filter(Boolean).slice(0, 100)
+      : null,
+    robotsTxt: typeof src.robotsTxt === "string" && src.robotsTxt.trim()
+      ? src.robotsTxt.slice(0, 4000) : null,
+    pendingFixes: pending,
+    lastAudit,
+    lastFixes,
+  };
+}
+
+// Migration / normalization, identity-stable like ensureCms.
+function ensureSeo(project) {
+  const sanitized = sanitizeSeo(project.seo, project);
+  if (project.seo && typeof project.seo === "object" && !Array.isArray(project.seo)) {
+    Object.assign(project.seo, sanitized);
+  } else {
+    project.seo = sanitized;
+  }
+  return project.seo;
+}
+
+// Hash input: null when no draft SEO fix has been confirmed, so
+// pre-SEO generated/confirmed versions keep their exact legacy hash.
+function seoDraftForHash(project) {
+  const seo = sanitizeSeo(project?.seo, project);
+  const draft = {};
+  if (Object.keys(seo.pageMeta).length) draft.pageMeta = seo.pageMeta;
+  if (seo.sitemapUrls?.length) draft.sitemapUrls = seo.sitemapUrls;
+  if (seo.robotsTxt) draft.robotsTxt = seo.robotsTxt;
+  return Object.keys(draft).length ? draft : null;
+}
+
+const seoSiteUrl = (project) => `${PUBLIC_BASE}/sites/${project.slug}`;
+
+// Read the pages to audit: the published copy when the site is live,
+// otherwise the generated preview. Sitemap/robots come from the same
+// directory when they exist there (publish writes them; a generated
+// preview honestly has none yet).
+function readSeoSiteFiles(project) {
+  const candidates = [];
+  if (project.publish) candidates.push({ source: "published", dir: publishedDir(project.slug) });
+  candidates.push({ source: "generated", dir: projectGeneratedDir(project.id) });
+  for (const { source, dir } of candidates) {
+    let entries = [];
+    try { entries = fs.readdirSync(dir); } catch { continue; }
+    const known = PAGES.map((page) => PAGE_FILES[page]).filter((f) => entries.includes(f));
+    const extra = entries
+      .filter((f) => /\.html?$/i.test(f) && !known.includes(f))
+      .sort().slice(0, 45);
+    const files = [...known, ...extra];
+    if (!files.length) continue;
+    const readCapped = (file, cap) => {
+      try {
+        const fd = fs.openSync(path.join(dir, file), "r");
+        try {
+          const size = Math.min(fs.fstatSync(fd).size, cap);
+          const buffer = Buffer.alloc(size);
+          fs.readSync(fd, buffer, 0, size, 0);
+          return buffer.toString("utf8");
+        } finally { fs.closeSync(fd); }
+      } catch { return null; }
+    };
+    const pages = files.map((file) => ({
+      path: file === "index.html" ? "/" : `/${file}`,
+      html: readCapped(file, 5_000_000) || "",
+    }));
+    return {
+      source,
+      pages,
+      sitemap: entries.includes("sitemap.xml") ? readCapped("sitemap.xml", 2_000_000) : null,
+      robots: entries.includes("robots.txt") ? readCapped("robots.txt", 200_000) : null,
+    };
+  }
+  return { source: "none", pages: [], sitemap: null, robots: null };
+}
+
+function runSeoAudit(project) {
+  const seo = ensureSeo(project);
+  const siteUrl = seoSiteUrl(project);
+  const files = readSeoSiteFiles(project);
+  const audit = auditSite({
+    pages: files.pages,
+    sitemap: files.sitemap,
+    robots: files.robots,
+    siteUrl,
+    keywords: seo.keywords,
+  });
+  return { seo, siteUrl, source: files.source, audit };
+}
+
+// suggestFixes() reads a flat materials shape; adapt the console's
+// nested materials + the real publish URL (project.publish.url is a
+// relative path and must never be treated as the site origin).
+function seoSuggestProjectView(project, seo, siteUrl) {
+  const materials = project.materials || {};
+  return {
+    name: project.name,
+    siteUrl,
+    locale: project.language === "en" ? "en" : "zh-CN",
+    materials: {
+      companyName: materials.company?.name || project.name || "",
+      description: materials.company?.intro || materials.pages?.aboutIntro || "",
+      keywords: seo.keywords,
+    },
+    seo: { keywords: seo.keywords },
+  };
+}
+
+async function seoOverview(project, precomputed = null) {
+  const { seo, siteUrl, source, audit } = precomputed || runSeoAudit(project);
+  const provider = createKeywordProvider(process.env);
+  const rankings = await provider.getRankings(seo.keywords);
+  return {
+    ok: true,
+    source,
+    sourceLabel: source === "published" ? "已发布站点"
+      : source === "generated" ? "生成预览（尚未发布）" : "尚未生成页面",
+    siteUrl,
+    audit,
+    score: audit.score,
+    summary: audit.summary,
+    checks: audit.checks,
+    pages: audit.pages,
+    config: { keywords: seo.keywords },
+    keywords: seo.keywords,
+    keywordProvider: {
+      status: provider.status,
+      provider: provider.provider,
+      configured: provider.configured,
+      missing: provider.missing,
+      siteUrl: provider.siteUrl,
+      note: provider.note,
+      rankings: rankings.rankings,
+    },
+    pageMeta: seo.pageMeta,
+    draft: {
+      pageMeta: seo.pageMeta,
+      sitemapUrls: seo.sitemapUrls,
+      robotsTxt: seo.robotsTxt,
+      note: "已确认的修复保存在草稿中，重新生成、预览确认并发布后生效；已发布站点不会被直接修改。发布时会自动生成 sitemap.xml 与 robots.txt。",
+    },
+    pendingFixes: seo.pendingFixes,
+    lastAudit: seo.lastAudit,
+    lastFixes: seo.lastFixes,
+  };
+}
+
+const seoFixKey = (op) => JSON.stringify([op.field, op.page ?? null, op.after]);
+const seoImageSrcOf = (op) => {
+  const match = /^图片\s+(\S+)\s+缺少 alt/.exec(op.reason || "");
+  return match ? match[1] : null;
+};
+const seoBaseName = (value) => {
+  const raw = String(value || "").split(/[?#]/)[0].split("/").pop() || "";
+  try { return decodeURIComponent(raw); } catch { return raw; }
+};
+
+// A fix already confirmed into the draft store is not suggested again,
+// even though the generated preview HTML only picks it up at publish.
+function seoFixAlreadyApplied(project, seo, op) {
+  if (op.field === "sitemap") {
+    return JSON.stringify(seo.sitemapUrls) === JSON.stringify(op.after);
+  }
+  if (op.field === "robots") return seo.robotsTxt === op.after;
+  const meta = op.page ? seo.pageMeta[op.page] : null;
+  if (op.field === "imageAlt") {
+    const src = seoImageSrcOf(op);
+    if (meta?.imageAlts?.some((item) => item.alt === op.after
+      && (!src || seoBaseName(item.src) === seoBaseName(src)))) return true;
+    const asset = (project.assets || []).find(
+      (a) => src && seoBaseName(a.fileName) === seoBaseName(src));
+    return Boolean(asset && asset.alt === op.after);
+  }
+  if (!meta) return false;
+  return JSON.stringify(meta[op.field] ?? null) === JSON.stringify(op.after);
+}
+
+// Write confirmed fixes into the draft store only. Returns what was
+// applied (with where it landed) and what was skipped and why.
+function applySeoFixes(project, seo, ops, actor) {
+  const applied = [];
+  const skipped = [];
+  const sc = ensureSiteContent(project);
+  const draft = structuredClone(sc.draft);
+  let draftChanged = false;
+  for (const rawOp of ops) {
+    const op = sanitizeSeoFix(rawOp);
+    if (!op) {
+      skipped.push({ field: str(rawOp?.field, 60), page: rawOp?.page ?? null, reason: "修复项格式不受支持，未应用" });
+      continue;
+    }
+    const appliedTo = [];
+    if (op.field === "sitemap") {
+      seo.sitemapUrls = Array.isArray(op.after) ? op.after : [op.after];
+      appliedTo.push("草稿 sitemap 清单（发布时生成 sitemap.xml）");
+    } else if (op.field === "robots") {
+      seo.robotsTxt = String(op.after);
+      appliedTo.push("草稿 robots.txt（发布时写入）");
+    } else if (op.field === "imageAlt") {
+      const src = seoImageSrcOf(op);
+      if (op.page) {
+        const meta = seo.pageMeta[op.page] || (seo.pageMeta[op.page] = {});
+        meta.imageAlts = Array.isArray(meta.imageAlts) ? meta.imageAlts : [];
+        const existing = meta.imageAlts.find(
+          (item) => seoBaseName(item.src) === seoBaseName(src || ""));
+        if (existing) existing.alt = op.after;
+        else meta.imageAlts.push({ src: src || "", alt: op.after });
+        appliedTo.push(`草稿页面图片 Alt（${op.page}）`);
+      }
+      const asset = (project.assets || []).find(
+        (a) => src && seoBaseName(a.fileName) === seoBaseName(src));
+      if (asset && !asset.alt) {
+        asset.alt = op.after;
+        appliedTo.push("图片库 Alt 文本");
+      }
+      if (asset) {
+        for (const product of draft.products) {
+          if (product.imageAssetId === asset.id && !product.imageAlt) {
+            product.imageAlt = op.after;
+            draftChanged = true;
+            appliedTo.push(`草稿产品「${product.name}」图片 Alt`);
+          }
+        }
+      }
+    } else if (op.page) {
+      const meta = seo.pageMeta[op.page] || (seo.pageMeta[op.page] = {});
+      meta[op.field] = structuredClone(op.after);
+      appliedTo.push(`草稿页面 SEO（${op.page}）`);
+    }
+    if (appliedTo.length) applied.push({ ...op, appliedTo });
+    else skipped.push({ field: op.field, page: op.page, reason: "没有可映射的草稿字段，未应用" });
+  }
+  if (draftChanged) {
+    applyDraftContent(project, draft, {
+      actor, source: "seo", action: "draft.seo-image-alt",
+    });
+  }
+  return { applied, skipped };
 }
 
 // ---------------------------------------------------------------- generation jobs
@@ -2789,7 +3295,7 @@ async function handleProjects(req, res, segments, url) {
       for (const page of PAGES) {
         await fsp.copyFile(path.join(generatedDir, PAGE_FILES[page]), path.join(stagingDir, PAGE_FILES[page]));
       }
-      await writeSeoArtifacts(stagingDir, project);
+      await writeSeoArtifacts(stagingDir, project, { applyDraftSeo: true });
     } catch (error) {
       await fsp.rm(stagingDir, { recursive: true, force: true });
       throw error;
@@ -3029,9 +3535,15 @@ async function handleProjects(req, res, segments, url) {
         status: !project.publish ? "not_published" : filesOk ? "live" : "degraded",
         checkedAt: nowIso(),
       },
-      geoMirror: readGeoMirror(project.id),
+      geoMirror: readGeoMirror(project.id) || geoMirrorForReport(project, process.env),
       month: url.searchParams.get("month") || undefined,
     });
+    // SEO section from a fresh audit of the published/generated pages.
+    // No pages yet => honest not_available, never a fabricated score.
+    const seoRun = runSeoAudit(project);
+    report.seo = seoReportSection(
+      seoRun.audit.pages.length ? seoRun.audit : null, report.month);
+    report.seo.source = seoRun.source;
     return sendJson(res, 200, { report });
   }
 
@@ -3050,32 +3562,273 @@ async function handleProjects(req, res, segments, url) {
     throw new HttpError(405, "方法不支持");
   }
 
-  if (sub === "geo" && method === "GET") {
-    const mirror = readGeoMirror(project.id);
-    if (mirror) {
+  if (sub === "geo") {
+    // GEO module (src/geo-console.js): config, demo/live sync, points
+    // ledger, article drafts (customer publishes, 我们不代发), monthly
+    // GEO report. Without a 独角兽GEO key everything is labelled demo.
+    const hadGeo = Boolean(project.geo);
+    const geo = ensureGeo(project, process.env);
+    if (method === "GET" && segments.length === 2) {
+      const overview = geoOverview(project, process.env);
+      if (!hadGeo) await persist();
+      return sendJson(res, 200, overview);
+    }
+    if (method === "PUT" && segments[2] === "config" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const body = await readBody(req);
+      const input = body?.config && typeof body.config === "object" ? body.config : body;
+      const config = normalizeGeoConfig({ ...geo.config, ...input }, project);
+      if (!config.brandName) throw new HttpError(400, "请填写品牌名");
+      if (!config.questions.length) throw new HttpError(400, "请至少填写一个监测问题");
+      geo.config = config;
+      project.updatedAt = nowIso();
+      await persist();
       return sendJson(res, 200, {
-        status: "connected", provider: "独角兽GEO", source: "本地 GEO 镜像数据", ...mirror,
-        projectId: project.id, checkedAt: nowIso(),
+        config, estimate: geoEstimate(config),
+        overview: geoOverview(project, process.env),
       });
     }
-    // Honest empty state — no fabricated GEO data. The entry exists so
-    // customers can see what GEO will cover; numbers appear only after
-    // the 独角兽GEO key/workspace is configured and a sync lands.
-    return sendJson(res, 200, {
-      status: "not_connected",
-      provider: "独角兽GEO",
-      reason: "独角兽GEO API key 未配置",
-      awaiting: "等待服务方配置独角兽GEO API key 与 workspace 后开通同步",
-      willShow: ["品牌在 AI 搜索中的提及次数", "引用来源与被引用页面", "监测问题的可见度变化趋势"],
-      nextSteps: [
-        "服务方配置独角兽GEO API key 与 workspace（密钥不经过客户浏览器）",
-        "客户提供品牌名与希望监测的问题，服务方完成监测配置",
-        "首次同步完成后，本页自动展示真实数据；开通前不展示示例或估算数据",
-      ],
-      data: null,
-      projectId: project.id,
-      checkedAt: nowIso(),
-    });
+    if (method === "POST" && segments[2] === "sync" && segments.length === 3) {
+      requireCsrf(req, auth);
+      let result;
+      try {
+        result = await syncGeo(project, { env: process.env });
+      } catch (error) {
+        throw new HttpError(error.code === "GEO_BRAND_NOT_FOUND" ? 409 : 502,
+          str(error.message, 300) || "GEO 同步失败");
+      }
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, {
+        ok: true, mode: result.mode, demo: result.demo,
+        label: result.mirror.label || null,
+        mirror: result.mirror, ledgerEntry: result.ledgerEntry,
+        overview: geoOverview(project, process.env),
+      });
+    }
+    if (segments[2] === "articles" && segments.length === 3) {
+      if (method === "GET") {
+        return sendJson(res, 200, {
+          articles: geo.articles, publishing: "customer",
+          note: "我们不代发：草稿由客户审核后自行发布到对应平台账号",
+        });
+      }
+      if (method === "POST") {
+        requireCsrf(req, auth);
+        const body = await readBody(req).catch(() => ({}));
+        const drafts = await generateArticleDrafts(project, {
+          topic: str(body.topic, 200), chat: buildModelChat(), env: process.env,
+        });
+        project.updatedAt = nowIso();
+        await persist();
+        return sendJson(res, 201, {
+          drafts, articles: geo.articles, publishing: "customer",
+          note: "我们不代发：草稿由客户审核后自行发布到对应平台账号",
+        });
+      }
+    }
+    if (segments[2] === "report" && segments.length === 3 && method === "POST") {
+      requireCsrf(req, auth);
+      const body = await readBody(req).catch(() => ({}));
+      const report = buildGeoReport(project, str(body.month, 7), process.env);
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 201, { report, reports: geo.reports });
+    }
+    if (segments[2] === "reports" && segments.length === 3 && method === "GET") {
+      return sendJson(res, 200, { reports: geo.reports });
+    }
+    if (segments[2] === "ledger" && segments.length === 3 && method === "GET") {
+      return sendJson(res, 200, {
+        ledger: [...geo.ledger].reverse(),
+        summary: geoLedgerSummary(project, process.env),
+        estimate: geoEstimate(geo.config),
+      });
+    }
+    throw new HttpError(404, "接口不存在");
+  }
+
+  if (sub === "seo") {
+    // SEO module (src/seo-console.js): audit of the published /
+    // generated pages, keyword config, one-click fixes with
+    // preview -> confirm-to-draft semantics, content checker.
+    // Search Console is not connected: rankings stay null, never faked.
+    const hadSeo = Boolean(project.seo);
+    const seo = ensureSeo(project);
+    if (method === "GET" && segments.length === 2) {
+      const overview = await seoOverview(project);
+      if (!hadSeo) await persist();
+      return sendJson(res, 200, overview);
+    }
+    if (method === "PUT" && segments[2] === "config" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const body = await readBody(req);
+      const raw = body?.keywords !== undefined ? body.keywords : body?.config?.keywords;
+      if (!Array.isArray(raw) && typeof raw !== "string") {
+        throw new HttpError(400, "请提供 keywords 数组（可为空数组清空）");
+      }
+      seo.keywords = normalizeKeywords(raw);
+      project.updatedAt = nowIso();
+      auditSiteContent(project, {
+        actor: auth.user.email, action: "seo.config",
+        fields: ["seo.keywords"], source: "console",
+      });
+      await persist();
+      return sendJson(res, 200, await seoOverview(project));
+    }
+    if (method === "POST" && segments[2] === "audit" && segments.length === 3) {
+      requireCsrf(req, auth);
+      await readBody(req).catch(() => ({}));
+      const run = runSeoAudit(project);
+      seo.lastAudit = {
+        at: nowIso(),
+        by: auth.user.email,
+        score: run.audit.score,
+        summary: run.audit.summary,
+        source: run.source,
+        pageCount: run.audit.pages.length,
+        keyword: run.audit.keyword,
+        checks: run.audit.checks.map((check) => ({
+          id: check.id, label: check.label, status: check.status,
+        })),
+      };
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, await seoOverview(project, run));
+    }
+    if (method === "POST" && segments[2] === "content-check" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const body = await readBody(req, 512 * 1024);
+      const title = str(body.title, 500);
+      const contentBody = typeof body.body === "string" ? body.body.slice(0, 100_000) : "";
+      if (!title && !contentBody.trim()) {
+        throw new HttpError(400, "请填写要检查的标题或正文");
+      }
+      const result = contentSeoCheck({
+        title,
+        body: contentBody,
+        keyword: body.keyword === undefined ? seo.keywords[0] : body.keyword,
+      });
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+    if (method === "POST" && segments[2] === "fixes" && segments[3] === "preview"
+        && segments.length === 4) {
+      requireCsrf(req, auth);
+      await readBody(req).catch(() => ({}));
+      const run = runSeoAudit(project);
+      const suggested = suggestFixes(
+        run.audit, seoSuggestProjectView(project, seo, run.siteUrl));
+      const fixes = suggested.filter((op) => !seoFixAlreadyApplied(project, seo, op));
+      seo.pendingFixes = {
+        id: id("seofix"),
+        at: nowIso(),
+        by: auth.user.email,
+        source: run.source,
+        auditScore: run.audit.score,
+        fixes,
+      };
+      project.updatedAt = nowIso();
+      await persist();
+      const overview = await seoOverview(project, run);
+      return sendJson(res, 200, {
+        ...overview,
+        fixes,
+        alreadyApplied: suggested.length - fixes.length,
+        note: fixes.length
+          ? "以下修复仅为预览，尚未写入草稿；确认后应用到草稿，重新生成并发布后生效。"
+          : "没有可自动修复的项目（或已确认的修复已在草稿中）。",
+      });
+    }
+    if (method === "POST" && segments[2] === "fixes" && segments[3] === "apply"
+        && segments.length === 4) {
+      requireCsrf(req, auth);
+      const body = await readBody(req).catch(() => ({}));
+      const requested = Array.isArray(body.fixes) ? body.fixes : null;
+      // Explicit empty selection cancels the stored preview.
+      if (requested && requested.length === 0 && seo.pendingFixes) {
+        seo.pendingFixes = null;
+        project.updatedAt = nowIso();
+        await persist();
+        const overview = await seoOverview(project);
+        return sendJson(res, 200, {
+          ...overview, cancelled: true, applied: [], skipped: [],
+          note: "已取消修复预览，草稿未做任何修改。",
+        });
+      }
+      let candidates = null;
+      const unmatched = [];
+      const selectFrom = (pool) => {
+        if (!requested) return pool;
+        const byKey = new Map(pool.map((op) => [seoFixKey(op), op]));
+        const selected = [];
+        for (const item of requested) {
+          const clean = sanitizeSeoFix(item);
+          const hit = clean ? byKey.get(seoFixKey(clean)) : null;
+          if (hit && !selected.includes(hit)) selected.push(hit);
+          else unmatched.push({
+            field: str(item?.field, 60), page: item?.page ?? null,
+            reason: "不在已预览的修复清单中，未应用",
+          });
+        }
+        return selected;
+      };
+      if (seo.pendingFixes) {
+        candidates = selectFrom(seo.pendingFixes.fixes);
+      } else if (requested?.length) {
+        // Explicitly confirmed selection without a stored preview:
+        // only ops the engine itself suggests right now may apply,
+        // never arbitrary client-supplied values.
+        const run = runSeoAudit(project);
+        const pool = suggestFixes(run.audit, seoSuggestProjectView(project, seo, run.siteUrl))
+          .filter((op) => !seoFixAlreadyApplied(project, seo, op));
+        candidates = selectFrom(pool);
+        if (!candidates.length) {
+          throw new HttpError(409, "所选修复不在当前可修复清单中，请先点击「一键修复」预览");
+        }
+      } else {
+        throw new HttpError(409, "请先点击「一键修复」预览修复清单，确认后再应用");
+      }
+      if (!candidates.length) {
+        seo.pendingFixes = null;
+        project.updatedAt = nowIso();
+        await persist();
+        const overview = await seoOverview(project);
+        return sendJson(res, 200, {
+          ...overview, cancelled: false, applied: [], skipped: unmatched,
+          note: "没有可应用的修复，草稿未做修改。",
+        });
+      }
+      const { applied, skipped } = applySeoFixes(project, seo, candidates, auth.user.email);
+      seo.lastFixes = {
+        at: nowIso(),
+        by: auth.user.email,
+        count: applied.length,
+        applied,
+        skipped: [...skipped, ...unmatched],
+      };
+      seo.pendingFixes = null;
+      project.updatedAt = nowIso();
+      auditSiteContent(project, {
+        actor: auth.user.email, action: "seo.fixes.apply",
+        fields: applied.map((op) => `seo.${op.field}${op.page ? `@${op.page}` : ""}`),
+        source: "console",
+      });
+      // Draft SEO is a publish input (materialsHash): any previous
+      // confirmation no longer covers the site until regenerate +
+      // re-confirm. Publish gates themselves are unchanged.
+      invalidateConfirmation(project, auth.user.email,
+        "SEO 修复已应用到草稿，旧确认失效，请重新生成并确认");
+      await persist();
+      const overview = await seoOverview(project);
+      return sendJson(res, 200, {
+        ...overview,
+        cancelled: false,
+        applied,
+        skipped: [...skipped, ...unmatched],
+        note: "修复已应用到草稿（已发布站点未被直接修改）。请重新生成、预览确认后再发布，发布后生效。",
+      });
+    }
+    throw new HttpError(404, "接口不存在");
   }
 
   throw new HttpError(404, "接口不存在");

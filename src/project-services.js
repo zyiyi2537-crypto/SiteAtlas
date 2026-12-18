@@ -198,8 +198,10 @@ export function parseMonth(input, now = new Date()) {
 const inMonth = (iso, month) => typeof iso === "string" && iso.startsWith(month);
 
 // geoMirror: null when no mirror is configured (honest not_connected),
-// otherwise a whitelist summary object read from the local mirror file
-// by the caller: { syncedAt, brandMentions?, citations?, queries? }.
+// otherwise a whitelist summary object supplied by the caller:
+// { syncedAt, brandMentions?, citations?, queries?, demo?, source? }.
+// demo=true is the labelled GEO fixture (未接通独角兽GEO) and is
+// reported as demo here, never as connected real data.
 export function monthlyReport({ project, leads = [], jobs = [], order = null, health = null, geoMirror = null, month, generatedAt } = {}) {
   const m = parseMonth(month);
   const monthLeads = leads.filter((l) => inMonth(l.createdAt, m));
@@ -239,18 +241,23 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
     },
     geo: geoMirror
       ? {
-        status: "connected",
-        source: "本地 GEO 镜像数据",
+        status: geoMirror.demo ? "demo" : "connected",
+        demo: geoMirror.demo === true,
+        source: geoMirror.demo
+          ? "演示数据（未接通独角兽GEO）"
+          : "本地 GEO 镜像数据",
         syncedAt: geoMirror.syncedAt || null,
         brandMentions: Number.isFinite(geoMirror.brandMentions) ? geoMirror.brandMentions : null,
         citations: Number.isFinite(geoMirror.citations) ? geoMirror.citations : null,
         queries: Number.isFinite(geoMirror.queries) ? geoMirror.queries : null,
-        note: "数值为镜像同步时点的统计；字段缺失显示为 null，不做估算填充。",
+        note: geoMirror.demo
+          ? "GEO 尚未接通独角兽GEO，以上为明确标注的演示数据，不代表真实监测结果。"
+          : "数值为镜像同步时点的统计；字段缺失显示为 null，不做估算填充。",
       }
       : {
         status: "not_connected",
         reason: "独角兽GEO API key / 本地镜像未配置",
-        note: "GEO 未开通，本报告不包含任何示例或估算的 GEO 数据。",
+        note: "GEO 未开通且无镜像数据，本报告不包含 GEO 数据。",
       },
     renewal: order ? publicRenewal(order) : null,
   };

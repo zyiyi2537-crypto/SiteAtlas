@@ -107,7 +107,7 @@ test("SKU selection: unpriced catalog, recorded on org order, no payment", async
   assert.equal((await customer.get("/api/skus")).json.selection.region, "cn-shanghai");
 });
 
-test("GEO entry: honest not-connected state, no fake data", async (t) => {
+test("GEO entry: demo-labeled state before key, never fake-real", async (t) => {
   const { base } = await boot(t);
   const customer = client(base);
   await customer.post("/api/auth/register", {
@@ -117,14 +117,15 @@ test("GEO entry: honest not-connected state, no fake data", async (t) => {
   const created = await customer.post("/api/projects", { name: "GEO测试有限公司", slug: "geo-co" });
   const geo = await customer.get(`/api/projects/${created.json.project.id}/geo`);
   assert.equal(geo.status, 200, geo.text);
-  assert.equal(geo.json.status, "not_connected");
+  assert.equal(geo.json.status, "demo");
+  assert.equal(geo.json.demo, true);
   assert.equal(geo.json.provider, "独角兽GEO");
   assert.equal(geo.json.reason, "独角兽GEO API key 未配置");
   assert.match(geo.json.awaiting, /独角兽GEO/);
-  assert.equal(geo.json.data, null);
+  assert.ok(geo.json.data); assert.equal(geo.json.data.demo, true);
   assert.ok(geo.json.willShow.length >= 3);
   assert.ok(geo.json.nextSteps.length >= 3);
-  assert.equal(geo.json.brandMentions, undefined);
+  assert.ok(Number.isFinite(geo.json.brandMentions));
 });
 
 test("L-1 materials checklist: derived statuses, manual items honest", async (t) => {
@@ -177,7 +178,7 @@ test("rename sweep + console UI markers", () => {
   assert.match(studio, /<title>SiteAtlas Studio<\/title>/);
   const app = fs.readFileSync(path.join(repoRoot, "console/public/app.js"), "utf8");
   for (const marker of ["服务器规格", "价格待定/开通后确认", "客户资料清单",
-    "GEO 监测尚未开通", "线下确认", "/api/skus", "/api/org/sku-selection"]) {
+    "演示数据", "线下确认", "/api/skus", "/api/org/sku-selection"]) {
     assert.ok(app.includes(marker), `missing UI marker: ${marker}`);
   }
   // Mobile materials collapsible count is a pinned contract (console-p1).

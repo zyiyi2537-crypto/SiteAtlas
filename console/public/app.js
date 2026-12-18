@@ -11,6 +11,7 @@ const state = {
   leads: [],
   health: null,
   geo: null,
+  seo: null,
   previewPage: "home",
   previewDevice: "desktop",
   authMode: "login",
@@ -149,6 +150,7 @@ function shellHtml(active, crumb, inner) {
     ["publish", "发布与托管"],
     ["leads", `询盘${state.unread ? ` (${state.unread})` : ""}`],
     ["geo", "GEO"],
+    ["seo", "SEO"],
     ["sku", "服务器规格"]
   ];
   const projectName = state.project?.name || "选择项目";
@@ -687,6 +689,7 @@ async function openProject(id, tab = "materials") {
   state.jobTimer = null;
   state.health = null;
   state.geo = null;
+  state.seo = null;
   state.leads = [];
   renderProject();
 }
@@ -849,6 +852,7 @@ function renderProject() {
       <button class="tab ${state.tab === "publish" ? "active" : ""}" data-tab="publish">发布与托管</button>
       <button class="tab ${state.tab === "leads" ? "active" : ""}" data-tab="leads">询盘${state.unread ? ` (${state.unread})` : ""}</button>
       <button class="tab ${state.tab === "geo" ? "active" : ""}" data-tab="geo">GEO 报告</button>
+      <button class="tab ${state.tab === "seo" ? "active" : ""}" data-tab="seo">SEO 优化</button>
       <button class="tab ${state.tab === "sku" ? "active" : ""}" data-tab="sku">服务器规格</button>
     </nav>
     <div id="tab-body"></div>`;
@@ -873,6 +877,7 @@ function renderProject() {
   else if (state.tab === "publish") renderPublish(body);
   else if (state.tab === "leads") renderLeads(body);
   else if (state.tab === "geo") renderGeo(body);
+  else if (state.tab === "seo") renderSeo(body);
   else if (state.tab === "sku") renderSku(body);
 }
 
@@ -1758,6 +1763,9 @@ function renderPublish(body) {
           <dt>本月询盘</dt><dd>${esc(report.inquiries.total)} 条（累计 ${esc(report.inquiries.cumulativeTotal)} 条）</dd>
           <dt>本月生成</dt><dd>${esc(report.generation.jobsInMonth)} 次，成功 ${esc(report.generation.succeeded)}，失败 ${esc(report.generation.failed)}</dd>
           <dt>GEO</dt><dd>${geo}</dd>
+          <dt>SEO</dt><dd>${report.seo?.status === 'ok'
+            ? `健康分 ${esc(report.seo.score ?? '—')}/100（${esc(report.seo.checks?.pass ?? 0)} 项通过、${esc(report.seo.checks?.warn ?? 0)} 项待优化、${esc(report.seo.checks?.fail ?? 0)} 项需修复）；关键词排名未接入 Search Console，不含估算数据。`
+            : '暂无 SEO 数据（尚未生成页面或未运行审计），不含估算数据。'}</dd>
           <dt>续费状态</dt><dd>${esc(report.renewal?.statusLabel || '—')}${report.renewal?.expiresAt ? `，到期 ${esc(dateText(report.renewal.expiresAt))}` : ''}</dd>
         </dl>`;
     } catch (error) {
@@ -1861,54 +1869,737 @@ function renderLeads(body) {
   void load();
 }
 
+const GEO_PLATFORMS = [
+  ["doubao", "豆包"], ["kimi", "Kimi"], ["deepseek", "DeepSeek"],
+  ["wenxin", "文心一言"], ["qianwen", "千问"], ["yuanbao", "元宝"]
+];
+
 function renderGeo(body) {
   const version = ++panelVersion;
   const projectId = state.project.id;
-  body.innerHTML = `<section class="card">
-      <div class="row row-between"><div>
-        <h2>GEO 监测与报告</h2>
-        <p class="muted small">监测品牌在 AI 搜索回答中的提及与引用（数据源：独角兽GEO）。</p>
-      </div><span class="chip" id="geo-chip">读取中</span></div>
-      <div id="geo-empty" aria-live="polite">正在读取状态…</div>
-    </section>`;
-  const content = body.querySelector('#geo-empty');
-  const chip = body.querySelector('#geo-chip');
+  const base = `/api/projects/${encodeURIComponent(projectId)}/geo`;
+  const active = () => version === panelVersion && body.isConnected && state.project?.id === projectId;
+  let preserved = { topic: "", month: "" };
+
+  const arr = v => (Array.isArray(v) ? v : []);
+  const obj = v => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const num = v => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+  const fmt = v => { const n = num(v); return n === null ? "—" : n.toLocaleString("zh-CN"); };
+  const pct = v => {
+    const n = num(v); if (n === null) return "—";
+    return `${(Math.abs(n) <= 1 ? n * 100 : n).toFixed(1).replace(/\.0$/, "")}%`;
+  };
+  const pctVal = v => { const n = num(v); return n === null ? 0 : Math.min(100, Math.max(0, Math.abs(n) <= 1 ? n * 100 : n)); };
+  const lines = v => arr(v).map(x => String(x ?? "").trim()).filter(Boolean);
+  const splitLines = (v, commas) => String(v ?? "").split(commas ? /[\n,，、;；]+/ : /\n+/).map(s => s.trim()).filter(Boolean);
+  const platformName = p => {
+    const raw = String(p?.name || p?.platform || p?.id || "未知平台");
+    const articleNames={zhihu:"知乎",xiaohongshu:"小红书",wechat:"微信公众号",baijiahao:"百家号",toutiao:"头条号"};
+    return p?.platformName || articleNames[raw.toLowerCase()] || GEO_PLATFORMS.find(([id, name]) => id === raw.toLowerCase() || name === raw)?.[1] || raw;
+  };
+
+  // Defensive normalization: backend fields may nest under data/mirror/geo.
+  function normalize(raw) {
+    const geo = obj(raw?.geo || raw);
+    const data = obj(geo.data || geo.mirror || geo);
+    const config = obj(geo.config || data.config);
+    const ledger = obj(geo.ledger || data.ledger || geo.points || data.points);
+    const sentiment = obj(data.sentiment || geo.sentiment);
+    const trend = arr(data.trend || data.trendData || geo.trend);
+    const platforms = arr(data.platforms || geo.platformRows || (Array.isArray(geo.platforms) && geo.platforms[0]?.mentions !== undefined ? geo.platforms : []));
+    const sum = (list, key) => list.reduce((s, x) => s + (num(x?.[key]) || 0), 0);
+    const avg = (list, key) => {
+      const vals = list.map(x => num(x?.[key])).filter(v => v !== null);
+      return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+    };
+    return {
+      demo: geo.demo === true || geo.status === "demo" || data.demo === true,
+      status: geo.status || (geo.demo ? "demo" : ""),
+      provider: geo.provider || data.provider || "独角兽GEO",
+      source: geo.source || data.source || "",
+      syncedAt: geo.syncedAt || data.syncedAt || geo.lastSyncAt || null,
+      brandMentions: num(geo.brandMentions ?? data.brandMentions ?? geo.mentions ?? data.mentions) ?? (platforms.length ? sum(platforms, "mentions") : null),
+      citations: num(geo.citations ?? data.citations ?? data.citationCount) ?? (platforms.length ? sum(platforms, "citations") : null),
+      queries: num(geo.queries ?? data.queries ?? data.queryCount),
+      visibility: num(geo.visibility ?? data.visibility ?? data.visibilityScore) ?? avg(trend, "visibility") ?? avg(platforms, "visibility"),
+      config: {
+        brandName: config.brandName || config.brand || "",
+        keywords: lines(config.keywords),
+        questions: lines(config.questions),
+        competitors: lines(config.competitors),
+        platforms: lines(config.platforms)
+      },
+      trend, platforms,
+      competitors: arr(data.competitors || geo.competitorRows),
+      citationSources: arr(data.citationSources || data.sources || geo.citationSources),
+      sentiment,
+      questions: arr(data.questions || geo.questionRows),
+      ledger: {
+        quota: num(ledger.quota ?? ledger.total),
+        used: num(ledger.used),
+        balance: num(ledger.balance ?? ledger.remaining),
+        entries: arr(ledger.entries || ledger.records)
+      },
+      articles: arr(geo.articles || data.articles),
+      reports: arr(geo.reports || data.reports)
+    };
+  }
+
+  function trendSvg(trend) {
+    const pts = trend.filter(p => num(p?.mentions) !== null || num(p?.citations) !== null);
+    if (pts.length < 2) return `<div class="geo-empty-inline">趋势数据不足，同步后将在这里显示提及与引用走势。</div>`;
+    const W = 720, H = 240, L = 44, R = 16, T = 16, B = 34;
+    const max = Math.max(1, ...pts.flatMap(p => [num(p.mentions) || 0, num(p.citations) || 0])) * 1.15;
+    const x = i => L + (W - L - R) * (i / (pts.length - 1));
+    const y = v => T + (H - T - B) * (1 - (num(v) || 0) / max);
+    const line = key => pts.map((p, i) => `${x(i).toFixed(1)},${y(p[key]).toFixed(1)}`).join(" ");
+    const area = `${L},${H - B} ${line("mentions")} ${x(pts.length - 1).toFixed(1)},${H - B}`;
+    const grid = [0, .25, .5, .75, 1].map(f => {
+      const gy = T + (H - T - B) * (1 - f);
+      return `<line x1="${L}" y1="${gy}" x2="${W - R}" y2="${gy}" class="geo-grid"/><text x="${L - 8}" y="${gy + 4}" text-anchor="end" class="geo-axis">${Math.round(max * f)}</text>`;
+    }).join("");
+    const dots = (key, cls) => pts.map((p, i) =>
+      `<circle cx="${x(i).toFixed(1)}" cy="${y(p[key]).toFixed(1)}" r="3" class="${cls}"><title>${esc(p.date || "")} ${key === "mentions" ? "提及" : "引用"} ${esc(fmt(p[key]))}</title></circle>`).join("");
+    const labelIdx = [...new Set([0, Math.floor((pts.length - 1) / 2), pts.length - 1])];
+    const labels = labelIdx.map(i =>
+      `<text x="${x(i).toFixed(1)}" y="${H - 10}" text-anchor="${i === 0 ? "start" : i === pts.length - 1 ? "end" : "middle"}" class="geo-axis">${esc(String(pts[i].date || "").slice(5) || pts[i].date || "")}</text>`).join("");
+    return `<svg class="geo-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="品牌提及与引用趋势折线图">
+      ${grid}<polygon points="${area}" class="geo-area"/>
+      <polyline points="${line("mentions")}" class="geo-line geo-line-mentions"/>
+      <polyline points="${line("citations")}" class="geo-line geo-line-citations"/>
+      ${dots("mentions", "geo-dot-mentions")}${dots("citations", "geo-dot-citations")}${labels}</svg>
+      <div class="geo-legend"><span><i class="geo-swatch geo-swatch-mentions"></i>品牌提及</span><span><i class="geo-swatch geo-swatch-citations"></i>引用次数</span></div>`;
+  }
+
+  function sentimentHtml(s) {
+    const pos = num(s.positive) || 0, neu = num(s.neutral) || 0, neg = num(s.negative) || 0;
+    const total = pos + neu + neg;
+    if (!total && num(s.score) === null) return `<div class="geo-empty-inline">暂无情感数据，同步后显示正 / 中 / 负分布。</div>`;
+    const frac = v => total ? v / total : 0;
+    const C = 2 * Math.PI * 52;
+    let offset = 0;
+    const seg = (v, cls) => {
+      const len = frac(v) * C;
+      const el = `<circle cx="70" cy="70" r="52" class="geo-donut-seg ${cls}" stroke-dasharray="${Math.max(0, len - 2).toFixed(1)} ${(C - len + 2).toFixed(1)}" stroke-dashoffset="${(-offset).toFixed(1)}"/>`;
+      offset += len; return el;
+    };
+    const bar = (label, v, cls) => `<div class="geo-bar-row"><span>${label}</span>
+      <div class="geo-bar"><i class="${cls}" style="width:${(frac(v) * 100).toFixed(1)}%"></i></div>
+      <strong>${total ? pct(frac(v)) : "—"}</strong></div>`;
+    const keywords = lines(s.keywords);
+    return `<div class="geo-sentiment">
+      <svg class="geo-donut" viewBox="0 0 140 140" role="img" aria-label="情感分布环形图">
+        <circle cx="70" cy="70" r="52" class="geo-donut-bg"/>
+        ${seg(pos, "geo-seg-pos")}${seg(neu, "geo-seg-neu")}${seg(neg, "geo-seg-neg")}
+        <text x="70" y="68" text-anchor="middle" class="geo-donut-score">${esc(num(s.score) === null ? "—" : String(Math.round(num(s.score))))}</text>
+        <text x="70" y="88" text-anchor="middle" class="geo-axis">情感分</text></svg>
+      <div class="geo-sentiment-side">
+        ${bar("正面", pos, "geo-fill-pos")}${bar("中性", neu, "geo-fill-neu")}${bar("负面", neg, "geo-fill-neg")}
+        ${keywords.length ? `<div class="geo-keywords">${keywords.map(k => `<span class="chip">${esc(k)}</span>`).join("")}</div>` : ""}
+      </div></div>`;
+  }
+
+  const emptyRow = (cols, text) => `<tr><td colspan="${cols}" class="muted">${esc(text)}</td></tr>`;
+
+  function draw(g) {
+    const cfg = g.config;
+    const selected = new Set(cfg.platforms.map(p => p.toLowerCase()));
+    const isChecked = ([id, name]) => !cfg.platforms.length || selected.has(id) || selected.has(name.toLowerCase());
+    const maxShare = Math.max(1, ...g.competitors.map(c => pctVal(c.share)));
+    const maxCite = Math.max(1, ...g.citationSources.map(c => num(c.count) || 0));
+    const quotaPct = g.ledger.quota ? Math.min(100, ((g.ledger.used || 0) / g.ledger.quota) * 100) : 0;
+    const now = new Date();
+    const defaultMonth = preserved.month || `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+    const typeLabel = t => ({ sync: "数据同步", article: "文章草稿", report: "月度报告", grant: "额度发放", recharge: "充值", deduct: "扣减", refund: "退回" }[t] || t || "积分变动");
+    const statusLabel = s => ({ draft: "草稿", ready: "待发布", published: "已发布", pending: "生成中" }[s] || s || "草稿");
+
+    body.innerHTML = `<div class="geo-wrap">
+      <section class="card geo-head">
+        <div class="row row-between geo-head-row"><div>
+          <h2>GEO 监测与报告</h2>
+          <p class="muted small">监测品牌在 AI 搜索回答中的提及与引用 · 数据源：${esc(g.provider)}${g.source ? `（${esc(g.source)}）` : ""}${g.syncedAt ? ` · 最近同步 ${esc(dateText(g.syncedAt))}` : ""}</p>
+        </div><div class="geo-head-actions">
+          <span class="chip ${g.demo ? "chip-warn" : "chip-ok"}">${g.demo ? "演示模式" : "已接通"}</span>
+          <button class="btn btn-ghost btn-small" type="button" id="geo-sync">立即同步</button>
+        </div></div>
+        ${g.demo ? `<div class="geo-demo-banner" role="note"><strong>演示数据</strong><span>演示数据 · 未接通独角兽GEO，配置 API key 后自动切换真实数据。下方数字仅用于预览界面效果，请勿用于经营决策。</span></div>` : ""}
+      </section>
+
+      <section class="geo-kpis" aria-label="GEO 核心指标">
+        ${[["品牌提及", fmt(g.brandMentions), g.queries !== null ? `监测问题 ${fmt(g.queries)} 个` : "AI 回答中出现次数"],
+           ["引用次数", fmt(g.citations), "官网 / 内容被引为来源"],
+           ["可见度", pct(g.visibility), "提及覆盖与排名综合"],
+           ["情感分", num(g.sentiment.score) === null ? "—" : String(Math.round(num(g.sentiment.score))), "越高代表口碑越正面"]
+          ].map(([label, value, hint]) => `<article class="card geo-kpi"><span class="muted small">${label}</span><strong>${esc(value)}</strong><span class="muted small">${esc(hint)}</span></article>`).join("")}
+      </section>
+
+      <section class="card"><div class="row row-between"><h3>提及与引用趋势</h3><span class="muted small">按日</span></div>${trendSvg(g.trend)}</section>
+
+      <div class="geo-cols">
+        <section class="card"><h3>各平台表现</h3><div class="table-wrap geo-table-wrap"><table class="table geo-table">
+          <thead><tr><th>平台</th><th>提及</th><th>引用</th><th>平均排名</th><th>可见度</th></tr></thead>
+          <tbody>${g.platforms.length ? g.platforms.map(p => `<tr><td><strong>${esc(platformName(p))}</strong></td>
+            <td>${esc(fmt(p.mentions))}</td><td>${esc(fmt(p.citations))}</td>
+            <td>${num(p.avgRank) === null ? "—" : esc(num(p.avgRank).toFixed(1))}</td><td>${esc(pct(p.visibility))}</td></tr>`).join("")
+            : emptyRow(5, "暂无平台数据，同步后显示。")}</tbody></table></div></section>
+
+        <section class="card"><h3>竞品提及份额</h3>
+          ${g.competitors.length ? g.competitors.map(c => `<div class="geo-bar-row geo-comp-row">
+            <span title="${esc(c.name || "")}">${esc(c.name || "未命名")}</span>
+            <div class="geo-bar"><i class="geo-fill-comp" style="width:${(pctVal(c.share) / maxShare * 100).toFixed(1)}%"></i></div>
+            <strong>${esc(pct(c.share))}</strong><span class="muted small">${esc(fmt(c.mentions))} 次</span></div>`).join("")
+            : `<div class="geo-empty-inline">暂无竞品数据，在下方配置竞品后同步可见。</div>`}
+        </section>
+      </div>
+
+      <div class="geo-cols">
+        <section class="card"><h3>引用来源</h3>
+          ${g.citationSources.length ? `<ul class="geo-sources">${g.citationSources.map(c => {
+            const url = safeSiteUrl(c.url || "");
+            return `<li><div class="geo-source-main">
+              ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(c.name || url)}</a>` : `<span>${esc(c.name || "未知来源")}</span>`}
+              ${c.isOwn ? `<span class="chip chip-ok">本站</span>` : ""}
+              <span class="muted small geo-source-count">引用 ${esc(fmt(c.count))} 次</span></div>
+              <div class="geo-bar"><i class="${c.isOwn ? "geo-fill-pos" : "geo-fill-comp"}" style="width:${((num(c.count) || 0) / maxCite * 100).toFixed(1)}%"></i></div></li>`;
+          }).join("")}</ul>` : `<div class="geo-empty-inline">暂无引用来源，同步后显示 AI 回答引用的站点。</div>`}
+        </section>
+        <section class="card"><h3>情感分析</h3>${sentimentHtml(g.sentiment)}</section>
+      </div>
+
+      <section class="card"><h3>监测问题表现</h3><div class="table-wrap geo-table-wrap"><table class="table geo-table">
+        <thead><tr><th>监测问题</th><th>提及次数</th><th>是否被引用</th></tr></thead>
+        <tbody>${g.questions.length ? g.questions.map(q => `<tr><td>${esc(q.question || q.text || "—")}</td>
+          <td>${esc(fmt(q.mentions))}</td>
+          <td>${q.cited === true || num(q.cited) > 0 ? `<span class="chip chip-ok">已引用${num(q.cited) > 0 ? ` ${esc(fmt(q.cited))} 次` : ""}</span>` : `<span class="muted">未引用</span>`}</td></tr>`).join("")
+          : emptyRow(3, "暂无监测问题，在下方配置后同步可见。")}</tbody></table></div></section>
+
+      <section class="card"><h3>监测配置</h3>
+        <p class="muted small">每行填写一项。保存后下一次同步按新配置监测。</p>
+        <form id="geo-config-form" class="geo-form">
+          <label class="field"><span>品牌名</span><input id="geo-brand" type="text" value="${esc(cfg.brandName)}" placeholder="例如：蓝枫家居" autocomplete="off"></label>
+          <label class="field"><span>关键词（每行一个）</span><textarea id="geo-keywords" rows="3" placeholder="品牌词&#10;产品词">${esc(cfg.keywords.join("\n"))}</textarea></label>
+          <label class="field geo-form-wide"><span>监测问题（每行一个）</span><textarea id="geo-questions" rows="4" placeholder="苏州哪家全屋定制比较好？">${esc(cfg.questions.join("\n"))}</textarea></label>
+          <label class="field"><span>竞品（每行一个）</span><textarea id="geo-competitors" rows="3" placeholder="竞品品牌名">${esc(cfg.competitors.join("\n"))}</textarea></label>
+          <fieldset class="field geo-form-wide geo-platforms"><legend>监测平台</legend>
+            <div class="geo-checks">${GEO_PLATFORMS.map(p => `<label class="geo-check">
+              <input type="checkbox" name="geo-platform" value="${esc(p[0])}"${isChecked(p) ? " checked" : ""}><span>${esc(p[1])}</span></label>`).join("")}</div>
+          </fieldset>
+          <div class="geo-form-actions"><button class="btn btn-primary" type="submit" id="geo-config-save">保存配置</button>
+          <span class="muted small" id="geo-config-msg" aria-live="polite"></span></div>
+        </form></section>
+
+      <section class="card"><h3>文章草稿</h3>
+        <p class="muted small">输入选题，一次生成豆包 / Kimi / DeepSeek / 文心一言 / 千问等平台适配的草稿。我们只出草稿不代发，请审核后自行发布到各平台。</p>
+        <div class="geo-inline-form">
+          <input id="geo-topic" type="text" value="${esc(preserved.topic)}" placeholder="选题，例如：全屋定制避坑指南" aria-label="文章选题">
+          <button class="btn btn-primary" type="button" id="geo-article-gen">生成草稿</button>
+        </div>
+        <div id="geo-articles">${g.articles.length ? g.articles.map((a, i) => `
+          <details class="geo-draft"${i === 0 ? " open" : ""}>
+            <summary><span class="chip">${esc(platformName(a))}</span><strong>${esc(a.title || "未命名草稿")}</strong>
+              <span class="muted small">${esc(statusLabel(a.status))}${a.createdAt ? ` · ${esc(dateText(a.createdAt))}` : ""}</span></summary>
+            <div class="geo-draft-body"><p>${esc(a.body || a.content || "（草稿内容为空）")}</p>
+              <button class="btn btn-ghost btn-small" type="button" data-geo-copy="${i}">复制全文</button></div>
+          </details>`).join("") : `<div class="geo-empty-inline">还没有草稿，输入选题后点击「生成草稿」。</div>`}
+        </div></section>
+
+      <div class="geo-cols">
+        <section class="card"><h3>月度报告</h3>
+          <div class="geo-inline-form">
+            <input id="geo-month" type="month" value="${esc(defaultMonth)}" aria-label="报告月份">
+            <button class="btn btn-primary" type="button" id="geo-report-gen">生成报告</button>
+          </div>
+          <div id="geo-reports">${g.reports.length ? g.reports.map((r, i) => `
+            <details class="geo-draft"${i === 0 ? " open" : ""}>
+              <summary><strong>${esc(r.month || "月度报告")}</strong>
+                ${r.demo ? `<span class="chip chip-warn">演示</span>` : ""}
+                <span class="muted small">${r.createdAt ? esc(dateText(r.createdAt)) : ""}</span></summary>
+              <div class="geo-draft-body"><p>${esc(r.summary || r.content || "（报告内容为空）")}</p></div>
+            </details>`).join("") : `<div class="geo-empty-inline">还没有月度报告，选择月份后点击「生成报告」。</div>`}
+          </div></section>
+
+        <section class="card"><h3>积分账本</h3>
+          <div class="geo-ledger-head">
+            <div><span class="muted small">剩余额度</span><strong>${esc(fmt(g.ledger.balance ?? (g.ledger.quota !== null ? g.ledger.quota - (g.ledger.used || 0) : null)))}</strong></div>
+            <div><span class="muted small">已用 / 总额度</span><strong>${esc(fmt(g.ledger.used))} / ${esc(fmt(g.ledger.quota))}</strong></div>
+          </div>
+          <div class="progress geo-quota" role="progressbar" aria-label="积分使用进度" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(quotaPct)}">
+            <div style="width:${quotaPct.toFixed(1)}%"></div></div>
+          <p class="muted small">同步、生成草稿与报告会消耗积分${g.demo ? "（演示模式下为演示账目）" : ""}。</p>
+          <div class="table-wrap geo-table-wrap"><table class="table geo-table">
+            <thead><tr><th>时间</th><th>类型</th><th>积分</th><th>说明</th></tr></thead>
+            <tbody>${g.ledger.entries.length ? g.ledger.entries.map(e => `<tr>
+              <td class="muted small">${esc(dateText(e.at || e.createdAt))}</td>
+              <td>${esc(typeLabel(e.type))}${e.demo ? ` <span class="chip chip-warn">演示</span>` : ""}</td>
+              <td class="${num(e.points) < 0 ? "geo-points-neg" : "geo-points-pos"}">${num(e.points) === null ? "—" : `${num(e.points) > 0 ? "+" : ""}${esc(fmt(e.points))}`}</td>
+              <td class="muted">${esc(e.note || "—")}</td></tr>`).join("")
+              : emptyRow(4, "暂无积分流水。")}</tbody></table></div>
+        </section>
+      </div>
+      <p class="geo-error" id="geo-error" role="alert"></p>
+    </div>`;
+    bind(g);
+  }
+
+  function setBusy(button, busy, label) {
+    if (!button) return;
+    if (busy) { button.dataset.label = button.textContent; button.textContent = label || "处理中…"; }
+    else if (button.dataset.label) button.textContent = button.dataset.label;
+    button.disabled = busy;
+  }
+  function showError(error) {
+    const node = body.querySelector("#geo-error");
+    if (node) node.textContent = errorText(error);
+    toast(errorText(error), true);
+  }
+  function captureInputs() {
+    preserved = {
+      topic: body.querySelector("#geo-topic")?.value || preserved.topic,
+      month: body.querySelector("#geo-month")?.value || preserved.month
+    };
+  }
+
+  async function reload() {
+    const raw = await api(base);
+    if (!active()) return;
+    state.geo = raw;
+    draw(normalize(raw));
+  }
+
+  function bind(g) {
+    body.querySelector("#geo-sync")?.addEventListener("click", async event => {
+      const button = event.currentTarget; captureInputs(); setBusy(button, true, "同步中…");
+      try {
+        const result = await post(`${base}/sync`, {});
+        if (!active()) return;
+        toast(result?.demo || g.demo ? "已同步演示数据" : "同步完成");
+        if (result && (result.data || result.config || result.status)) { state.geo = result; draw(normalize(result)); }
+        else await reload();
+      } catch (error) { if (active()) { showError(error); setBusy(button, false); } }
+    });
+
+    body.querySelector("#geo-config-form")?.addEventListener("submit", async event => {
+      event.preventDefault(); captureInputs();
+      const button = body.querySelector("#geo-config-save");
+      const payload = {
+        brandName: body.querySelector("#geo-brand").value.trim(),
+        keywords: splitLines(body.querySelector("#geo-keywords").value, true),
+        questions: splitLines(body.querySelector("#geo-questions").value, false),
+        competitors: splitLines(body.querySelector("#geo-competitors").value, true),
+        platforms: [...body.querySelectorAll('input[name="geo-platform"]:checked')].map(i => i.value)
+      };
+      setBusy(button, true, "保存中…");
+      try {
+        const result = await api(`${base}/config`, { method: "PUT", body: JSON.stringify(payload) });
+        if (!active()) return;
+        toast("GEO 配置已保存");
+        if (result && (result.data || result.config || result.status)) { state.geo = result; draw(normalize(result)); }
+        else await reload();
+      } catch (error) { if (active()) { showError(error); setBusy(button, false); } }
+    });
+
+    body.querySelector("#geo-article-gen")?.addEventListener("click", async event => {
+      const button = event.currentTarget; captureInputs();
+      const topic = preserved.topic.trim();
+      if (!topic) { showError(new Error("请先输入文章选题")); body.querySelector("#geo-topic")?.focus(); return; }
+      setBusy(button, true, "生成中…");
+      try {
+        const result = await post(`${base}/articles`, { topic });
+        if (!active()) return;
+        const fresh = arr(result?.articles || result?.drafts || (result?.article ? [result.article] : []));
+        toast(fresh.length ? `已生成 ${fresh.length} 篇平台草稿（只出草稿，不代发）` : "草稿已生成");
+        if (result && (result.data || result.config || result.status)) { state.geo = result; draw(normalize(result)); }
+        else if (fresh.length) draw({ ...g, articles: [...fresh, ...g.articles] });
+        else await reload();
+      } catch (error) { if (active()) { showError(error); setBusy(button, false); } }
+    });
+
+    body.querySelector("#geo-report-gen")?.addEventListener("click", async event => {
+      const button = event.currentTarget; captureInputs();
+      const month = preserved.month;
+      if (!/^\d{4}-\d{2}$/.test(month || "")) { showError(new Error("请选择报告月份")); return; }
+      setBusy(button, true, "生成中…");
+      try {
+        const result = await post(`${base}/report`, { month });
+        if (!active()) return;
+        const fresh = arr(result?.reports || (result?.report ? [result.report] : []));
+        toast("月度报告已生成");
+        if (result && (result.data || result.config || result.status)) { state.geo = result; draw(normalize(result)); }
+        else if (fresh.length) draw({ ...g, reports: [...fresh, ...g.reports] });
+        else await reload();
+      } catch (error) { if (active()) { showError(error); setBusy(button, false); } }
+    });
+
+    body.querySelectorAll("[data-geo-copy]").forEach(button => {
+      button.addEventListener("click", async () => {
+        const article = g.articles[Number(button.dataset.geoCopy)];
+        const text = [article?.title, article?.body || article?.content].filter(Boolean).join("\n\n");
+        try {
+          if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(text);
+          else {
+            const ta = document.createElement("textarea");
+            ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+            document.body.appendChild(ta); ta.select();
+            document.execCommand("copy"); ta.remove();
+          }
+          toast("草稿已复制，请到对应平台粘贴发布");
+        } catch { toast("复制失败，请手动选中文本复制", true); }
+      });
+    });
+  }
+
+  body.innerHTML = `<section class="card" aria-busy="true">
+    <div class="row row-between"><div><h2>GEO 监测与报告</h2>
+    <p class="muted small">监测品牌在 AI 搜索回答中的提及与引用（数据源：独角兽GEO）。</p></div>
+    <span class="chip">读取中</span></div>
+    <div class="geo-loading"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+    <p class="muted small">正在读取 GEO 数据…</p></section>`;
+
+  void (async () => {
+    try { await reload(); }
+    catch (error) {
+      if (!active()) return;
+      body.innerHTML = `<section class="card"><h2>GEO 监测与报告</h2>
+        <div class="empty geo-empty"><h3>GEO 数据加载失败</h3>
+        <p role="alert">${esc(errorText(error))}</p>
+        <p class="muted">请检查网络后重试；若持续失败，可能是服务尚未配置。</p>
+        <button class="btn btn-primary" type="button" id="geo-retry">重新加载</button></div></section>`;
+      body.querySelector("#geo-retry")?.addEventListener("click", () => { if (active()) renderGeo(body); });
+    }
+  })();
+}
+
+// SEO tab: audit of the published / generated pages, keyword config,
+// one-click fixes (preview diff -> confirm applies to the draft only),
+// and a content checker. Search Console is not connected, so no
+// ranking / click numbers are ever shown or estimated.
+function renderSeo(body) {
+  const version = ++panelVersion;
+  const projectId = state.project.id;
+  const base = `/api/projects/${encodeURIComponent(projectId)}/seo`;
+  const active = () => version === panelVersion && body.isConnected && state.project?.id === projectId;
+  let preserved = { keywords: null, title: "", keyword: "", content: "" };
+  let contentResult = null;
+  let fixNote = "";
+
+  const arr = v => (Array.isArray(v) ? v : []);
+  const obj = v => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+  const num = v => { const n = Number(v); return Number.isFinite(n) ? n : null; };
+  const STATUS = {
+    pass: ["通过", "chip-ok"], warn: ["待优化", "chip-warn"], fail: ["需修复", "chip-bad"]
+  };
+  const statusChip = status => {
+    const [label, cls] = STATUS[status] || [status || "未知", ""];
+    return `<span class="chip ${cls}">${esc(label)}</span>`;
+  };
+  const FIELD_LABEL = {
+    title: "页面标题", metaDescription: "Meta 描述", h1: "H1 标题",
+    canonical: "Canonical 规范链接", ogTitle: "og:title", ogDescription: "og:description",
+    ogUrl: "og:url", ogType: "og:type", structuredData: "结构化数据 (JSON-LD)",
+    imageAlt: "图片 Alt 文本", lang: "页面语言", viewport: "移动端 Viewport",
+    sitemap: "Sitemap 清单", robots: "Robots.txt"
+  };
+  const formatValue = value => {
+    if (value === null || value === undefined || value === "") return "（无）";
+    if (Array.isArray(value)) return value.join("\n");
+    if (typeof value === "object") return JSON.stringify(value, null, 2);
+    return String(value);
+  };
+
+  function normalize(raw) {
+    const data = obj(raw?.seo || raw);
+    const audit = obj(data.audit);
+    const provider = obj(data.keywordProvider);
+    return {
+      source: data.source || "none",
+      sourceLabel: data.sourceLabel || "尚未生成页面",
+      siteUrl: data.siteUrl || audit.siteUrl || "",
+      score: num(data.score ?? audit.score),
+      summary: obj(data.summary || audit.summary),
+      checks: arr(data.checks || audit.checks),
+      pages: arr(data.pages || audit.pages),
+      keywords: arr(data.keywords || data.config?.keywords),
+      provider: {
+        status: provider.status || "not_connected",
+        configured: provider.configured === true,
+        note: provider.note || "未接入 Google Search Console，本页不包含排名/点击数据，不做估算。",
+        rankings: arr(provider.rankings)
+      },
+      pendingFixes: data.pendingFixes || null,
+      lastAudit: data.lastAudit || null,
+      lastFixes: data.lastFixes || null,
+      draftNote: data.draft?.note || ""
+    };
+  }
+
+  function scoreRing(score) {
+    const value = score === null ? 0 : Math.max(0, Math.min(100, score));
+    const r = 52;
+    const c = 2 * Math.PI * r;
+    const cls = score === null ? "seo-ring-none"
+      : value >= 80 ? "seo-ring-good" : value >= 50 ? "seo-ring-warn" : "seo-ring-bad";
+    return `<svg class="seo-ring" viewBox="0 0 140 140" role="img"
+      aria-label="SEO 健康分 ${score === null ? "暂无" : `${Math.round(value)} 分`}">
+      <circle cx="70" cy="70" r="${r}" class="seo-ring-bg"/>
+      <circle cx="70" cy="70" r="${r}" class="seo-ring-value ${cls}"
+        stroke-dasharray="${(c * value / 100).toFixed(1)} ${c.toFixed(1)}"/>
+      <text x="70" y="72" text-anchor="middle" class="seo-ring-score">${score === null ? "—" : Math.round(value)}</text>
+      <text x="70" y="94" text-anchor="middle" class="seo-ring-label">健康分 / 100</text>
+    </svg>`;
+  }
+
+  function capture() {
+    preserved = {
+      keywords: body.querySelector("#seo-keywords")?.value ?? preserved.keywords,
+      title: body.querySelector("#seo-content-title")?.value ?? preserved.title,
+      keyword: body.querySelector("#seo-content-keyword")?.value ?? preserved.keyword,
+      content: body.querySelector("#seo-content-body")?.value ?? preserved.content
+    };
+  }
+
+  function draw(raw) {
+    if (!active()) return;
+    capture();
+    const d = normalize(raw);
+    const summary = d.summary;
+    const rank = { fail: 0, warn: 1, pass: 2 };
+    const checks = [...d.checks].sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3));
+    const pending = d.pendingFixes && Array.isArray(d.pendingFixes.fixes) ? d.pendingFixes : null;
+    const keywordsText = preserved.keywords !== null && preserved.keywords !== undefined
+      ? preserved.keywords : d.keywords.join("\n");
+    const contentKeyword = preserved.keyword || d.keywords[0] || "";
+
+    body.innerHTML = `<div class="seo-wrap">
+      <section class="card seo-head">
+        <div class="row row-between seo-head-row"><div>
+          <h2>SEO 优化</h2>
+          <p class="muted small">审计${esc(d.sourceLabel)}的标题、描述、结构化数据、站内链接等搜索可见性问题，一键修复先预览、确认后写入草稿。</p>
+        </div><div class="seo-head-actions">
+          <span class="chip">${esc(d.sourceLabel)}</span>
+          <button class="btn btn-ghost btn-small" type="button" id="seo-audit">重新审计</button>
+          <button class="btn btn-primary btn-small" type="button" id="seo-fix-preview">一键修复</button>
+        </div></div>
+        ${d.provider.status !== "connected" ? `<div class="seo-banner" role="note">
+          <strong>未接入 Search Console</strong>
+          <span>${esc(d.provider.note)}下方只展示本站页面自身的审计结果，不显示关键词排名、点击或曝光。</span>
+        </div>` : ""}
+        ${d.lastAudit ? `<p class="muted small seo-last-audit">上次审计：${esc(dateText(d.lastAudit.at))} · 健康分 ${esc(d.lastAudit.score ?? "—")} · 审计 ${esc(d.lastAudit.pageCount ?? 0)} 页</p>` : ""}
+      </section>
+
+      <section class="seo-kpis" aria-label="SEO 核心指标">
+        <article class="card seo-score-card">${scoreRing(d.score)}
+          <div><strong>${d.pages.length ? `已审计 ${d.pages.length} 页` : "尚未生成页面"}</strong>
+          <p class="muted small">${d.pages.length
+            ? "分数由下方检查项通过情况计算，先处理「需修复」项。"
+            : "先在「生成与预览」生成网站，再回来审计；当前分数为无页面时的审计结果。"}</p></div>
+        </article>
+        ${[
+          ["通过", summary.pass ?? 0, "检查项达标"],
+          ["待优化", summary.warn ?? 0, "建议改进"],
+          ["需修复", summary.fail ?? 0, "优先处理"],
+          ["核心关键词", d.keywords[0] || "未配置", d.keywords.length ? `共 ${d.keywords.length} 个目标词` : "在下方填写后审计标题"]
+        ].map(([label, value, hint]) => `<article class="card seo-kpi">
+          <span class="muted small">${esc(label)}</span><strong>${esc(value)}</strong>
+          <span class="muted small">${esc(hint)}</span></article>`).join("")}
+      </section>
+
+      <section class="card"><h3>检查结果</h3>
+        ${checks.length ? `<ul class="seo-checks">${checks.map(check => `<li>
+          ${statusChip(check.status)}
+          <div><strong>${esc(check.label || check.id || "")}</strong>
+          <p>${esc(check.detail || "")}</p>
+          ${check.status !== "pass" && check.fix ? `<p class="muted small">修复建议：${esc(check.fix)}</p>` : ""}
+          </div></li>`).join("")}</ul>`
+        : `<div class="seo-empty-inline">暂无检查结果，点击「重新审计」后显示。</div>`}
+      </section>
+
+      <section class="card"><h3>逐页情况</h3>
+        ${d.pages.length ? `<div class="table-wrap seo-table-wrap"><table class="table seo-table">
+          <thead><tr><th>页面</th><th>分数</th><th>标题</th><th>Meta 描述</th><th>H1</th><th>缺 Alt 图片</th><th>正文字数</th></tr></thead>
+          <tbody>${d.pages.map(page => `<tr>
+            <td><code>${esc(page.path || "/")}</code></td>
+            <td><strong>${esc(page.score ?? "—")}</strong></td>
+            <td>${cellText(page.title)}</td>
+            <td class="seo-cell-clamp">${cellText(page.metaDescription)}</td>
+            <td>${esc(page.h1Count ?? "—")}</td>
+            <td>${esc(page.imagesMissingAlt ?? 0)} / ${esc(page.imagesTotal ?? 0)}</td>
+            <td>${esc(page.wordCount ?? "—")}</td>
+          </tr>`).join("")}</tbody></table></div>`
+        : `<div class="seo-empty-inline">还没有可审计的页面。生成网站后，这里会逐页显示标题、描述与内容情况。</div>`}
+      </section>
+
+      <div class="seo-cols">
+        <section class="card"><h3>目标关键词</h3>
+          <p class="muted small">每行一个，第一个为核心关键词，用于核对首页标题是否包含核心词。排名数据需接入 Google Search Console 后才有，本页不估算。</p>
+          <form id="seo-config-form" class="seo-form">
+            <label class="field"><span>关键词（每行一个）</span>
+              <textarea id="seo-keywords" rows="4" placeholder="例如：精密零部件加工&#10;自动化设备制造">${esc(keywordsText)}</textarea></label>
+            <div class="seo-form-actions">
+              <button class="btn btn-primary" type="submit" id="seo-config-save">保存关键词</button>
+              <span class="muted small" id="seo-config-msg" aria-live="polite"></span>
+            </div>
+          </form>
+          ${d.provider.rankings.length ? `<ul class="seo-rankings">${d.provider.rankings.map(item => `<li>
+            <span>${esc(item.keyword)}</span>
+            <span class="muted small">排名 ${item.position === null || item.position === undefined ? "未接入" : esc(item.position)}</span>
+          </li>`).join("")}</ul>` : ""}
+        </section>
+
+        <section class="card"><h3>一键修复</h3>
+          <p class="muted small">根据您的真实资料拟定修复（不编造公司信息）。先预览差异，确认后只写入草稿；重新生成、预览确认并发布后生效，已发布站点不会被直接修改。</p>
+          ${fixNote ? `<p class="seo-note" role="status">${esc(fixNote)}</p>` : ""}
+          ${pending && pending.fixes.length ? `
+            <p class="muted small">待确认修复 ${pending.fixes.length} 项（预览于 ${esc(dateText(pending.at))}，尚未写入草稿）：</p>
+            <ul class="seo-fixes">${pending.fixes.map(fix => `<li>
+              <div class="seo-fix-head"><strong>${esc(FIELD_LABEL[fix.field] || fix.field)}</strong>
+                ${fix.page ? `<code>${esc(fix.page)}</code>` : `<span class="chip">全站</span>`}</div>
+              <div class="seo-diff">
+                <div class="seo-diff-before"><span>现在</span><pre>${esc(formatValue(fix.before))}</pre></div>
+                <div class="seo-diff-after"><span>修复后（草稿）</span><pre>${esc(formatValue(fix.after))}</pre></div>
+              </div>
+              ${fix.reason ? `<p class="muted small">${esc(fix.reason)}</p>` : ""}
+            </li>`).join("")}</ul>
+            <div class="seo-form-actions">
+              <button class="btn btn-primary" type="button" id="seo-fix-apply">确认应用到草稿</button>
+              <button class="btn btn-ghost" type="button" id="seo-fix-cancel">取消预览</button>
+            </div>`
+          : pending ? `<div class="seo-empty-inline">没有可自动修复的项目，或已确认的修复已在草稿中。发布后重新审计可见效果。</div>
+            <div class="seo-form-actions"><button class="btn btn-ghost" type="button" id="seo-fix-cancel">关闭预览</button></div>`
+          : `<div class="seo-form-actions">
+              <button class="btn btn-primary" type="button" id="seo-fix-preview-2">生成修复预览</button>
+            </div>`}
+          ${d.lastFixes ? `<p class="muted small seo-last-fixes">上次应用：${esc(dateText(d.lastFixes.at))}，共 ${esc(d.lastFixes.count ?? 0)} 项已写入草稿${d.lastFixes.skipped?.length ? `，${d.lastFixes.skipped.length} 项未应用` : ""}。</p>` : ""}
+          ${d.draftNote ? `<p class="muted small">${esc(d.draftNote)}</p>` : ""}
+        </section>
+      </div>
+
+      <section class="card"><h3>内容 SEO 检查</h3>
+        <p class="muted small">写文章或产品介绍前先检查标题、关键词布局与正文长度；检查结果仅供修改参考，不会自动改动您的内容。</p>
+        <form id="seo-content-form" class="seo-form seo-content-form">
+          <label class="field"><span>标题</span>
+            <input id="seo-content-title" type="text" value="${esc(preserved.title)}" placeholder="例如：精密零部件加工厂家 - 公司名称" autocomplete="off"></label>
+          <label class="field"><span>目标关键词</span>
+            <input id="seo-content-keyword" type="text" value="${esc(contentKeyword)}" placeholder="例如：精密零部件加工" autocomplete="off"></label>
+          <label class="field seo-form-wide"><span>正文</span>
+            <textarea id="seo-content-body" rows="7" placeholder="粘贴要检查的正文（纯文本、Markdown 或 HTML 均可）">${esc(preserved.content)}</textarea></label>
+          <div class="seo-form-actions">
+            <button class="btn btn-primary" type="submit" id="seo-content-check">开始检查</button>
+            <span class="muted small" aria-live="polite">${contentResult ? `内容分 ${esc(contentResult.score ?? "—")}/100 · 正文约 ${esc(contentResult.metrics?.wordCount ?? "—")} 词 · 关键词出现 ${esc(contentResult.metrics?.keywordOccurrences ?? "—")} 次` : ""}</span>
+          </div>
+        </form>
+        ${contentResult ? `<ul class="seo-checks seo-content-checks">${arr(contentResult.checks).map(check => `<li>
+          ${statusChip(check.status)}
+          <div><strong>${esc(check.label || check.id || "")}</strong>
+          <p>${esc(check.detail || "")}</p>
+          ${check.status !== "pass" && check.fix ? `<p class="muted small">建议：${esc(check.fix)}</p>` : ""}
+          </div></li>`).join("")}</ul>` : ""}
+      </section>
+      <p class="seo-error" id="seo-error" role="alert"></p>
+    </div>`;
+
+    const showError = error => {
+      const node = body.querySelector("#seo-error");
+      if (node) node.textContent = errorText(error);
+    };
+    const busy = (button, fn) => async event => {
+      event?.preventDefault();
+      if (button) button.disabled = true;
+      try { await fn(); }
+      catch (error) { if (active()) { showError(error); if (button) button.disabled = false; } }
+    };
+    const reload = async () => {
+      const result = await api(base);
+      if (!active()) return;
+      state.seo = result;
+      draw(result);
+    };
+    const previewFixes = async () => {
+      const result = await post(`${base}/fixes/preview`, {});
+      if (!active()) return;
+      fixNote = result.note || "";
+      state.seo = result;
+      draw(result);
+      body.querySelector(".seo-fixes, .seo-empty-inline")?.scrollIntoView({ block: "nearest" });
+    };
+
+    body.querySelector("#seo-audit")?.addEventListener("click",
+      busy(body.querySelector("#seo-audit"), async () => {
+        const result = await post(`${base}/audit`, {});
+        if (!active()) return;
+        state.seo = result;
+        draw(result);
+        toast("SEO 审计已更新");
+      }));
+    for (const id of ["#seo-fix-preview", "#seo-fix-preview-2"]) {
+      body.querySelector(id)?.addEventListener("click",
+        busy(body.querySelector(id), previewFixes));
+    }
+    body.querySelector("#seo-fix-apply")?.addEventListener("click",
+      busy(body.querySelector("#seo-fix-apply"), async () => {
+        const result = await post(`${base}/fixes/apply`, {});
+        if (!active()) return;
+        fixNote = result.note || "";
+        state.seo = result;
+        draw(result);
+        toast(`已应用 ${result.applied?.length ?? 0} 项修复到草稿`);
+      }));
+    body.querySelector("#seo-fix-cancel")?.addEventListener("click",
+      busy(body.querySelector("#seo-fix-cancel"), async () => {
+        const result = await post(`${base}/fixes/apply`, { fixes: [] });
+        if (!active()) return;
+        fixNote = result.note || "";
+        state.seo = result;
+        draw(result);
+      }));
+    body.querySelector("#seo-config-form")?.addEventListener("submit",
+      busy(body.querySelector("#seo-config-save"), async () => {
+        capture();
+        const keywords = String(preserved.keywords || "")
+          .split(/[\n,，;；]+/).map(item => item.trim()).filter(Boolean);
+        const result = await api(`${base}/config`, {
+          method: "PUT", body: JSON.stringify({ keywords })
+        });
+        if (!active()) return;
+        preserved.keywords = null;
+        state.seo = result;
+        draw(result);
+        toast("目标关键词已保存");
+      }));
+    body.querySelector("#seo-content-form")?.addEventListener("submit",
+      busy(body.querySelector("#seo-content-check"), async () => {
+        capture();
+        if (!preserved.title.trim() && !preserved.content.trim()) {
+          throw new Error("请填写要检查的标题或正文");
+        }
+        contentResult = await post(`${base}/content-check`, {
+          title: preserved.title, body: preserved.content, keyword: preserved.keyword
+        });
+        if (!active()) return;
+        draw(state.seo || raw);
+      }));
+  }
+
+  body.innerHTML = `<section class="card" aria-busy="true">
+    <div class="row row-between"><div><h2>SEO 优化</h2>
+    <p class="muted small">审计已发布 / 生成页面的搜索可见性问题。</p></div>
+    <span class="chip">读取中</span></div>
+    <div class="seo-loading"><div class="skeleton"></div><div class="skeleton"></div><div class="skeleton"></div></div>
+    <p class="muted small">正在审计页面…</p></section>`;
+
   void (async () => {
     try {
-      const geo = await api(`/api/projects/${encodeURIComponent(projectId)}/geo`);
-      if (version !== panelVersion || !body.isConnected || state.project?.id !== projectId) return;
-      state.geo = geo;
-      if (geo?.status === 'connected') {
-        chip.textContent = '已开通';
-        chip.classList.add('chip-ok');
-        const num = (v) => (Number.isFinite(v) ? String(v) : '暂无数据');
-        content.innerHTML = `
-          <dl class="detail-list">
-            <dt>数据来源</dt><dd>${esc(geo.source || '本地 GEO 镜像数据')}</dd>
-            <dt>最近同步</dt><dd>${esc(dateText(geo.syncedAt))}</dd>
-            <dt>品牌提及</dt><dd>${esc(num(geo.brandMentions))}</dd>
-            <dt>引用次数</dt><dd>${esc(num(geo.citations))}</dd>
-            <dt>监测问题</dt><dd>${esc(num(geo.queries))}</dd>
-          </dl>
-          <p class="muted small">以上为已同步的真实镜像数据；月度报告中也会汇总 GEO 状态。</p>`;
-        return;
-      }
-      chip.textContent = '尚未开通';
-      chip.classList.add('chip-warn');
-      const willShow = Array.isArray(geo?.willShow) ? geo.willShow : [];
-      const nextSteps = Array.isArray(geo?.nextSteps) ? geo.nextSteps : [];
-      content.innerHTML = `<div class="empty geo-empty">
-        <h3>GEO 监测尚未开通</h3>
-        <p>${esc(geo?.reason || '服务端暂未提供具体原因。')}${geo?.awaiting ? `（${esc(geo.awaiting)}）` : ''}</p>
-        <p class="muted">开通后这里会展示：${esc(willShow.join('、') || '品牌在 AI 搜索中的可见度、引用来源与变化趋势')}。开通前不展示任何示例或估算数据。</p>
-        ${nextSteps.length ? `<ol class="checklist">${nextSteps.map((step, i) => `<li><strong>${i + 1}</strong><span>${esc(step)}</span></li>`).join('')}</ol>` : ''}
-        <p class="muted small">如需开通，请联系您的服务方并提供品牌名与监测问题，配置完成后报告会自动出现在这里。</p>
-      </div>`;
+      const result = await api(base);
+      if (!active()) return;
+      state.seo = result;
+      draw(result);
     } catch (error) {
-      if (version === panelVersion && body.isConnected && state.project?.id === projectId) {
-        chip.textContent = '读取失败';
-        content.innerHTML = `<p role="alert">GEO 状态加载失败：${esc(errorText(error))}</p>`;
-      }
+      if (!active()) return;
+      body.innerHTML = `<section class="card"><h2>SEO 优化</h2>
+        <div class="empty seo-empty"><h3>SEO 数据加载失败</h3>
+        <p role="alert">${esc(errorText(error))}</p>
+        <p class="muted">请检查网络后重试。</p>
+        <button class="btn btn-primary" type="button" id="seo-retry">重新加载</button></div></section>`;
+      body.querySelector("#seo-retry")?.addEventListener("click", () => { if (active()) renderSeo(body); });
     }
   })();
 }

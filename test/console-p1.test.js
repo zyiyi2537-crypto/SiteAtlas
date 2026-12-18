@@ -148,13 +148,13 @@ test("P1: domain/export/report/renewal/admin-feedback over HTTP", async (t) => {
   assert.equal(exp.json.materials.company.name, "秘密客户有限公司XYZ");
   assert.ok(!exp.text.includes("passwordHash"));
 
-  // Monthly report: real aggregates, GEO not_connected.
+  // Monthly report: real aggregates, GEO demo-labeled.
   const month = new Date().toISOString().slice(0, 7);
   const report = await customer.get(`/api/projects/${pid}/report?month=${month}`);
   assert.equal(report.status, 200, report.text);
   assert.equal(report.json.report.month, month);
   assert.equal(report.json.report.generation.succeeded, 1);
-  assert.equal(report.json.report.geo.status, "not_connected");
+  assert.equal(report.json.report.geo.status, "demo");
   assert.equal(report.json.report.inquiries.total, 0);
 
   // Renewal: request -> pending (expiry unmoved) -> admin confirms.

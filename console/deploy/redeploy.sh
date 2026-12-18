@@ -8,6 +8,10 @@
 # VISUAL_REVIEW_TOKEN, VISUAL_REVIEW_MODEL (optional),
 # FALLBACK_MODEL_API_URL/KEY/NAME + FALLBACK_VISUAL_REVIEW_MODEL
 # (optional failover relay; absent = primary only).
+# GEO (optional, absent = labelled demo data): GEO_API_KEY (or
+# UNICORN_GEO_API_KEY), GEO_WORKSPACE_ID (or UNICORN_GEO_WORKSPACE),
+# GEO_POINTS_QUOTA (default 4800). Keys only in the env file, never
+# in repo/chat/browser.
 set -eu
 CONSOLE_IMAGE="${CONSOLE_IMAGE:-ghcr.dockerproxy.net/zyiyi2537-crypto/siteatlas-console:latest}"
 VISUAL_IMAGE="${VISUAL_IMAGE:-ghcr.dockerproxy.net/zyiyi2537-crypto/siteatlas-visual-review:latest}"

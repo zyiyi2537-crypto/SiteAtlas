@@ -224,13 +224,13 @@ test("console full self-serve flow", async (t) => {
   assert.equal((await anon.get("/sites/example-mfg/")).status, 404);
   assert.equal((await alice.post(`/api/projects/${projectId}/rollback`)).status, 409);
 
-  // Health + GEO honest empty state.
+  // Health + GEO demo-labeled state.
   const health = await alice.get(`/api/projects/${projectId}/health`);
   assert.equal(health.json.status, "not_published");
   const geo = await alice.get(`/api/projects/${projectId}/geo`);
   assert.deepEqual(
     { status: geo.json.status, reason: geo.json.reason },
-    { status: "not_connected", reason: "独角兽GEO API key 未配置" },
+    { status: "demo", reason: "独角兽GEO API key 未配置" },
   );
 
   // Tenant isolation: Bob cannot read or mutate Alice's project.
