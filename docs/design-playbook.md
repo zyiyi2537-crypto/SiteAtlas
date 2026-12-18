@@ -60,3 +60,25 @@ AUX 的体量表达依赖其真实规模，客户没有材料就不能有：
 控制台「集团动态」（`corporate`）：服务端权威色板
 `#0b4f8a / #f4f7fa / #14212e`，生成器走 business-steady 组件分类 +
 动态 banner/counter/marquee 系统；预设卡片预览为动画全幅横幅小样。
+
+## Apple 设计 Skill（2026-12-18 用户批准安装）
+
+两个开源 skill 已装入 `~/workspace/custom-skills/`，作为 SiteAtlas 设计
+流程的固定关卡（控制台、官网、客户站、站点后台都适用）：
+
+| Skill | 路径 | 用途 |
+|---|---|---|
+| apple-design（dickwu/apple-design-skill，MIT） | `~/workspace/custom-skills/apple-design/SKILL.md` | 评审标准：内置 123 页 Apple HIG，审 UI 按无障碍/排版/颜色/布局/组件/Liquid Glass 逐项查，意见引用规范出处；带对比度检查脚本 `scripts/contrast.mjs` |
+| apple-liquid-glass（naplesblue/apple-design-skill，MIT） | `~/workspace/custom-skills/apple-liquid-glass/SKILL.md` | 网页落地：tokens.css、组件、页面模板、checklist 自查门 |
+
+流程：做 UI 前读 apple-liquid-glass 的 design-system + tokens；
+交付前用 apple-design 按 HIG 评审 + 跑 checklist/对比度检查，
+再进既有截图视觉评审门。
+
+**关键纠正（两 skill 一致，覆盖此前「毛玻璃卡片」做法）**：
+毛玻璃/Liquid Glass 只用在浮于内容之上的功能层（导航、工具栏、
+弹窗、浮动按钮）；内容区卡片用纯白实底 + 发丝线分隔 + 柔和阴影，
+不铺玻璃。颜色只做强调（一个蓝），层级靠字重/字号/灰度。
+控制台变体 A 配色（#f5f5f7 / #1d1d1f / #6e6e73 / #0071e3）不变，
+但玻璃用法按此收窄。边界不变：不用 Apple logo、SF 字体、SF Symbols
+或原样布局，只取设计语言。
