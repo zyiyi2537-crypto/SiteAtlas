@@ -1,0 +1,26 @@
+// SEO artifacts for generated customer sites: sitemap.xml + robots.txt.
+// Gap review 2026-12-18: published sites returned 404 for sitemap.xml and
+// carried no canonical/OG. Pure functions; wiring into generation/publish
+// happens in delivery-service/console once the backend-admin change lands.
+export function sitemapXml(baseUrl, paths = ["/"]) {
+  const base = String(baseUrl || "").replace(/\/+$/, "");
+  const urls = [...new Set(paths)].map((p) => {
+    const loc = `${base}${p.startsWith("/") ? p : `/${p}`}`;
+    return `  <url><loc>${loc.replace(/&/g, "&amp;")}</loc></url>`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.join("\n")}\n</urlset>\n`;
+}
+export function robotsTxt(baseUrl) {
+  const base = String(baseUrl || "").replace(/\/+$/, "");
+  return `User-agent: *\nAllow: /\nSitemap: ${base}/sitemap.xml\n`;
+}
+export function seoMetaTags({ title, description, url }) {
+  const esc = (s) => String(s || "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+  return [
+    `<link rel="canonical" href="${esc(url)}">`,
+    `<meta property="og:title" content="${esc(title)}">`,
+    `<meta property="og:description" content="${esc(description)}">`,
+    `<meta property="og:url" content="${esc(url)}">`,
+    `<meta property="og:type" content="website">`,
+  ].join("\n");
+}
