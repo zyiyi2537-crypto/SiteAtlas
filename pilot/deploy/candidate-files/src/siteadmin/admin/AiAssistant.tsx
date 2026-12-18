@@ -2,7 +2,7 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 
-import { DiffTable, NAV_GROUPS, STATUS_LABELS, api } from './shared'
+import { DiffTable, Icon, NAV_GROUPS, STATUS_LABELS, api, isNavActive } from './shared'
 
 type Task = {
   id: string; instruction: string; status: string; kind?: string; summary?: string
@@ -44,7 +44,7 @@ function TaskCard({ task, onChanged }: { task: Task; onChanged: (note: string) =
     } catch (e: any) { setError(e.message) } finally { setBusy('') }
   }
   return (
-    <article className="sa-card sa-task-card">
+    <article className="sa-panel sa-task-card">
       <header>
         <span className={`sa-badge sa-badge-${task.status}`}>{STATUS_LABELS[task.status] || task.status}</span>
         <span className="sa-task-kind">{task.kind === 'bulk' ? '批量导入' : 'AI 指令'}</span>
@@ -98,9 +98,8 @@ function NlTab({ onChanged }: { onChanged: (note: string) => void }) {
     } catch (e: any) { setError(e.message) } finally { setBusy(false) }
   }
   return (
-    <section className="sa-card">
-      <h2>告诉 AI 你想改什么</h2>
-      <p className="sa-note">
+    <section className="sa-panel">
+      <p className="sa-note sa-note-lead">
         用一句话说明要改的内容。AI 先生成修改预览，你确认后才保存到草稿；价格、认证等资料没提供时，助手会请你补充，不会编造。
       </p>
       <textarea
@@ -121,7 +120,7 @@ function NlTab({ onChanged }: { onChanged: (note: string) => void }) {
       {error ? <div className="sa-alert sa-alert-error">{error}</div> : null}
       {task ? (
         <div className="sa-preview">
-          <h3>查看修改前后</h3>
+          <h3 className="sa-preview-title">查看修改前后</h3>
           <TaskCard task={task} onChanged={(note) => { setTask(null); setInstruction(''); onChanged(note) }} />
         </div>
       ) : null}
@@ -207,9 +206,8 @@ function BulkTab({ onChanged }: { onChanged: (note: string) => void }) {
     setItems((prev) => prev.map((item, i) => (i === index ? { ...item, ...patch } : item)))
 
   return (
-    <section className="sa-card">
-      <h2>批量导入产品 / 文章</h2>
-      <p className="sa-note">
+    <section className="sa-panel">
+      <p className="sa-note sa-note-lead">
         上传多张图片，再粘贴或上传资料（txt / csv / md）。CSV 请包含「名称」列，可带介绍、规格、图片文件名、类型；
         文本用 --- 分隔每条。系统按文件名匹配图片，预览可逐条修改，确认后只保存到草稿。
       </p>
@@ -270,7 +268,7 @@ function BulkTab({ onChanged }: { onChanged: (note: string) => void }) {
 
       {items.length ? (
         <div className="sa-preview">
-          <h3>导入预览（可逐条修改）</h3>
+          <h3 className="sa-preview-title">导入预览（可逐条修改）</h3>
           {summary ? (
             <p className="sa-note">
               共 {summary.total} 条：产品 {summary.products} · 文章 {summary.articles} ·
@@ -351,7 +349,7 @@ function TasksTab({ refreshKey, onChanged }: { refreshKey: number; onChanged: (n
     <div className="sa-stack">
       {error ? <div className="sa-alert sa-alert-error">{error}</div> : null}
       {!tasks.length && !error ? (
-        <section className="sa-card"><p className="sa-empty">还没有 AI 修改记录。用一句话告诉 AI 你想改什么，或批量导入产品资料。</p></section>
+        <section className="sa-panel"><p className="sa-empty">还没有 AI 修改记录。用一句话告诉 AI 你想改什么，或批量导入产品资料。</p></section>
       ) : tasks.map((task) => (
         <TaskCard key={task.id} task={task} onChanged={(note) => { load(); onChanged(note) }} />
       ))}
@@ -360,9 +358,9 @@ function TasksTab({ refreshKey, onChanged }: { refreshKey: number; onChanged: (n
 }
 
 /**
- * AI助手 custom view. Payload renders top-level custom views without
- * the default template, so this page carries its own BAFANG grouped
- * shell (frosted-glass sidebar/topbar, solid content cards).
+ * AI 助手 custom view. Payload renders top-level custom views without
+ * the default template, so this page carries its own grouped shell:
+ * frosted-glass sidebar (functional layer), solid white panels.
  */
 export default function AiAssistant() {
   const [tab, setTab] = useState<'nl' | 'bulk' | 'tasks'>('nl')
@@ -380,32 +378,47 @@ export default function AiAssistant() {
   return (
     <div className="sa-shell">
       <aside className="sa-sidebar">
-        <a className="sa-brand" href="/admin">站点后台</a>
-        <nav aria-label="后台导航">
+        <a className="sa-brand" href="/admin">
+          <span className="sa-brand-mark"><Icon name="sparkles" size={15} /></span>
+          站点后台
+        </a>
+        <nav className="sa-nav" aria-label="后台导航">
           {NAV_GROUPS.map((group) => (
             <div className="sa-nav-group" key={group.title}>
               <p className="sa-nav-title">{group.title}</p>
-              {group.links.map((link) => (
-                <a
-                  key={link.href + link.label} href={link.href}
-                  className={link.href.startsWith('/admin/ai-assistant') ? 'sa-nav-link sa-nav-active' : 'sa-nav-link'}
-                >
-                  {link.label}
-                </a>
-              ))}
+              {group.links.map((link) => {
+                const active = isNavActive(
+                  link.href,
+                  tab === 'bulk' ? '/admin/ai-assistant?tab=bulk' : '/admin/ai-assistant',
+                )
+                return (
+                  <a
+                    key={link.href + link.label} href={link.href}
+                    className={active ? 'sa-nav-link sa-nav-active' : 'sa-nav-link'}
+                    aria-current={active ? 'page' : undefined}
+                  >
+                    <Icon name={link.icon} />
+                    <span className="sa-nav-label">{link.label}</span>
+                    {link.hint ? <em className="sa-nav-hint">{link.hint}</em> : null}
+                  </a>
+                )
+              })}
             </div>
           ))}
         </nav>
       </aside>
       <div className="sa-main">
-        <header className="sa-topbar">
+        <header className="sa-page-head">
           <div>
-            <p className="sa-eyebrow">AI助手</p>
             <h1>让 AI 帮你改网站</h1>
+            <p className="sa-sub">所有修改先保存到草稿，不会影响当前网站；发布始终由你手动确认。</p>
           </div>
-          <a className="sa-btn sa-btn-ghost" href="/" target="_blank" rel="noreferrer">查看线上网站</a>
+          <div className="sa-head-actions">
+            <a className="sa-btn" href="/" target="_blank" rel="noreferrer">
+              查看线上网站<Icon name="arrow-up-right" size={14} />
+            </a>
+          </div>
         </header>
-        <p className="sa-sub sa-shell-sub">所有修改先保存到草稿，不会影响当前网站；发布始终由你手动确认。</p>
         {notice ? <div className="sa-alert sa-alert-ok">{notice}</div> : null}
         <div className="sa-tabs" role="tablist">
           <button role="tab" aria-selected={tab === 'nl'} className={tab === 'nl' ? 'sa-tab sa-tab-active' : 'sa-tab'}
