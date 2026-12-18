@@ -314,7 +314,7 @@ const LABELS = {
   zh: {
     home: "首页", about: "关于我们", products: "产品中心",
     "factory-quality": "工厂与品质", contact: "联系我们",
-    pendingBody: "这部分内容将在资料补充后自动更新。",
+    pendingBody: "这部分资料尚未提供。如需现在了解，请发送询盘，我们会回复您。",
     photoPending: "产品图片待补充",
     productsTitle: "产品与服务", sellingPoints: "我们的优势", audience: "服务对象",
     specsTitle: "规格参数", specsPending: "规格参数待补充",
@@ -338,7 +338,7 @@ const LABELS = {
   en: {
     home: "Home", about: "About", products: "Products",
     "factory-quality": "Factory & Quality", contact: "Contact",
-    pendingBody: "This section will update automatically once the material is supplied.",
+    pendingBody: "These details have not been supplied yet. Send an inquiry if you need this information now.",
     photoPending: "Product photo to be supplied",
     productsTitle: "Products & Services", sellingPoints: "Why work with us", audience: "Who we serve",
     specsTitle: "Specifications", specsPending: "Specifications to be supplied",
@@ -424,20 +424,20 @@ function planPages(project, evidence, index) {
     products: [
       section("products", "hero-inner", companyIds),
       hasProducts
-        ? section("products", "product-grid", [...productIds, ...specIds, ...assetAltIds], { slot: "productsIntro" })
+        ? section("products", "product-grid", [...productIds, ...specIds, ...assetAltIds])
         : pendingSection("products", "productsPending"),
       section("products", "cta", []),
     ],
     "factory-quality": [
       section("factory-quality", "hero-inner", companyIds),
-      hasSpecs
-        ? section("factory-quality", "specs", specIds, { slot: "qualityIntro" })
-        : pendingSection("factory-quality", "specsPending"),
-      ...(hasAssets ? [section("factory-quality", "media", assetAltIds)] : []),
       // Specs alone do not substantiate a Factory & Quality page:
       // until factory/QC material exists in the materials model, the
-      // gap is an explicit designed Pending state, never implied.
+      // gap leads as an explicit designed Pending state, never implied.
       pendingSection("factory-quality", "factoryPending"),
+      hasSpecs
+        ? section("factory-quality", "specs", specIds)
+        : pendingSection("factory-quality", "specsPending"),
+      ...(hasAssets ? [section("factory-quality", "media", assetAltIds)] : []),
     ],
     contact: [
       section("contact", "hero-inner", companyIds),
@@ -455,8 +455,6 @@ function planPages(project, evidence, index) {
     { slot: "heroLede", query: "company introduction audience 公司 介绍 简介 客户 服务", roles: ["intro", "audience", "companyName"], base: [...introIds, ...audienceIds], present: hasIntro || Boolean(m.audience) },
     { slot: "aboutIntro", query: "company introduction 公司 简介 介绍", roles: ["intro"], base: introIds, present: hasIntro },
     { slot: "audienceText", query: "audience customers who we serve 目标 客户 服务对象", roles: ["audience"], base: audienceIds, present: hasAudience },
-    { slot: "productsIntro", query: "products services 产品 服务", roles: ["productName", "productDescription"], base: productIds, present: hasProducts },
-    { slot: "qualityIntro", query: "specifications parameters 规格 参数", roles: ["productSpec"], base: specIds, present: hasSpecs },
   ];
   const slots = {};
   for (const spec of slotSpecs) {
@@ -660,7 +658,7 @@ function bindComponents(project, plan, taxonomy) {
 // ----------------------------------------------------- model copy slots
 
 const SLOT_LIMITS = {
-  heroLede: 240, aboutIntro: 1600, audienceText: 800, productsIntro: 400, qualityIntro: 400,
+  heroLede: 240, aboutIntro: 1600, audienceText: 800,
 };
 
 function verbatimCopy(project, plan, evidenceById) {
@@ -677,11 +675,6 @@ function verbatimCopy(project, plan, evidenceById) {
   cite("heroLede", distinctExcerpt(m.company.intro || m.audience, 90));
   cite("aboutIntro", m.company.intro);
   cite("audienceText", m.audience);
-  cite("productsIntro", excerpt(
-    m.products.map((p) => p.name).filter(Boolean).join(project.language === "en" ? ", " : "、"), 200,
-  ));
-  const specText = m.products.flatMap((p) => p.specs.map((s) => [p.name, s.label, s.value].filter(Boolean).join(" · "))).join("；");
-  cite("qualityIntro", excerpt(specText, 180));
   // Citations must be evidence that actually supports the verbatim
   // text; the allowed set is role-restricted, and verbatim text comes
   // from those same fields by construction.
@@ -803,6 +796,7 @@ function copyPrompt(project, plan, evidence, forbidden, problems) {
     "TASK: COPY",
     `Write website copy in ${project.language === "en" ? "English" : "Chinese"} for the slots below, using ONLY the cited customer evidence.`,
     "Rules: every slot must cite evidence ids from its allowed list; stay close to the evidence wording; do not invent facts, numbers, prices, certifications, customers, locations or superlatives; anything not in the evidence must be omitted, never filled in.",
+    "Differentiation: heroLede is one short buyer-facing sentence; aboutIntro is the fuller company introduction in different wording; audienceText names only who the offer serves. Never repeat the same sentence or claim across slots.",
     ...(forbidden.length ? [`Never mention: ${forbidden.join("; ")}`] : []),
     ...(problems?.length ? [`Your previous attempt was rejected: ${problems.join("; ")}. Fix every problem.`] : []),
     "Evidence:",
@@ -829,9 +823,13 @@ function productMedia(project, product, L) {
 }
 
 function productCard(project, product, L, { full = false } = {}) {
-  const description = product.description
-    ? `<p>${esc(full ? product.description : distinctExcerpt(product.description, 55))}</p>`
-    : `<p><span class="sp-pending-tag">Pending</span> ${esc(L.descriptionPending)}</p>`;
+  const description = full
+    ? (product.description
+      ? `<p>${esc(product.description)}</p>`
+      : `<p><span class="sp-pending-tag">Pending</span> ${esc(L.descriptionPending)}</p>`)
+    : (product.specs.length
+      ? `<ul class="sp-spec-list">${product.specs.slice(0, 3).map((s) => `<li>${esc(s.label)}: ${esc(s.value)}</li>`).join("")}</ul>`
+      : `<p><span class="sp-pending-tag">Pending</span> ${esc(L.specsPending)}</p>`);
   let specs = "";
   if (full) {
     specs = product.specs.length
@@ -905,7 +903,7 @@ function renderPages(project, plan, bound, copy) {
       return `<div class="sp-hero-panel"><img src="assets/${esc(asset.fileName)}" alt="${esc(asset.alt || companyName)}" loading="lazy"></div>`;
     }
     if (m.products.length) {
-      return `<div class="sp-hero-panel"><h2>${esc(L.productsTitle)}</h2><ul>${m.products.slice(0, 5).map((p) => `<li>${esc(p.name)}</li>`).join("")}</ul></div>`;
+      return `<div class="sp-hero-panel"><h2>${esc(L.inquiryTitle)}</h2><p>${esc(L.inquiryLede)}</p><p style="margin-top:16px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>`;
     }
     return `<div class="sp-hero-panel"><span class="sp-pending-tag">Pending</span><h2 style="margin-top:12px">${esc(L.productsTitle)}</h2><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
   };
@@ -946,14 +944,14 @@ ${heroPanel()}
       case "product-preview":
         return `<section class="sp-section"${attrs}><div class="sp-section-head"><span class="sp-eyebrow">${esc(L.products)}</span><h2>${esc(L.productsTitle)}</h2></div><div class="sp-grid">${m.products.map((p) => productCard(project, p, L)).join("")}</div></section>`;
       case "product-grid":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.productsTitle)}</h2>${copy.productsIntro ? `<p>${esc(copy.productsIntro.text)}</p>` : ""}</div><div class="sp-grid">${m.products.map((p) => productCard(project, p, L, { full: true })).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.productsTitle)}</h2></div><div class="sp-grid">${m.products.map((p) => productCard(project, p, L, { full: true })).join("")}</div></section>`;
       case "content-intro":
         return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.about)}</h2></div><p style="max-width:46rem;font-size:1.125rem">${esc(copy.aboutIntro?.text || m.company.intro)}</p></section>`;
       case "content-audience":
         return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.audience)}</h2><p>${esc(copy.audienceText?.text || m.audience)}</p></div></section>`;
       case "specs": {
         const rows = m.products.flatMap((p) => p.specs.map((s) => ({ product: p.name, ...s })));
-        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.specsTitle)}</h2>${copy.qualityIntro ? `<p>${esc(copy.qualityIntro.text)}</p>` : ""}</div><div class="sp-card"><table class="sp-spec-table"><tbody>${rows.map((s) => `<tr><th>${esc(s.product)} · ${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table></div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head"><h2>${esc(L.specsTitle)}</h2></div><div class="sp-card"><table class="sp-spec-table"><tbody>${rows.map((s) => `<tr><th>${esc(s.product)} · ${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table></div></section>`;
       }
       case "media":
         return `<section class="sp-section"${attrs}><div class="sp-grid">${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy"></figure>`).join("")}</div></section>`;
