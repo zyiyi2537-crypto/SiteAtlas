@@ -303,10 +303,11 @@ body:has(main[data-sitepilot-page="contact"]) .sp-sticky-cta { display: none; }
   .sp-sticky-cta a { flex: 1 1 0; text-align: center; }
   body { padding-bottom: 76px; }
   .sp-compare { min-width: 0; font-size: 0.8125rem; table-layout: fixed; }
-  .sp-compare th, .sp-compare td { overflow-wrap: anywhere; }
+  .sp-compare th, .sp-compare td { overflow-wrap: break-word; }
+  .sp-compare thead th:first-child { width: 22%; }
   .sp-compare th, .sp-compare td { padding: calc(var(--sp-unit) * 2.5) calc(var(--sp-unit) * 3); }
   .sp-compare tbody th { position: static; width: 24%; }
-  .sp-compare thead th { font-size: 0.9375rem; }
+  .sp-compare thead th { font-size: 0.8125rem; line-height: 1.35; }
   body:has(main[data-sitepilot-page="contact"]) { padding-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
