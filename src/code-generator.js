@@ -182,7 +182,7 @@ img { max-width: 100%; display: block; }
    honest Pending, never filled-in guesses. Scrolls sideways on
    narrow screens with the row-label column pinned. */
 .sp-compare-wrap { overflow-x: auto; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-card); box-shadow: var(--sp-shadow); }
-.sp-compare { width: 100%; min-width: 40rem; border-collapse: collapse; font-size: 0.96875rem; }
+.sp-compare { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 0.96875rem; }
 .sp-compare th, .sp-compare td { text-align: left; padding: calc(var(--sp-unit) * 4) calc(var(--sp-unit) * 5); border-bottom: 1px solid var(--sp-line); vertical-align: top; }
 .sp-compare thead th { background: var(--sp-primary-soft); font-family: var(--sp-font-heading); font-size: 1.0625rem; }
 .sp-compare tbody th { position: sticky; left: 0; background: var(--sp-card); color: var(--sp-muted); font-weight: 600; width: 22%; }
@@ -212,9 +212,14 @@ img { max-width: 100%; display: block; }
 .sp-chip { font-size: 0.875rem; font-weight: 600; color: var(--sp-primary-deep); background: var(--sp-primary-soft); border: 1px solid var(--sp-line); border-radius: 999px; padding: calc(var(--sp-unit) * 1.5) calc(var(--sp-unit) * 4); }
 
 /* Spec tables + pending panels */
-.sp-spec-table { width: 100%; border-collapse: collapse; margin-top: calc(var(--sp-unit) * 5); font-size: 0.96875rem; }
-.sp-spec-table th, .sp-spec-table td { text-align: left; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 4); border-bottom: 1px solid var(--sp-line); vertical-align: top; }
-.sp-spec-table th { width: 42%; color: var(--sp-muted); font-weight: 600; }
+/* The .sp-card table fallback keeps spec tables styled even when a
+   copy pass drops the class hook (found in the KGU-pattern Lanfeng
+   regeneration: home cards shipped bare <table> markup). */
+.sp-spec-table, .sp-card table { width: 100%; border-collapse: collapse; margin-top: calc(var(--sp-unit) * 5); font-size: 0.96875rem; }
+.sp-spec-table th, .sp-spec-table td, .sp-card table th, .sp-card table td { text-align: left; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 4); border-bottom: 1px solid var(--sp-line); vertical-align: top; }
+.sp-spec-table th, .sp-card table th { color: var(--sp-muted); font-weight: 600; }
+.sp-spec-table tbody th, .sp-card table tbody th { width: 42%; }
+.sp-spec-table thead th, .sp-card table thead th { font-size: 0.8125rem; letter-spacing: 0.06em; text-transform: uppercase; }
 .sp-spec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--sp-unit) * 3); }
 .sp-spec-list li { display: flex; gap: calc(var(--sp-unit) * 3); align-items: baseline; }
 .sp-spec-list li::before { content: ""; flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--sp-primary); transform: translateY(-1px); }
