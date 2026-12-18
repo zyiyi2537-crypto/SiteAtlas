@@ -32,6 +32,7 @@ import { promisify } from "node:util";
 import { runDeliveryPipeline } from "../src/delivery-service.js";
 import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
+import { finalArtifactProblems } from "../src/final-artifact-guard.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -73,7 +74,8 @@ function materialsHash(project) {
     // Draft site content is a generation input: editing it after
     // generation/confirmation must block publish until regenerated.
     draft: project.siteContent?.draft || null,
-    assets: (project.assets || []).map((a) => ({ id: a.id, fileName: a.fileName, alt: a.alt, kind: a.kind || "" })),
+    assets: (project.assets || []).map((a) => ({ id: a.id, fileName: a.fileName, alt: a.alt, kind: a.kind || "", visibility: a.visibility || "public", provenance: a.provenance || null })),
+    deletedProducts: project.deletedProducts || [], takedown: project.takedown?.state || null,
   })).digest("hex");
 }
 
@@ -168,7 +170,7 @@ function emptyDb() {
   // (SESSION_SECRET was removed 2026-12-17 audit fix; it was unused.)
   return {
     version: 1,
-    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [],
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [],
   };
 }
 
@@ -176,7 +178,7 @@ let db;
 if (fs.existsSync(DB_FILE)) {
   db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
   delete db.secret; // legacy field: never persist key material in db.json
-  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications"]) {
+  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency"]) {
     if (!Array.isArray(db[key])) db[key] = [];
   }
 } else {
@@ -438,7 +440,7 @@ function requireCsrf(req, auth) {
 }
 
 function publicUser(user) {
-  return { id: user.id, email: user.email, orgId: user.orgId, createdAt: user.createdAt };
+  return { id: user.id, email: user.email, orgId: user.orgId, role: user.role || "owner", createdAt: user.createdAt };
 }
 
 function orderForOrg(orgId) {
@@ -450,7 +452,7 @@ function mePayload(auth) {
   return {
     user: publicUser(auth.user),
     organization: org ? { id: org.id, name: org.name, createdAt: org.createdAt } : null,
-    order: orderForOrg(auth.user.orgId),
+    order: entitlementView(auth.user.orgId),
     csrfToken: auth.session.csrfToken,
   };
 }
@@ -473,6 +475,7 @@ function createOrder(orgId, userId) {
       ],
     },
     priceStatus: "待定/开通后确认",
+    entitlement: defaultEntitlement(),
     activationGate: {
       required: true,
       status: "pending_confirmation",
@@ -485,6 +488,65 @@ function createOrder(orgId, userId) {
   return order;
 }
 
+
+// ---- S0 entitlement / quota / cost cap (gpt-6.3 P0) ----
+function defaultEntitlement(start = new Date()) {
+  const termDays = Math.max(1, Number(process.env.HOSTING_TERM_DAYS) || 365);
+  return {
+    sitesLimit: Math.max(1, Number(process.env.SITES_LIMIT) || 3),
+    generationsPerMonth: Math.max(1, Number(process.env.GENERATIONS_PER_MONTH) || 30),
+    hostingTermDays: termDays,
+    startsAt: start.toISOString(),
+    expiresAt: new Date(start.getTime() + termDays * 86400000).toISOString(),
+    expiryPolicy: "到期后站点保持在线 30 天宽限期，期间可导出/续约；宽限期后下线，素材与询盘保留 90 天可取回。生成与发布在到期后暂停。",
+    graceDays: 30,
+  };
+}
+function ensureEntitlement(order) {
+  if (!order) return null;
+  if (!order.entitlement) order.entitlement = defaultEntitlement(new Date(order.createdAt || Date.now()));
+  return order.entitlement;
+}
+function entitlementView(orgId) {
+  const order = orderForOrg(orgId);
+  if (!order) return null;
+  const ent = ensureEntitlement(order);
+  const month = nowIso().slice(0, 7);
+  const used = db.usageEvents.filter((e) => e.orgId === orgId && e.type === "generation" && e.at.startsWith(month)).length;
+  const sitesUsed = db.projects.filter((pr) => pr.orgId === orgId).length;
+  const expired = Date.parse(ent.expiresAt) < Date.now();
+  return { ...order, entitlement: ent, usage: {
+    sitesUsed, sitesLimit: ent.sitesLimit,
+    generationsUsedThisMonth: used, generationsPerMonth: ent.generationsPerMonth,
+    generationsRemaining: Math.max(0, ent.generationsPerMonth - used),
+    expired, expiresAt: ent.expiresAt,
+  } };
+}
+function requireOwner(auth) {
+  if ((auth.user.role || "owner") !== "owner") throw new HttpError(403, "该操作需要组织所有者权限");
+}
+// Any input mutation after confirmation invalidates the confirmation
+// explicitly (not only implicitly via hash mismatch at publish).
+function invalidateConfirmation(project, actor, reason) {
+  if (project.review?.state === "confirmed"
+      && project.review.confirmedVersionHash !== materialsHash(project)) {
+    project.review = { state: "invalidated", comment: reason || "材料已变更，旧确认失效，请重新生成并确认",
+      at: nowIso(), by: actor || null, previousConfirmedVersionHash: project.review.confirmedVersionHash || null };
+    if (!project.publish) project.status = "ready";
+    auditSiteContent(project, { actor, action: "preview.confirm.invalidated", fields: ["review"], source: "version-binding" });
+  }
+}
+function idempotencyLookup(orgId, action, key) {
+  if (!key) return null;
+  return db.idempotency.find((r) => r.orgId === orgId && r.action === action && r.key === key) || null;
+}
+function idempotencyStore(orgId, action, key, resourceId) {
+  if (!key) return;
+  db.idempotency.push({ id: id("idem"), orgId, action, key, resourceId, at: nowIso() });
+  if (db.idempotency.length > 2000) db.idempotency = db.idempotency.slice(-2000);
+}
+const idempotencyKeyOf = (req, body) => str(req.headers["idempotency-key"] || body?.idempotencyKey, 200);
+
 // ---------------------------------------------------------------- projects & materials
 
 function emptyMaterials() {
@@ -495,6 +557,9 @@ function emptyMaterials() {
     audience: "",
     sellingPoints: [],
     forbiddenContent: "",
+    // Authorization levels: internalNotes are AI-understanding only,
+    // never public evidence; products/assets carry visibility too.
+    internalNotes: "",
     pages: { homeHeroTitle: "", homeHeroIntro: "", aboutIntro: "" },
   };
 }
@@ -529,12 +594,15 @@ function sanitizeMaterials(input) {
         imageAlt: str(p.imageAlt, 200),
         assetId: str(p.assetId, 80),
         imageKind: ["real", "virtual"].includes(p.imageKind) ? p.imageKind : "",
+        visibility: p.visibility === "internal" ? "internal" : "public",
+        id: str(p.id, 80),
       };
     }).filter((p) => p.name || p.description),
     audience: str(src.audience, 1000),
     sellingPoints: (Array.isArray(src.sellingPoints) ? src.sellingPoints : [])
       .map((point) => str(point, 300)).filter(Boolean).slice(0, 10),
     forbiddenContent: str(src.forbiddenContent, 2000),
+    internalNotes: str(src.internalNotes, 8000),
     pages: {
       homeHeroTitle: str(src.pages?.homeHeroTitle, 200),
       homeHeroIntro: str(src.pages?.homeHeroIntro, 2000),
@@ -589,6 +657,7 @@ function sanitizeSiteContent(input, project) {
         // Only assets that belong to this project may be referenced.
         imageAssetId: asset ? asset.id : "",
         imageKind,
+        visibility: p.visibility === "internal" ? "internal" : "public",
         imageAlt: str(p.imageAlt, 200),
       };
     })
@@ -657,6 +726,7 @@ function contentFromMaterials(materials, project, existingDraft = null) {
             ? ((project.assets || []).find((a) => a.id === product.assetId)?.kind || "real")
             : (previous?.imageKind || "")),
         imageAlt: product.imageAlt,
+        visibility: product.visibility,
       };
     }),
   }, project);
@@ -680,10 +750,13 @@ function materialsFromContent(content, baseMaterials = {}) {
       imageAlt: product.imageAlt,
       assetId: product.imageAssetId,
       imageKind: product.imageKind,
+      visibility: product.visibility || "public",
+      id: product.id,
     })),
     audience: content.audience,
     sellingPoints: content.sellingPoints,
     forbiddenContent: content.forbiddenContent,
+    internalNotes: base.internalNotes || "",
     pages: {
       homeHeroTitle: content.pages.home.heroTitle,
       homeHeroIntro: content.pages.home.heroIntro,
@@ -767,7 +840,19 @@ function siteContentSummary(project) {
 // published snapshot and live files are untouched.
 function applyDraftContent(project, content, { actor, source, action = "draft.update" }) {
   const sc = ensureSiteContent(project);
+  if (!Array.isArray(project.deletedProducts)) project.deletedProducts = [];
   const next = sanitizeSiteContent(content, project);
+  // Deleted-product tombstones: a product the customer deleted must
+  // never resurrect from old materials / agent proposals / regeneration.
+  // Explicit restore removes the tombstone first (restore endpoint).
+  next.products = next.products.filter((prod) => !project.deletedProducts.some(
+    (t) => (t.id && prod.id === t.id) || (t.name && prod.name === t.name)));
+  for (const before of sc.draft.products) {
+    if (before.name && !next.products.some((prod) => prod.id === before.id || prod.name === before.name)
+        && !project.deletedProducts.some((t) => t.name === before.name)) {
+      project.deletedProducts.push({ id: before.id, name: before.name, deletedAt: nowIso(), deletedBy: actor || null });
+    }
+  }
   const fields = diffFieldPaths(sc.draft, next);
   sc.draft = next;
   sc.draftRevision += 1;
@@ -776,6 +861,7 @@ function applyDraftContent(project, content, { actor, source, action = "draft.up
   project.materials = materialsFromContent(next, project.materials);
   project.updatedAt = nowIso();
   auditSiteContent(project, { actor, action, fields, source });
+  invalidateConfirmation(project, actor, "草稿内容已变更，旧确认失效，请重新生成并确认");
   return { content: next, fields, draftRevision: sc.draftRevision };
 }
 
@@ -981,6 +1067,33 @@ function completeness(project) {
   };
 }
 
+
+// Self-service recovery view: insufficient materials, generation
+// failure and visual-gate rejection must each give the customer a
+// concrete next step without contacting an admin.
+function recoveryView(project) {
+  const gaps = completeness(project);
+  const lastJob = db.jobs.filter((j) => j.projectId === project.id).at(-1) || null;
+  const rejects = (project.visualRejects || []).length;
+  const actions = [];
+  if (!gaps.requiredComplete) actions.push({ code: "fill_required_materials", label: "补齐必填资料后重新生成（缺口已逐项列出，缺失内容只会显示待补充，不会编造）", gaps: gaps.gaps.filter((g) => g.severity === "required") });
+  else if (gaps.gaps.length) actions.push({ code: "fill_recommended_materials", label: "可先生成安全草稿；补齐推荐资料可提升完整度", gaps: gaps.gaps });
+  if (lastJob?.state === "failed") actions.push({ code: "retry_generation", label: "生成失败可直接重试；若为资料问题先按缺口补齐", error: lastJob.error, failure: lastJob.failure || null });
+  if (rejects >= 3) actions.push({ code: "visual_gate_repeated_reject", label: "视觉评审已连续拒绝 3 次：请更换风格预设或补充产品图片/卖点后重新生成，系统不会降阈值放行", visualRejects: rejects });
+  else if (rejects > 0) actions.push({ code: "visual_gate_reject", label: `视觉评审已拒绝 ${rejects} 次，可按评审意见补资料后重新生成（上限 3 次后需调整风格/资料）`, visualRejects: rejects });
+  if (project.takedown?.state === "active") actions.push({ code: "takedown_appeal", label: "站点因投诉被下架，可提交主体证明申诉", reason: project.takedown.reason });
+  return { gaps: gaps.gaps, requiredComplete: gaps.requiredComplete, completenessPercent: gaps.percent,
+    visualRejects: rejects, lastJobState: lastJob?.state || null, actions };
+}
+function classifyFailure(error) {
+  const msg = String(error?.message || error || "");
+  if (/视觉评审/.test(msg)) return { code: "visual_gate", retryable: true, next: "按评审意见补图片/卖点或更换风格后重新生成" };
+  if (/质量门禁|证据|禁止内容/.test(msg)) return { code: "qa_gate", retryable: true, next: "按门禁明细修正资料后重新生成" };
+  if (/模型|超时|timeout/i.test(msg)) return { code: "model_unavailable", retryable: true, next: "模型暂时不可用，可直接重试（备用中转会自动切换）" };
+  if (/配额|上限|到期/.test(msg)) return { code: "quota", retryable: false, next: "查看服务权益与用量，等待下月额度或续约" };
+  return { code: "generation_failed", retryable: true, next: "可直接重试；资料缺口见恢复清单" };
+}
+
 function publicProject(project) {
   return {
     id: project.id,
@@ -1006,6 +1119,9 @@ function publicProject(project) {
     rollbackAvailable: Boolean(project.publish?.previous)
       && fs.existsSync(publishedPreviousDir(project.slug)),
     completeness: completeness(project),
+    deletedProducts: project.deletedProducts || [],
+    takedown: project.takedown || null,
+    recovery: recoveryView(project),
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
   };
@@ -1138,6 +1254,12 @@ function runQa(project, pages) {
     .split(/[\n,，;；、]/).map((term) => term.trim()).filter((term) => term && term !== "无" && term.length >= 2);
   const forbiddenHits = forbidden.filter((term) => allText.includes(term.toLowerCase()));
   add("forbidden_content", "未出现客户声明的禁止内容", forbiddenHits.length === 0, forbiddenHits.join(", "));
+
+  // Final-artifact evidence red line: title/meta/OG/alt/JSON-LD/
+  // counters/images/deleted/internal leakage (gpt-6.3 P0).
+  const artifactProblems = finalArtifactProblems(project, pages);
+  add("final_artifact_evidence", "最终成品证据红线（含 SEO/结构化数据/图片标注）",
+    artifactProblems.length === 0, artifactProblems.join("; "));
 
   return checks;
 }
@@ -1475,6 +1597,13 @@ async function processJob(job) {
 
     const checks = runQa(snapshot, pages);
     const visualReview = await visualReviewGate(snapshot, pages);
+    if (visualReview.state === "failed") {
+      if (!Array.isArray(project.visualRejects)) project.visualRejects = [];
+      project.visualRejects.push({ hash: versionHash, at: nowIso(), note: visualReview.note || "" });
+      project.visualRejects = project.visualRejects.slice(-10);
+    } else if (visualReview.state === "passed") {
+      project.visualRejects = [];
+    }
     const gateCheck = (key, label, gate) => ({
       key,
       label,
@@ -1533,7 +1662,9 @@ async function processJob(job) {
   } catch (error) {
     await fsp.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
     job.error = error.message;
-    jobLog(job, "failed", error.message);
+    job.failure = classifyFailure(error);
+    job.recovery = recoveryView(project);
+    jobLog(job, "failed", `${error.message}（下一步：${job.failure.next}）`);
     job.finishedAt = nowIso();
     if (project.status === "generating") {
       project.status = project.publish ? "published"
@@ -1561,7 +1692,7 @@ function enqueueJob(job) {
 function publicJob(job) {
   return {
     id: job.id, projectId: job.projectId, state: job.state, log: job.log,
-    report: job.report, error: job.error,
+    report: job.report, error: job.error, failure: job.failure || null, recovery: job.recovery || null, idempotencyKey: job.idempotencyKey || null,
     createdAt: job.createdAt, updatedAt: job.updatedAt,
     startedAt: job.startedAt, finishedAt: job.finishedAt,
   };
@@ -1630,8 +1761,14 @@ async function handleAuth(req, res, action) {
     // which does not exist yet; status stays 409 so the UI can guide
     // the user to login instead of dead-ending.)
     if (db.users.some((u) => u.email === email)) throw new HttpError(409, "该邮箱无法用于注册，请直接登录或换一个邮箱");
-    const org = { id: id("org"), name: companyName, ownerUserId: null, createdAt: nowIso() };
-    const user = { id: id("usr"), email, passwordHash: await hashPassword(password), orgId: org.id, createdAt: nowIso() };
+    // Impersonation guard: registrant declares authority to represent
+    // the named organization; complaints can take the site down.
+    if (body.identityDeclaration !== true && body.authorizedRepresentative !== true) {
+      throw new HttpError(400, "请声明您有权代表该组织建站（主体声明）");
+    }
+    const org = { id: id("org"), name: companyName, ownerUserId: null, createdAt: nowIso(),
+      identityDeclaration: { declaredAt: nowIso(), byEmail: email, statement: "注册人声明有权代表该组织建站" } };
+    const user = { id: id("usr"), email, passwordHash: await hashPassword(password), orgId: org.id, role: "owner", createdAt: nowIso() };
     org.ownerUserId = user.id;
     db.orgs.push(org);
     db.users.push(user);
@@ -1675,7 +1812,18 @@ async function handleProjects(req, res, segments, url) {
     }
     if (method === "POST") {
       requireCsrf(req, auth);
-      const fields = validateProjectFields(await readBody(req));
+      const body = await readBody(req);
+      const idemKey = idempotencyKeyOf(req, body);
+      const replay = idempotencyLookup(auth.user.orgId, "project.create", idemKey);
+      if (replay) {
+        const existing = db.projects.find((pr) => pr.id === replay.resourceId && pr.orgId === auth.user.orgId);
+        if (existing) return sendJson(res, 200, { project: publicProject(existing), idempotentReplay: true });
+      }
+      const ent = entitlementView(auth.user.orgId);
+      if (ent && ent.usage.sitesUsed >= ent.usage.sitesLimit) {
+        throw new HttpError(403, `已达服务权益站点上限（${ent.usage.sitesLimit} 个），请升级/续约后再建站`);
+      }
+      const fields = validateProjectFields(body);
       if (db.projects.some((p) => p.slug === fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
       const project = {
         id: id("prj"), orgId: auth.user.orgId, ...fields,
@@ -1688,8 +1836,10 @@ async function handleProjects(req, res, segments, url) {
       // Prefill company name from the organization (customer-supplied at S0).
       const org = db.orgs.find((o) => o.id === auth.user.orgId);
       if (org) project.materials.company.name = org.name;
+      project.deletedProducts = []; project.visualRejects = []; project.takedown = null;
       ensureSiteContent(project);
       db.projects.push(project);
+      idempotencyStore(auth.user.orgId, "project.create", idemKey, project.id);
       await persist();
       return sendJson(res, 201, { project: publicProject(project) });
     }
@@ -1709,11 +1859,13 @@ async function handleProjects(req, res, segments, url) {
         if (db.projects.some((p) => p.id !== project.id && p.slug === fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
       }
       Object.assign(project, fields, { updatedAt: nowIso() });
+      invalidateConfirmation(project, auth.user.email, "项目设置已变更，旧确认失效");
       await persist();
       return sendJson(res, 200, { project: publicProject(project) });
     }
     if (method === "DELETE") {
       requireCsrf(req, auth);
+      requireOwner(auth);
       await fsp.rm(projectGeneratedDir(project.id), { recursive: true, force: true });
       const generatedParent = path.join(DATA_DIR, "generated");
       for (const entry of await fsp.readdir(generatedParent).catch(() => [])) {
@@ -1760,8 +1912,30 @@ async function handleProjects(req, res, segments, url) {
       requireCsrf(req, auth);
       const asset = await uploadAsset(project, await readBody(req, 4 * 1024 * 1024));
       project.updatedAt = nowIso();
+      invalidateConfirmation(project, auth.user.email, "图片已变更，旧确认失效");
       await persist();
       return sendJson(res, 201, { asset });
+    }
+    if (method === "PATCH" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const asset = project.assets.find((a) => a.id === segments[2]);
+      if (!asset) throw new HttpError(404, "图片不存在");
+      const body = await readBody(req);
+      if (body.visibility) asset.visibility = body.visibility === "internal" ? "internal" : "public";
+      if (body.provenance && typeof body.provenance === "object") {
+        const prov = { ...(asset.provenance || {}),
+          source: ["customer_upload", "ai_generated", "public_web", "licensed"].includes(body.provenance.source) ? body.provenance.source : (asset.provenance?.source || "customer_upload"),
+          license: str(body.provenance.license, 200), sourceUrl: str(body.provenance.sourceUrl, 500),
+          rightsConfirmed: body.provenance.rightsConfirmed === true, recordedAt: nowIso() };
+        if (prov.source === "public_web" && !(prov.license && prov.sourceUrl && prov.rightsConfirmed)) {
+          throw new HttpError(400, "网络图片必须记录许可证、来源链接并确认使用权");
+        }
+        asset.provenance = prov;
+      }
+      if (body.alt !== undefined) asset.alt = str(body.alt, 200);
+      invalidateConfirmation(project, auth.user.email, "图片来源/可见性已变更，旧确认失效");
+      await persist();
+      return sendJson(res, 200, { asset });
     }
     if (method === "DELETE" && segments.length === 3) {
       requireCsrf(req, auth);
@@ -1783,16 +1957,56 @@ async function handleProjects(req, res, segments, url) {
     throw new HttpError(405, "方法不支持");
   }
 
+  if (sub === "recovery" && method === "GET") {
+    return sendJson(res, 200, { recovery: recoveryView(project), entitlement: entitlementView(auth.user.orgId)?.usage || null });
+  }
+  if (sub === "restore-product" && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const name = str(body.name, 200);
+    project.deletedProducts = (project.deletedProducts || []).filter((t) => t.name !== name && t.id !== str(body.id, 80));
+    auditSiteContent(project, { actor: auth.user.email, action: "product.restore", fields: ["deletedProducts"], source: "console" });
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+  if (sub === "appeal" && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const statement = str(body.statement, 2000);
+    if (!statement) throw new HttpError(400, "请填写申诉说明与主体证明");
+    if (project.takedown?.state === "active") {
+      project.takedown = { ...project.takedown, state: "appealed", appeal: { statement, by: auth.user.email, at: nowIso() } };
+      notify(project.orgId, "takedown_appeal", "下架申诉已提交", statement.slice(0, 120), project.id);
+    }
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
   if (sub === "generate") {
     if (method === "POST") {
       requireCsrf(req, auth);
+      const body = await readBody(req).catch(() => ({}));
+      const idemKey = idempotencyKeyOf(req, body);
+      const replay = idempotencyLookup(auth.user.orgId, `generate:${project.id}`, idemKey);
+      if (replay) {
+        const existingJob = db.jobs.find((j) => j.id === replay.resourceId && j.orgId === auth.user.orgId);
+        if (existingJob) return sendJson(res, 200, { job: publicJob(existingJob), idempotentReplay: true });
+      }
+      if (project.takedown?.state === "active") throw new HttpError(403, "站点因投诉下架中，申诉处理前不能生成/发布");
+      const ent = entitlementView(auth.user.orgId);
+      if (ent?.usage.expired) throw new HttpError(403, "服务已到期，生成已暂停；站点在宽限期内保持在线，请续约");
+      if (ent && ent.usage.generationsRemaining <= 0) {
+        throw new HttpError(429, `本月生成配额已用完（${ent.usage.generationsPerMonth} 次），费用上限保护已生效，下月自动恢复`);
+      }
       const running = db.jobs.find((j) => j.projectId === project.id && !["ready", "failed"].includes(j.state));
-      if (running) throw new HttpError(409, "已有生成任务进行中，请等待完成");
+      if (running) return sendJson(res, 200, { job: publicJob(running), idempotentReplay: true });
       const job = {
         id: id("job"), projectId: project.id, orgId: project.orgId,
         state: "queued", log: [], report: null, error: null, createdBy: auth.user.email,
+        idempotencyKey: idemKey || null, costUnits: 1,
         createdAt: nowIso(), updatedAt: nowIso(), startedAt: null, finishedAt: null,
       };
+      db.usageEvents.push({ id: id("use"), orgId: project.orgId, projectId: project.id, type: "generation", units: 1, jobId: job.id, at: nowIso() });
+      idempotencyStore(auth.user.orgId, `generate:${project.id}`, idemKey, job.id);
       jobLog(job, "queued", "生成任务已排队。");
       db.jobs.push(job);
       project.status = "generating";
@@ -1845,6 +2059,14 @@ async function handleProjects(req, res, segments, url) {
 
   if (sub === "publish" && method === "POST") {
     requireCsrf(req, auth);
+    requireOwner(auth);
+    if (project.takedown?.state === "active") throw new HttpError(403, "站点因投诉下架中，不能发布");
+    const entPub = entitlementView(auth.user.orgId);
+    if (entPub?.usage.expired) throw new HttpError(403, "服务已到期，发布已暂停，请续约");
+    const unprovenanced = (project.assets || []).filter((a) => a.visibility !== "internal"
+      && !(a.provenance?.source && (a.provenance.source !== "public_web"
+        || (a.provenance.license && a.provenance.sourceUrl && a.provenance.rightsConfirmed))));
+    if (unprovenanced.length) throw new HttpError(409, "有图片缺版权来源记录，请先补齐图片来源/许可再发布");
     if (project.review.state !== "confirmed") throw new HttpError(409, "请先预览并确认站点，再发布");
     if (!project.generatedVersion?.qaPassed) throw new HttpError(409, "当前生成版本未通过质量门禁，不能发布，请重新生成");
     if (project.review.confirmedVersionHash !== project.generatedVersion.hash
@@ -1938,6 +2160,7 @@ async function handleProjects(req, res, segments, url) {
   }
   if (sub === "rollback" && method === "POST") {
     requireCsrf(req, auth);
+    requireOwner(auth);
     const dir = publishedDir(project.slug);
     const previousDir = publishedPreviousDir(project.slug);
     if (!project.publish?.previous || !fs.existsSync(previousDir) || !fs.existsSync(dir)) {
@@ -1984,6 +2207,7 @@ async function handleProjects(req, res, segments, url) {
   }
   if (sub === "unpublish" && method === "POST") {
     requireCsrf(req, auth);
+    requireOwner(auth);
     await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
     await fsp.rm(publishedPreviousDir(project.slug), { recursive: true, force: true });
     project.publish = null;
@@ -2120,12 +2344,29 @@ async function uploadAsset(project, body) {
   const fileName = `${assetId}.${kind.ext}`;
   await fsp.mkdir(projectAssetsDir(project.id), { recursive: true });
   await fsp.writeFile(path.join(projectAssetsDir(project.id), fileName), buffer);
+  const assetKind = body.kind === "virtual" ? "virtual" : "real";
+  // Copyright provenance: source + license + rights confirmation.
+  // Public-web imagery without a license can never be published.
+  const provIn = body.provenance && typeof body.provenance === "object" ? body.provenance : {};
+  const provenance = {
+    source: ["customer_upload", "ai_generated", "public_web", "licensed"].includes(provIn.source)
+      ? provIn.source : (assetKind === "virtual" ? "ai_generated" : "customer_upload"),
+    license: str(provIn.license, 200),
+    sourceUrl: str(provIn.sourceUrl, 500),
+    rightsConfirmed: provIn.rightsConfirmed === true,
+    recordedAt: nowIso(),
+  };
+  if (provenance.source === "public_web" && !(provenance.license && provenance.sourceUrl && provenance.rightsConfirmed)) {
+    throw new HttpError(400, "网络图片必须记录许可证、来源链接并确认使用权，否则不能用于公开站点");
+  }
   const asset = {
     id: assetId, fileName,
     originalName: str(body.fileName, 200),
     contentType: kind.contentType, size: buffer.length,
     alt: str(body.alt, 200),
-    kind: body.kind === "virtual" ? "virtual" : "real",
+    kind: assetKind,
+    visibility: body.visibility === "internal" ? "internal" : "public",
+    provenance,
     createdAt: nowIso(),
   };
   project.assets.push(asset);
@@ -2293,6 +2534,82 @@ async function handleSiteAdminPage(req, res, slug) {
   return serveFile(res, path.join(PUBLIC_DIR, "site-admin.html"));
 }
 
+
+
+// Org members: owner invites members into the same org; members can
+// edit/generate/confirm but cannot publish/delete/invite.
+async function handleMembers(req, res, segments) {
+  const auth = requireAuth(req);
+  if (segments.length === 0 && req.method === "GET") {
+    const members = db.users.filter((u) => u.orgId === auth.user.orgId).map(publicUser);
+    return sendJson(res, 200, { members });
+  }
+  if (segments.length === 0 && req.method === "POST") {
+    requireCsrf(req, auth); requireOwner(auth);
+    const body = await readBody(req);
+    const email = str(body.email, 200).toLowerCase();
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!isEmail(email)) throw new HttpError(400, "邮箱格式不正确");
+    if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) throw new HttpError(400, "密码至少 8 位");
+    if (db.users.some((u) => u.email === email)) throw new HttpError(409, "该邮箱无法用于注册");
+    const member = { id: id("usr"), email, passwordHash: await hashPassword(password),
+      orgId: auth.user.orgId, role: "member", createdAt: nowIso(), invitedBy: auth.user.email };
+    db.users.push(member);
+    await persist();
+    return sendJson(res, 201, { member: publicUser(member) });
+  }
+  if (segments.length === 1 && req.method === "DELETE") {
+    requireCsrf(req, auth); requireOwner(auth);
+    const member = db.users.find((u) => u.id === segments[0] && u.orgId === auth.user.orgId);
+    if (!member) throw new HttpError(404, "成员不存在");
+    if (member.role === "owner") throw new HttpError(409, "不能移除组织所有者");
+    db.users = db.users.filter((u) => u.id !== member.id);
+    db.sessions = db.sessions.filter((x) => x.userId !== member.id);
+    await persist();
+    return sendJson(res, 200, { ok: true });
+  }
+  throw new HttpError(405, "方法不支持");
+}
+
+// Impersonation complaint + platform takedown flow.
+async function handleComplaint(req, res, slug) {
+  if (rateLimited(`complaint:${slug}:${clientIp(req)}`, 5, 60 * 60 * 1000)) throw new HttpError(429, "提交过于频繁");
+  const project = db.projects.find((pr) => pr.slug === slug);
+  if (!project) throw new HttpError(404, "站点不存在");
+  const body = await readBody(req);
+  const complaint = { id: id("cmp"), projectId: project.id, slug,
+    complainant: str(body.complainant, 200), contact: str(body.contact, 200),
+    reason: str(body.reason, 2000), evidenceUrl: str(body.evidenceUrl, 500),
+    state: "open", createdAt: nowIso() };
+  if (!complaint.complainant || !complaint.contact || !complaint.reason) {
+    throw new HttpError(400, "请填写投诉人、联系方式与投诉理由");
+  }
+  db.complaints.push(complaint);
+  notify(project.orgId, "complaint", "收到站点投诉", complaint.reason.slice(0, 120), project.id);
+  await persist();
+  return sendJson(res, 201, { ok: true, complaintId: complaint.id, message: "投诉已受理，平台核实后可下架站点" });
+}
+async function handlePlatformTakedown(req, res, slug, action) {
+  const token = process.env.PLATFORM_ADMIN_TOKEN;
+  if (!token) throw new HttpError(503, "平台管理员通道未配置（PLATFORM_ADMIN_TOKEN）");
+  if (!timingEq(req.headers["x-platform-token"] || "", token)) throw new HttpError(403, "平台令牌无效");
+  const project = db.projects.find((pr) => pr.slug === slug);
+  if (!project) throw new HttpError(404, "站点不存在");
+  const body = await readBody(req);
+  if (action === "takedown") {
+    await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
+    await fsp.rm(publishedPreviousDir(project.slug), { recursive: true, force: true });
+    project.publish = null;
+    project.takedown = { state: "active", reason: str(body.reason, 1000) || "主体投诉核实下架", at: nowIso(), by: "platform" };
+    project.status = "draft";
+    notify(project.orgId, "takedown", "站点已被下架", project.takedown.reason, project.id);
+  } else if (action === "restore") {
+    project.takedown = { ...(project.takedown || {}), state: "restored", restoredAt: nowIso(), restoreReason: str(body.reason, 1000) };
+    notify(project.orgId, "takedown", "站点下架已解除", "可重新生成、确认并发布", project.id);
+  } else throw new HttpError(404, "接口不存在");
+  await persist();
+  return sendJson(res, 200, { ok: true, slug, takedown: project.takedown });
+}
 
 // ---------------------------------------------------------------- public inquiry endpoints
 
@@ -2479,6 +2796,17 @@ async function route(req, res) {
       throw new HttpError(405, "方法不支持");
     }
     if (segments[1] === "projects") return handleProjects(req, res, segments.slice(2), url);
+    if (segments[1] === "org" && segments[2] === "members") return handleMembers(req, res, segments.slice(3));
+    if (segments[1] === "org" && segments[2] === "entitlement" && req.method === "GET") {
+      const auth = requireAuth(req);
+      return sendJson(res, 200, { order: entitlementView(auth.user.orgId) });
+    }
+    if (segments[1] === "sites" && segments[2] && segments[3] === "complaint" && req.method === "POST") {
+      return handleComplaint(req, res, segments[2]);
+    }
+    if (segments[1] === "platform" && segments[2] === "sites" && segments[3] && req.method === "POST") {
+      return handlePlatformTakedown(req, res, segments[3], segments[4]);
+    }
     if (segments[1] === "jobs" && segments[2] && req.method === "GET") {
       const auth = requireAuth(req);
       const job = db.jobs.find((j) => j.id === segments[2] && j.orgId === auth.user.orgId);

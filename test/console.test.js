@@ -96,7 +96,7 @@ test("console full self-serve flow", async (t) => {
 
   // Register creates user + org + order/entitlement (no fake payment).
   const registered = await alice.post("/api/auth/register", {
-    email: "alice@example.com", password: "password-123", companyName: "示例制造有限公司",
+    email: "alice@example.com", password: "password-123", companyName: "示例制造有限公司", identityDeclaration: true,
   });
   assert.equal(registered.status, 201, registered.text);
   assert.equal(registered.json.organization.name, "示例制造有限公司");
@@ -108,7 +108,7 @@ test("console full self-serve flow", async (t) => {
 
   // Duplicate registration and bad login are refused.
   assert.equal((await client(base).post("/api/auth/register", {
-    email: "alice@example.com", password: "password-123", companyName: "另一家公司",
+    email: "alice@example.com", password: "password-123", companyName: "另一家公司", identityDeclaration: true,
   })).status, 409);
   assert.equal((await client(base).post("/api/auth/login", {
     email: "alice@example.com", password: "wrong-password",
@@ -235,7 +235,7 @@ test("console full self-serve flow", async (t) => {
 
   // Tenant isolation: Bob cannot read or mutate Alice's project.
   const bobRegistered = await bob.post("/api/auth/register", {
-    email: "bob@example.com", password: "password-456", companyName: "Bob 公司",
+    email: "bob@example.com", password: "password-456", companyName: "Bob 公司", identityDeclaration: true,
   });
   assert.equal(bobRegistered.status, 201);
   assert.equal((await bob.get(`/api/projects/${projectId}`)).status, 404);
@@ -286,7 +286,7 @@ test("english site with missing materials renders Pending, invents nothing", asy
   const { base } = await bootServer(t);
   const user = client(base);
   await user.post("/api/auth/register", {
-    email: "en@example.com", password: "password-123", companyName: "Acme Widgets Ltd",
+    email: "en@example.com", password: "password-123", companyName: "Acme Widgets Ltd", identityDeclaration: true,
   });
   const created = await user.post("/api/projects", {
     name: "Export site", slug: "acme-widgets", language: "en", style: "modern",
@@ -319,7 +319,7 @@ test("english export materials with short descriptions pass repetition gate", as
   const { base } = await bootServer(t);
   const user = client(base);
   await user.post("/api/auth/register", {
-    email: "lanfeng@example.com", password: "password-123", companyName: "LANFENG OUTDOORS",
+    email: "lanfeng@example.com", password: "password-123", companyName: "LANFENG OUTDOORS", identityDeclaration: true,
   });
   const created = await user.post("/api/projects", {
     name: "LANFENG OUTDOORS", slug: "lanfeng-demo", language: "en", style: "business-steady",
@@ -423,18 +423,18 @@ test("audit: security headers, healthz, db.json carries no secret and is 0600", 
 
   const user = client(base);
   const registered = await user.post("/api/auth/register", {
-    email: "sec@example.com", password: "password-123", companyName: "安全示例公司",
+    email: "sec@example.com", password: "password-123", companyName: "安全示例公司", identityDeclaration: true,
   });
   assert.equal(registered.status, 201, registered.text);
   // Duplicate registration message must not confirm the email exists.
   const duplicate = await client(base).post("/api/auth/register", {
-    email: "sec@example.com", password: "password-123", companyName: "另一家公司",
+    email: "sec@example.com", password: "password-123", companyName: "另一家公司", identityDeclaration: true,
   });
   assert.equal(duplicate.status, 409);
   assert.doesNotMatch(duplicate.json.error, /已注册/);
   // Password cap.
   assert.equal((await client(base).post("/api/auth/register", {
-    email: "long@example.com", password: "x".repeat(129), companyName: "长密码公司",
+    email: "long@example.com", password: "x".repeat(129), companyName: "长密码公司", identityDeclaration: true,
   })).status, 400);
   assert.equal((await client(base).post("/api/auth/login", {
     email: "sec@example.com", password: "x".repeat(129),
@@ -472,7 +472,7 @@ test("audit: per-email login failure throttling", async (t) => {
   const { base } = await bootServer(t);
   const user = client(base);
   assert.equal((await user.post("/api/auth/register", {
-    email: "throttle@example.com", password: "password-123", companyName: "限流示例公司",
+    email: "throttle@example.com", password: "password-123", companyName: "限流示例公司", identityDeclaration: true,
   })).status, 201);
   for (let i = 0; i < 10; i += 1) {
     assert.equal((await client(base).post("/api/auth/login", {
@@ -493,7 +493,7 @@ test("audit: QA-failed generation keeps preview; confirm/publish bind to version
   const { base } = await bootServer(t);
   const user = client(base);
   await user.post("/api/auth/register", {
-    email: "bind@example.com", password: "password-123", companyName: "绑定示例有限公司",
+    email: "bind@example.com", password: "password-123", companyName: "绑定示例有限公司", identityDeclaration: true,
   });
   const created = await user.post("/api/projects", {
     name: "官网", slug: "bind-demo", language: "zh",
@@ -534,10 +534,13 @@ test("audit: QA-failed generation keeps preview; confirm/publish bind to version
   assert.equal(project3.generatedVersion.hash, project1.generatedVersion.hash);
   assert.equal((await user.post(`/api/projects/${projectId}/publish`)).status, 409);
 
-  // Restoring the exact confirmed inputs clears the version-binding
-  // block; publish is then stopped only by the (unconfigured) gates,
-  // with the gate reasons — proving binding and gates are separate.
+  // Confirmation was explicitly invalidated by the edit (gpt-6.3 P0):
+  // restoring the exact inputs does not revive the old confirmation;
+  // the customer must re-confirm, then publish is stopped only by the
+  // (unconfigured) gates — proving binding and gates are separate.
   await user.put(`/api/projects/${projectId}/materials`, materials);
+  assert.equal((await user.get(`/api/projects/${projectId}`)).json.project.review.state, "invalidated");
+  assert.equal((await user.post(`/api/projects/${projectId}/confirm`, {})).status, 200);
   const gateBlocked = await user.post(`/api/projects/${projectId}/publish`);
   assert.equal(gateBlocked.status, 409, gateBlocked.text);
   assert.match(gateBlocked.json.error, /发布门禁未满足/);
@@ -557,7 +560,7 @@ test("audit: visual review malformed response fails closed, explicit pass passes
   });
   const user = client(base);
   await user.post("/api/auth/register", {
-    email: "visual@example.com", password: "password-123", companyName: "视觉示例有限公司",
+    email: "visual@example.com", password: "password-123", companyName: "视觉示例有限公司", identityDeclaration: true,
   });
   const created = await user.post("/api/projects", { name: "官网", slug: "visual-demo", language: "zh" });
   const projectId = created.json.project.id;
@@ -591,7 +594,7 @@ test("style presets determine theme colors (no raw color picking)", async (t) =>
   const { base } = await bootServer(t);
   const user = client(base);
   await user.post("/api/auth/register", {
-    email: "preset@example.com", password: "password-123", companyName: "预设示例有限公司",
+    email: "preset@example.com", password: "password-123", companyName: "预设示例有限公司", identityDeclaration: true,
   });
   // Client-sent colors are overridden by the chosen preset palette.
   const created = await user.post("/api/projects", {
@@ -669,7 +672,7 @@ test("gated publish: all gates pass, atomic publish, rollback swaps versions", a
   const anon = client(base);
   const user = client(base);
   await user.post("/api/auth/register", {
-    email: "gated@example.com", password: "password-123", companyName: "门禁示例有限公司",
+    email: "gated@example.com", password: "password-123", companyName: "门禁示例有限公司", identityDeclaration: true,
   });
   const created = await user.post("/api/projects", { name: "官网", slug: "gated-demo", language: "zh", style: "modern" });
   const projectId = created.json.project.id;
@@ -765,10 +768,10 @@ test("site admin: login/tenant isolation, draft, virtual image, agent proposal c
   const alice = client(base);
   const bob = client(base);
   await alice.post("/api/auth/register", {
-    email: "admin-alice@example.com", password: "password-123", companyName: "后台示例有限公司",
+    email: "admin-alice@example.com", password: "password-123", companyName: "后台示例有限公司", identityDeclaration: true,
   });
   await bob.post("/api/auth/register", {
-    email: "admin-bob@example.com", password: "password-456", companyName: "Bob 公司",
+    email: "admin-bob@example.com", password: "password-456", companyName: "Bob 公司", identityDeclaration: true,
   });
   const created = await alice.post("/api/projects", { name: "官网", slug: "admin-demo", language: "zh", style: "modern" });
   const projectId = created.json.project.id;
@@ -955,7 +958,7 @@ test("site admin: draft/agent edits never touch live site; gated publish records
   const anon = client(base);
   const user = client(base);
   await user.post("/api/auth/register", {
-    email: "live-admin@example.com", password: "password-123", companyName: "上线后台有限公司",
+    email: "live-admin@example.com", password: "password-123", companyName: "上线后台有限公司", identityDeclaration: true,
   });
   const created = await user.post("/api/projects", { name: "官网", slug: "live-admin", language: "zh", style: "modern" });
   const projectId = created.json.project.id;

@@ -141,7 +141,12 @@ function normalizeProject(project) {
   const m = project.materials && typeof project.materials === "object" ? project.materials : {};
   const company = m.company && typeof m.company === "object" ? m.company : {};
   const brand = m.brand && typeof m.brand === "object" ? m.brand : {};
+  const deleted = Array.isArray(project.deletedProducts) ? project.deletedProducts : [];
   const products = (Array.isArray(m.products) ? m.products : []).slice(0, 12)
+    // Authorization + tombstones: internal-only and customer-deleted
+    // products never enter evidence, planning or rendering.
+    .filter((p) => p?.visibility !== "internal"
+      && !deleted.some((t) => (t.id && p?.id === t.id) || (t.name && p?.name === t.name)))
     .map((product) => {
       const p = product && typeof product === "object" ? product : {};
       return {
@@ -165,11 +170,14 @@ function normalizeProject(project) {
       return {
         id: str(a.id, 80), fileName: str(a.fileName, 200), alt: str(a.alt, 200),
         kind: ["real", "virtual"].includes(a.kind) ? a.kind : "",
+        visibility: a.visibility === "internal" ? "internal" : "public",
+        provenance: a.provenance && typeof a.provenance === "object" ? a.provenance : null,
       };
     })
     // Only plain file names may be rendered under assets/; anything with
     // a path separator is dropped rather than rendered broken/escaping.
-    .filter((a) => a.fileName && !/[\\/]/.test(a.fileName) && !a.fileName.includes(".."));
+    .filter((a) => a.fileName && !/[\\/]/.test(a.fileName) && !a.fileName.includes(".."))
+    .filter((a) => a.visibility !== "internal");
   const colors = project.colors && typeof project.colors === "object" ? project.colors : {};
   const pagesInput = m.pages && typeof m.pages === "object" ? m.pages : {};
   const pages = {

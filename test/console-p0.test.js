@@ -14,7 +14,7 @@ test("forgot/reset flow + generic response + outbox", async (t) => {
     child.on("exit", c => rej(new Error("exit " + c))); setTimeout(() => rej(new Error(b)), 10000); });
   const base = `http://127.0.0.1:${port}`;
   const post = (p, body) => fetch(base + p, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-  assert.equal((await post("/api/auth/register", { companyName: "P0", email: "p0@test.local", password: "password123" })).status, 201);
+  assert.equal((await post("/api/auth/register", { companyName: "P0", identityDeclaration: true, email: "p0@test.local", password: "password123" })).status, 201);
   // unknown email: same generic 200
   assert.equal((await post("/api/auth/forgot", { email: "nobody@test.local" })).status, 200);
   assert.equal((await post("/api/auth/forgot", { email: "p0@test.local" })).status, 200);

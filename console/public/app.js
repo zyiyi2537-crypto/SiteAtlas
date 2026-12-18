@@ -263,6 +263,7 @@ function renderAuth() {
           ${isRegister ? `<label class="field">企业名称<input name="companyName" autocomplete="organization" required placeholder="例如：星海科技"></label>` : ""}
           <label class="field">邮箱地址<input name="email" type="email" autocomplete="email" required placeholder="name@company.com"></label>
           <label class="field">密码<input name="password" type="password" autocomplete="${isRegister ? "new-password" : "current-password"}" required minlength="8" placeholder="至少 8 位字符"></label>
+          ${isRegister ? `<label class="field check-field"><input name="identityDeclaration" type="checkbox" required> 我声明有权代表该组织建站，知悉冒充投诉可导致站点下架</label>` : ""}
           <button class="btn btn-primary" type="submit" id="auth-submit">${isRegister ? "创建账户" : "登录"}</button>
         </form>
         ${isRegister ? "" : `<p class="auth-switch-line"><button class="btn btn-ghost" type="button" id="forgot-btn">忘记密码？</button></p>`}
@@ -299,7 +300,8 @@ function renderAuth() {
         ? await post("/api/auth/register", {
             companyName: payload.companyName,
             email: payload.email,
-            password: payload.password
+            password: payload.password,
+            identityDeclaration: payload.identityDeclaration === "on"
           })
         : await post("/api/auth/login", {
             email: payload.email,
@@ -348,6 +350,7 @@ function orderCard(order) {
   const pkg = order.package || {};
   const items = Array.isArray(pkg.items) ? pkg.items : [];
   const gate = order.activationGate || {};
+  const ent = order.entitlement || {}; const usage = order.usage || {};
 
   return `
     <section class="card glass order-card">
@@ -368,6 +371,12 @@ function orderCard(order) {
           `).join("")}
         </ul>
       ` : `<p class="muted small">套餐服务信息将在这里展示。</p>`}
+      ${ent.sitesLimit ? `<div class="divider"></div><ul class="checklist small">
+        <li><span>站点额度</span><span class="muted">${esc(usage.sitesUsed ?? 0)} / ${esc(ent.sitesLimit)} 个</span></li>
+        <li><span>本月生成额度</span><span class="muted">已用 ${esc(usage.generationsUsedThisMonth ?? 0)} / ${esc(ent.generationsPerMonth)} 次</span></li>
+        <li><span>托管期限</span><span class="muted">${esc(ent.hostingTermDays)} 天 · 到期 ${esc(String(ent.expiresAt||"").slice(0,10))}</span></li>
+        <li><span>到期处理</span><span class="muted">${esc(ent.expiryPolicy || "")}</span></li>
+      </ul>` : ""}
       ${gate.label || gate.status ? `
         <div class="divider"></div>
         <div class="row row-between small">

@@ -1225,3 +1225,8 @@ body{font-size:15px}
 .preset-corporate .pp-card i{background:rgb(255 255 255/75%)}
 @keyframes pp-banner{from{background-position:0% 40%}to{background-position:100% 60%}}
 @media (prefers-reduced-motion:reduce){.preset-corporate .pp-hero{animation:none}}
+
+/* Mobile critical path: touch targets + no horizontal scroll */
+@media (max-width:640px){.btn,.nav-item,input,select,textarea{min-height:44px}.btn-small{min-height:40px}body{overflow-x:hidden}.card{max-width:100%}table{display:block;overflow-x:auto}}
+.check-field{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5}
+.check-field input{width:20px;height:20px;flex:none;margin-top:2px}
