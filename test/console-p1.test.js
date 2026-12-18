@@ -71,11 +71,11 @@ test("P1: domain/export/report/renewal/admin-feedback over HTTP", async (t) => {
   const customer = client(base);
   const admin = client(base);
   const reg = await customer.post("/api/auth/register", {
-    companyName: "秘密客户有限公司XYZ", email: "c@test.local", password: "password123",
+    companyName: "秘密客户有限公司XYZ", email: "c@test.local", password: "password123", identityDeclaration: true,
   });
   assert.equal(reg.status, 201, reg.text);
   assert.equal((await admin.post("/api/auth/register", {
-    companyName: "运营", email: "admin@test.local", password: "password123",
+    companyName: "运营", email: "admin@test.local", password: "password123", identityDeclaration: true,
   })).status, 201);
 
   const created = await customer.post("/api/projects", { name: "秘密客户有限公司XYZ", slug: "secret-xyz" });
@@ -131,7 +131,7 @@ test("P1: domain/export/report/renewal/admin-feedback over HTTP", async (t) => {
   assert.ok(verify.json.domain.lastCheckNote);
   // Another tenant cannot steal the bound domain.
   const other = client(base);
-  await other.post("/api/auth/register", { companyName: "乙", email: "o@test.local", password: "password123" });
+  await other.post("/api/auth/register", { companyName: "乙", email: "o@test.local", password: "password123", identityDeclaration: true });
   const otherProject = await other.post("/api/projects", { name: "乙", slug: "other-co" });
   assert.equal((await other.put(
     `/api/projects/${otherProject.json.project.id}/domain`,
