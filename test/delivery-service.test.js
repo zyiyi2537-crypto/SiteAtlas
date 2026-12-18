@@ -357,3 +357,14 @@ test("invalid project input fails before any stage", async () => {
   );
   assert.deepEqual(seen, []);
 });
+
+test("about/factory pages differentiate and mark unsupplied detail Pending", async () => {
+  const { pages, report } = await runDeliveryPipeline({ project: fullProject(), chat: null });
+  // Selling points anchor home only; About must not repeat them.
+  assert.ok(pages.home.includes("Small-batch machining"));
+  assert.ok(!pages.about.includes("Small-batch machining"));
+  assert.match(pages.about, /Company history and team details to be supplied/);
+  assert.match(pages["factory-quality"], /Factory and quality details to be supplied/);
+  assert.ok(report.plan.pending.some((item) => item.page === "about" && item.labelKey === "companyDetailsPending"));
+  assert.ok(report.plan.pending.some((item) => item.page === "factory-quality" && item.labelKey === "factoryPending"));
+});

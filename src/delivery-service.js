@@ -321,6 +321,7 @@ const LABELS = {
     descriptionPending: "产品介绍待补充", introPending: "公司简介待补充",
     contactPending: "联系方式待补充", contactDetails: "联系方式",
     productsPending: "产品资料待补充", sellingPending: "优势说明待补充",
+    companyDetailsPending: "公司历史与团队资料待补充", factoryPending: "工厂与质量资料待补充",
     inquiryTitle: "发送询盘", inquiryLede: "填写下表，我们会通过您留下的邮箱回复。",
     productsCtaLede: "对以上产品感兴趣？发送询盘告诉我们您的需求。",
     viewProducts: "查看产品", sendInquiry: "发送询盘",
@@ -344,6 +345,7 @@ const LABELS = {
     descriptionPending: "Product description to be supplied", introPending: "Company introduction to be supplied",
     contactPending: "Contact details to be supplied", contactDetails: "Contact details",
     productsPending: "Product information to be supplied", sellingPending: "Selling points to be supplied",
+    companyDetailsPending: "Company history and team details to be supplied", factoryPending: "Factory and quality details to be supplied",
     inquiryTitle: "Send an inquiry", inquiryLede: "Tell us what you need and we will reply by email.",
     productsCtaLede: "Interested in the products above? Send an inquiry and tell us what you need.",
     viewProducts: "View products", sendInquiry: "Send an inquiry",
@@ -413,7 +415,11 @@ function planPages(project, evidence, index) {
       ...(hasAudience
         ? [section("about", "content-audience", audienceIds, { slot: "audienceText" })]
         : []),
-      ...(hasSelling ? [section("about", "feature-alt", sellingIds)] : []),
+      // Selling points already anchor the home page; repeating them
+      // here was a visual-review repetition finding. About instead
+      // honestly marks the company detail customers rarely supply in
+      // round one (history/team) as Pending.
+      pendingSection("about", "companyDetailsPending"),
     ],
     products: [
       section("products", "hero-inner", companyIds),
@@ -428,6 +434,10 @@ function planPages(project, evidence, index) {
         ? section("factory-quality", "specs", specIds, { slot: "qualityIntro" })
         : pendingSection("factory-quality", "specsPending"),
       ...(hasAssets ? [section("factory-quality", "media", assetAltIds)] : []),
+      // Specs alone do not substantiate a Factory & Quality page:
+      // until factory/QC material exists in the materials model, the
+      // gap is an explicit designed Pending state, never implied.
+      pendingSection("factory-quality", "factoryPending"),
     ],
     contact: [
       section("contact", "hero-inner", companyIds),
