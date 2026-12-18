@@ -1,0 +1,5 @@
+[Unit]
+Description=SiteAtlas health/disk monitor
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /opt/siteatlas-monitor/monitor.sh
