@@ -806,8 +806,10 @@ test("site admin: login/tenant isolation, draft, virtual image, agent proposal c
   assert.match(adminPage.text, /站点后台/);
   assert.match(adminPage.text, /site-admin\.js/);
   const adminJs = await alice.get("/console/site-admin.js");
-  assert.match(adminJs.text, /运营助手（只拟草稿，不发布）/);
-  assert.match(adminJs.text, /询盘收件箱/);
+  assert.match(adminJs.text, /AI 助手/);
+  assert.match(adminJs.text, /询盘管理/);
+  assert.match(adminJs.text, /栏目管理/);
+  assert.match(adminJs.text, /友情链接/);
 
   // Draft initialized/migrated from materials, virtual placeholder kept.
   const admin = await alice.get("/api/sites/admin-demo/admin");

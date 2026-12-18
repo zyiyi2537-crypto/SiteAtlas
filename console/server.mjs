@@ -120,6 +120,13 @@ function materialsHash(project) {
     // Draft site content is a generation input: editing it after
     // generation/confirmation must block publish until regenerated.
     draft: project.siteContent?.draft || null,
+    // Draft CMS (articles/columns/tags/links/banners/settings/agent
+    // config) is a generation input too: any CMS edit after generation
+    // or confirmation changes this hash and blocks publish until the
+    // site is regenerated, previewed and re-confirmed. An untouched
+    // (default-empty) CMS hashes as null, so pre-CMS generated /
+    // confirmed versions keep their exact legacy hash and stay valid.
+    cms: cmsForHash(project.cms),
     assets: (project.assets || []).map((a) => ({ id: a.id, fileName: a.fileName, alt: a.alt, kind: a.kind || "", visibility: a.visibility || "public", provenance: a.provenance || null })),
     deletedProducts: project.deletedProducts || [], takedown: project.takedown?.state || null,
   })).digest("hex");
@@ -134,6 +141,295 @@ function legacyMaterialsHash(project) {
     assets: (project.assets || []).map((a) => ({ id: a.id, fileName: a.fileName, alt: a.alt })),
   })).digest("hex");
 }
+
+// ---------------------------------------------------------------- CMS (per-site, draft-side)
+//
+// Thin bridge / data model mirroring Payload CMS collections
+// (articles / columns / tags / links / banners + site settings +
+// agent config), NOT a hand-rolled full CMS engine: the PRD direction
+// is Payload second-development (shared multi-tenant Payload), and
+// this layer keeps the collection shapes Payload-shaped so content
+// can later sync into Payload collections 1:1. Until that sync lands,
+// project.cms is the draft-side source of truth on the shared console
+// service: edits never touch the live site; they enter materialsHash
+// (publish gates bind), are audited, invalidate any confirmation, and
+// are snapshotted into publish.snapshot.cms (+ project.cmsPublished)
+// by the existing confirm -> fail-closed publish flow. Article
+// status "published" therefore means publish-INTENT inside the draft
+// CMS; it only goes live when the whole site is published.
+//
+//   project.cms = {
+//     articles: [{id,title,slug,columnId,tags[],summary,body,
+//                 coverAssetId,status:"draft"|"published",
+//                 createdAt,updatedAt}],
+//     columns:  [{id,name,slug,sort,visible,createdAt,updatedAt}],
+//     tags:     [{id,name,createdAt,updatedAt}],
+//     links:    [{id,name,url,sort,visible,createdAt,updatedAt}],
+//     banners:  [{id,title,subtitle,assetId,linkUrl,sort,visible,
+//                 createdAt,updatedAt}],
+//     settings: {seoTitle,seoDescription,seoKeywords,footerText,icp,
+//                faviconAssetId,
+//                contactVisibility:{email,phone,address}},
+//     agentConfig: {enabled,autoDraft,tone,forbiddenTopics[],
+//                   instructions,requireApproval:true},
+//   }
+//   project.cmsPublished = last published snapshot of project.cms
+//                          (null until first publish with CMS).
+
+const CMS_COLLECTIONS = {
+  articles: { prefix: "art", label: "文章", limit: 200 },
+  columns: { prefix: "col", label: "栏目", limit: 50 },
+  tags: { prefix: "tag", label: "标签", limit: 200 },
+  links: { prefix: "lnk", label: "友情链接", limit: 100 },
+  banners: { prefix: "ban", label: "横幅", limit: 20 },
+};
+const CMS_COLLECTION_ALIASES = {
+  article: "articles", column: "columns", tag: "tags",
+  link: "links", banner: "banners",
+};
+const LEAD_STATUSES = ["new", "read", "replied", "archived"];
+
+function emptyCmsSettings() {
+  return {
+    seoTitle: "", seoDescription: "", seoKeywords: "", footerText: "",
+    icp: "", faviconAssetId: "",
+    contactVisibility: { email: true, phone: true, address: true },
+  };
+}
+function emptyCmsAgentConfig() {
+  return {
+    enabled: false, autoDraft: false, tone: "", forbiddenTopics: [],
+    instructions: "", requireApproval: true,
+  };
+}
+function emptyCms() {
+  return {
+    articles: [], columns: [], tags: [], links: [], banners: [],
+    settings: emptyCmsSettings(), agentConfig: emptyCmsAgentConfig(),
+  };
+}
+
+const cmsBool = (value, fallback) => (value === undefined || value === null
+  ? fallback
+  : !(value === false || value === 0 || value === "false" || value === "0"));
+const cmsSort = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(-9999, Math.min(9999, Math.trunc(n))) : 0;
+};
+const cmsSlugText = (value) => str(value, 80).toLowerCase();
+const isCmsSlug = (value) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+function cmsStringList(value, { maxItems = 20, maxLength = 60 } = {}) {
+  const raw = Array.isArray(value) ? value
+    : typeof value === "string" ? value.split(/[,，、\n]/) : [];
+  const out = [];
+  for (const item of raw) {
+    const text = str(item, maxLength);
+    if (text && !out.some((x) => x.toLowerCase() === text.toLowerCase())) out.push(text);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+function sanitizeCmsSettings(input) {
+  const src = input && typeof input === "object" ? input : {};
+  const cv = src.contactVisibility;
+  const contactVisibility = typeof cv === "string"
+    ? { email: cv !== "hidden", phone: cv !== "hidden", address: cv !== "hidden" }
+    : {
+        email: cmsBool(cv?.email, true),
+        phone: cmsBool(cv?.phone, true),
+        address: cmsBool(cv?.address, true),
+      };
+  return {
+    seoTitle: str(src.seoTitle, 200),
+    seoDescription: str(src.seoDescription, 500),
+    seoKeywords: str(src.seoKeywords, 300),
+    footerText: str(src.footerText, 1000),
+    icp: str(src.icp, 100),
+    faviconAssetId: str(src.faviconAssetId, 80),
+    contactVisibility,
+  };
+}
+function sanitizeCmsAgentConfig(input) {
+  const src = input && typeof input === "object" ? input : {};
+  return {
+    enabled: cmsBool(src.enabled, false),
+    autoDraft: cmsBool(src.autoDraft, false),
+    tone: str(src.tone, 100),
+    forbiddenTopics: cmsStringList(src.forbiddenTopics, { maxItems: 20, maxLength: 100 }),
+    instructions: str(src.instructions, 2000),
+    // The agent only ever drafts/proposes; publishing always needs
+    // customer confirmation + fail-closed gates. Not switchable off.
+    requireApproval: true,
+  };
+}
+// Tolerant sanitizer (migration / stored data): normalizes shapes and
+// caps sizes but never throws and never silently drops a stored item
+// for a dangling reference. Strict validation lives in the API layer
+// (validateCmsItem) for create/update.
+function sanitizeCmsItem(collection, input, seenIds) {
+  const src = input && typeof input === "object" ? input : {};
+  let itemId = str(src.id, 80);
+  if (!itemId || seenIds.has(itemId)) {
+    itemId = id(CMS_COLLECTIONS[collection].prefix);
+  }
+  seenIds.add(itemId);
+  const createdAt = str(src.createdAt, 40) || nowIso();
+  const updatedAt = str(src.updatedAt, 40) || createdAt;
+  if (collection === "articles") {
+    return {
+      id: itemId,
+      title: str(src.title, 200),
+      slug: cmsSlugText(src.slug),
+      columnId: str(src.columnId, 80),
+      tags: cmsStringList(src.tags),
+      summary: str(src.summary, 1000),
+      body: typeof src.body === "string" ? src.body.slice(0, 50000) : "",
+      coverAssetId: str(src.coverAssetId, 80),
+      status: ["published", "published-in-draft", "ready"].includes(src.status)
+        ? "published" : "draft",
+      createdAt, updatedAt,
+    };
+  }
+  if (collection === "columns") {
+    return {
+      id: itemId, name: str(src.name, 120), slug: cmsSlugText(src.slug),
+      sort: cmsSort(src.sort), visible: cmsBool(src.visible, true),
+      createdAt, updatedAt,
+    };
+  }
+  if (collection === "tags") {
+    return { id: itemId, name: str(src.name, 60), createdAt, updatedAt };
+  }
+  if (collection === "links") {
+    return {
+      id: itemId, name: str(src.name, 120), url: str(src.url, 500),
+      sort: cmsSort(src.sort), visible: cmsBool(src.visible, true),
+      createdAt, updatedAt,
+    };
+  }
+  // banners
+  return {
+    id: itemId, title: str(src.title, 200), subtitle: str(src.subtitle, 500),
+    assetId: str(src.assetId, 80), linkUrl: str(src.linkUrl, 500),
+    sort: cmsSort(src.sort), visible: cmsBool(src.visible, true),
+    createdAt, updatedAt,
+  };
+}
+function sanitizeCms(input) {
+  const src = input && typeof input === "object" ? input : {};
+  const out = emptyCms();
+  for (const collection of Object.keys(CMS_COLLECTIONS)) {
+    const seenIds = new Set();
+    const items = Array.isArray(src[collection]) ? src[collection] : [];
+    out[collection] = items
+      .slice(0, CMS_COLLECTIONS[collection].limit)
+      .map((item) => sanitizeCmsItem(collection, item, seenIds));
+  }
+  out.settings = sanitizeCmsSettings(src.settings);
+  out.agentConfig = sanitizeCmsAgentConfig(src.agentConfig);
+  return out;
+}
+const isDefaultCms = (cms) => JSON.stringify(sanitizeCms(cms)) === JSON.stringify(emptyCms());
+// Hash input: null for an untouched CMS (legacy hashes stay valid),
+// the full sanitized CMS otherwise.
+function cmsForHash(cms) {
+  if (!cms || typeof cms !== "object") return null;
+  const sanitized = sanitizeCms(cms);
+  return JSON.stringify(sanitized) === JSON.stringify(emptyCms()) ? null : sanitized;
+}
+// Migration / normalization, safe to call on every access (idempotent).
+function ensureCms(project) {
+  // Identity-stable: sanitize in place so a `cms` reference captured
+  // by a handler stays the live object across nested ensureCms calls
+  // (validation / materials mirror / payload) within one request.
+  const sanitized = sanitizeCms(project.cms);
+  if (project.cms && typeof project.cms === "object" && !Array.isArray(project.cms)) {
+    Object.assign(project.cms, sanitized);
+  } else {
+    project.cms = sanitized;
+  }
+  if (project.cmsPublished && typeof project.cmsPublished === "object") {
+    project.cmsPublished = sanitizeCms(project.cmsPublished);
+  } else if (project.publish?.snapshot?.cms) {
+    project.cmsPublished = sanitizeCms(project.publish.snapshot.cms);
+  } else if (project.publish && isDefaultCms(project.cms)) {
+    // Legacy live site with no CMS yet: nothing unpublished.
+    project.cmsPublished = emptyCms();
+  } else {
+    project.cmsPublished = null;
+  }
+  return project.cms;
+}
+function cmsHasUnpublishedChanges(project) {
+  const cms = ensureCms(project);
+  if (!project.cmsPublished) return !isDefaultCms(cms);
+  return JSON.stringify(cms) !== JSON.stringify(project.cmsPublished);
+}
+const cmsBySort = (a, b) => (a.sort - b.sort)
+  || String(a.createdAt).localeCompare(String(b.createdAt));
+// Publish-intent summary mirrored into materials.cms so the delivery
+// pipeline receives CMS content as generation input (evidence-shaped,
+// like the rest of materials). Draft articles, hidden columns/links/
+// banners and the (non-public) agent config are excluded. Returns
+// null when there is nothing publish-intent, keeping the materials
+// shape byte-identical for projects that never touch the CMS.
+// NOTE: sanitizeMaterials deliberately drops any client-sent
+// materials.cms; this summary is only ever derived server-side from
+// project.cms, so it cannot be forged through the materials API.
+function cmsMaterialsSummary(project) {
+  const cms = ensureCms(project);
+  const articles = cms.articles
+    .filter((a) => a.status === "published")
+    .map((a) => ({
+      id: a.id, title: a.title, slug: a.slug, columnId: a.columnId,
+      tags: a.tags, summary: a.summary, body: a.body,
+      coverAssetId: a.coverAssetId, updatedAt: a.updatedAt,
+    }));
+  const columns = cms.columns.filter((c) => c.visible).sort(cmsBySort)
+    .map((c) => ({ id: c.id, name: c.name, slug: c.slug, sort: c.sort }));
+  const links = cms.links.filter((l) => l.visible).sort(cmsBySort)
+    .map((l) => ({ id: l.id, name: l.name, url: l.url, sort: l.sort }));
+  const banners = cms.banners.filter((b) => b.visible).sort(cmsBySort)
+    .map((b) => ({
+      id: b.id, title: b.title, subtitle: b.subtitle,
+      assetId: b.assetId, linkUrl: b.linkUrl, sort: b.sort,
+    }));
+  const settings = cms.settings;
+  const settingsEmpty = JSON.stringify(settings) === JSON.stringify(emptyCmsSettings());
+  if (!articles.length && !columns.length && !links.length && !banners.length
+      && !cms.tags.length && settingsEmpty) {
+    return null;
+  }
+  return {
+    articles, columns,
+    tags: cms.tags.map((t) => ({ id: t.id, name: t.name })),
+    links, banners, settings,
+  };
+}
+function patchCmsMaterials(project) {
+  if (!project.materials || typeof project.materials !== "object") {
+    project.materials = materialsFromContent(ensureSiteContent(project).draft, {}, project);
+    return;
+  }
+  const summary = cmsMaterialsSummary(project);
+  if (summary) project.materials.cms = summary;
+  else delete project.materials.cms;
+}
+// Single funnel for every draft-side CMS mutation: materials mirror,
+// audit, confirmation invalidation (hash already binds the change).
+function applyCmsChange(project, { actor, action, fields }) {
+  patchCmsMaterials(project);
+  project.updatedAt = nowIso();
+  auditSiteContent(project, { actor, action, fields, source: "site-admin" });
+  invalidateConfirmation(project, actor, "站点后台内容（CMS）已变更，旧确认失效，请重新生成并确认");
+}
+function normalizeLead(lead) {
+  if (!LEAD_STATUSES.includes(lead.status)) lead.status = "new";
+  if (typeof lead.note !== "string") lead.note = "";
+  if (!Array.isArray(lead.statusHistory)) lead.statusHistory = [];
+  return lead;
+}
+
 
 function timingEq(a, b) {
   const ba = Buffer.from(String(a ?? ""));
@@ -256,9 +552,12 @@ for (const job of db.jobs) {
 // confirmed version was bound with the pre-site-content hash and the
 // inputs are unchanged, rebind it to the new hash instead of forcing
 // a regeneration of an already-reviewed version.
+for (const lead of db.leads) normalizeLead(lead);
 for (const project of db.projects) {
   if (!Array.isArray(project.assets)) project.assets = [];
   ensureSiteContent(project);
+  ensureCms(project);
+  patchCmsMaterials(project);
   const currentHash = materialsHash(project);
   if (project.generatedVersion?.hash
       && project.generatedVersion.hash !== currentHash
@@ -833,9 +1132,9 @@ function contentFromMaterials(materials, project, existingDraft = null) {
   }, project);
 }
 
-function materialsFromContent(content, baseMaterials = {}) {
+function materialsFromContent(content, baseMaterials = {}, project = null) {
   const base = sanitizeMaterials(baseMaterials || {});
-  return {
+  const materials = {
     company: {
       name: content.companyName,
       intro: content.pages.about.intro,
@@ -864,6 +1163,11 @@ function materialsFromContent(content, baseMaterials = {}) {
       aboutIntro: content.pages.about.intro,
     },
   };
+  // CMS publish-intent summary as generation input (server-derived
+  // only; absent entirely when the CMS has nothing publish-intent).
+  const cmsSummary = project ? cmsMaterialsSummary(project) : null;
+  if (cmsSummary) materials.cms = cmsSummary;
+  return materials;
 }
 
 function diffFieldPaths(before, after, prefix = "", out = []) {
@@ -931,7 +1235,8 @@ function siteContentSummary(project) {
     draftUpdatedAt: sc.draftUpdatedAt,
     publishedAt: sc.publishedAt,
     hasUnpublishedChanges: !sc.published
-      || JSON.stringify(sc.draft) !== JSON.stringify(sc.published),
+      || JSON.stringify(sc.draft) !== JSON.stringify(sc.published)
+      || cmsHasUnpublishedChanges(project),
     pendingProposals: sc.proposals.filter((p) => p.state === "pending").length,
   };
 }
@@ -959,7 +1264,7 @@ function applyDraftContent(project, content, { actor, source, action = "draft.up
   sc.draftRevision += 1;
   sc.draftUpdatedAt = nowIso();
   sc.draftUpdatedBy = actor || null;
-  project.materials = materialsFromContent(next, project.materials);
+  project.materials = materialsFromContent(next, project.materials, project);
   project.updatedAt = nowIso();
   auditSiteContent(project, { actor, action, fields, source });
   invalidateConfirmation(project, actor, "草稿内容已变更，旧确认失效，请重新生成并确认");
@@ -971,7 +1276,7 @@ function syncDraftFromMaterials(project, actor) {
   const next = contentFromMaterials(project.materials, project, sc.draft);
   if (JSON.stringify(next) === JSON.stringify(sc.draft)) {
     // Still normalize materials (pages/imageKind round-trip).
-    project.materials = materialsFromContent(sc.draft, project.materials);
+    project.materials = materialsFromContent(sc.draft, project.materials, project);
     return { fields: [] };
   }
   return applyDraftContent(project, next, { actor, source: "materials", action: "draft.sync-from-materials" });
@@ -1300,6 +1605,7 @@ function publicProject(project) {
 function ownProject(auth, projectId) {
   const project = db.projects.find((p) => p.id === projectId && p.orgId === auth.user.orgId);
   if (!project) throw new HttpError(404, "项目不存在");
+  ensureCms(project);
   return project;
 }
 
@@ -2129,6 +2435,7 @@ async function handleProjects(req, res, segments, url) {
       if (org) project.materials.company.name = org.name;
       project.deletedProducts = []; project.visualRejects = []; project.takedown = null;
       ensureSiteContent(project);
+      ensureCms(project);
       db.projects.push(project);
       idempotencyStore(auth.user.orgId, "project.create", idemKey, project.id);
       await persist();
@@ -2232,16 +2539,16 @@ async function handleProjects(req, res, segments, url) {
       requireCsrf(req, auth);
       const asset = project.assets.find((a) => a.id === segments[2]);
       if (!asset) throw new HttpError(404, "图片不存在");
-      // The live site must not lose an image to a draft-side delete.
-      const publishedFiles = project.publish?.snapshot?.assetFileNames || [];
-      const publishedContent = ensureSiteContent(project).published;
-      if (publishedFiles.includes(asset.fileName)
-          || publishedContent?.products?.some((prod) => prod.imageAssetId === asset.id)) {
-        throw new HttpError(409, "该图片正在已发布站点中使用，不能删除；请先在站点后台替换图片并重新发布");
-      }
+      const blocker = assetReferenceBlocker(project, asset);
+      if (blocker) throw new HttpError(409, blocker);
       await fsp.rm(path.join(projectAssetsDir(project.id), asset.fileName), { force: true });
       project.assets = project.assets.filter((a) => a.id !== asset.id);
       project.updatedAt = nowIso();
+      auditSiteContent(project, {
+        actor: auth.user.email, action: "asset.delete",
+        fields: [`assets.${asset.id}`], source: "console",
+      });
+      invalidateConfirmation(project, auth.user.email, "图片已删除，旧确认失效");
       await persist();
       return sendJson(res, 200, { ok: true });
     }
@@ -2421,6 +2728,7 @@ async function handleProjects(req, res, segments, url) {
     const siteContent = ensureSiteContent(project);
     const snapshot = {
       content: structuredClone(siteContent.draft),
+      cms: structuredClone(ensureCms(project)),
       draftRevision: siteContent.draftRevision,
       assetFileNames: (project.assets || []).map((a) => a.fileName),
       versionHash: project.generatedVersion.hash,
@@ -2429,6 +2737,7 @@ async function handleProjects(req, res, segments, url) {
     siteContent.published = structuredClone(snapshot.content);
     siteContent.publishedRevision = snapshot.draftRevision;
     siteContent.publishedAt = snapshot.publishedAt;
+    project.cmsPublished = structuredClone(snapshot.cms);
     auditSiteContent(project, {
       actor: auth.user.email, action: "site.publish",
       fields: ["published"], source: "console",
@@ -2484,6 +2793,12 @@ async function handleProjects(req, res, segments, url) {
       rolledBackAt: nowIso(),
     };
     const rolledContent = ensureSiteContent(project);
+    if (project.publish.snapshot) {
+      // Legacy snapshot without CMS: published CMS is unknown -> null,
+      // so a non-empty draft CMS honestly reads as unpublished.
+      project.cmsPublished = project.publish.snapshot.cms
+        ? sanitizeCms(structuredClone(project.publish.snapshot.cms)) : null;
+    }
     if (project.publish.snapshot?.content) {
       rolledContent.published = structuredClone(project.publish.snapshot.content);
       rolledContent.publishedRevision = project.publish.snapshot.draftRevision || rolledContent.publishedRevision;
@@ -2704,13 +3019,129 @@ function ownProjectBySlug(auth, slug) {
   const project = db.projects.find((p) => p.slug === slug && p.orgId === auth.user.orgId);
   if (!project) throw new HttpError(404, "站点不存在");
   ensureSiteContent(project);
+  ensureCms(project);
   return project;
 }
 
-function siteAdminPayload(project) {
+// Why an asset cannot be deleted yet (null = deletable). The live
+// site must not lose an image to a draft-side delete, and draft /
+// published CMS references (banner, article cover, favicon) must be
+// unlinked first instead of silently orphaning.
+function assetReferenceBlocker(project, asset) {
+  const sc = ensureSiteContent(project);
+  const cms = ensureCms(project);
+  const publishedFiles = project.publish?.snapshot?.assetFileNames || [];
+  if (publishedFiles.includes(asset.fileName)
+      || sc.published?.products?.some((prod) => prod.imageAssetId === asset.id)) {
+    return "该图片正在已发布站点中使用，不能删除；请先在站点后台替换图片并重新发布";
+  }
+  const cmsRefs = [
+    ...cms.banners.filter((b) => b.assetId === asset.id).map((b) => `横幅「${b.title || b.id}」`),
+    ...cms.articles.filter((a) => a.coverAssetId === asset.id).map((a) => `文章「${a.title || a.id}」封面`),
+    ...(cms.settings.faviconAssetId === asset.id ? ["站点图标（favicon）"] : []),
+    ...((project.cmsPublished?.banners || []).filter((b) => b.assetId === asset.id)
+      .map((b) => `已发布横幅「${b.title || b.id}」`)),
+    ...((project.cmsPublished?.articles || []).filter((a) => a.coverAssetId === asset.id)
+      .map((a) => `已发布文章「${a.title || a.id}」封面`)),
+  ];
+  if (cmsRefs.length) {
+    return `该图片被站点后台内容引用（${cmsRefs.join("、")}），请先解除引用再删除`;
+  }
+  return null;
+}
+
+function siteAdminStats(project) {
+  const sc = ensureSiteContent(project);
+  const cms = ensureCms(project);
+  const leads = db.leads.filter((l) => l.projectId === project.id).map(normalizeLead);
+  const leadCount = (status) => leads.filter((l) => l.status === status).length;
+  const month = nowIso().slice(0, 7);
+  const generationEvents = db.usageEvents
+    .filter((e) => e.projectId === project.id && e.type === "generation");
+  const entitlement = entitlementView(project.orgId)?.usage || null;
+  const notifications = db.notifications.filter((n) => n.orgId === project.orgId);
+  const projectNotifications = notifications.filter((n) => n.projectId === project.id);
+  const visibleCount = (items) => items.filter((i) => i.visible).length;
+  return {
+    leads: {
+      total: leads.length,
+      unread: leadCount("new"),
+      new: leadCount("new"), read: leadCount("read"),
+      replied: leadCount("replied"), archived: leadCount("archived"),
+      lastInquiryAt: leads.length
+        ? leads.map((l) => l.createdAt).sort().at(-1) : null,
+    },
+    proposals: {
+      total: sc.proposals.length,
+      pending: sc.proposals.filter((x) => x.state === "pending").length,
+      confirmed: sc.proposals.filter((x) => x.state === "confirmed").length,
+      rejected: sc.proposals.filter((x) => x.state === "rejected").length,
+    },
+    // Approvals are derived from agent proposals (single source).
+    approvals: {
+      total: sc.proposals.length,
+      pending: sc.proposals.filter((x) => x.state === "pending").length,
+    },
+    generation: {
+      total: generationEvents.length,
+      thisMonth: generationEvents.filter((e) => String(e.at).startsWith(month)).length,
+      lastGeneratedAt: project.generatedAt || null,
+      // Org-level quota (shared across the org's sites).
+      orgUsedThisMonth: entitlement?.generationsUsedThisMonth ?? null,
+      orgLimitPerMonth: entitlement?.generationsPerMonth ?? null,
+      orgRemainingThisMonth: entitlement?.generationsRemaining ?? null,
+    },
+    assets: {
+      total: project.assets.length,
+      public: project.assets.filter((a) => a.visibility !== "internal").length,
+      internal: project.assets.filter((a) => a.visibility === "internal").length,
+      real: project.assets.filter((a) => a.kind !== "virtual").length,
+      virtual: project.assets.filter((a) => a.kind === "virtual").length,
+    },
+    articles: {
+      total: cms.articles.length,
+      published: cms.articles.filter((a) => a.status === "published").length,
+      draft: cms.articles.filter((a) => a.status === "draft").length,
+    },
+    columns: { total: cms.columns.length, visible: visibleCount(cms.columns) },
+    tags: { total: cms.tags.length },
+    links: { total: cms.links.length, visible: visibleCount(cms.links) },
+    banners: { total: cms.banners.length, visible: visibleCount(cms.banners) },
+    notifications: {
+      projectUnread: projectNotifications.filter((n) => !n.readAt).length,
+      orgUnread: notifications.filter((n) => !n.readAt).length,
+    },
+    completenessPercent: completeness(project).percent,
+    published: Boolean(project.publish),
+    hasUnpublishedChanges: siteContentSummary(project).hasUnpublishedChanges,
+  };
+}
+
+// Approval queue view derived from agent proposals (lightweight: the
+// full proposal incl. proposed content stays in `proposals`).
+function siteAdminApprovals(project) {
+  return ensureSiteContent(project).proposals.slice(-20).reverse().map((proposal) => ({
+    id: proposal.id,
+    type: "agent_proposal",
+    state: proposal.state,
+    summary: proposal.summary,
+    instruction: proposal.instruction,
+    needsMaterial: proposal.needsMaterial || [],
+    baseDraftRevision: proposal.baseDraftRevision,
+    createdBy: proposal.createdBy,
+    createdAt: proposal.createdAt,
+    decidedBy: proposal.decidedBy,
+    decidedAt: proposal.decidedAt,
+  }));
+}
+
+function siteAdminPayload(project, auth = null) {
   const sc = ensureSiteContent(project);
   const leads = db.leads.filter((l) => l.projectId === project.id)
+    .map(normalizeLead)
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const cms = ensureCms(project);
+  const isOwner = auth ? (auth.user.role || "owner") === "owner" : null;
   return {
     site: {
       projectId: project.id,
@@ -2718,6 +3149,9 @@ function siteAdminPayload(project) {
       slug: project.slug,
       status: project.status,
       language: project.language,
+      style: project.style,
+      stylePreset: project.style,
+      colors: project.colors,
       siteUrl: project.publish ? `/sites/${project.slug}/` : null,
       adminUrl: `/sites/${project.slug}/admin`,
       review: project.review,
@@ -2739,10 +3173,29 @@ function siteAdminPayload(project) {
     publishedAt: sc.publishedAt,
     hasUnpublishedChanges: siteContentSummary(project).hasUnpublishedChanges,
     proposals: sc.proposals.slice(-20).reverse(),
+    approvals: siteAdminApprovals(project),
     audit: sc.audit.slice(-50).reverse(),
     leads,
     assets: project.assets,
     completeness: completeness(project),
+    // CMS draft + last published snapshot + dashboard aggregates.
+    cms,
+    cmsPublished: project.cmsPublished,
+    cmsHasUnpublishedChanges: cmsHasUnpublishedChanges(project),
+    stylePresets: STYLE_PRESETS,
+    members: db.users.filter((u) => u.orgId === project.orgId).map(publicUser),
+    currentUser: auth ? publicUser(auth.user) : null,
+    permissions: auth ? {
+      isOwner,
+      canEditContent: true,
+      canManageSettings: isOwner,
+      canManageMembers: isOwner,
+      canPublish: isOwner,
+    } : null,
+    notifications: db.notifications
+      .filter((n) => n.orgId === project.orgId && n.projectId === project.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20),
+    stats: siteAdminStats(project),
   };
 }
 
@@ -2788,6 +3241,122 @@ async function uploadAsset(project, body) {
   return asset;
 }
 
+
+// ---------------------------------------------------------- CMS API validation
+//
+// Strict layer over the tolerant sanitizers: create/update reject
+// invalid references, duplicate slugs/tag names and unsafe URLs with
+// 400/409 instead of silently coercing them.
+
+function cmsCollectionOf(name) {
+  const collection = CMS_COLLECTION_ALIASES[name] || name;
+  return CMS_COLLECTIONS[collection] ? collection : null;
+}
+function isValidCmsUrl(value) {
+  return /^https?:\/\/[^\s]+$/i.test(value)
+    || /^mailto:[^\s@]+@[^\s@]+$/i.test(value)
+    || /^tel:[+0-9()\-\s]+$/i.test(value)
+    || /^\/(?!\/)[^\s]*$/.test(value)
+    || /^#[^\s]*$/.test(value);
+}
+function cmsSlugify(text) {
+  return String(text || "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)
+    .replace(/-+$/g, "");
+}
+function validateCmsRawBody(collection, body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new HttpError(400, "请求体必须是 JSON 对象");
+  }
+  if (body.sort !== undefined && !Number.isFinite(Number(body.sort))) {
+    throw new HttpError(400, "sort 必须是数字");
+  }
+  if (body.visible !== undefined
+      && ![true, false, 0, 1, "true", "false", "0", "1"].includes(body.visible)) {
+    throw new HttpError(400, "visible 必须是布尔值");
+  }
+  if (collection === "articles" && body.status !== undefined
+      && !["draft", "published", "published-in-draft", "ready"].includes(body.status)) {
+    throw new HttpError(400, "文章 status 只能是 draft 或 published（published 表示待随站点发布）");
+  }
+  if (collection === "articles" && body.tags !== undefined
+      && !Array.isArray(body.tags) && typeof body.tags !== "string") {
+    throw new HttpError(400, "tags 必须是字符串数组");
+  }
+}
+function validateCmsItem(project, collection, item, excludeId = null) {
+  const cms = ensureCms(project);
+  const others = cms[collection].filter((x) => x.id !== excludeId);
+  const assetExists = (assetId) => project.assets.some((a) => a.id === assetId);
+  if (collection === "articles") {
+    if (!item.title) throw new HttpError(400, "文章标题不能为空");
+    if (item.slug && !isCmsSlug(item.slug)) {
+      throw new HttpError(400, "文章 slug 只能包含小写字母、数字和连字符");
+    }
+    if (item.slug && others.some((x) => x.slug === item.slug)) {
+      throw new HttpError(409, `文章 slug「${item.slug}」已被占用`);
+    }
+    if (item.columnId && !cms.columns.some((c) => c.id === item.columnId)) {
+      throw new HttpError(400, "所属栏目不存在，请先创建栏目或清空 columnId");
+    }
+    if (item.coverAssetId && !assetExists(item.coverAssetId)) {
+      throw new HttpError(400, "封面图片不存在（coverAssetId 不是本站素材）");
+    }
+  }
+  if (collection === "columns") {
+    if (!item.name) throw new HttpError(400, "栏目名称不能为空");
+    if (item.slug && !isCmsSlug(item.slug)) {
+      throw new HttpError(400, "栏目 slug 只能包含小写字母、数字和连字符");
+    }
+    if (item.slug && others.some((x) => x.slug === item.slug)) {
+      throw new HttpError(409, `栏目 slug「${item.slug}」已被占用`);
+    }
+  }
+  if (collection === "tags") {
+    if (!item.name) throw new HttpError(400, "标签名称不能为空");
+    if (others.some((x) => x.name.toLowerCase() === item.name.toLowerCase())) {
+      throw new HttpError(409, `标签「${item.name}」已存在`);
+    }
+  }
+  if (collection === "links") {
+    if (!item.name) throw new HttpError(400, "链接名称不能为空");
+    if (!item.url || !isValidCmsUrl(item.url)) {
+      throw new HttpError(400, "链接 url 必须是 http(s)://、mailto:、tel:、站内路径（/…）或锚点（#…）");
+    }
+  }
+  if (collection === "banners") {
+    if (!item.title) throw new HttpError(400, "横幅标题不能为空");
+    if (item.assetId && !assetExists(item.assetId)) {
+      throw new HttpError(400, "横幅图片不存在（assetId 不是本站素材）");
+    }
+    if (item.linkUrl && !isValidCmsUrl(item.linkUrl)) {
+      throw new HttpError(400, "横幅 linkUrl 必须是 http(s)://、站内路径（/…）或锚点（#…）");
+    }
+  }
+}
+// Auto-slug for articles/columns when the client omits slug: ascii
+// slugify of the title/name, else derived from the item id; made
+// unique with a numeric suffix instead of failing the create.
+function assignAutoCmsSlug(project, collection, item) {
+  if (!["articles", "columns"].includes(collection) || item.slug) return;
+  const base = cmsSlugify(item.title || item.name)
+    || `${collection.slice(0, -1)}-${item.id.split("_").at(-1).toLowerCase()}`;
+  const taken = new Set(ensureCms(project)[collection]
+    .filter((x) => x.id !== item.id).map((x) => x.slug));
+  item.slug = base;
+  for (let n = 2; taken.has(item.slug); n += 1) item.slug = `${base}-${n}`;
+}
+function unwrapCmsBody(body, collection) {
+  if (!body || typeof body !== "object") return {};
+  const singular = collection ? collection.slice(0, -1) : null;
+  for (const key of ["item", "data", singular, collection]) {
+    if (key && body[key] && typeof body[key] === "object" && !Array.isArray(body[key])) {
+      return body[key];
+    }
+  }
+  return body;
+}
+
 async function handleSiteAdmin(req, res, slug, segments, url) {
   const auth = requireAuth(req);
   const project = ownProjectBySlug(auth, slug);
@@ -2795,7 +3364,7 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
   const sc = ensureSiteContent(project);
 
   if (segments.length === 0 && method === "GET") {
-    return sendJson(res, 200, siteAdminPayload(project));
+    return sendJson(res, 200, siteAdminPayload(project, auth));
   }
 
   // Flow actions reuse the console handlers (same pipeline + gates).
@@ -2812,7 +3381,7 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
       actor: auth.user.email, source: "site-admin", action: "draft.update",
     });
     await persist();
-    return sendJson(res, 200, { ...siteAdminPayload(project), changedFields: result.fields });
+    return sendJson(res, 200, { ...siteAdminPayload(project, auth), changedFields: result.fields });
   }
 
   if (segments[0] === "assets" && segments.length === 1 && method === "POST") {
@@ -2824,7 +3393,7 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
       fields: [`assets.${asset.id}`], source: "site-admin",
     });
     await persist();
-    return sendJson(res, 201, { asset, ...siteAdminPayload(project) });
+    return sendJson(res, 201, { asset, ...siteAdminPayload(project, auth) });
   }
 
   // Replace (or set) a product image in the DRAFT. Accepts an
@@ -2855,17 +3424,327 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
       actor: auth.user.email, source: "site-admin", action: "product.image.replace",
     });
     await persist();
-    return sendJson(res, 200, { asset, ...siteAdminPayload(project), changedFields: result.fields });
+    return sendJson(res, 200, { asset, ...siteAdminPayload(project, auth), changedFields: result.fields });
   }
 
   if (segments[0] === "leads" && segments.length === 1 && method === "GET") {
     const leads = db.leads.filter((l) => l.projectId === project.id)
+      .map(normalizeLead)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     return sendJson(res, 200, { leads });
   }
 
   if (segments[0] === "audit" && segments.length === 1 && method === "GET") {
     return sendJson(res, 200, { audit: sc.audit.slice(-100).reverse() });
+  }
+
+  if (segments[0] === "stats" && segments.length === 1 && method === "GET") {
+    return sendJson(res, 200, { stats: siteAdminStats(project) });
+  }
+
+  if (segments[0] === "members" && segments.length === 1 && method === "GET") {
+    const isOwner = (auth.user.role || "owner") === "owner";
+    return sendJson(res, 200, {
+      members: db.users.filter((u) => u.orgId === project.orgId).map(publicUser),
+      currentUser: publicUser(auth.user),
+      permissions: {
+        isOwner, canEditContent: true, canManageSettings: isOwner,
+        canManageMembers: isOwner, canPublish: isOwner,
+      },
+    });
+  }
+
+  if (segments[0] === "approvals" && segments.length === 1 && method === "GET") {
+    return sendJson(res, 200, {
+      approvals: siteAdminApprovals(project),
+      stats: siteAdminStats(project).approvals,
+    });
+  }
+
+  if (segments[0] === "notifications" && segments.length === 1 && method === "GET") {
+    const notifications = db.notifications
+      .filter((n) => n.orgId === project.orgId && n.projectId === project.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50);
+    return sendJson(res, 200, {
+      notifications,
+      unread: notifications.filter((n) => !n.readAt).length,
+    });
+  }
+  if (segments[0] === "notifications" && segments[1] === "read"
+      && segments.length === 2 && method === "POST") {
+    requireCsrf(req, auth);
+    for (const n of db.notifications) {
+      if (n.orgId === project.orgId && n.projectId === project.id && !n.readAt) {
+        n.readAt = nowIso();
+      }
+    }
+    await persist();
+    return sendJson(res, 200, { ok: true, ...siteAdminPayload(project, auth) });
+  }
+
+  // Lead workflow status. Not a generation input: no confirmation
+  // invalidation, but audited with a per-lead history trail.
+  if (segments[0] === "leads" && segments.length === 3 && segments[2] === "status"
+      && ["POST", "PUT", "PATCH"].includes(method)) {
+    requireCsrf(req, auth);
+    const lead = db.leads.find((l) => l.id === segments[1] && l.projectId === project.id);
+    if (!lead) throw new HttpError(404, "询盘不存在");
+    const body = await readBody(req);
+    const status = str(body.status, 20);
+    if (!LEAD_STATUSES.includes(status)) {
+      throw new HttpError(400, `询盘 status 只能是 ${LEAD_STATUSES.join(" / ")}`);
+    }
+    normalizeLead(lead);
+    lead.status = status;
+    if (body.note !== undefined) lead.note = str(body.note, 1000);
+    lead.statusUpdatedAt = nowIso();
+    lead.statusUpdatedBy = auth.user.email;
+    lead.statusHistory.push({
+      status, note: lead.note, at: lead.statusUpdatedAt, by: auth.user.email,
+    });
+    if (lead.statusHistory.length > 50) lead.statusHistory = lead.statusHistory.slice(-50);
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "lead.status",
+      fields: [`leads.${lead.id}.status`], source: "site-admin",
+    });
+    await persist();
+    return sendJson(res, 200, { lead, ...siteAdminPayload(project, auth) });
+  }
+
+  if (segments[0] === "assets" && segments.length === 2 && method === "DELETE") {
+    requireCsrf(req, auth);
+    const asset = project.assets.find((a) => a.id === segments[1]);
+    if (!asset) throw new HttpError(404, "图片不存在");
+    const blocker = assetReferenceBlocker(project, asset);
+    if (blocker) throw new HttpError(409, blocker);
+    await fsp.rm(path.join(projectAssetsDir(project.id), asset.fileName), { force: true });
+    project.assets = project.assets.filter((a) => a.id !== asset.id);
+    project.updatedAt = nowIso();
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "asset.delete",
+      fields: [`assets.${asset.id}`], source: "site-admin",
+    });
+    invalidateConfirmation(project, auth.user.email, "图片已删除，旧确认失效");
+    await persist();
+    return sendJson(res, 200, { ok: true, deletedAssetId: asset.id, ...siteAdminPayload(project, auth) });
+  }
+
+  // Style preset switch: server-authoritative palette (client colors
+  // are never accepted here). Owner-only, like other site settings.
+  if (segments[0] === "style" && segments.length === 1
+      && ["PUT", "PATCH", "POST"].includes(method)) {
+    requireCsrf(req, auth);
+    requireOwner(auth);
+    const body = await readBody(req);
+    const stylePreset = str(body.stylePreset ?? body.style ?? body.preset, 60);
+    const preset = STYLE_PRESETS[stylePreset];
+    if (!preset) {
+      throw new HttpError(400, `未知风格预设，可选：${Object.keys(STYLE_PRESETS).join(" / ")}`);
+    }
+    project.style = stylePreset;
+    project.colors = { ...preset };
+    if (project.materials?.brand) project.materials.brand.primaryColor = preset.primary;
+    project.updatedAt = nowIso();
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "style.update",
+      fields: ["style", "colors"], source: "site-admin",
+    });
+    invalidateConfirmation(project, auth.user.email, "站点风格已变更，旧确认失效，请重新生成并确认");
+    await persist();
+    return sendJson(res, 200, {
+      style: { stylePreset: project.style, colors: project.colors },
+      ...siteAdminPayload(project, auth),
+    });
+  }
+
+  // ------------------------------------------------ CMS bridge API
+  // Members may edit content collections; site settings and agent
+  // config are owner-only. Every mutation is CSRF-checked, audited,
+  // hash-bound and confirmation-invalidating via applyCmsChange.
+  if (segments[0] === "cms") {
+    const cms = ensureCms(project);
+    if (segments.length === 1 && method === "GET") {
+      return sendJson(res, 200, {
+        cms, cmsPublished: project.cmsPublished,
+        cmsHasUnpublishedChanges: cmsHasUnpublishedChanges(project),
+        approvals: siteAdminApprovals(project),
+        stats: siteAdminStats(project),
+      });
+    }
+    if (segments.length === 2 && segments[1] === "settings"
+        && ["PUT", "PATCH"].includes(method)) {
+      requireCsrf(req, auth);
+      requireOwner(auth);
+      const body = await readBody(req, 512 * 1024);
+      const input = body.settings && typeof body.settings === "object" ? body.settings : body;
+      if (input.contactVisibility !== undefined
+          && typeof input.contactVisibility !== "object"
+          && !["public", "hidden"].includes(input.contactVisibility)) {
+        throw new HttpError(400, "contactVisibility 必须是 {email,phone,address} 布尔对象或 public/hidden");
+      }
+      const before = structuredClone(cms.settings);
+      const merged = {
+        ...before, ...input,
+        contactVisibility: (input.contactVisibility
+            && typeof input.contactVisibility === "object")
+          ? { ...before.contactVisibility, ...input.contactVisibility }
+          : (input.contactVisibility ?? before.contactVisibility),
+      };
+      const next = sanitizeCmsSettings(merged);
+      if (next.faviconAssetId
+          && !project.assets.some((a) => a.id === next.faviconAssetId)) {
+        throw new HttpError(400, "站点图标不存在（faviconAssetId 不是本站素材）");
+      }
+      cms.settings = next;
+      applyCmsChange(project, {
+        actor: auth.user.email, action: "cms.settings.update",
+        fields: diffFieldPaths(before, next, "cms.settings"),
+      });
+      await persist();
+      return sendJson(res, 200, { settings: cms.settings, ...siteAdminPayload(project, auth) });
+    }
+    if (segments.length === 2 && ["agent-config", "agentConfig"].includes(segments[1])
+        && ["PUT", "PATCH"].includes(method)) {
+      requireCsrf(req, auth);
+      requireOwner(auth);
+      const body = await readBody(req, 512 * 1024);
+      const input = (body.agentConfig && typeof body.agentConfig === "object")
+        ? body.agentConfig : body;
+      for (const key of ["enabled", "autoDraft"]) {
+        if (input[key] !== undefined
+            && ![true, false, 0, 1, "true", "false", "0", "1"].includes(input[key])) {
+          throw new HttpError(400, `${key} 必须是布尔值`);
+        }
+      }
+      if (input.forbiddenTopics !== undefined
+          && !Array.isArray(input.forbiddenTopics)
+          && typeof input.forbiddenTopics !== "string") {
+        throw new HttpError(400, "forbiddenTopics 必须是字符串数组");
+      }
+      const before = structuredClone(cms.agentConfig);
+      cms.agentConfig = sanitizeCmsAgentConfig({ ...before, ...input });
+      applyCmsChange(project, {
+        actor: auth.user.email, action: "cms.agent-config.update",
+        fields: diffFieldPaths(before, cms.agentConfig, "cms.agentConfig"),
+      });
+      await persist();
+      return sendJson(res, 200, { agentConfig: cms.agentConfig, ...siteAdminPayload(project, auth) });
+    }
+    const collection = segments.length >= 2 ? cmsCollectionOf(segments[1]) : null;
+    if (!collection) throw new HttpError(404, "CMS 集合不存在（articles/columns/tags/links/banners）");
+    const meta = CMS_COLLECTIONS[collection];
+    if (segments.length === 2 && method === "GET") {
+      let items = [...cms[collection]];
+      const q = str(url.searchParams.get("q"), 200).toLowerCase();
+      if (collection === "articles") {
+        const status = url.searchParams.get("status");
+        const columnId = url.searchParams.get("columnId");
+        if (status) items = items.filter((a) => a.status === status);
+        if (columnId) items = items.filter((a) => a.columnId === columnId);
+      }
+      if (["columns", "links", "banners"].includes(collection)) {
+        items.sort(cmsBySort);
+        const visible = url.searchParams.get("visible");
+        if (visible !== null) items = items.filter((i) => i.visible === (visible !== "false"));
+      }
+      if (q) {
+        items = items.filter((item) => JSON.stringify(item).toLowerCase().includes(q));
+      }
+      const total = items.length;
+      const limit = Number(url.searchParams.get("limit"));
+      const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
+      if (Number.isFinite(limit) && limit > 0) {
+        items = items.slice(offset, offset + Math.min(500, Math.trunc(limit)));
+      } else if (offset) {
+        items = items.slice(offset);
+      }
+      return sendJson(res, 200, { collection, items, total });
+    }
+    if (segments.length === 3 && method === "GET") {
+      const item = cms[collection].find((x) => x.id === segments[2]);
+      if (!item) throw new HttpError(404, `${meta.label}不存在`);
+      return sendJson(res, 200, { collection, item });
+    }
+    if (segments.length === 2 && method === "POST") {
+      requireCsrf(req, auth);
+      if (cms[collection].length >= meta.limit) {
+        throw new HttpError(400, `${meta.label}最多 ${meta.limit} 条`);
+      }
+      const input = unwrapCmsBody(await readBody(req, 512 * 1024), collection);
+      validateCmsRawBody(collection, input);
+      const seenIds = new Set(cms[collection].map((x) => x.id));
+      const item = sanitizeCmsItem(collection,
+        { ...input, id: undefined, createdAt: undefined, updatedAt: undefined }, seenIds);
+      assignAutoCmsSlug(project, collection, item);
+      validateCmsItem(project, collection, item);
+      cms[collection].push(item);
+      applyCmsChange(project, {
+        actor: auth.user.email, action: `cms.${collection}.create`,
+        fields: [`cms.${collection}.${item.id}`],
+      });
+      await persist();
+      return sendJson(res, 201, { collection, item, ...siteAdminPayload(project, auth) });
+    }
+    if (segments.length === 3 && ["PUT", "PATCH"].includes(method)) {
+      requireCsrf(req, auth);
+      const index = cms[collection].findIndex((x) => x.id === segments[2]);
+      if (index < 0) throw new HttpError(404, `${meta.label}不存在`);
+      const existing = cms[collection][index];
+      const input = unwrapCmsBody(await readBody(req, 512 * 1024), collection);
+      validateCmsRawBody(collection, input);
+      const seenIds = new Set(cms[collection]
+        .filter((x) => x.id !== existing.id).map((x) => x.id));
+      // Partial update: merge over the stored item; id/createdAt are
+      // server-managed and cannot be overwritten by the client.
+      const item = sanitizeCmsItem(collection, {
+        ...existing, ...input, id: existing.id, createdAt: existing.createdAt,
+      }, seenIds);
+      assignAutoCmsSlug(project, collection, item);
+      validateCmsItem(project, collection, item, existing.id);
+      item.updatedAt = nowIso();
+      cms[collection][index] = item;
+      applyCmsChange(project, {
+        actor: auth.user.email, action: `cms.${collection}.update`,
+        fields: diffFieldPaths(existing, item, `cms.${collection}.${item.id}`),
+      });
+      await persist();
+      return sendJson(res, 200, { collection, item, ...siteAdminPayload(project, auth) });
+    }
+    if (segments.length === 3 && method === "DELETE") {
+      requireCsrf(req, auth);
+      const item = cms[collection].find((x) => x.id === segments[2]);
+      if (!item) throw new HttpError(404, `${meta.label}不存在`);
+      if (collection === "columns") {
+        const referencing = cms.articles.filter((a) => a.columnId === item.id).length;
+        if (referencing) {
+          throw new HttpError(409, `该栏目下还有 ${referencing} 篇文章，请先移动或删除文章再删栏目`);
+        }
+      }
+      cms[collection] = cms[collection].filter((x) => x.id !== item.id);
+      const fields = [`cms.${collection}.${item.id}`];
+      if (collection === "tags") {
+        // Unlink the tag name from articles instead of orphaning it.
+        let cascaded = false;
+        for (const article of cms.articles) {
+          const nextTags = article.tags.filter(
+            (t) => t.toLowerCase() !== item.name.toLowerCase());
+          if (nextTags.length !== article.tags.length) {
+            article.tags = nextTags;
+            article.updatedAt = nowIso();
+            cascaded = true;
+          }
+        }
+        if (cascaded) fields.push("cms.articles");
+      }
+      applyCmsChange(project, {
+        actor: auth.user.email, action: `cms.${collection}.delete`, fields,
+      });
+      await persist();
+      return sendJson(res, 200, {
+        ok: true, collection, deletedId: item.id, ...siteAdminPayload(project, auth),
+      });
+    }
+    throw new HttpError(405, "方法不支持");
   }
 
   if (segments[0] === "agent" && segments.length === 1 && method === "POST") {
@@ -2898,7 +3777,7 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
       fields: diffFieldPaths(sc.draft, proposal.content), source: built.source,
     });
     await persist();
-    return sendJson(res, 201, { proposal, ...siteAdminPayload(project) });
+    return sendJson(res, 201, { proposal, ...siteAdminPayload(project, auth) });
   }
 
   if (segments[0] === "agent" && segments[1] === "proposals" && segments.length === 4 && method === "POST") {
@@ -2919,7 +3798,7 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
       proposal.decidedBy = auth.user.email;
       proposal.decidedAt = nowIso();
       await persist();
-      return sendJson(res, 200, { proposal, ...siteAdminPayload(project), changedFields: result.fields });
+      return sendJson(res, 200, { proposal, ...siteAdminPayload(project, auth), changedFields: result.fields });
     }
     if (segments[3] === "reject") {
       proposal.state = "rejected";
@@ -2931,7 +3810,7 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
         fields: [], source: "agent-confirm",
       });
       await persist();
-      return sendJson(res, 200, { proposal, ...siteAdminPayload(project) });
+      return sendJson(res, 200, { proposal, ...siteAdminPayload(project, auth) });
     }
   }
 
@@ -3046,6 +3925,7 @@ async function handleSiteInquiry(req, res, slug) {
     productLine: str(body.productLine, 200),
     message: str(body.message, 4000),
     consent: truthy(body.consent),
+    status: "new", note: "", statusHistory: [],
     createdAt: nowIso(),
   };
   const wantsJson = String(req.headers.accept || "").includes("application/json")

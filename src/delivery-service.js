@@ -186,7 +186,16 @@ function normalizeProject(project) {
     homeHeroIntro: str(pagesInput.homeHeroIntro, 2000),
     aboutIntro: str(pagesInput.aboutIntro, 4000),
   };
+  const cmsIn = project.cms && typeof project.cms === "object" ? project.cms : {};
+  const cmsList = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
+  const cms = {
+    articles: cmsList(cmsIn.articles, 50).filter(a=>a?.status!=="draft").map(a=>({title:str(a?.title,200),summary:str(a?.summary,500),body:str(a?.body,8000),tags:cmsList(a?.tags,10).map(t=>str(t,60)).filter(Boolean)})).filter(a=>a.title),
+    links: cmsList(cmsIn.links,30).filter(l=>l?.visible!==false).map(l=>({name:str(l?.name,120),url:str(l?.url,500)})).filter(l=>l.name&&/^https?:\/\//.test(l.url)),
+    banners: cmsList(cmsIn.banners,10).filter(b=>b?.visible!==false).map(b=>({title:str(b?.title,200),subtitle:str(b?.subtitle,500),linkUrl:str(b?.linkUrl,500)})).filter(b=>b.title),
+    settings: { seoTitle:str(cmsIn.settings?.seoTitle,200), seoDescription:str(cmsIn.settings?.seoDescription,500), footerText:str(cmsIn.settings?.footerText,500), icp:str(cmsIn.settings?.icp,100) },
+  };
   return {
+    cms,
     id: str(project.id, 120) || slug,
     slug,
     name: str(project.name, 120),
@@ -259,6 +268,12 @@ function evidenceFields(project) {
     add(`materials.products[${i}].imageAlt`, "assetAlt", product.imageAlt);
   });
   project.assets.forEach((asset, i) => add(`assets[${i}].alt`, "assetAlt", asset.alt));
+  (project.cms?.articles||[]).forEach((a,i)=>{add(`cms.articles[${i}].title`,"articleTitle",a.title);add(`cms.articles[${i}].summary`,"articleSummary",a.summary);});
+  (project.cms?.banners||[]).forEach((b,i)=>add(`cms.banners[${i}].title`,"bannerTitle",b.title));
+  (project.cms?.links||[]).forEach((l,i)=>add(`cms.links[${i}].name`,"friendLink",l.name));
+  add("cms.settings.seoTitle","seoTitle",project.cms?.settings?.seoTitle);
+  add("cms.settings.footerText","footerText",project.cms?.settings?.footerText);
+  add("cms.settings.icp","icp",project.cms?.settings?.icp);
   return fields;
 }
 
@@ -362,7 +377,7 @@ const LABELS = {
     },
     footerNote: "发送询盘后，我们会通过邮箱回复您。",
     received: "已收到您的询盘，谢谢。", failed: "询盘发送失败，请检查表单后重试。",
-    address: "地址", phone: "电话", emailLabel: "邮箱",
+    address: "地址", phone: "电话", emailLabel: "邮箱", articlesTitle: "最新动态", friendLinks: "友情链接",
   },
   en: {
     home: "Home", about: "About", products: "Products",
@@ -387,7 +402,7 @@ const LABELS = {
     },
     footerNote: "Send an inquiry and we will reply by email.",
     received: "Thank you. Your inquiry has been received.", failed: "Your inquiry could not be sent. Please check the form and try again.",
-    address: "Address", phone: "Phone", emailLabel: "Email",
+    address: "Address", phone: "Phone", emailLabel: "Email", articlesTitle: "Latest updates", friendLinks: "Links",
   },
 };
 
@@ -435,6 +450,8 @@ function planPages(project, evidence, index) {
       hasProducts
         ? section("home", "product-preview", [...productIds, ...assetAltIds])
         : pendingSection("home", "productsPending"),
+      ...(project.cms?.banners?.length ? [section("home", "cms-banners", ids(byRole("bannerTitle")))] : []),
+      ...(project.cms?.articles?.length ? [section("home", "cms-articles", ids([...byRole("articleTitle"), ...byRole("articleSummary")]))] : []),
       section("home", "cta", []),
     ],
     about: [
@@ -546,6 +563,8 @@ const ROLE_COMPONENTS = {
   "content-contact": { kinds: ["content"], preferred: ["payload-website--content"] },
   specs: { kinds: ["archive", "content"], preferred: ["payload-website--archive-block", "payload-website--content"] },
   media: { kinds: ["media"], preferred: ["payload-website--media-block"] },
+  "cms-articles": { kinds: ["archive", "content"], preferred: ["payload-website--archive-block", "payload-website--content"] },
+  "cms-banners": { kinds: ["banner", "content"], preferred: ["payload-website--banner", "payload-website--content"] },
   pending: { kinds: ["banner", "content"], preferred: ["payload-website--banner", "payload-website--content"] },
   cta: {
     kinds: ["cta"],
@@ -1015,6 +1034,14 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-contact-grid"><aside class="sp-contact-aside"><h2>${esc(companyName)}</h2><ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></aside></div></section>`;
       case "contact-form":
         return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L)}</div></section>`;
+      case "cms-banners": {
+        const banners = project.cms.banners.map(b=>`<article class="sp-card"><h3>${esc(b.title)}</h3>${b.subtitle?`<p>${esc(b.subtitle)}</p>`:""}${/^https?:\/\//.test(b.linkUrl)?`<p><a href="${esc(b.linkUrl)}" target="_blank" rel="noopener noreferrer">${esc(b.title)}</a></p>`:""}</article>`).join("");
+        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${banners}</div></section>`;
+      }
+      case "cms-articles": {
+        const articles = project.cms.articles.slice(0,6).map(a=>`<article class="sp-card"><h3>${esc(a.title)}</h3>${a.summary?`<p>${esc(a.summary)}</p>`:""}${a.tags.length?`<p>${a.tags.map(t=>`<span class="sp-chip">${esc(t)}</span>`).join(" ")}</p>`:""}</article>`).join("");
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.articlesTitle)}</h2></div><div class="sp-grid" data-reveal-group>${articles}</div></section>`;
+      }
       case "cta": {
         const lede = section.page === "products" ? L.productsCtaLede : section.page === "factory-quality" ? L.qualityCtaLede : L.inquiryLede;
         return `<section class="sp-section"${attrs}><div class="sp-cta"><div><h2>${esc(L.inquiryTitle)}</h2><p>${esc(lede)}</p></div><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></div></section>`;
@@ -1029,8 +1056,8 @@ ${heroPanel()}
 
   const pages = {};
   for (const page of DELIVERY_PAGES) {
-    const title = page === "home" ? companyName : `${L[page]} | ${companyName}`;
-    const description = excerpt(m.company.intro || companyName, 150);
+    const title = page === "home" ? (project.cms?.settings?.seoTitle || companyName) : `${L[page]} | ${companyName}`;
+    const description = excerpt(project.cms?.settings?.seoDescription || m.company.intro || companyName, 150);
     const main = sectionsByPage.get(page).map(renderSection).join("\n");
     pages[page] = `<!doctype html>
 <html lang="${project.language === "en" ? "en" : "zh-CN"}">
@@ -1048,7 +1075,8 @@ ${heroPanel()}
 <div><span class="sp-footer-name">${esc(wordmark)}</span><p class="sp-footer-note">${esc(L.footerNote)}</p>
 <p style="margin-top:20px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>
 <nav class="sp-nav" aria-label="Footer">${nav}</nav>
-</div><div class="sp-footer-legal"><span>© ${esc(companyName)}</span></div></footer>
+${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLinks)}</span><nav class="sp-nav" aria-label="${esc(L.friendLinks)}">${project.cms.links.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)}</a>`).join("")}</nav></div>`:""}
+</div><div class="sp-footer-legal"><span>© ${esc(companyName)}</span>${project.cms?.settings?.footerText?`<span>${esc(project.cms.settings.footerText)}</span>`:""}${project.cms?.settings?.icp?`<span>${esc(project.cms.settings.icp)}</span>`:""}</div></footer>
 <script>${dynamicMotionScript()}</script>
 </body>
 </html>`;

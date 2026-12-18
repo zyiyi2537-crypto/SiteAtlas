@@ -4,34 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>站点后台 · SiteAtlas</title>
-<meta name="description" content="SiteAtlas 每站后台：编辑草稿、生成预览、确认发布、询盘收件箱与运营助手。">
+<meta name="description" content="SiteAtlas 每站后台：内容管理、栏目与文章、媒体库、询盘、AI 助手与发布流程。">
 <link rel="stylesheet" href="/console/styles.css">
-<style>
-  .sa-wrap { max-width: 1080px; margin: 0 auto; padding: 28px 20px 72px; }
-  .sa-head { display: flex; flex-wrap: wrap; gap: 14px; align-items: flex-end; justify-content: space-between; margin-bottom: 18px; }
-  .sa-head h1 { margin: 4px 0; font-size: 1.9rem; letter-spacing: -0.02em; }
-  .sa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-  @media (max-width: 860px) { .sa-grid { grid-template-columns: 1fr; } }
-  .sa-card { margin-bottom: 16px; }
-  .sa-card h2 { margin-top: 0; font-size: 1.15rem; }
-  .sa-product { border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin-bottom: 14px; background: rgba(255,255,255,.55); }
-  .sa-product-head { display: flex; gap: 12px; align-items: center; justify-content: space-between; }
-  .sa-thumb { width: 112px; height: 84px; object-fit: cover; border-radius: 14px; border: 1px solid var(--line); }
-  .sa-thumb-wrap { position: relative; flex: none; }
-  .sa-virtual { position: absolute; left: 6px; bottom: 6px; background: rgba(0,0,0,.62); color: #fff;
-    font-size: .72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
-  .sa-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .sa-list { margin: 0; padding-left: 18px; }
-  .sa-audit { font-size: .88rem; }
-  .sa-audit li { margin-bottom: 6px; }
-  textarea.sa-specs { min-height: 76px; }
-  .sa-status { min-height: 1.4em; }
-</style>
+<link rel="stylesheet" href="/console/site-admin.css">
 </head>
 <body>
-<div class="sa-wrap">
-  <div id="sa-app" aria-live="polite"><div class="loading">正在加载站点后台…</div></div>
-</div>
+<div id="sa-app" aria-live="polite"><div class="sa-boot">正在加载站点后台…</div></div>
 <div id="toast" class="toast" hidden role="status"></div>
 <script src="/console/site-admin.js" defer></script>
 </body>
