@@ -35,11 +35,23 @@ img { max-width: 100%; display: block; }
 .sp-nav { display: flex; flex-wrap: wrap; gap: calc(var(--sp-unit) * 2); }
 .sp-nav a { font-weight: 600; font-size: 0.9375rem; padding: calc(var(--sp-unit) * 2) calc(var(--sp-unit) * 4); border-radius: 999px; transition: background 0.2s ease; }
 .sp-nav a:hover { background: rgb(255 255 255 / 0.14); }
+/* Header conversion action (KGU pattern: the contact action is one
+   hop away on every page, not only in page bodies) */
+.sp-header-actions { display: flex; align-items: center; gap: calc(var(--sp-unit) * 3); }
+.sp-header-cta { font-weight: 700; font-size: 0.9375rem; padding: calc(var(--sp-unit) * 2.5) calc(var(--sp-unit) * 6); border-radius: 999px; background: var(--sp-surface); color: var(--sp-primary-deep) !important; box-shadow: var(--sp-shadow); transition: transform 0.15s ease; }
+.sp-header-cta:hover { transform: translateY(-1px); }
 
 .sp-main { max-width: 76rem; margin: 0 auto; padding: 0 clamp(20px, 5vw, 56px) calc(var(--sp-section) * 1.1); }
 .sp-section { padding-top: var(--sp-section); }
 .sp-section-head { max-width: 46rem; margin-bottom: calc(var(--sp-unit) * 9); }
 .sp-section-head p { margin-top: calc(var(--sp-unit) * 3); color: var(--sp-muted); font-size: 1.125rem; }
+/* Numbered section rhythm: the index is the section's position in the
+   page funnel (a real sequence), set as a quiet tabular numeral with
+   a hairline — orientation for a buyer scanning a long page. */
+.sp-section-kicker { display: flex; align-items: center; gap: calc(var(--sp-unit) * 4); margin-bottom: calc(var(--sp-unit) * 5); }
+.sp-section-kicker .sp-eyebrow { margin-bottom: 0; }
+.sp-section-index { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 0.875rem; letter-spacing: 0.08em; color: var(--sp-primary); }
+.sp-section-kicker::after { content: ""; flex: 1 1 auto; height: 1px; background: var(--sp-line); }
 .sp-eyebrow { display: inline-block; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--sp-primary); background: var(--sp-primary-soft); border: 1px solid var(--sp-line); padding: calc(var(--sp-unit) * 1.5) calc(var(--sp-unit) * 4); border-radius: 999px; margin-bottom: calc(var(--sp-unit) * 5); }
 
 /* Hero: gradient band, copy left, designed media panel right */
@@ -54,6 +66,67 @@ img { max-width: 100%; display: block; }
 .sp-hero-panel ul { list-style: none; margin: calc(var(--sp-unit) * 4) 0 0; padding: 0; display: grid; gap: calc(var(--sp-unit) * 3); }
 .sp-hero-panel li { display: flex; gap: calc(var(--sp-unit) * 3); align-items: baseline; font-weight: 600; }
 .sp-hero-panel li::before { content: ""; flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%; background: var(--sp-surface); transform: translateY(-1px); }
+/* Hero mechanism chain (KGU pattern B1, evidence-safe form): claim →
+   how sourcing works here → act. A short numbered chain under the
+   hero grid; every node must be a step the customer actually offers
+   (for an inquiry-only exporter: choose a line, send an inquiry,
+   receive the available product information) — never invented
+   sampling/production/logistics promises. */
+.sp-mechanism { list-style: none; margin: clamp(28px, 4vw, 44px) 0 0; padding: clamp(20px, 3vw, 28px) 0 0; border-top: 1px solid rgb(255 255 255 / 0.28); display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: calc(var(--sp-unit) * 6); counter-reset: sp-mechanism; }
+.sp-mechanism li { counter-increment: sp-mechanism; display: grid; grid-template-columns: auto 1fr; gap: calc(var(--sp-unit) * 2) calc(var(--sp-unit) * 4); align-items: start; }
+.sp-mechanism li::before { content: counter(sp-mechanism, decimal-leading-zero); font-variant-numeric: tabular-nums; font-weight: 800; font-size: 0.875rem; letter-spacing: 0.06em; color: var(--sp-primary-deep); background: var(--sp-surface); border-radius: 999px; padding: calc(var(--sp-unit) * 1) calc(var(--sp-unit) * 3); margin-top: 2px; }
+.sp-mechanism strong { display: block; font-family: var(--sp-font-heading); font-size: 1.0625rem; }
+.sp-mechanism span { color: color-mix(in srgb, var(--sp-surface) 85%, transparent); font-size: 0.96875rem; line-height: 1.55; }
+
+/* Company context strip: who / where / product lines / who it serves
+   as four quiet facts with a top rule each. This is the styled home
+   for the CompanyContext block (previously invented unstyled in a
+   copy pass); items carry supplied facts only. */
+.sp-context-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: calc(var(--sp-unit) * 6); }
+.sp-context-item { border-top: 3px solid var(--sp-primary); padding-top: calc(var(--sp-unit) * 5); }
+.sp-context-item h3 { margin-bottom: calc(var(--sp-unit) * 2); }
+.sp-context-item p { color: var(--sp-muted); }
+
+/* Buyer-stage guidance (KGU pattern A1/B1 adapted): buyers identify
+   by sourcing stage, not by catalog name. Three stage cards, each
+   ending in the one action that stage should take. */
+.sp-guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: calc(var(--sp-unit) * 6); }
+.sp-guide-card { display: flex; flex-direction: column; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); padding: calc(var(--sp-unit) * 7); background: linear-gradient(165deg, var(--sp-card), var(--sp-primary-soft)); box-shadow: var(--sp-shadow); }
+.sp-guide-stage { font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sp-primary); margin-bottom: calc(var(--sp-unit) * 3); }
+.sp-guide-card h3 { margin-bottom: calc(var(--sp-unit) * 2); }
+.sp-guide-card p { color: var(--sp-muted); }
+
+/* Inquiry process steps (KGU pattern D1/G2): the numbered chain that
+   sells certainty about what happens after the form, instead of
+   scale claims a sparse-material supplier cannot evidence. */
+.sp-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: calc(var(--sp-unit) * 6); counter-reset: sp-step; }
+.sp-step { counter-increment: sp-step; position: relative; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); padding: calc(var(--sp-unit) * 7); background: var(--sp-card); box-shadow: var(--sp-shadow); }
+.sp-step::before { content: counter(sp-step, decimal-leading-zero); display: block; font-family: var(--sp-font-heading); font-size: 2rem; font-weight: 800; line-height: 1; color: color-mix(in srgb, var(--sp-primary) 32%, var(--sp-surface)); margin-bottom: calc(var(--sp-unit) * 4); font-variant-numeric: tabular-nums; }
+.sp-step h3 { margin-bottom: calc(var(--sp-unit) * 2); }
+.sp-step p { color: var(--sp-muted); }
+
+/* Evidence-only trust strip (KGU pattern C2/E1/E2 with the evidence
+   gate): supplied facts in a band next to conversion. No logo wall,
+   no counts, no credentials unless the customer supplied them;
+   missing facts render as an honest Pending item or not at all. */
+.sp-trust-strip { border-radius: calc(var(--sp-radius) * 1.2); border: 1px solid var(--sp-line); background: linear-gradient(150deg, var(--sp-primary-soft), var(--sp-card)); box-shadow: var(--sp-shadow); padding: clamp(24px, 4vw, 40px); }
+.sp-trust-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: calc(var(--sp-unit) * 6); }
+.sp-trust-item { display: grid; gap: calc(var(--sp-unit) * 1.5); align-content: start; }
+.sp-trust-label { font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--sp-primary); }
+.sp-trust-value { font-weight: 700; font-size: 1.0625rem; line-height: 1.45; }
+.sp-trust-item p { color: var(--sp-muted); font-size: 0.96875rem; }
+
+/* Product-line comparison (KGU pattern D2 structure): one table a
+   buyer can scan across lines; cells carry supplied specs or an
+   honest Pending, never filled-in guesses. Scrolls sideways on
+   narrow screens with the row-label column pinned. */
+.sp-compare-wrap { overflow-x: auto; border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-card); box-shadow: var(--sp-shadow); }
+.sp-compare { width: 100%; min-width: 34rem; border-collapse: collapse; font-size: 0.96875rem; }
+.sp-compare th, .sp-compare td { text-align: left; padding: calc(var(--sp-unit) * 4) calc(var(--sp-unit) * 5); border-bottom: 1px solid var(--sp-line); vertical-align: top; }
+.sp-compare thead th { background: var(--sp-primary-soft); font-family: var(--sp-font-heading); font-size: 1.0625rem; }
+.sp-compare tbody th { position: sticky; left: 0; background: var(--sp-card); color: var(--sp-muted); font-weight: 600; width: 22%; }
+.sp-compare tbody tr:last-child th, .sp-compare tbody tr:last-child td { border-bottom: 0; }
+.sp-compare .sp-pending-tag { white-space: nowrap; }
 
 .sp-button { display: inline-block; padding: calc(var(--sp-unit) * 3.5) calc(var(--sp-unit) * 8); background: var(--sp-primary); color: var(--sp-surface); border: 1px solid transparent; border-radius: 999px; text-decoration: none; font-weight: 700; box-shadow: var(--sp-shadow); transition: transform 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
 .sp-button:hover { transform: translateY(-1px); box-shadow: var(--sp-shadow-lift); }
@@ -78,9 +151,14 @@ img { max-width: 100%; display: block; }
 .sp-chip { font-size: 0.875rem; font-weight: 600; color: var(--sp-primary-deep); background: var(--sp-primary-soft); border: 1px solid var(--sp-line); border-radius: 999px; padding: calc(var(--sp-unit) * 1.5) calc(var(--sp-unit) * 4); }
 
 /* Spec tables + pending panels */
-.sp-spec-table { width: 100%; border-collapse: collapse; margin-top: calc(var(--sp-unit) * 5); font-size: 0.96875rem; }
-.sp-spec-table th, .sp-spec-table td { text-align: left; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 4); border-bottom: 1px solid var(--sp-line); vertical-align: top; }
-.sp-spec-table th { width: 42%; color: var(--sp-muted); font-weight: 600; }
+/* The .sp-card table fallback keeps spec tables styled even when a
+   copy pass drops the class hook (found in the KGU-pattern Lanfeng
+   regeneration: home cards shipped bare <table> markup). */
+.sp-spec-table, .sp-card table { width: 100%; border-collapse: collapse; margin-top: calc(var(--sp-unit) * 5); font-size: 0.96875rem; }
+.sp-spec-table th, .sp-spec-table td, .sp-card table th, .sp-card table td { text-align: left; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 4); border-bottom: 1px solid var(--sp-line); vertical-align: top; }
+.sp-spec-table th, .sp-card table th { color: var(--sp-muted); font-weight: 600; }
+.sp-spec-table tbody th, .sp-card table tbody th { width: 42%; }
+.sp-spec-table thead th, .sp-card table thead th { font-size: 0.8125rem; letter-spacing: 0.06em; text-transform: uppercase; }
 .sp-spec-list { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--sp-unit) * 3); }
 .sp-spec-list li { display: flex; gap: calc(var(--sp-unit) * 3); align-items: baseline; }
 .sp-spec-list li::before { content: ""; flex: 0 0 auto; width: 7px; height: 7px; border-radius: 50%; background: var(--sp-primary); transform: translateY(-1px); }
@@ -95,16 +173,33 @@ img { max-width: 100%; display: block; }
 
 /* FAQ */
 .sp-faq details { border: 1px solid var(--sp-line); border-radius: var(--sp-radius); background: var(--sp-card); box-shadow: var(--sp-shadow); padding: calc(var(--sp-unit) * 5) calc(var(--sp-unit) * 7); margin-bottom: calc(var(--sp-unit) * 4); }
-.sp-faq summary { cursor: pointer; font-weight: 700; font-family: var(--sp-font-heading); }
-.sp-faq details p { margin-top: calc(var(--sp-unit) * 3); color: var(--sp-muted); }
+.sp-faq summary { cursor: pointer; font-weight: 700; font-family: var(--sp-font-heading); list-style: none; display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--sp-unit) * 4); }
+.sp-faq summary::-webkit-details-marker { display: none; }
+.sp-faq summary::after { content: "+"; flex: 0 0 auto; font-size: 1.375rem; font-weight: 600; line-height: 1; color: var(--sp-primary); transition: transform 0.2s ease; }
+.sp-faq details[open] summary::after { transform: rotate(45deg); }
+.sp-faq details p { margin-top: calc(var(--sp-unit) * 3); color: var(--sp-muted); max-width: 44rem; }
 
 /* Inquiry form: glass card, two-column fields, inline consent */
 .sp-contact-grid { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: clamp(28px, 5vw, 64px); align-items: start; }
 .sp-contact-aside p { color: var(--sp-muted); margin-top: calc(var(--sp-unit) * 3); }
+/* Expectation-setting beside the form (KGU pattern G2): what to send
+   and what comes back, stated only as far as the customer's real
+   process supports — no response-time or notification promises the
+   materials do not carry. */
+.sp-expect-list { list-style: none; margin: calc(var(--sp-unit) * 6) 0 0; padding: 0; display: grid; gap: calc(var(--sp-unit) * 4); }
+.sp-expect-list li { position: relative; display: grid; grid-template-columns: auto 1fr; gap: calc(var(--sp-unit) * 3); align-items: start; }
+.sp-expect-list li::before { content: ""; width: 22px; height: 22px; margin-top: 1px; border-radius: 50%; background: var(--sp-primary-soft); border: 1px solid var(--sp-line); }
+.sp-expect-list li::after { content: ""; position: absolute; left: 7px; top: 7px; width: 8px; height: 5px; border-left: 2px solid var(--sp-primary); border-bottom: 2px solid var(--sp-primary); transform: rotate(-45deg); }
+.sp-expect-list strong { display: block; }
+.sp-expect-list span { color: var(--sp-muted); font-size: 0.96875rem; }
 .sp-form-card { border: 1px solid var(--sp-line); border-radius: calc(var(--sp-radius) * 1.2); padding: clamp(24px, 4vw, 40px); background: color-mix(in srgb, white 55%, var(--sp-surface)); -webkit-backdrop-filter: blur(14px) saturate(1.3); backdrop-filter: blur(14px) saturate(1.3); box-shadow: var(--sp-shadow-lift); }
 .sp-form { display: grid; grid-template-columns: 1fr 1fr; gap: calc(var(--sp-unit) * 5); }
 .sp-form label { display: grid; gap: calc(var(--sp-unit) * 2); font-weight: 600; font-size: 0.9375rem; }
 .sp-form label:has(textarea), .sp-form .sp-consent, .sp-form [data-sitepilot-privacy-note], .sp-form [data-sitepilot-inquiry-status], .sp-form button { grid-column: 1 / -1; }
+.sp-form label:has(input[name="productLine"]) { grid-column: 1 / -1; }
+.sp-form-required-note { color: var(--sp-muted); font-size: 0.9375rem; margin-bottom: calc(var(--sp-unit) * 5); }
+.sp-form label { position: relative; }
+.sp-form label:not(.sp-consent):has(> input[required])::after, .sp-form label:not(.sp-consent):has(> textarea[required])::after { content: "Required"; position: absolute; top: 2px; right: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--sp-primary); }
 .sp-form input, .sp-form textarea, .sp-form select { font: inherit; width: 100%; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 4); border: 1px solid var(--sp-line); border-radius: 14px; background: color-mix(in srgb, white 75%, var(--sp-surface)); color: var(--sp-text); transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .sp-form input:focus, .sp-form textarea:focus, .sp-form select:focus { outline: none; border-color: var(--sp-primary); box-shadow: 0 0 0 4px var(--sp-primary-soft); }
 .sp-form .sp-consent { display: flex; align-items: flex-start; gap: calc(var(--sp-unit) * 3); font-weight: 500; cursor: pointer; }
@@ -116,19 +211,45 @@ img { max-width: 100%; display: block; }
 
 /* Footer */
 .sp-footer { margin-top: calc(var(--sp-section) * 1.1); padding: clamp(36px, 6vw, 64px) clamp(20px, 5vw, 56px); background: linear-gradient(160deg, var(--sp-primary-deep), color-mix(in srgb, var(--sp-primary-deep) 78%, black)); color: var(--sp-surface); }
-.sp-footer-inner { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.8fr); gap: clamp(24px, 5vw, 64px); }
+.sp-footer-inner { max-width: 76rem; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.7fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 64px); }
+.sp-footer-heading { font-size: 0.8125rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: color-mix(in srgb, var(--sp-surface) 72%, transparent); margin-bottom: calc(var(--sp-unit) * 4); }
+.sp-footer-inquiry p { color: color-mix(in srgb, var(--sp-surface) 82%, transparent); max-width: 24rem; }
+.sp-footer-inquiry .sp-button { margin-top: calc(var(--sp-unit) * 5); background: var(--sp-surface); color: var(--sp-primary-deep); }
 .sp-footer a { color: var(--sp-surface); text-decoration: none; }
 .sp-footer-name { font-family: var(--sp-font-heading); font-size: 1.375rem; font-weight: 800; letter-spacing: 0.06em; }
 .sp-footer-note { margin-top: calc(var(--sp-unit) * 3); color: color-mix(in srgb, var(--sp-surface) 78%, transparent); max-width: 30rem; }
 .sp-footer .sp-nav { flex-direction: column; align-items: flex-start; gap: calc(var(--sp-unit) * 1); }
 .sp-footer-legal { max-width: 76rem; margin: calc(var(--sp-unit) * 10) auto 0; padding-top: calc(var(--sp-unit) * 6); border-top: 1px solid rgb(255 255 255 / 0.18); color: color-mix(in srgb, var(--sp-surface) 72%, transparent); font-size: 0.875rem; display: flex; flex-wrap: wrap; gap: calc(var(--sp-unit) * 4); justify-content: space-between; }
+/* Persistent inquiry entry (KGU pattern G3/J3): a floating pill on
+   desktop, a bottom action bar on mobile. Hidden on the contact
+   page itself, where the form is already the page. No phone button
+   is rendered unless the customer supplied a real number. */
+.sp-sticky-cta { position: fixed; right: clamp(16px, 4vw, 36px); bottom: clamp(16px, 4vw, 32px); z-index: 60; display: flex; opacity: 0; visibility: hidden; transform: translateY(12px); transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s; }
+.sp-sticky-cta.sp-sticky-visible { opacity: 1; visibility: visible; transform: none; }
+.sp-sticky-cta { gap: calc(var(--sp-unit) * 2); padding: calc(var(--sp-unit) * 2); border-radius: 999px; background: color-mix(in srgb, var(--sp-primary-deep) 88%, transparent); -webkit-backdrop-filter: blur(18px) saturate(1.5); backdrop-filter: blur(18px) saturate(1.5); box-shadow: var(--sp-shadow-lift); }
+.sp-sticky-cta a { font-weight: 700; font-size: 0.9375rem; text-decoration: none; padding: calc(var(--sp-unit) * 3) calc(var(--sp-unit) * 6); border-radius: 999px; color: var(--sp-surface); }
+.sp-sticky-cta .sp-sticky-primary { background: var(--sp-surface); color: var(--sp-primary-deep); }
+body:has(main[data-sitepilot-page="contact"]) .sp-sticky-cta { display: none; }
 @media (max-width: 860px) {
   .sp-hero-grid, .sp-contact-grid, .sp-footer-inner { grid-template-columns: 1fr; }
   .sp-form { grid-template-columns: 1fr; }
-  .sp-header { padding-inline: 20px; }
+  .sp-header { padding: calc(var(--sp-unit) * 3) 20px; gap: calc(var(--sp-unit) * 2); }
+  .sp-wordmark { font-size: 1rem; }
+  .sp-nav a { font-size: 0.875rem; }
   .sp-nav a { padding: calc(var(--sp-unit) * 2) calc(var(--sp-unit) * 3); }
+  .sp-header-cta { display: none; }
+  .sp-sticky-cta { left: 12px; right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); justify-content: stretch; }
+  .sp-sticky-cta a { flex: 1 1 0; text-align: center; }
+  body { padding-bottom: 76px; }
+  .sp-compare { min-width: 0; font-size: 0.8125rem; table-layout: fixed; }
+  .sp-compare th, .sp-compare td { overflow-wrap: break-word; }
+  .sp-compare thead th:first-child { width: 22%; }
+  .sp-compare th, .sp-compare td { padding: calc(var(--sp-unit) * 2.5) calc(var(--sp-unit) * 3); }
+  .sp-compare tbody th { position: static; width: 24%; }
+  .sp-compare thead th { font-size: 0.8125rem; line-height: 1.35; }
+  body:has(main[data-sitepilot-page="contact"]) { padding-bottom: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  .sp-card, .sp-button, .sp-form button { transition: none; }
+  .sp-card, .sp-button, .sp-form button, .sp-header-cta, .sp-faq summary::after, .sp-sticky-cta { transition: none; }
 }

@@ -1,67 +1,79 @@
 {
-  "schemaVersion": "payload-candidate-binding-v1",
+  "schemaVersion": "siteatlas-candidate-regeneration-v1",
+  "note": "KGU-pattern regeneration 2026-12-18: scaffold via composePagePlan+materializePagePlan (SiteAtlas main c405485), copy pass gpt-6.3-astra under evidence red line, product normalizers applied. Replaces the stale original-pilot binding record whose hashes no longer matched the candidate files.",
   "baseCommit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-  "sourceManifestHash": "6530a587881c17fb7e36a1ccd350fa23e4c5280e16c165bdf3e5d9d20b3d5849",
+  "generatorCommit": "c405485",
+  "sourceManifestHash": "9a87492ac674fbf9e20e82d88b1c5fb8833cfddb6984df9c49b0eb849926eae9",
   "files": [
     {
       "sourcePath": "SOURCES.md",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/SOURCES.md",
-      "size": 442,
-      "sha256": "778c630b331befd0630befb74b71c39474d836549520b84d93f38e3ad3a8bdea"
+      "size": 49,
+      "sha256": "a7011fbaeb1944a8c6c8fb0bbd4573aaf26b02f6d71fe7bfd5673097f940c3f3"
+    },
+    {
+      "sourcePath": "next.config.ts",
+      "size": 1502,
+      "sha256": "d81507fb79ce61d6ba9d84bfe90509fe6209a2a823ee9054dff335fac820498e"
     },
     {
       "sourcePath": "src/app/(frontend)/about-us/page.tsx",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/src/app/(frontend)/about-us/page.tsx",
-      "size": 4972,
-      "sha256": "d578e4c0d856e4682b9abe41d4ffdf33c72cfc4162976d561c5efd5b164177a6"
+      "size": 5328,
+      "sha256": "d79287b3b169efd2bcc6a0874241e31f14adcf602333e5f7bf34bd232911bc2c"
     },
     {
       "sourcePath": "src/app/(frontend)/contact/page.tsx",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/src/app/(frontend)/contact/page.tsx",
-      "size": 4829,
-      "sha256": "c2a4ac18dedd164aca1a44a3dcfe77dff7a38ec216d5a0e650ef5a6d69179f97"
+      "size": 5911,
+      "sha256": "0f6931a852d4741ed9159fc26fd0f09e9c9d041db5566d1fb36b3389facab6a4"
     },
     {
       "sourcePath": "src/app/(frontend)/factory-quality/page.tsx",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/src/app/(frontend)/factory-quality/page.tsx",
-      "size": 4610,
-      "sha256": "2c111ed4aa59020be035780e7977f3afe64023499ed2197db4b4c0e76dcef27f"
+      "size": 5730,
+      "sha256": "9047c3c27c294403750e576279a4418e129fa8ec36184c4f7b957b9bbbc849e3"
     },
     {
       "sourcePath": "src/app/(frontend)/inquiry/route.ts",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/src/app/(frontend)/inquiry/route.ts",
-      "size": 8005,
-      "sha256": "49057e7c23b45ff264c8fb0532e2764dc586b1da9ffcf1edaf6ced7b8cb70ee4"
+      "size": 9625,
+      "sha256": "a9e5156f0c4fbdaa726344179a79d5b30b809a3d3370ed859995edd4d43d6450"
     },
     {
       "sourcePath": "src/app/(frontend)/layout.tsx",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/src/app/(frontend)/layout.tsx",
-      "size": 1362,
-      "sha256": "ed8e6e0153a8f73cf70d9fd67f342c632be6993f29db5db2c64529b240f72a1a"
+      "size": 3117,
+      "sha256": "8e5348d4eabd665bcfdc4e73d37309e59a35240a3a35892d3bd496a03069cfd5"
     },
     {
       "sourcePath": "src/app/(frontend)/page.tsx",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/src/app/(frontend)/page.tsx",
-      "size": 4878,
-      "sha256": "32f808bdcd7a2e0522784bf29483c2feb378f5871bd5398ae6db3551118db95f"
+      "size": 16296,
+      "sha256": "2359df8451d95cbc4d0dbeae70f99f97a571741f371c2596ec05992228d1415d"
     },
     {
       "sourcePath": "src/app/(frontend)/products/page.tsx",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/src/app/(frontend)/products/page.tsx",
-      "size": 5413,
-      "sha256": "b5c83d05a02e5f7ab906c14e89b893387e564b091fcdfdd11d9a5bc397d05fbd"
+      "size": 11149,
+      "sha256": "d2c99ae8b5599e732172b3909c2843655ec6eede62bef40842cb97509116138d"
     },
     {
       "sourcePath": "src/app/(frontend)/sitepilot-theme.css",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/src/app/(frontend)/sitepilot-theme.css",
-      "size": 3003,
-      "sha256": "0b119d7c075792ebdbc4e3f622f8b489207678d4837009a32e59c5204cb80824"
+      "size": 26834,
+      "sha256": "b712bcf8bffec017b678ccb9f24211406b8ca6fce6028cf6e333c9054c4ddbd6"
+    },
+    {
+      "sourcePath": "src/app/(payload)/admin/importMap.js",
+      "size": 7674,
+      "sha256": "b9bb716e115a5edeed3816a3b309a43fea8263d986e92ba8b7c87fba9935eade"
     },
     {
       "sourcePath": "src/generated/sitepilot-manifest.json",
-      "targetPath": "project_1bc481d1e62c4124a622de55f546d44c/run_1da27964d25a4c7d88a32e375e45c731/worktree_9500981ac6c74623b353838d8a8fb24e/templates/website/src/generated/sitepilot-manifest.json",
-      "size": 15390,
-      "sha256": "629f1b3cc19696fe6c17ae6dddbd973fb00da011fa9cf45791411482ba15ca14"
+      "size": 15634,
+      "sha256": "b9f2e64f2a05e269b91b8affa78737b678c16c5d11fc710cc2ae4a7c82cdd015"
+    },
+    {
+      "sourcePath": "src/payload-types.ts",
+      "size": 47964,
+      "sha256": "4f5bdddd498a3a13d75c8674130f58c08298480b27a8edd54d8b8f003c19a909"
+    },
+    {
+      "sourcePath": "tsconfig.json",
+      "size": 952,
+      "sha256": "798284cb77984d41b37b66be2e502817b1a5afce9a26d3dc59c503e707be891e"
     }
   ]
 }

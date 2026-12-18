@@ -1,8 +1,8 @@
 {
   "planVersion": "page-plan-v1",
-  "projectId": "lanfeng-quality",
-  "runId": "quality-upgrade-2026-12-16",
-  "sourceManifestHash": "6c8bd95be70f94f823b8e37a0384b0e4149035444f8652a71045268096e10248",
+  "projectId": "lanfeng-kgu",
+  "runId": "kgu-patterns-2026-12-18",
+  "sourceManifestHash": "9a87492ac674fbf9e20e82d88b1c5fb8833cfddb6984df9c49b0eb849926eae9",
   "siteIdentity": {
     "wordmark": "LANFENG OUTDOORS",
     "lang": "en",
@@ -66,12 +66,48 @@
           }
         },
         {
+          "name": "CompanyContext",
+          "registryId": "blk_6",
+          "source": {
+            "repository": "zyiyi2537-crypto/SiteAtlas",
+            "commit": "d135271d0f0f1217adf83d4931bce60efcae04e0",
+            "path": "src/code-generator.js"
+          }
+        },
+        {
+          "name": "BuyerGuide",
+          "registryId": "blk_7",
+          "source": {
+            "repository": "zyiyi2537-crypto/SiteAtlas",
+            "commit": "d135271d0f0f1217adf83d4931bce60efcae04e0",
+            "path": "src/code-generator.js"
+          }
+        },
+        {
           "name": "ProductGrid",
           "registryId": "blk_1",
           "source": {
             "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
             "path": "templates/website/src/blocks/ProductGrid"
+          }
+        },
+        {
+          "name": "ProductCompare",
+          "registryId": "blk_8",
+          "source": {
+            "repository": "zyiyi2537-crypto/SiteAtlas",
+            "commit": "d135271d0f0f1217adf83d4931bce60efcae04e0",
+            "path": "src/code-generator.js"
+          }
+        },
+        {
+          "name": "ProcessSteps",
+          "registryId": "blk_9",
+          "source": {
+            "repository": "zyiyi2537-crypto/SiteAtlas",
+            "commit": "d135271d0f0f1217adf83d4931bce60efcae04e0",
+            "path": "src/code-generator.js"
           }
         },
         {
@@ -90,15 +126,6 @@
             "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
             "path": "templates/website/src/blocks/ContactForm"
-          }
-        },
-        {
-          "name": "CTA",
-          "registryId": "blk_4",
-          "source": {
-            "repository": "payloadcms/payload",
-            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/CTA"
           }
         },
         {
@@ -128,12 +155,30 @@
           }
         },
         {
+          "name": "CompanyContext",
+          "registryId": "blk_6",
+          "source": {
+            "repository": "zyiyi2537-crypto/SiteAtlas",
+            "commit": "d135271d0f0f1217adf83d4931bce60efcae04e0",
+            "path": "src/code-generator.js"
+          }
+        },
+        {
           "name": "TechnicalProof",
           "registryId": "blk_2",
           "source": {
             "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
             "path": "templates/website/src/blocks/TechnicalProof"
+          }
+        },
+        {
+          "name": "FAQ",
+          "registryId": "blk_5",
+          "source": {
+            "repository": "payloadcms/payload",
+            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+            "path": "templates/website/src/blocks/FAQ"
           }
         },
         {
@@ -172,6 +217,15 @@
           }
         },
         {
+          "name": "ProductCompare",
+          "registryId": "blk_8",
+          "source": {
+            "repository": "zyiyi2537-crypto/SiteAtlas",
+            "commit": "d135271d0f0f1217adf83d4931bce60efcae04e0",
+            "path": "src/code-generator.js"
+          }
+        },
+        {
           "name": "TechnicalProof",
           "registryId": "blk_2",
           "source": {
@@ -187,6 +241,15 @@
             "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
             "path": "templates/website/src/blocks/ContactForm"
+          }
+        },
+        {
+          "name": "FAQ",
+          "registryId": "blk_5",
+          "source": {
+            "repository": "payloadcms/payload",
+            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+            "path": "templates/website/src/blocks/FAQ"
           }
         }
       ]
@@ -207,6 +270,15 @@
           }
         },
         {
+          "name": "TrustStrip",
+          "registryId": "blk_10",
+          "source": {
+            "repository": "zyiyi2537-crypto/SiteAtlas",
+            "commit": "d135271d0f0f1217adf83d4931bce60efcae04e0",
+            "path": "src/code-generator.js"
+          }
+        },
+        {
           "name": "TechnicalProof",
           "registryId": "blk_2",
           "source": {
@@ -216,21 +288,21 @@
           }
         },
         {
-          "name": "CTA",
-          "registryId": "blk_4",
-          "source": {
-            "repository": "payloadcms/payload",
-            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
-            "path": "templates/website/src/blocks/CTA"
-          }
-        },
-        {
           "name": "FAQ",
           "registryId": "blk_5",
           "source": {
             "repository": "payloadcms/payload",
             "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
             "path": "templates/website/src/blocks/FAQ"
+          }
+        },
+        {
+          "name": "CTA",
+          "registryId": "blk_4",
+          "source": {
+            "repository": "payloadcms/payload",
+            "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+            "path": "templates/website/src/blocks/CTA"
           }
         }
       ]
@@ -273,8 +345,8 @@
   ],
   "sources": [],
   "design": {
-    "id": "design_lanfeng",
-    "designHash": "0000000000000000000000000000000000000000000000000000000000000000",
+    "id": "design_lanfeng_kgu",
+    "designHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
     "parentId": null,
     "designTokens": {
       "color": {
@@ -298,37 +370,55 @@
         "route": "/",
         "components": [
           {
-            "instanceId": "Hero",
+            "instanceId": "home:0",
             "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "ProductGrid",
+            "instanceId": "home:1",
+            "registryId": "blk_6",
+            "name": "CompanyContext",
+            "props": {}
+          },
+          {
+            "instanceId": "home:2",
+            "registryId": "blk_7",
+            "name": "BuyerGuide",
+            "props": {}
+          },
+          {
+            "instanceId": "home:3",
             "registryId": "blk_1",
             "name": "ProductGrid",
             "props": {}
           },
           {
-            "instanceId": "TechnicalProof",
+            "instanceId": "home:4",
+            "registryId": "blk_8",
+            "name": "ProductCompare",
+            "props": {}
+          },
+          {
+            "instanceId": "home:5",
+            "registryId": "blk_9",
+            "name": "ProcessSteps",
+            "props": {}
+          },
+          {
+            "instanceId": "home:6",
             "registryId": "blk_2",
             "name": "TechnicalProof",
             "props": {}
           },
           {
-            "instanceId": "ContactForm",
+            "instanceId": "home:7",
             "registryId": "blk_3",
             "name": "ContactForm",
             "props": {}
           },
           {
-            "instanceId": "CTA",
-            "registryId": "blk_4",
-            "name": "CTA",
-            "props": {}
-          },
-          {
-            "instanceId": "FAQ",
+            "instanceId": "home:8",
             "registryId": "blk_5",
             "name": "FAQ",
             "props": {}
@@ -340,19 +430,31 @@
         "route": "/about-us",
         "components": [
           {
-            "instanceId": "Hero",
+            "instanceId": "about-us:0",
             "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "TechnicalProof",
+            "instanceId": "about-us:1",
+            "registryId": "blk_6",
+            "name": "CompanyContext",
+            "props": {}
+          },
+          {
+            "instanceId": "about-us:2",
             "registryId": "blk_2",
             "name": "TechnicalProof",
             "props": {}
           },
           {
-            "instanceId": "CTA",
+            "instanceId": "about-us:3",
+            "registryId": "blk_5",
+            "name": "FAQ",
+            "props": {}
+          },
+          {
+            "instanceId": "about-us:4",
             "registryId": "blk_4",
             "name": "CTA",
             "props": {}
@@ -364,27 +466,39 @@
         "route": "/products",
         "components": [
           {
-            "instanceId": "Hero",
+            "instanceId": "products:0",
             "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "ProductGrid",
+            "instanceId": "products:1",
             "registryId": "blk_1",
             "name": "ProductGrid",
             "props": {}
           },
           {
-            "instanceId": "TechnicalProof",
+            "instanceId": "products:2",
+            "registryId": "blk_8",
+            "name": "ProductCompare",
+            "props": {}
+          },
+          {
+            "instanceId": "products:3",
             "registryId": "blk_2",
             "name": "TechnicalProof",
             "props": {}
           },
           {
-            "instanceId": "ContactForm",
+            "instanceId": "products:4",
             "registryId": "blk_3",
             "name": "ContactForm",
+            "props": {}
+          },
+          {
+            "instanceId": "products:5",
+            "registryId": "blk_5",
+            "name": "FAQ",
             "props": {}
           }
         ]
@@ -394,27 +508,33 @@
         "route": "/factory-quality",
         "components": [
           {
-            "instanceId": "Hero",
+            "instanceId": "factory-quality:0",
             "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "TechnicalProof",
+            "instanceId": "factory-quality:1",
+            "registryId": "blk_10",
+            "name": "TrustStrip",
+            "props": {}
+          },
+          {
+            "instanceId": "factory-quality:2",
             "registryId": "blk_2",
             "name": "TechnicalProof",
             "props": {}
           },
           {
-            "instanceId": "CTA",
-            "registryId": "blk_4",
-            "name": "CTA",
+            "instanceId": "factory-quality:3",
+            "registryId": "blk_5",
+            "name": "FAQ",
             "props": {}
           },
           {
-            "instanceId": "FAQ",
-            "registryId": "blk_5",
-            "name": "FAQ",
+            "instanceId": "factory-quality:4",
+            "registryId": "blk_4",
+            "name": "CTA",
             "props": {}
           }
         ]
@@ -424,19 +544,19 @@
         "route": "/contact",
         "components": [
           {
-            "instanceId": "Hero",
+            "instanceId": "contact:0",
             "registryId": "blk_0",
             "name": "Hero",
             "props": {}
           },
           {
-            "instanceId": "ContactForm",
+            "instanceId": "contact:1",
             "registryId": "blk_3",
             "name": "ContactForm",
             "props": {}
           },
           {
-            "instanceId": "FAQ",
+            "instanceId": "contact:2",
             "registryId": "blk_5",
             "name": "FAQ",
             "props": {}
