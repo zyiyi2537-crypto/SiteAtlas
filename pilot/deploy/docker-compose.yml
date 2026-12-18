@@ -24,11 +24,16 @@ services:
     environment:
       PAYLOAD_SECRET: ${PAYLOAD_SECRET:?PAYLOAD_SECRET must be set (deploy.sh generates .env)}
       DATABASE_URL: mongodb://mongo:27017/lanfeng
-      NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:-http://127.0.0.1:3310}
+      NEXT_PUBLIC_SERVER_URL: ${NEXT_PUBLIC_SERVER_URL:-https://lanfeng.atcode.asia}
+      SITEOPS_MODEL_BASE_URL: ${MODEL_API_URL:-}
+      SITEOPS_MODEL_API_KEY: ${MODEL_API_KEY:-}
+      SITEOPS_MODEL: ${MODEL_NAME:-}
       # Server has 1.8 GiB RAM total shared with nginx/other sites;
       # cap the runtime heap so the site cannot OOM its neighbours
       # (the uncapped build OOM-killed nginx on 2026-12-15).
       NODE_OPTIONS: --max-old-space-size=768
+    volumes:
+      - lanfeng-media:/app/templates/website/public/media
     depends_on:
       - mongo
   mongo:
@@ -46,3 +51,4 @@ services:
       - lanfeng-mongo-data:/data/db
 volumes:
   lanfeng-mongo-data:
+  lanfeng-media:

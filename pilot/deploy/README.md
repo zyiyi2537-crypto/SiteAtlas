@@ -89,3 +89,18 @@ containers, and preserves the Mongo volume and `.env` secret.
   deploy so nobody else claims it.
 - Known separate pilot failures (industrial product-fields check,
   F-preview) do not affect this site's build or QA.
+
+## Stage 3a site backend (2026-12-18)
+
+Lanfeng keeps its independent Payload backend. The overlay now registers a
+Chinese-labelled `site-content` global (draft versions), Agent draft tasks,
+and audit events. Published site content drives the home/about/products/
+contact pages; drafts do not affect the front site. Product images carry
+`imageKind`: virtual images render “虚拟产品仅供浏览”, and the label is
+removed only when the admin selects a real image. Uploaded media persists in
+the `lanfeng-media` volume; Mongo/admin user/form submissions are preserved.
+
+Agent endpoints require Payload login and only create/confirm draft tasks:
+`POST /api/site-admin/agent/tasks`, `.../:id/confirm`, `.../:id/reject`.
+Confirmation writes a draft, never publishes. Publishing remains the
+customer's explicit action in Payload admin.
