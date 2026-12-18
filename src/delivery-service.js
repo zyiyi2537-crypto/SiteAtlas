@@ -314,7 +314,7 @@ const LABELS = {
   zh: {
     home: "首页", about: "关于我们", products: "产品中心",
     "factory-quality": "工厂与品质", contact: "联系我们",
-    pendingBody: "这部分资料尚未提供。如需现在了解，请发送询盘，我们会回复您。",
+    pendingBody: "这部分资料尚未提供。如需现在了解，请发送询盘，我们会回复您。", pendingBodyFactory: "工厂与品质资料尚未提供。如需了解生产与质检安排，请发送询盘，我们会逐项回复。", pendingBodyAbout: "公司历程与团队资料尚未提供。如需了解公司背景，请发送询盘，我们会回复您。",
     photoPending: "产品图片待补充",
     productsTitle: "产品与服务", sellingPoints: "我们的优势", audience: "服务对象",
     specsTitle: "规格参数", specsPending: "规格参数待补充",
@@ -338,7 +338,7 @@ const LABELS = {
   en: {
     home: "Home", about: "About", products: "Products",
     "factory-quality": "Factory & Quality", contact: "Contact",
-    pendingBody: "These details have not been supplied yet. Send an inquiry if you need this information now.",
+    pendingBody: "These details have not been supplied yet. Send an inquiry if you need this information now.", pendingBodyFactory: "Factory and quality details have not been supplied yet. Send an inquiry to ask about production and quality arrangements, and we will answer item by item.", pendingBodyAbout: "Company history and team details have not been supplied yet. Send an inquiry to ask about our background, and we will reply.",
     photoPending: "Product photo to be supplied",
     productsTitle: "Products & Services", sellingPoints: "Why work with us", audience: "Who we serve",
     specsTitle: "Specifications", specsPending: "Specifications to be supplied",
@@ -808,7 +808,9 @@ function copyPrompt(project, plan, evidence, forbidden, problems) {
 // -------------------------------------------------------------- render
 
 function pendingPanel(label, L) {
-  return `<div class="sp-pending-panel"><span class="sp-pending-tag">Pending</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(L.pendingBody)}</p><p style="margin-top:16px"><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></p></div>`;
+  const body = /factory|quality|工厂|品质/i.test(label) ? (L.pendingBodyFactory || L.pendingBody)
+    : /history|team|历程|团队/i.test(label) ? (L.pendingBodyAbout || L.pendingBody) : L.pendingBody;
+  return `<div class="sp-pending-panel"><span class="sp-pending-tag">Pending</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(body)}</p><p style="margin-top:16px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>`;
 }
 
 function productMedia(project, product, L) {
