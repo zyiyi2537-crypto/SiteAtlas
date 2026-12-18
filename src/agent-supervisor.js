@@ -1360,7 +1360,7 @@ export async function runCreationSupervisor({ run, runtime, store, registry, cod
     grant,
     persistArtifact: false,
     prompt: JSON.stringify({
-      task: contentOnly ? "Coordinate the ContentCMS draft stage for the current candidate." : repairOnly ? "Coordinate the bounded Coding repair stage for the current candidate and its Review findings." : codingOnly ? "Coordinate the bounded Coding proposal stage for the current candidate." : qaOnly ? "Coordinate the bounded QA stage for the current candidate preview." : reviewOnly ? "Coordinate the independent Review stage for the current candidate." : "Coordinate the first SitePilot creation slice.",
+      task: contentOnly ? "Coordinate the ContentCMS draft stage for the current candidate." : repairOnly ? "Coordinate the bounded Coding repair stage for the current candidate and its Review findings." : codingOnly ? "Coordinate the bounded Coding proposal stage for the current candidate." : qaOnly ? "Coordinate the bounded QA stage for the current candidate preview." : reviewOnly ? "Coordinate the independent Review stage for the current candidate." : "Coordinate the first SiteAtlas creation slice.",
       goal: run.inputSnapshot.goal,
       currentArtifacts: [],
       ...(repairOnly ? { stageBinding: { candidateId: coding.candidateId, candidateHash: coding.candidateHash, reviewDecisionHash: coding.reviewDecisionHash, findings: coding.repairDecision.findings.length, note: "The server holds the exact candidate source manifest and the full ReviewDecision; delegate_coding hands both to Coding. They are never customer inputs — do not ask for them." } } : {}),

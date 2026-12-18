@@ -49,7 +49,7 @@ function normalizeFields(fields = {}) {
 }
 
 /**
- * Convert the safe, marker-based output of the visual editor into SitePilot
+ * Convert the safe, marker-based output of the visual editor into SiteAtlas
  * design operations. This is deliberately independent of GrapesJS so it can
  * be tested and reused by another canvas implementation.
  */

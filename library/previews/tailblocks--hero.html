@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TailblocksHero · 组件预览（示意）</title><style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;background:#f5f5f7;color:#1d1d1f}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 32px 36px}
+.meta{display:flex;justify-content:space-between;gap:24px;align-items:flex-start;margin-bottom:18px}
+.meta h1{font-size:26px;margin:0 0 6px;letter-spacing:-.01em}
+.meta .id{color:#6e6e73;font-size:13px;font-family:ui-monospace,Menlo,monospace}
+.purpose{color:#424245;font-size:15px;line-height:1.6;max-width:760px;margin:10px 0 0}
+.tags{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.tag{background:#fff;border:1px solid #d2d2d7;border-radius:999px;padding:4px 12px;font-size:12px;color:#424245}
+.tag.kind{background:#0071e3;border-color:#0071e3;color:#fff}
+.notice{background:#fff8e6;border:1px solid #f0d48a;color:#7a5b00;border-radius:14px;padding:10px 16px;font-size:13px;line-height:1.55;margin-bottom:18px}
+.stage{background:#fff;border:1px solid #e3e3e8;border-radius:24px;padding:36px;box-shadow:0 12px 32px rgba(0,0,0,.06)}
+.mock h2{font-size:34px;line-height:1.2;margin:0 0 14px;letter-spacing:-.01em}
+.mock p{color:#6e6e73;line-height:1.65;margin:0 0 18px}
+.sec-t{font-size:28px!important;text-align:center;margin-bottom:26px!important}
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:36px;align-items:center}
+.eyebrow{color:#0071e3;font-size:13px;font-weight:600;letter-spacing:.08em;margin-bottom:14px}
+.hero-media{background:linear-gradient(145deg,#dbeafe,#e0e7ff);border-radius:20px;min-height:260px;display:flex;flex-direction:column;gap:8px;align-items:center;justify-content:center;color:#33507a;font-size:15px}
+.hero-media.wide{min-height:320px}
+.hero-media small{background:rgba(255,255,255,.85);border-radius:999px;padding:3px 12px;font-size:12px;color:#7a5b00}
+.row{display:flex;gap:12px}.row.center{justify-content:center}
+.btn{background:#0071e3;color:#fff;border-radius:999px;padding:10px 24px;font-size:15px}
+.btn.ghost{background:#fff;color:#0071e3;border:1px solid #0071e3}
+.cta{text-align:center;padding:24px 0}
+.grid3{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+.grid4{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+.card{background:#fbfbfd;border:1px solid #e3e3e8;border-radius:18px;padding:20px}
+.card-t{font-weight:600;font-size:16px;margin-bottom:10px}
+.bar{height:10px;border-radius:5px;background:#e8e8ed;margin:8px 0}
+.icon{width:40px;height:40px;border-radius:12px;background:#e8f1fd;margin-bottom:14px}
+.thumb{background:linear-gradient(145deg,#eef2f7,#dbeafe);border-radius:14px;height:130px;display:flex;align-items:flex-end;padding:10px;margin-bottom:14px}
+.thumb span{background:rgba(255,255,255,.9);border-radius:999px;padding:3px 10px;font-size:11px;color:#7a5b00}
+.qa{border-top:1px solid #e3e3e8;padding:16px 4px}.qa .q{font-weight:600;margin-bottom:6px}
+.stat{text-align:center;padding:10px}.stat-n{font-size:38px;font-weight:700;color:#0071e3}.stat-l{color:#6e6e73;margin-top:6px}
+.stars{color:#f5a623;letter-spacing:2px;margin-bottom:10px}.quote{color:#1d1d1f!important}
+.who{display:flex;align-items:center;gap:10px}.avatar{width:34px;height:34px;border-radius:50%;background:#d2d2d7;flex:none}
+.logos{display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.logo{border:1px solid #e3e3e8;border-radius:14px;padding:18px 28px;color:#6e6e73;font-weight:600;background:#fbfbfd}
+.form{max-width:560px;margin:0 auto;display:grid;gap:14px}
+.form label{font-size:14px;color:#424245;display:grid;gap:6px}
+.input{display:block;height:42px;border:1px solid #d2d2d7;border-radius:12px;background:#fff}
+.input.tall{height:96px}
+.nav{display:flex;align-items:center;justify-content:space-between;gap:24px}
+.wordmark{font-size:20px;font-weight:700}.links{color:#424245;font-size:15px}
+.chrome.foot{background:#1d1d1f;color:#f5f5f7;border-radius:18px;padding:28px}
+.chrome.foot .bar{background:#3a3a3c}.foot-line{border-top:1px solid #3a3a3c;margin-top:20px;padding-top:14px;color:#a1a1a6;font-size:13px}
+.code{background:#1d1d1f;color:#e8e8ed;border-radius:18px;padding:24px;font-size:15px;line-height:1.7;overflow:hidden}
+.hint{color:#6e6e73;font-size:13px;text-align:center;margin-top:14px}
+.params{margin-top:22px;background:#fff;border:1px solid #e3e3e8;border-radius:20px;padding:20px 24px}
+.params h3{margin:0 0 12px;font-size:16px}
+.params table{width:100%;border-collapse:collapse;font-size:13px}
+.params td,.params th{text-align:left;padding:7px 10px;border-top:1px solid #eeeef2;vertical-align:top}
+.params th{border-top:0;color:#6e6e73;font-weight:500}
+.params code{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.source{margin-top:14px;color:#6e6e73;font-size:12px;line-height:1.7;font-family:ui-monospace,Menlo,monospace;word-break:break-all}
+</style></head>
+<body><div class="wrap">
+<header class="meta"><div><h1>TailblocksHero</h1><div class="id">tailblocks--hero</div>
+<p class="purpose">经典左右分栏首屏（Tailblocks）：左标题 + 说明 + 双按钮，右图片，通用商务版式，适合中小企业官网首页首屏。</p></div><div class="tags"><span class="tag kind">hero</span><span class="tag">极简</span><span class="tag">商务稳重</span></div></header>
+<div class="notice">示意预览（schematic）：按组件类别绘制的版式示意，非该 TSX 组件在 Payload 模板中的真实渲染截图。</div>
+<main class="stage"><section class="mock hero"><div class="hero-copy"><div class="eyebrow">示例企业 · EXAMPLE</div>
+      <h2>把产品与服务讲清楚<br>让客户一眼看懂</h2><p>示例说明文字：首屏标题、副标题与行动按钮的版式示意。</p>
+      <div class="row"><span class="btn">了解产品</span><span class="btn ghost">联系我们</span></div></div>
+      <div class="hero-media"><span>示例图片区域</span><small>虚拟产品仅供浏览</small></div></section></main>
+<section class="params"><h3>参数（C-1）</h3><table><tr><th>参数</th><th>类型</th><th>必填</th><th>说明</th><th>取值范围</th></tr><tr><td><code>heading</code></td><td>text</td><td>必填</td><td>首屏大标题</td><td>短文本</td></tr><tr><td><code>description</code></td><td>textarea</td><td>可选</td><td>标题下说明</td><td>多行文本，可空</td></tr><tr><td><code>primaryLink</code></td><td>group</td><td>可选</td><td>主按钮（label + href）</td><td>可空；label 与 href 齐全才渲染</td></tr><tr><td><code>secondaryLink</code></td><td>group</td><td>可选</td><td>次按钮（label + href）</td><td>可空；label 与 href 齐全才渲染</td></tr><tr><td><code>image</code></td><td>upload</td><td>可选</td><td>右侧图片</td><td>Media 集合资源，可空</td></tr></table>
+<div class="source">source: mertJF/tailblocks @ 34943e63da6a2d45a55a076ea18312a1c1098957<br>path: src/blocks/hero/light/a.js · license: MIT</div></section>
+</div></body></html>

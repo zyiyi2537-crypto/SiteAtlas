@@ -36,11 +36,11 @@ export function createPiModelRuntime({ baseUrl, model, apiKey, apiMode = "chat_c
   const api = apiMode === "codex_responses" ? "openai-responses" : "openai-completions";
   const provider = createProvider({
     id: providerId,
-    name: "SitePilot configured provider",
+    name: "SiteAtlas configured provider",
     baseUrl: baseUrlForPi(baseUrl),
     auth: {
       apiKey: {
-        name: "SitePilot in-memory model key",
+        name: "SiteAtlas in-memory model key",
         resolve: async () => ({ auth: { apiKey } }),
       },
     },

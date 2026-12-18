@@ -148,7 +148,8 @@ function shellHtml(active, crumb, inner) {
     ["generate", "生成与预览"],
     ["publish", "发布与托管"],
     ["leads", `询盘${state.unread ? ` (${state.unread})` : ""}`],
-    ["geo", "GEO"]
+    ["geo", "GEO"],
+    ["sku", "服务器规格"]
   ];
   const projectName = state.project?.name || "选择项目";
   const navItem = (key, label, href = "#") =>
@@ -377,6 +378,13 @@ function orderCard(order) {
         <li><span>托管期限</span><span class="muted">${esc(ent.hostingTermDays)} 天 · 到期 ${esc(String(ent.expiresAt||"").slice(0,10))}</span></li>
         <li><span>到期处理</span><span class="muted">${esc(ent.expiryPolicy || "")}</span></li>
       </ul>` : ""}
+      ${order.skuSelection ? `
+        <div class="divider"></div>
+        <div class="row row-between small">
+          <span>服务器规格：${esc(order.skuSelection.skuName || order.skuSelection.skuId || "")}${order.skuSelection.region ? ` · ${esc(order.skuSelection.region)}` : ""}</span>
+          <span class="chip">${esc(order.skuSelection.priceNote || "价格待定/开通后确认")}</span>
+        </div>
+      ` : ""}
       ${gate.label || gate.status ? `
         <div class="divider"></div>
         <div class="row row-between small">
@@ -695,7 +703,29 @@ async function refreshProject() {
 function gapsHtml(project) {
   const completeness = project.completeness || {};
   const gaps = Array.isArray(completeness.gaps) ? completeness.gaps : [];
+  const checklist = Array.isArray(completeness.checklist) ? completeness.checklist : [];
   const percent = Math.max(0, Math.min(100, Number(completeness.percent) || 0));
+  // L-1 客户资料清单：状态由服务端按真实材料推导；「线下确认」表示
+  // 控制台暂无录入入口（证照/案例等），不会被误标为已提供。
+  const statusChip = (status) => ({
+    provided: '<span class="chip chip-ok">已提供</span>',
+    missing: '<span class="chip chip-warn">待补充</span>',
+    manual: '<span class="chip">线下确认</span>',
+  }[status] || '<span class="chip">待确认</span>');
+  const checklistHtml = checklist.length ? `
+      <h3>客户资料清单</h3>
+      <p class="muted small">按清单逐项准备即可，可以分批提供；暂时没有的先空着，缺项我们会明确标出确认，不会自行编造。标「线下确认」的项目（证照、案例等）请通过双方约定渠道提供。</p>
+      ${checklist.map((group) => `
+        <div class="checklist-group">
+          <h4>${esc(group.section || "")}</h4>
+          <ul class="checklist">
+            ${(Array.isArray(group.items) ? group.items : []).map((entry) => `
+              <li>${statusChip(entry.status)}
+                <span><strong>${esc(entry.label || "")}</strong>
+                ${entry.hint ? `<span class="muted small checklist-hint">${esc(entry.hint)}</span>` : ""}</span>
+              </li>`).join("")}
+          </ul>
+        </div>`).join("")}` : "";
 
   return `
     <section class="card">
@@ -723,6 +753,7 @@ function gapsHtml(project) {
               .join("")}</div>`
           : `<div class="empty">资料齐全，可以继续下一步。</div>`
       }
+      ${checklistHtml}
     </section>`;
 }
 
@@ -818,6 +849,7 @@ function renderProject() {
       <button class="tab ${state.tab === "publish" ? "active" : ""}" data-tab="publish">发布与托管</button>
       <button class="tab ${state.tab === "leads" ? "active" : ""}" data-tab="leads">询盘${state.unread ? ` (${state.unread})` : ""}</button>
       <button class="tab ${state.tab === "geo" ? "active" : ""}" data-tab="geo">GEO 报告</button>
+      <button class="tab ${state.tab === "sku" ? "active" : ""}" data-tab="sku">服务器规格</button>
     </nav>
     <div id="tab-body"></div>`;
 
@@ -841,6 +873,7 @@ function renderProject() {
   else if (state.tab === "publish") renderPublish(body);
   else if (state.tab === "leads") renderLeads(body);
   else if (state.tab === "geo") renderGeo(body);
+  else if (state.tab === "sku") renderSku(body);
 }
 
 function renderMaterials(body) {
@@ -899,7 +932,7 @@ function renderMaterials(body) {
           </label>
           <label class="field" style="grid-column:1/-1">
             <span>禁止出现的内容，每行一项</span>
-            <textarea name="forbiddenContent" rows="3">${esc((materials.forbiddenContent || []).join("\n"))}</textarea>
+            <textarea name="forbiddenContent" rows="3">${esc(Array.isArray(materials.forbiddenContent) ? materials.forbiddenContent.join("\n") : (materials.forbiddenContent || ""))}</textarea>
           </label>
         </div>
       </details>
@@ -1055,7 +1088,9 @@ async function saveMaterials(form, editor) {
     products: collectProducts(editor),
     audience: data.get("audience").trim(),
     sellingPoints: lines(data.get("sellingPoints")),
-    forbiddenContent: lines(data.get("forbiddenContent"))
+    // Server stores forbiddenContent as a string (sanitizeMaterials);
+    // sending the lines array silently dropped it on save.
+    forbiddenContent: lines(data.get("forbiddenContent")).join("\n")
   };
 
   try {
@@ -1829,21 +1864,136 @@ function renderLeads(body) {
 function renderGeo(body) {
   const version = ++panelVersion;
   const projectId = state.project.id;
-  body.innerHTML = '<section class="card"><h2>GEO 状态</h2><div id="geo-empty" aria-live="polite">正在读取状态…</div></section>';
+  body.innerHTML = `<section class="card">
+      <div class="row row-between"><div>
+        <h2>GEO 监测与报告</h2>
+        <p class="muted small">监测品牌在 AI 搜索回答中的提及与引用（数据源：独角兽GEO）。</p>
+      </div><span class="chip" id="geo-chip">读取中</span></div>
+      <div id="geo-empty" aria-live="polite">正在读取状态…</div>
+    </section>`;
   const content = body.querySelector('#geo-empty');
+  const chip = body.querySelector('#geo-chip');
   void (async () => {
     try {
       const geo = await api(`/api/projects/${encodeURIComponent(projectId)}/geo`);
       if (version !== panelVersion || !body.isConnected || state.project?.id !== projectId) return;
+      state.geo = geo;
+      if (geo?.status === 'connected') {
+        chip.textContent = '已开通';
+        chip.classList.add('chip-ok');
+        const num = (v) => (Number.isFinite(v) ? String(v) : '暂无数据');
+        content.innerHTML = `
+          <dl class="detail-list">
+            <dt>数据来源</dt><dd>${esc(geo.source || '本地 GEO 镜像数据')}</dd>
+            <dt>最近同步</dt><dd>${esc(dateText(geo.syncedAt))}</dd>
+            <dt>品牌提及</dt><dd>${esc(num(geo.brandMentions))}</dd>
+            <dt>引用次数</dt><dd>${esc(num(geo.citations))}</dd>
+            <dt>监测问题</dt><dd>${esc(num(geo.queries))}</dd>
+          </dl>
+          <p class="muted small">以上为已同步的真实镜像数据；月度报告中也会汇总 GEO 状态。</p>`;
+        return;
+      }
+      chip.textContent = '尚未开通';
+      chip.classList.add('chip-warn');
+      const willShow = Array.isArray(geo?.willShow) ? geo.willShow : [];
+      const nextSteps = Array.isArray(geo?.nextSteps) ? geo.nextSteps : [];
       content.innerHTML = `<div class="empty geo-empty">
-        <h3>${esc({not_connected:'GEO 监测尚未开通',connected:'GEO 监测已开通'}[geo?.status] || '状态未知')}</h3>
-        <p>${esc(geo?.reason || '服务端暂未提供具体原因。')}</p>
-        <p class="muted">开通后这里会展示品牌在 AI 搜索中的可见度、引用来源与变化趋势；开通前不展示任何示例或估算数据。如需开通，请联系您的服务方并提供品牌名与监测问题，配置完成后报告会自动出现在这里。</p>
+        <h3>GEO 监测尚未开通</h3>
+        <p>${esc(geo?.reason || '服务端暂未提供具体原因。')}${geo?.awaiting ? `（${esc(geo.awaiting)}）` : ''}</p>
+        <p class="muted">开通后这里会展示：${esc(willShow.join('、') || '品牌在 AI 搜索中的可见度、引用来源与变化趋势')}。开通前不展示任何示例或估算数据。</p>
+        ${nextSteps.length ? `<ol class="checklist">${nextSteps.map((step, i) => `<li><strong>${i + 1}</strong><span>${esc(step)}</span></li>`).join('')}</ol>` : ''}
+        <p class="muted small">如需开通，请联系您的服务方并提供品牌名与监测问题，配置完成后报告会自动出现在这里。</p>
       </div>`;
     } catch (error) {
       if (version === panelVersion && body.isConnected && state.project?.id === projectId) {
+        chip.textContent = '读取失败';
         content.innerHTML = `<p role="alert">GEO 状态加载失败：${esc(errorText(error))}</p>`;
       }
+    }
+  })();
+}
+
+const SKU_REGION_LABEL = {
+  'cn-hangzhou': '华东（杭州）', 'cn-shanghai': '华东（上海）',
+  'cn-beijing': '华北（北京）', 'cn-shenzhen': '华南（深圳）',
+};
+
+// Server SKU selection skeleton: prices are undecided (null in the
+// catalog), so every card says 价格待定/开通后确认 and selecting only
+// records the choice on the org order — no payment, no provisioning.
+function renderSku(body) {
+  const version = ++panelVersion;
+  const projectId = state.project.id;
+  body.innerHTML = `<section class="card">
+      <h2>服务器规格</h2>
+      <p class="muted small">为网站托管选择服务器规格与地域。价格待定/开通后确认：现在选择仅记录您的规格意向，不产生支付、不会开通服务器；价格与开通条件确认后，服务方会再与您确认。</p>
+      <div id="sku-body" aria-live="polite">正在读取规格…</div>
+    </section>`;
+  const content = body.querySelector('#sku-body');
+  const active = () => version === panelVersion && body.isConnected && state.project?.id === projectId;
+  function draw(data) {
+    const skus = Array.isArray(data?.skus) ? data.skus : [];
+    const selection = data?.selection || null;
+    if (!skus.length) {
+      content.innerHTML = '<div class="empty">暂无可选规格，请联系服务方。</div>';
+      return;
+    }
+    content.innerHTML = `
+      ${selection ? `<p class="muted small">当前已记录选择：<strong>${esc(selection.skuName || selection.skuId)}</strong>${selection.region ? ` · ${esc(SKU_REGION_LABEL[selection.region] || selection.region)}` : ''} · ${esc(selection.priceNote || '价格待定/开通后确认')}（记录于 ${esc(dateText(selection.selectedAt))}）</p>` : '<p class="muted small">尚未选择规格。</p>'}
+      <div class="grid sku-grid">
+        ${skus.map((sku) => {
+          const chosen = selection?.skuId === sku.id;
+          const regions = Array.isArray(sku.regions) ? sku.regions : [];
+          return `<article class="card sku-card${chosen ? ' sku-chosen' : ''}">
+            <div class="row row-between"><h3>${esc(sku.name || sku.id)}</h3>
+              <span class="chip${chosen ? ' chip-ok' : ''}">${chosen ? '已选择' : esc(sku.priceNote || '价格待定/开通后确认')}</span></div>
+            <p class="muted small">${esc(sku.purpose || '')}</p>
+            <dl class="detail-list">
+              <dt>CPU</dt><dd>${esc(sku.vcpu)} vCPU</dd>
+              <dt>内存</dt><dd>${esc(sku.memoryGb)} GB</dd>
+              <dt>磁盘</dt><dd>${esc(sku.diskGb)} GB</dd>
+              <dt>价格</dt><dd>${sku.price == null ? '价格待定/开通后确认' : esc(sku.price)}</dd>
+            </dl>
+            <label class="field"><span>地域</span>
+              <select data-sku-region="${esc(sku.id)}" aria-label="${esc(sku.name || sku.id)}地域">
+                ${regions.map((region) => `<option value="${esc(region)}"${chosen && selection.region === region ? ' selected' : ''}>${esc(SKU_REGION_LABEL[region] || region)}</option>`).join('')}
+              </select></label>
+            <button class="btn ${chosen ? 'btn-ghost' : 'btn-primary'}" type="button" data-sku-select="${esc(sku.id)}">
+              ${chosen ? '更新地域选择' : '选择此规格'}</button>
+          </article>`;
+        }).join('')}
+      </div>
+      <p class="muted small">选择会记录到您的服务订单（未定价草稿），不构成账单；正式开通前服务方会确认价格与条件。</p>
+      <p id="sku-error" role="alert"></p>`;
+    content.querySelectorAll('[data-sku-select]').forEach((button) => {
+      button.addEventListener('click', async () => {
+        const skuId = button.dataset.skuSelect;
+        const region = content.querySelector(`[data-sku-region="${CSS.escape(skuId)}"]`)?.value || null;
+        button.disabled = true;
+        try {
+          const result = await api('/api/org/sku-selection', {
+            method: 'PUT',
+            body: JSON.stringify({ skuId, region, projectId }),
+          });
+          if (!active()) return;
+          if (state.order) state.order.skuSelection = result.selection;
+          toast('规格选择已记录（价格待定/开通后确认）');
+          draw(result);
+        } catch (error) {
+          if (active()) {
+            content.querySelector('#sku-error').textContent = errorText(error);
+            button.disabled = false;
+          }
+        }
+      });
+    });
+  }
+  void (async () => {
+    try {
+      const data = await api('/api/skus');
+      if (active()) draw(data);
+    } catch (error) {
+      if (active()) content.innerHTML = `<p role="alert">规格读取失败：${esc(errorText(error))}</p>`;
     }
   })();
 }

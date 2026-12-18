@@ -54,7 +54,7 @@ export function assertArtifactType(type) {
 export function roleSystemPrompt(role) {
   const policy = assertAgentRole(role);
   return [
-    `You are SitePilot's ${role} agent.`,
+    `You are SiteAtlas's ${role} agent.`,
     "You are one bounded specialist inside a supervisor-controlled workflow.",
     "Return only the requested structured artifact or a structured stop decision.",
     "Never invent customer facts, credentials, source licenses, test results, or approval decisions.",

@@ -1,0 +1,634 @@
+{
+  "version": "component-previews-v1",
+  "generatedAt": "2026-12-18T05:58:35.023Z",
+  "notice": "示意预览（schematic）：按组件类别绘制的版式示意，非该 TSX 组件在 Payload 模板中的真实渲染截图。",
+  "libraryVersion": "component-library-v1",
+  "viewport": {
+    "width": 1200,
+    "height": 1000
+  },
+  "chromium": {
+    "binary": "chrome-headless-shell",
+    "version": "Google Chrome for Testing 156.0.8078.4"
+  },
+  "summary": {
+    "total": 34,
+    "captured": 34,
+    "pending": 0
+  },
+  "entries": [
+    {
+      "id": "ducksss--faq-grid",
+      "name": "FaqGrid",
+      "kind": "faq",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "previewHtml": "ducksss--faq-grid.html",
+      "previewHtmlSha256": "8b9e3ac1fa8008e7af2486a98167c8f3eb846ca7f3fff845403c24de93910413",
+      "screenshot": "ducksss--faq-grid.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "375859d21ae9830536e4148c218b0a94e00d3e01b0f96ac02a7bc9859af534f4",
+      "screenshotBytes": 91809,
+      "schematic": true,
+      "source": "Ducksss/payload-components@fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+      "license": "MIT"
+    },
+    {
+      "id": "ducksss--logo-cloud-grid",
+      "name": "LogoCloudGrid",
+      "kind": "logo-cloud",
+      "styles": [
+        "business-steady",
+        "traditional",
+        "minimal"
+      ],
+      "previewHtml": "ducksss--logo-cloud-grid.html",
+      "previewHtmlSha256": "3543f18fb9788a09b7a7ad2011761e719ba27b551f86d03295a973f11c93c3f9",
+      "screenshot": "ducksss--logo-cloud-grid.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "b098c190eb45bfd4086343d454c86ca3d4a4baee4d75ff37d79aaa68fec332bf",
+      "screenshotBytes": 88835,
+      "schematic": true,
+      "source": "Ducksss/payload-components@fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+      "license": "MIT"
+    },
+    {
+      "id": "ducksss--stats-grid",
+      "name": "StatsGrid",
+      "kind": "stats",
+      "styles": [
+        "business-steady",
+        "traditional",
+        "tech"
+      ],
+      "previewHtml": "ducksss--stats-grid.html",
+      "previewHtmlSha256": "557b5ea36f73c11028d02fa578771464c231d15dbf39bed728441227da35ef70",
+      "screenshot": "ducksss--stats-grid.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "7011cc4d521e2c64cfc43c3436c175d0ad167cacf2ae10b01d1c4c883d2442ed",
+      "screenshotBytes": 104227,
+      "schematic": true,
+      "source": "Ducksss/payload-components@fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+      "license": "MIT"
+    },
+    {
+      "id": "ducksss--testimonials-grid",
+      "name": "TestimonialsGrid",
+      "kind": "testimonials",
+      "styles": [
+        "business-steady",
+        "retail-lively"
+      ],
+      "previewHtml": "ducksss--testimonials-grid.html",
+      "previewHtmlSha256": "0dc47ec6dcc68a1a2aa1ddf50650e5a6c4e23eebd262d0d956cac54fea228af0",
+      "screenshot": "ducksss--testimonials-grid.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "1997644f53e7731ee094b3f2fa03044d3ffcc00ff03b1a686a9561d352e1c6a6",
+      "screenshotBytes": 105091,
+      "schematic": true,
+      "source": "Ducksss/payload-components@fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+      "license": "MIT"
+    },
+    {
+      "id": "hyperui--code-hero",
+      "name": "HyperuiCodeHero",
+      "kind": "hero",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "previewHtml": "hyperui--code-hero.html",
+      "previewHtmlSha256": "e7296815d63a6d94ac3d47f33ff2d5c1b031cb2f0d5146e5a4089ca44a251eac",
+      "screenshot": "hyperui--code-hero.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "640844a10e1ac9c2509ae33913a6d0f8914088eb4fabc705547dd235149e822e",
+      "screenshotBytes": 174688,
+      "schematic": true,
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+      "license": "MIT"
+    },
+    {
+      "id": "hyperui--cta",
+      "name": "HyperuiCta",
+      "kind": "cta",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "previewHtml": "hyperui--cta.html",
+      "previewHtmlSha256": "86f168cf95e58b0a3dc7c556509cabd598feca49d140c00ff3ec5ee87ead7ba6",
+      "screenshot": "hyperui--cta.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "361fef252943c96980180a013cbee93fe60acb7add105d2d2e9f8e9a791104a9",
+      "screenshotBytes": 113026,
+      "schematic": true,
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+      "license": "MIT"
+    },
+    {
+      "id": "hyperui--faq",
+      "name": "HyperuiFaq",
+      "kind": "faq",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "previewHtml": "hyperui--faq.html",
+      "previewHtmlSha256": "6d56fa9f7245c9b07010218b0393281fc2f8a793f9d40809f25dad3c82026449",
+      "screenshot": "hyperui--faq.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "2a926933f0de7b32165124f7b23fdd10055853a195acb6526ffd36b218de37ca",
+      "screenshotBytes": 82599,
+      "schematic": true,
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+      "license": "MIT"
+    },
+    {
+      "id": "hyperui--footer",
+      "name": "HyperuiFooter",
+      "kind": "footer",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "previewHtml": "hyperui--footer.html",
+      "previewHtmlSha256": "78d9f1640972391476cb15bdcc12bffe2cf92a3465356ec8857c7c99c8f68445",
+      "screenshot": "hyperui--footer.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "a7078ad1e4f5ee82a89675d37057f207780f7a28e8a8f147145737352d7624c2",
+      "screenshotBytes": 94585,
+      "schematic": true,
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+      "license": "MIT"
+    },
+    {
+      "id": "hyperui--hero",
+      "name": "HyperuiHero",
+      "kind": "hero",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "previewHtml": "hyperui--hero.html",
+      "previewHtmlSha256": "77985da815e158c746b5001b2e28513229c1dd837d04180400cff51397037ecc",
+      "screenshot": "hyperui--hero.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "faef454154c1c19c4f95c6184ad67a5cf605bfefbb8bc38e02e3130453b36319",
+      "screenshotBytes": 144402,
+      "schematic": true,
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+      "license": "MIT"
+    },
+    {
+      "id": "hyperui--product-collection",
+      "name": "HyperuiProductCollection",
+      "kind": "product-collection",
+      "styles": [
+        "retail-lively",
+        "minimal"
+      ],
+      "previewHtml": "hyperui--product-collection.html",
+      "previewHtmlSha256": "c9a4a46ce8c5afe1d0b60bd65481ba7f04476f9e40a4475c959a3a17be620939",
+      "screenshot": "hyperui--product-collection.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "179c2565cc4eec0d77affaa7e9488dd09ab7281e09477b9fe963a2876195eaf2",
+      "screenshotBytes": 142340,
+      "schematic": true,
+      "source": "markmead/hyperui@01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+      "license": "MIT"
+    },
+    {
+      "id": "landwind--feature-list",
+      "name": "LandwindFeatureList",
+      "kind": "feature-list",
+      "styles": [
+        "traditional",
+        "business-steady"
+      ],
+      "previewHtml": "landwind--feature-list.html",
+      "previewHtmlSha256": "e3c615bce10fbe8bb32da363676e6d253e8a5b6ebbef5338ee794046b873c80b",
+      "screenshot": "landwind--feature-list.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "48c50ca7f343f228c81357c54d15b6407ceeeb675c5b2b289c23532a4b09e856",
+      "screenshotBytes": 108422,
+      "schematic": true,
+      "source": "themesberg/landwind@f8be851cc8b4b44ff9d842ca8f5149d7911af88c",
+      "license": "MIT"
+    },
+    {
+      "id": "landwind--hero",
+      "name": "LandwindHero",
+      "kind": "hero",
+      "styles": [
+        "traditional",
+        "business-steady"
+      ],
+      "previewHtml": "landwind--hero.html",
+      "previewHtmlSha256": "f0eec2b2cb33f88ce60d75156500f9f725bb93a1b5375b687a2337b3fcab9d33",
+      "screenshot": "landwind--hero.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "ba264daeb121440838e907dcb3a959621a41be30442205a798959ac714b61500",
+      "screenshotBytes": 152974,
+      "schematic": true,
+      "source": "themesberg/landwind@f8be851cc8b4b44ff9d842ca8f5149d7911af88c",
+      "license": "MIT"
+    },
+    {
+      "id": "magicui--avatar-circles",
+      "name": "MagicuiAvatarCircles",
+      "kind": "social-proof",
+      "styles": [
+        "tech",
+        "business-steady"
+      ],
+      "previewHtml": "magicui--avatar-circles.html",
+      "previewHtmlSha256": "822d7b6deac61bd65e4ca43b81074d7d5b3086933f1a294bdd8dc5aff211cbd8",
+      "screenshot": "magicui--avatar-circles.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "5a43d90c80f314f3b6acfe91c887535bf1585e7030c4fde4b16290eb33de0241",
+      "screenshotBytes": 104614,
+      "schematic": true,
+      "source": "magicuidesign/magicui@2ef6969696aa8ddea19dbaf9a77536285e318694",
+      "license": "MIT"
+    },
+    {
+      "id": "magicui--bento-grid",
+      "name": "MagicuiBentoGrid",
+      "kind": "feature-grid",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "previewHtml": "magicui--bento-grid.html",
+      "previewHtmlSha256": "6ce49033f98669d3025e064eac0ae6a24f55b6d6b3a58e8c754084fa035eb3f3",
+      "screenshot": "magicui--bento-grid.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "d357c96315026c84876d55f2a6b33e99c43a67bcdc4731e5f1ba1732752d9c03",
+      "screenshotBytes": 98242,
+      "schematic": true,
+      "source": "magicuidesign/magicui@2ef6969696aa8ddea19dbaf9a77536285e318694",
+      "license": "MIT"
+    },
+    {
+      "id": "magicui--marquee",
+      "name": "MagicuiMarquee",
+      "kind": "marquee",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "previewHtml": "magicui--marquee.html",
+      "previewHtmlSha256": "f84759fc6b5ef35f21901caa706ff204714ac3af9d2f7d62ebe3bc4b614cd751",
+      "screenshot": "magicui--marquee.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "721eff5622c72c90a8edb1e31f23678da4233502c1c7cf93077b7baf61a235c2",
+      "screenshotBytes": 95132,
+      "schematic": true,
+      "source": "magicuidesign/magicui@2ef6969696aa8ddea19dbaf9a77536285e318694",
+      "license": "MIT"
+    },
+    {
+      "id": "magicui--meteors-hero",
+      "name": "MagicuiMeteorsHero",
+      "kind": "hero",
+      "styles": [
+        "tech"
+      ],
+      "previewHtml": "magicui--meteors-hero.html",
+      "previewHtmlSha256": "38b659cbad916bcd42f08892a99390e659ea779030af0ac386a4a9dcd9f86151",
+      "screenshot": "magicui--meteors-hero.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "54864c40187b10456b9300255a1d67566ee8ebc45285964f38b40e14f6a2e998",
+      "screenshotBytes": 146577,
+      "schematic": true,
+      "source": "magicuidesign/magicui@2ef6969696aa8ddea19dbaf9a77536285e318694",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-ecommerce--carousel",
+      "name": "CarouselBlock",
+      "kind": "product-carousel",
+      "styles": [
+        "retail-lively"
+      ],
+      "previewHtml": "payload-ecommerce--carousel.html",
+      "previewHtmlSha256": "9c625fd7f2b73ec9f56bd8f5c2ed60a5885f614d7741f289fa286fc5f00f5692",
+      "screenshot": "payload-ecommerce--carousel.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "de9f02bd0828ce9f218e6b5f92bf566c6b4b9d2b47b7d4380a82fc0f63b443d1",
+      "screenshotBytes": 146726,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-ecommerce--three-item-grid",
+      "name": "ThreeItemGridBlock",
+      "kind": "product-grid",
+      "styles": [
+        "retail-lively"
+      ],
+      "previewHtml": "payload-ecommerce--three-item-grid.html",
+      "previewHtmlSha256": "d0f7521fc30f5945e6588f13372663d141f520cb7ac29dd4d2612c81e63f4e71",
+      "screenshot": "payload-ecommerce--three-item-grid.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "76602f453e38b9d59cb0123e7f790ba7362408f2cd8418a8e9eb65129273c029",
+      "screenshotBytes": 124675,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--archive-block",
+      "name": "ArchiveBlock",
+      "kind": "archive",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "previewHtml": "payload-website--archive-block.html",
+      "previewHtmlSha256": "17b932e1dff8f5000d785f12404f13e2ec9f1ef87f8c4922890071a9a5994163",
+      "screenshot": "payload-website--archive-block.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "92e47bc0a81da626ac512e70cc239153525b8c9843e943981150e439254bb18e",
+      "screenshotBytes": 109456,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--banner",
+      "name": "Banner",
+      "kind": "banner",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "previewHtml": "payload-website--banner.html",
+      "previewHtmlSha256": "7be28859758600946b0dad28fc942e4b5787461dd0f1f16f2419d4f6385b8b90",
+      "screenshot": "payload-website--banner.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "d4d77bb96b4f09d4fa167c7905a0b14c3a658aa9a73cfe46584dbd00094aeb73",
+      "screenshotBytes": 86551,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--call-to-action",
+      "name": "CallToAction",
+      "kind": "cta",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "previewHtml": "payload-website--call-to-action.html",
+      "previewHtmlSha256": "3690997b4b5f1b7221c97544c4138bb7267e742efa4000898c1bb2cd6f245e5e",
+      "screenshot": "payload-website--call-to-action.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "36bd5b7029e19abd318ebccd503ebc1a9943bad62f0c8db08a10e053333698b4",
+      "screenshotBytes": 86803,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--code",
+      "name": "Code",
+      "kind": "code",
+      "styles": [
+        "tech"
+      ],
+      "previewHtml": "payload-website--code.html",
+      "previewHtmlSha256": "98d1c3ed7d2c5367873c6efab8117507f86239a702fe8e34900183afbe51bb98",
+      "screenshot": "payload-website--code.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "70633c41d5669543db94059de72663dd3eacb2b039b196de4e24ce89406c7d3b",
+      "screenshotBytes": 82620,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--content",
+      "name": "Content",
+      "kind": "content",
+      "styles": [
+        "business-steady",
+        "minimal",
+        "traditional"
+      ],
+      "previewHtml": "payload-website--content.html",
+      "previewHtmlSha256": "526517e0d22e7df7ed342dc3e23eb315d0cf532259ee9d5e6494fa529ab42de2",
+      "screenshot": "payload-website--content.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "915be945168680b6cde4bb54a86e56ba94dfc2ece4d32dbab82bf9d9640d3c64",
+      "screenshotBytes": 101098,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--footer",
+      "name": "SiteFooter",
+      "kind": "site-chrome",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "previewHtml": "payload-website--footer.html",
+      "previewHtmlSha256": "7c22d604822f9464079cf8cf71dc499bd94f9aca1d0abf6ca92a55b61e622f42",
+      "screenshot": "payload-website--footer.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "ead4864bcf7c0cec053ed131978c62fc91d1545bf6f6cf2d68272b688f765bf2",
+      "screenshotBytes": 72344,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--form",
+      "name": "FormBlock",
+      "kind": "contact-form",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "previewHtml": "payload-website--form.html",
+      "previewHtmlSha256": "4c8154d294a596c8fb7f93f4bfef8f82adae6c1e47a05eb5ed2b9a765f667a12",
+      "screenshot": "payload-website--form.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "0d7ef83811eb290c068ab990cd904c3ced7adac54ab66209292f54ef6f828681",
+      "screenshotBytes": 86323,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--header",
+      "name": "SiteHeader",
+      "kind": "site-chrome",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "previewHtml": "payload-website--header.html",
+      "previewHtmlSha256": "5eb4199eaddf93287d139f4c6c3eaac65eb24a5695f0a40bf9ff9fd1bcc76df9",
+      "screenshot": "payload-website--header.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "04ff14f5cdfaebb53839bfbef30f7601b53f509024c4fc9f41e5c5599c45c31a",
+      "screenshotBytes": 86563,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--hero-high-impact",
+      "name": "HighImpactHero",
+      "kind": "hero",
+      "styles": [
+        "business-steady",
+        "tech"
+      ],
+      "previewHtml": "payload-website--hero-high-impact.html",
+      "previewHtmlSha256": "ae84e9122a8728ec86a83c37eaceccd48130425f6deb7725d625baec73f2d6b2",
+      "screenshot": "payload-website--hero-high-impact.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "4e383f79614b136953d39a67b18340c93baaf16a205a92ad0a69452b651e1c92",
+      "screenshotBytes": 144476,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--hero-low-impact",
+      "name": "LowImpactHero",
+      "kind": "hero",
+      "styles": [
+        "minimal",
+        "traditional",
+        "business-steady"
+      ],
+      "previewHtml": "payload-website--hero-low-impact.html",
+      "previewHtmlSha256": "672380bfc0cdb9fa9003faf1ec77cd599fe51a4d3bbedd02df2c82050b6d73fd",
+      "screenshot": "payload-website--hero-low-impact.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "730c89aefff3effa5fd29dbfdba4a98a225a9731157eda6498b1b5b946d32c64",
+      "screenshotBytes": 138627,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--hero-medium-impact",
+      "name": "MediumImpactHero",
+      "kind": "hero",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "previewHtml": "payload-website--hero-medium-impact.html",
+      "previewHtmlSha256": "2c8b516440dbca7abfbf774ec1c54707728a8bcc29c96564e32e614e1e0472c4",
+      "screenshot": "payload-website--hero-medium-impact.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "326eb007244b52138e21b6c0de2fd63f2830ffdfcd0b8d1e44cf73289ebad01d",
+      "screenshotBytes": 142838,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--media-block",
+      "name": "MediaBlock",
+      "kind": "media",
+      "styles": [
+        "business-steady",
+        "minimal",
+        "retail-lively"
+      ],
+      "previewHtml": "payload-website--media-block.html",
+      "previewHtmlSha256": "11d27a778697b95aa5f3fccf8ddddad0e4311a61581b44379db66354b4d30ef0",
+      "screenshot": "payload-website--media-block.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "73befb5005faff9ef347342fc1c47de11e8e0c24382603017aaec0a56ebefb64",
+      "screenshotBytes": 132485,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "payload-website--related-posts",
+      "name": "RelatedPosts",
+      "kind": "related-posts",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "previewHtml": "payload-website--related-posts.html",
+      "previewHtmlSha256": "9f5778aed0edb9954824f3d4f296ec025141b3d1401b736f6d98a556cd035ddc",
+      "screenshot": "payload-website--related-posts.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "0b0942e3e95864c21d7084a0b0fa7ce1529055b2094e3c3d55bf6c5e2fc38ef4",
+      "screenshotBytes": 95595,
+      "schematic": true,
+      "source": "payloadcms/payload@31ba7ee8271998ad7aa8963111764cbacf37b157",
+      "license": "MIT"
+    },
+    {
+      "id": "tailblocks--cta",
+      "name": "TailblocksCta",
+      "kind": "cta",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "previewHtml": "tailblocks--cta.html",
+      "previewHtmlSha256": "3b5c8b2f70bc7f566bc29c554b6eab02c38d4029a608a479f6f5589049688fec",
+      "screenshot": "tailblocks--cta.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "1964bec09f0284bbaf9fa2de7d303e3c745b4fb3e37c01cec117a46431370f53",
+      "screenshotBytes": 88325,
+      "schematic": true,
+      "source": "mertJF/tailblocks@34943e63da6a2d45a55a076ea18312a1c1098957",
+      "license": "MIT"
+    },
+    {
+      "id": "tailblocks--feature-cards",
+      "name": "TailblocksFeatureCards",
+      "kind": "feature",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "previewHtml": "tailblocks--feature-cards.html",
+      "previewHtmlSha256": "f7184d44af40282ff7f7f35cf475c9be1f92897e433ff872bf1999454d2d4840",
+      "screenshot": "tailblocks--feature-cards.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "0c718b37994d2a461b8b120ce8d6f966dcb9c4c23ce4b2c3758936c4cff3d304",
+      "screenshotBytes": 89666,
+      "schematic": true,
+      "source": "mertJF/tailblocks@34943e63da6a2d45a55a076ea18312a1c1098957",
+      "license": "MIT"
+    },
+    {
+      "id": "tailblocks--hero",
+      "name": "TailblocksHero",
+      "kind": "hero",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "previewHtml": "tailblocks--hero.html",
+      "previewHtmlSha256": "fcc169243900c366a3083c26d090dbcb966b5505735883c560eebb076fc63ca0",
+      "screenshot": "tailblocks--hero.png",
+      "screenshotStatus": "captured",
+      "screenshotSha256": "94909aaf3b996d20666d4ecb27cfeba3e5c5c56850311127f6632ccfa6332cce",
+      "screenshotBytes": 151172,
+      "schematic": true,
+      "source": "mertJF/tailblocks@34943e63da6a2d45a55a076ea18312a1c1098957",
+      "license": "MIT"
+    }
+  ]
+}

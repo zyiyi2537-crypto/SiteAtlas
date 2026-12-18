@@ -21,7 +21,7 @@ const workspace = path.resolve(worktreeRoot, run.id);
 const policy = new WorktreePolicy(workspace);
 await policy.applyPatch({
   "src/generated/site-strategy.json": JSON.stringify(run.strategy, null, 2),
-  "src/generated/README.md": "# Generated sandbox\n\nThis candidate was created by the SitePilot V0 mock planner.\n"
+  "src/generated/README.md": "# Generated sandbox\n\nThis candidate was created by the SiteAtlas V0 mock planner.\n"
 });
 const coding = store.task(run.id, "Coding", "code_patch", { tool: worktree.tool, workspace });
 store.completeTask(coding.id, { status: "succeeded", files: ["src/generated/site-strategy.json", "src/generated/README.md"], baseCommit: run.inputSnapshot.templateBaseCommit });

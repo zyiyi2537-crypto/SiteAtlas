@@ -5,6 +5,6 @@ if (!root) throw new Error("SITEPILOT_PREVIEW_WORKTREE must be an absolute workt
 const plan = await loadPreviewManifest(root);
 const preview = new LocalPreviewServer({ plan, port: Number(process.env.PORT || 4173) });
 const address = await preview.listen();
-console.log(`SitePilot preview listening on http://${address.host}:${address.port}`);
+console.log(`SiteAtlas preview listening on http://${address.host}:${address.port}`);
 process.once("SIGINT", () => preview.close().then(() => process.exit(0)));
 process.once("SIGTERM", () => preview.close().then(() => process.exit(0)));

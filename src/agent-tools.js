@@ -276,7 +276,7 @@ export function createPiTool({ role, name, runContext, toolRuntime, handler } = 
   if (!schema) throw new PolicyError(`No schema registered for ${name}`, "CONFIG_REQUIRED");
   return {
     name,
-    label: `SitePilot ${name}`,
+    label: `SiteAtlas ${name}`,
     description: descriptions[name],
     parameters: schema,
     replay: SAFE_TOOL_NAMES.has(name) ? "safe" : "never",

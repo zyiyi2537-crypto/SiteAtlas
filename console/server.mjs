@@ -42,6 +42,10 @@ import {
 import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
 import { finalArtifactProblems } from "../src/final-artifact-guard.js";
+import { listSkus, getSku } from "../src/sku-catalog.js";
+import {
+  createModuleEventBus, createJsonlOutbox,
+} from "../src/module-events.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -49,6 +53,39 @@ const PUBLIC_DIR = path.join(__dirname, "public");
 const PORT = Number(process.env.PORT || 3330);
 const HOST = process.env.HOST || "0.0.0.0";
 const DATA_DIR = path.resolve(process.env.CONSOLE_DATA_DIR || "./console-data");
+// D-I2/D-I3 cross-module events (PRD §4.3): durable JSONL outbox in
+// the data dir; publish emits ready_for_publish (after gates) and
+// assets_for_geo (after go-live) for ops/GEO consumers to replay.
+const moduleEvents = createModuleEventBus({
+  outbox: createJsonlOutbox(path.join(DATA_DIR, "module-events.jsonl")),
+});
+async function emitModuleEvent(kind, project, extra = {}) {
+  try {
+    const payload = kind === "ready"
+      ? { projectId: project.id, orgId: project.orgId,
+          versionHash: project.generatedVersion?.hash || "unknown",
+          evidenceRefs: (project.delivery?.evidenceRefs || []).map(String),
+          siteSlug: project.slug, locale: "zh-CN", ...extra }
+      : { projectId: project.id, orgId: project.orgId,
+          siteUrl: `/sites/${project.slug}/`,
+          versionHash: project.publish?.versionHash || project.generatedVersion?.hash,
+          pages: PAGES.map((p) => ({ path: PAGE_FILES[p] })),
+          products: (project.materials?.products || []).map((p) => ({ name: p.name })).filter((p) => p.name),
+          ...extra };
+    const result = kind === "ready"
+      ? await moduleEvents.publishSiteReadyForPublish(payload)
+      : await moduleEvents.publishSiteAssetsForGeo(payload);
+    project.moduleEvents = [...(project.moduleEvents || []),
+      { type: result.event.type, id: result.event.id, duplicate: result.duplicate, at: nowIso() }].slice(-20);
+    return result;
+  } catch (error) {
+    // Explicit, never silent: recorded on the project + server log.
+    console.error("module event emit failed", kind, project.id, error?.message);
+    project.moduleEvents = [...(project.moduleEvents || []),
+      { type: kind, error: String(error?.message || error).slice(0, 300), at: nowIso() }].slice(-20);
+    return null;
+  }
+}
 const DB_FILE = path.join(DATA_DIR, "db.json");
 const OFFICIAL_INQUIRIES_FILE = path.join(DATA_DIR, "official-inquiries.jsonl");
 
@@ -536,6 +573,58 @@ function entitlementView(orgId) {
 }
 function requireOwner(auth) {
   if ((auth.user.role || "owner") !== "owner") throw new HttpError(403, "该操作需要组织所有者权限");
+}
+
+// Server SKU selection (src/sku-catalog.js): the catalog's prices are
+// null / 待定 by design (pricing is an open decision). Selecting a SKU
+// only records the choice on the org's order as an unpriced draft
+// intent — no payment, no provisioning, never a bill.
+const SKU_PRICE_NOTE = "价格待定/开通后确认";
+function skuCatalogView(orgId) {
+  const order = orderForOrg(orgId);
+  return {
+    skus: listSkus().map((sku) => ({ ...sku, priceNote: SKU_PRICE_NOTE })),
+    priceNote: SKU_PRICE_NOTE,
+    selection: order?.skuSelection || null,
+  };
+}
+async function handleSkus(req, res) {
+  const auth = requireAuth(req);
+  if (req.method === "GET") return sendJson(res, 200, skuCatalogView(auth.user.orgId));
+  throw new HttpError(405, "方法不支持");
+}
+async function handleSkuSelection(req, res) {
+  const auth = requireAuth(req);
+  if (req.method !== "PUT" && req.method !== "POST") throw new HttpError(405, "方法不支持");
+  requireCsrf(req, auth);
+  requireOwner(auth);
+  const body = await readBody(req);
+  let sku;
+  try {
+    sku = getSku(str(body?.skuId, 80));
+  } catch {
+    throw new HttpError(400, "未知的服务器规格");
+  }
+  const region = str(body?.region, 40) || null;
+  if (region !== null && !sku.regions.includes(region)) {
+    throw new HttpError(400, `该规格不提供所选地域（${region}）`);
+  }
+  const projectId = str(body?.projectId, 80) || null;
+  if (projectId && !db.projects.some((p) => p.id === projectId && p.orgId === auth.user.orgId)) {
+    throw new HttpError(404, "项目不存在");
+  }
+  let order = orderForOrg(auth.user.orgId);
+  if (!order) order = createOrder(auth.user.orgId, auth.user.id);
+  order.skuSelection = {
+    skuId: sku.id, skuName: sku.name, tier: sku.tier, region, projectId,
+    status: "selected_unpriced",
+    pricing: { status: "unpriced", amount: null, currency: null, priceStatus: sku.priceStatus },
+    priceNote: SKU_PRICE_NOTE,
+    note: "仅记录规格选择，不产生支付、不开通服务器；价格与开通条件确认后再正式开通。",
+    selectedAt: nowIso(), selectedBy: auth.user.email,
+  };
+  await persist();
+  return sendJson(res, 200, { selection: order.skuSelection, ...skuCatalogView(auth.user.orgId) });
 }
 // Any input mutation after confirmation invalidates the confirmation
 // explicitly (not only implicitly via hash mismatch at publish).
@@ -1076,7 +1165,72 @@ function completeness(project) {
     checks,
     percent: total ? Math.round((okCount / total) * 100) : 0,
     requiredComplete: requiredOk === requiredTotal,
+    checklist: materialsChecklist(project),
   };
+}
+
+// L-1 客户资料清单 (docs/CUSTOMER-MATERIALS-CHECKLIST.md) mapped into the
+// console. Per-item status is derived from the project's real materials
+// where the console has a field for it ("provided" / "missing"); items
+// with no console field yet (证照、案例、评价等) are honestly "manual"
+// (线下提供/待确认) — never marked provided, never invented, and not
+// counted in the completeness percent above.
+function materialsChecklist(project) {
+  const m = project.materials || {};
+  const company = m.company || {};
+  const brand = m.brand || {};
+  const products = Array.isArray(m.products) ? m.products : [];
+  const assets = Array.isArray(project.assets) ? project.assets : [];
+  const forbidden = Array.isArray(m.forbiddenContent)
+    ? m.forbiddenContent.join("\n") : String(m.forbiddenContent || "");
+  const skuSelection = orderForOrg(project.orgId)?.skuSelection || null;
+  const item = (code, label, status, hint) => ({ code, label, status, hint });
+  const derived = (ok) => (ok ? "provided" : "missing");
+  const manual = "manual";
+  return [
+    { section: "一、公司基本信息", items: [
+      item("company_name", "公司全称（与营业执照一致）及简称/品牌名", derived(Boolean(company.name)), "在下方「公司信息」填写公司名称"),
+      item("company_intro", "公司简介（300～500 字或要点）", derived(Boolean(company.intro)), "在下方「公司信息」填写公司简介"),
+      item("contact", "联系方式（电话、邮箱、微信或公众号）", derived(Boolean(company.contactEmail || company.phone)), "在下方「公司信息」填写邮箱或电话"),
+      item("address", "公司地址（多地点注明对外展示的）", derived(Boolean(company.address)), "在下方「公司信息」填写公司地址"),
+    ] },
+    { section: "二、品牌资产", items: [
+      item("logo", "公司 Logo（优先矢量文件，其次高清透明 PNG）", derived(Boolean(brand.logoText) || assets.length > 0), "填写品牌文字，或在「图片素材」上传 Logo 图片；矢量原文件请线下提供"),
+      item("brand_color", "品牌色（色值或已有宣传物料）", derived(Boolean(brand.primaryColor || project.style)), "选择网站风格例子即可，配色随风格确定"),
+      item("brand_materials", "已有视觉物料（宣传册、画册、名片、门店照片等）", derived(assets.length > 0), "在「图片素材」上传"),
+    ] },
+    { section: "三、资质证照", items: [
+      item("business_license", "营业执照（扫描件或清晰照片）", manual, "控制台暂未开通证照上传，请按清单线下提供；不要在此填写证照号码"),
+      item("industry_license", "行业许可证或资质证书", manual, "视行业而定，请线下提供原件扫描件"),
+      item("honors", "荣誉证书、认证标志（如需展示）", manual, "如需展示请线下提供，展示内容以证照原件为准"),
+    ] },
+    { section: "四、产品 / 服务资料", items: [
+      item("product_list", "产品或服务的完整清单（名称、分类）", derived(products.length > 0), "在下方「产品与服务」逐项添加"),
+      item("product_intro", "每项产品 / 服务的介绍（卖点、参数、价格区间如需展示）",
+        derived(products.length > 0 && products.every((p) => p.description)), "为每项产品填写介绍与规格参数"),
+      item("product_images", "产品图片（每项 2～5 张原图）", derived(assets.length > 0), "在「图片素材」上传原图，避免微信压缩图"),
+    ] },
+    { section: "五、案例与客户评价", items: [
+      item("cases", "典型客户案例（注明客户名称是否可公开）", manual, "控制台暂无案例录入，请线下提供并注明公开范围"),
+      item("testimonials", "客户评价或推荐语（注明是否可署名）", manual, "请提供原文并注明署名意愿，线下确认"),
+      item("partner_logos", "合作伙伴 Logo（如需展示）", manual, "如需展示请线下提供 Logo 文件"),
+    ] },
+    { section: "六、已有账号与资产", items: [
+      item("domain", "域名（服务商与交接方式）", derived(Boolean(project.domain?.domain)), "在「发布与托管」绑定自有域名；没有也可先用平台地址"),
+      item("existing_site", "现有网站（网址、是否迁移旧站内容）", manual, "如有旧站请线下告知网址与迁移需求"),
+      item("server", "服务器 / 主机（已有或选择规格）", derived(Boolean(skuSelection)), "在「服务器规格」选择规格（价格待定/开通后确认）；已有服务器请线下告知"),
+    ] },
+    { section: "七、内容口径", items: [
+      item("selling_points", "想重点突出的卖点（建议 3～5 条）", derived((m.sellingPoints || []).length > 0), "在下方「目标客户与卖点」填写"),
+      item("forbidden_content", "禁止出现的内容（说法、承诺、敏感词）", derived(Boolean(forbidden.trim())), "在下方填写；如无禁忌请填写「无」"),
+      item("copy_style", "希望的文案风格（可选）", derived(Boolean(project.style)), "选择网站风格例子作为风格口径，特殊要求线下确认"),
+    ] },
+    { section: "八、对接人与确认流程", items: [
+      item("contact_person", "指定对接人（姓名、电话、微信或邮箱）", manual, "以注册账号为默认对接人；更换对接人请线下告知"),
+      item("confirmation", "确认方式（关键页面先确认再推进）", derived(project.review?.state === "confirmed" || Boolean(project.publish?.publishedAt)), "在「生成与预览」预览并确认网站"),
+      item("approval_flow", "内部审批流程（如需负责人确认）", manual, "如有固定审批流程请提前线下告知"),
+    ] },
+  ];
 }
 
 
@@ -2218,6 +2372,7 @@ async function handleProjects(req, res, segments, url) {
       throw new HttpError(409,
         `发布门禁未满足：${blockers.join("；")}。预览与确认不受影响；补齐配置后请重新生成、确认再发布。`);
     }
+    await emitModuleEvent("ready", project, { actor: auth.user.email });
     const generatedDir = projectGeneratedDir(project.id);
     for (const page of PAGES) {
       if (!fs.existsSync(path.join(generatedDir, PAGE_FILES[page]))) {
@@ -2292,6 +2447,7 @@ async function handleProjects(req, res, segments, url) {
     };
     project.status = "published";
     project.updatedAt = nowIso();
+    await emitModuleEvent("geo", project);
     await persist();
     return sendJson(res, 200, { project: publicProject(project) });
   }
@@ -2493,14 +2649,25 @@ async function handleProjects(req, res, segments, url) {
     const mirror = readGeoMirror(project.id);
     if (mirror) {
       return sendJson(res, 200, {
-        status: "connected", source: "本地 GEO 镜像数据", ...mirror,
+        status: "connected", provider: "独角兽GEO", source: "本地 GEO 镜像数据", ...mirror,
         projectId: project.id, checkedAt: nowIso(),
       });
     }
-    // Honest empty state — no fabricated GEO data.
+    // Honest empty state — no fabricated GEO data. The entry exists so
+    // customers can see what GEO will cover; numbers appear only after
+    // the 独角兽GEO key/workspace is configured and a sync lands.
     return sendJson(res, 200, {
       status: "not_connected",
+      provider: "独角兽GEO",
       reason: "独角兽GEO API key 未配置",
+      awaiting: "等待服务方配置独角兽GEO API key 与 workspace 后开通同步",
+      willShow: ["品牌在 AI 搜索中的提及次数", "引用来源与被引用页面", "监测问题的可见度变化趋势"],
+      nextSteps: [
+        "服务方配置独角兽GEO API key 与 workspace（密钥不经过客户浏览器）",
+        "客户提供品牌名与希望监测的问题，服务方完成监测配置",
+        "首次同步完成后，本页自动展示真实数据；开通前不展示示例或估算数据",
+      ],
+      data: null,
       projectId: project.id,
       checkedAt: nowIso(),
     });
@@ -3044,6 +3211,10 @@ async function route(req, res) {
       throw new HttpError(405, "方法不支持");
     }
     if (segments[1] === "admin") return handleAdmin(req, res, segments.slice(2));
+    if (segments[1] === "skus" && segments.length === 2) return handleSkus(req, res);
+    if (segments[1] === "org" && segments[2] === "sku-selection" && segments.length === 3) {
+      return handleSkuSelection(req, res);
+    }
     if (segments[1] === "projects") return handleProjects(req, res, segments.slice(2), url);
     if (segments[1] === "org" && segments[2] === "members") return handleMembers(req, res, segments.slice(3));
     if (segments[1] === "org" && segments[2] === "entitlement" && req.method === "GET") {

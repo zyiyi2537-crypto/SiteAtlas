@@ -155,7 +155,7 @@ export class PayloadBuildPipeline {
     try {
       cacheManifest = JSON.parse(await fs.readFile(path.join(pnpmStore, ".sitepilot-payload-store.json"), "utf8"));
     } catch {
-      throw new PolicyError("Payload pnpm store has no valid SitePilot cache manifest", "SANDBOX_REQUIRED");
+      throw new PolicyError("Payload pnpm store has no valid SiteAtlas cache manifest", "SANDBOX_REQUIRED");
     }
     if (cacheManifest.schemaVersion !== "sitepilot-pnpm-store-v1" || cacheManifest.sourceCommit !== lock.commit || cacheManifest.lockHash !== lockHash || cacheManifest.pnpmVersion !== packageManagerVersion) {
       throw new PolicyError("Payload pnpm store does not match the pinned source, lockfile and pnpm version", "STALE_REVISION");
