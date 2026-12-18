@@ -29,7 +29,16 @@ import crypto from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 
+import { resolveTxt } from "node:dns/promises";
 import { runDeliveryPipeline } from "../src/delivery-service.js";
+import {
+  ensureFeedbackStore, recordBuildFeedback, decideFeedback,
+  clearOverlay, componentQualitySummary,
+} from "../src/component-feedback.js";
+import {
+  normalizeDomain, newDomainBinding, verifyDomainBinding, publicDomain,
+  buildExportBundle, monthlyReport, publicRenewal, requestRenewal, confirmRenewal,
+} from "../src/project-services.js";
 import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
 import { finalArtifactProblems } from "../src/final-artifact-guard.js";
@@ -171,6 +180,8 @@ function emptyDb() {
   return {
     version: 1,
     users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [],
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [],
+    componentFeedback: ensureFeedbackStore(null),
   };
 }
 
@@ -181,6 +192,7 @@ if (fs.existsSync(DB_FILE)) {
   for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency"]) {
     if (!Array.isArray(db[key])) db[key] = [];
   }
+  db.componentFeedback = ensureFeedbackStore(db.componentFeedback);
 } else {
   db = emptyDb();
 }
@@ -1122,6 +1134,8 @@ function publicProject(project) {
     deletedProducts: project.deletedProducts || [],
     takedown: project.takedown || null,
     recovery: recoveryView(project),
+    domain: publicDomain(project.domain || null),
+    renewal: publicRenewal(orderForOrg(project.orgId)),
     createdAt: project.createdAt,
     updatedAt: project.updatedAt,
   };
@@ -1514,6 +1528,124 @@ const PIPELINE_STAGE_LABELS = {
   qa: "质量门禁",
 };
 
+// Component feedback loop: record desensitized per-build component
+// usage + review findings. Customer identifiers are passed ONLY as a
+// deny-list for redaction; they are never stored. Feedback failures
+// must never break a customer's generation.
+function recordFeedbackForBuild(project, job, report, visualReview, qaPassed) {
+  try {
+    const m = project.materials || {};
+    const denyTerms = [
+      project.name, project.slug, m.company?.name, m.company?.contactEmail,
+      m.company?.phone, m.company?.address, m.brand?.logoText,
+      ...(m.products || []).map((prod) => prod.name),
+      ...(project.assets || []).flatMap((a) => [a.originalName, a.fileName]),
+    ].filter(Boolean);
+    recordBuildFeedback(db.componentFeedback, {
+      jobId: job.id,
+      libraryVersion: report?.libraryVersion || null,
+      style: project.style,
+      componentsUsed: report?.componentsUsed || [],
+      visualState: visualReview?.state || "unknown",
+      visualOverall: visualReview?.overall,
+      visualScores: visualReview?.scores,
+      visualFindings: visualReview?.findings || [],
+      reviewState: report?.review?.state || report?.review?.status || "unknown",
+      reviewFindings: report?.review?.findings || [],
+      qaPassed,
+      denyTerms,
+    });
+  } catch (error) {
+    console.error("[console] component feedback record failed:", error.message);
+  }
+}
+
+// GEO local mirror (独角兽GEO sync target). Absent file = honestly
+// not_connected; present file is whitelist-summarized, never echoed raw.
+function readGeoMirror(projectId) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(
+      path.join(DATA_DIR, "geo-mirror", `${projectId}.json`), "utf8"));
+    return {
+      syncedAt: typeof raw.syncedAt === "string" ? raw.syncedAt : null,
+      brandMentions: Number.isFinite(raw.brandMentions) ? raw.brandMentions : null,
+      citations: Number.isFinite(raw.citations) ? raw.citations : null,
+      queries: Number.isFinite(raw.queries) ? raw.queries : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Admin gate for the component-feedback review queue and renewal
+// confirmation: explicit ADMIN_EMAILS allowlist; unconfigured means
+// the queue is honestly unavailable, not open to every customer.
+function requireAdmin(req) {
+  const auth = requireAuth(req);
+  const admins = String(process.env.ADMIN_EMAILS || "")
+    .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!admins.length) {
+    throw new HttpError(403, "未配置管理员（ADMIN_EMAILS），该功能暂不可用");
+  }
+  if (!admins.includes(auth.user.email.toLowerCase())) {
+    throw new HttpError(403, "需要管理员权限");
+  }
+  return auth;
+}
+
+async function handleAdmin(req, res, segments) {
+  const auth = requireAdmin(req);
+  const method = req.method;
+  // /api/admin/component-feedback
+  if (segments[0] === "component-feedback" && segments.length === 1 && method === "GET") {
+    return sendJson(res, 200, {
+      queue: [...db.componentFeedback.queue].reverse(),
+      summary: componentQualitySummary(db.componentFeedback),
+      overlay: db.componentFeedback.overlay,
+      buildsRecorded: db.componentFeedback.builds.length,
+    });
+  }
+  // /api/admin/component-feedback/:id/approve|reject
+  if (segments[0] === "component-feedback" && segments.length === 3
+      && ["approve", "reject"].includes(segments[2]) && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const result = decideFeedback(db.componentFeedback, segments[1], {
+      approve: segments[2] === "approve",
+      by: auth.user.email,
+      note: str(body.note, 1000),
+      componentId: str(body.componentId, 120) || undefined,
+      qualityFlag: str(body.qualityFlag, 60) || undefined,
+    });
+    if (!result.ok) throw new HttpError(409, result.error);
+    await persist();
+    return sendJson(res, 200, result);
+  }
+  // /api/admin/component-feedback/overlay/:componentId/clear
+  if (segments[0] === "component-feedback" && segments[1] === "overlay"
+      && segments.length === 4 && segments[3] === "clear" && method === "POST") {
+    requireCsrf(req, auth);
+    const result = clearOverlay(db.componentFeedback, segments[2], { by: auth.user.email });
+    if (!result.ok) throw new HttpError(404, result.error);
+    await persist();
+    return sendJson(res, 200, result);
+  }
+  // /api/admin/renewals/:orgId/confirm
+  if (segments[0] === "renewals" && segments.length === 3
+      && segments[2] === "confirm" && method === "POST") {
+    requireCsrf(req, auth);
+    const order = orderForOrg(segments[1]);
+    if (!order) throw new HttpError(404, "订单不存在");
+    const result = confirmRenewal(order, { by: auth.user.email });
+    if (!result.ok) throw new HttpError(409, result.error);
+    notify(order.orgId, "renewal", "续费已确认",
+      `服务已续期至 ${result.renewal.expiresAt?.slice(0, 10) || ""}。`);
+    await persist();
+    return sendJson(res, 200, result);
+  }
+  throw new HttpError(404, "接口不存在");
+}
+
 // ---------------------------------------------------------------- generation jobs
 
 const jobQueue = [];
@@ -1575,7 +1707,7 @@ async function processJob(job) {
     };
 
     const chat = buildModelChat();
-    const result = await runDeliveryPipeline({ project: snapshot, chat, onStage });
+    const result = await runDeliveryPipeline({ project: snapshot, chat, onStage, componentOverlay: db.componentFeedback.overlay });
     const pages = result?.pages;
     const missing = PAGES.filter((page) => typeof pages?.[page] !== "string" || !pages[page].trim());
     if (missing.length) {
@@ -1628,6 +1760,7 @@ async function processJob(job) {
     // until every gate has actually passed (publishGateBlockers).
     const failed = checks.filter((c) => c.status === "fail"
       && !["delivery_review", "model_copy"].includes(c.key));
+    recordFeedbackForBuild(snapshot, job, result.report, visualReview, failed.length === 0);
     if (failed.length) {
       await fsp.rm(stagingDir, { recursive: true, force: true });
       throw new Error(`质量门禁未通过：${failed.map((c) => `${c.label}${c.detail ? `（${c.detail}）` : ""}`).join("；")}。请修正资料后重新生成。`);
@@ -1660,6 +1793,10 @@ async function processJob(job) {
     job.finishedAt = nowIso();
     await persist();
   } catch (error) {
+    // Failed builds feed the component loop too (desensitized).
+    if (error.report?.componentsUsed?.length) {
+      recordFeedbackForBuild(project, job, error.report, null, false);
+    }
     await fsp.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
     job.error = error.message;
     job.failure = classifyFailure(error);
@@ -2248,7 +2385,118 @@ async function handleProjects(req, res, segments, url) {
     return sendJson(res, 200, { leads });
   }
 
+  if (sub === "domain") {
+    if (method === "GET" && segments.length === 2) {
+      return sendJson(res, 200, { domain: publicDomain(project.domain || null) });
+    }
+    if ((method === "PUT" || method === "POST") && segments.length === 2) {
+      requireCsrf(req, auth);
+      const body = await readBody(req);
+      const normalized = normalizeDomain(body.domain);
+      if (!normalized.ok) throw new HttpError(400, normalized.error);
+      const taken = db.projects.some((p) => p.id !== project.id
+        && p.domain?.domain === normalized.domain);
+      if (taken) throw new HttpError(409, "该域名已被其他项目绑定");
+      if (project.domain?.domain !== normalized.domain) {
+        project.domain = newDomainBinding(normalized.domain, {
+          targetHost: str(process.env.CUSTOM_DOMAIN_TARGET, 253) || "atcode.asia",
+        });
+      }
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, { domain: publicDomain(project.domain) });
+    }
+    if (method === "POST" && segments[2] === "verify") {
+      requireCsrf(req, auth);
+      if (!project.domain) throw new HttpError(409, "尚未绑定域名");
+      const result = await verifyDomainBinding(project.domain, {
+        resolveTxt,
+        routingEnabled: process.env.CUSTOM_DOMAIN_ROUTING_ENABLED === "1",
+      });
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, { verified: result.verified, domain: publicDomain(project.domain) });
+    }
+    if (method === "DELETE" && segments.length === 2) {
+      requireCsrf(req, auth);
+      project.domain = null;
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, { ok: true, domain: null });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  if (sub === "export" && method === "GET") {
+    // Customer data export (JSON; images base64-embedded, bounded).
+    const MAX_EXPORT_ASSET_BYTES = 16 * 1024 * 1024;
+    let used = 0;
+    const assetFiles = [];
+    for (const asset of project.assets || []) {
+      try {
+        const data = await fsp.readFile(path.join(projectAssetsDir(project.id), asset.fileName));
+        if (used + data.length > MAX_EXPORT_ASSET_BYTES) {
+          assetFiles.push({ id: asset.id, omitted: "图片总量超过导出上限（16MB），未包含此文件" });
+        } else {
+          used += data.length;
+          assetFiles.push({ id: asset.id, base64: data.toString("base64") });
+        }
+      } catch {
+        assetFiles.push({ id: asset.id, omitted: "文件缺失，未包含" });
+      }
+    }
+    const bundle = buildExportBundle({
+      project,
+      leads: db.leads.filter((l) => l.projectId === project.id),
+      order: orderForOrg(project.orgId),
+      assetFiles,
+    });
+    return sendJson(res, 200, bundle, {
+      "content-disposition": `attachment; filename="siteatlas-export-${project.slug}.json"`,
+    });
+  }
+
+  if (sub === "report" && method === "GET") {
+    const filesOk = project.publish && PAGES.every((page) =>
+      fs.existsSync(path.join(publishedDir(project.slug), PAGE_FILES[page])));
+    const report = monthlyReport({
+      project,
+      leads: db.leads.filter((l) => l.projectId === project.id),
+      jobs: db.jobs.filter((j) => j.projectId === project.id),
+      order: orderForOrg(project.orgId),
+      health: {
+        status: !project.publish ? "not_published" : filesOk ? "live" : "degraded",
+        checkedAt: nowIso(),
+      },
+      geoMirror: readGeoMirror(project.id),
+      month: url.searchParams.get("month") || undefined,
+    });
+    return sendJson(res, 200, { report });
+  }
+
+  if (sub === "renewal") {
+    let order = orderForOrg(project.orgId);
+    if (!order) { order = createOrder(project.orgId, auth.user.id); await persist(); }
+    if (method === "GET") return sendJson(res, 200, { renewal: publicRenewal(order) });
+    if (method === "POST") {
+      requireCsrf(req, auth);
+      const body = await readBody(req);
+      const result = requestRenewal(order, { months: body.months, by: auth.user.email });
+      if (!result.ok) throw new HttpError(409, result.error);
+      await persist();
+      return sendJson(res, 201, result);
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
   if (sub === "geo" && method === "GET") {
+    const mirror = readGeoMirror(project.id);
+    if (mirror) {
+      return sendJson(res, 200, {
+        status: "connected", source: "本地 GEO 镜像数据", ...mirror,
+        projectId: project.id, checkedAt: nowIso(),
+      });
+    }
     // Honest empty state — no fabricated GEO data.
     return sendJson(res, 200, {
       status: "not_connected",
@@ -2795,6 +3043,7 @@ async function route(req, res) {
       }
       throw new HttpError(405, "方法不支持");
     }
+    if (segments[1] === "admin") return handleAdmin(req, res, segments.slice(2));
     if (segments[1] === "projects") return handleProjects(req, res, segments.slice(2), url);
     if (segments[1] === "org" && segments[2] === "members") return handleMembers(req, res, segments.slice(3));
     if (segments[1] === "org" && segments[2] === "entitlement" && req.method === "GET") {

@@ -1230,3 +1230,23 @@ body{font-size:15px}
 @media (max-width:640px){.btn,.nav-item,input,select,textarea{min-height:44px}.btn-small{min-height:40px}body{overflow-x:hidden}.card{max-width:100%}table{display:block;overflow-x:auto}}
 .check-field{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.5}
 .check-field input{width:20px;height:20px;flex:none;margin-top:2px}
+/* P1: materials center collapsible sections + sticky progress (mobile
+   long-page fix). Apple-like tokens only; native <details> so closed
+   sections still submit and stay keyboard/screen-reader accessible. */
+.materials-progress{position:sticky;top:8px;z-index:20;display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:var(--radius-card);background:var(--glass,rgba(255,255,255,.72));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.06)}
+.materials-progress-label{font-weight:600;white-space:nowrap}
+.materials-progress-bar{flex:1}
+.mat-section>summary{display:flex;align-items:center;gap:10px;cursor:pointer;list-style:none;min-height:44px}
+.mat-section>summary::-webkit-details-marker{display:none}
+.mat-section>summary h2{margin:0;font-size:18px}
+.mat-section>summary::after{content:"";margin-left:auto;width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .18s ease;flex:none}
+.mat-section[open]>summary::after{transform:rotate(225deg)}
+.mat-section:not([open]){padding-top:14px;padding-bottom:14px}
+@media(max-width:640px){
+  .materials-progress{top:4px;padding:8px 10px}
+  .materials-progress-label{font-size:13px}
+  .materials-savebar{position:sticky;bottom:8px;z-index:20;padding:10px;border-radius:var(--radius-card);background:var(--glass,rgba(255,255,255,.78));backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);box-shadow:0 6px 24px rgba(0,0,0,.08)}
+  .materials-savebar .btn{flex:1;min-height:44px}
+  .mat-section>summary h2{font-size:16px}
+}
+@media (prefers-reduced-motion:reduce){.mat-section>summary::after{transition:none}}

@@ -851,11 +851,17 @@ function renderMaterials(body) {
   const products = Array.isArray(materials.products) ? materials.products : [];
   const assets = Array.isArray(project.assets) ? project.assets : [];
 
+  const percent = Math.max(0, Math.min(100, Number(project.completeness?.percent) || 0));
   body.innerHTML = `
     ${gapsHtml(project)}
     <form id="materials-form">
-      <section class="card">
-        <h2>公司信息</h2>
+      <div class="materials-progress" aria-label="资料完整度进度">
+        <span class="materials-progress-label">资料完整度 ${percent}%</span>
+        <span class="progress materials-progress-bar" role="progressbar" aria-valuenow="${percent}" aria-valuemin="0" aria-valuemax="100"><span style="width:${percent}%"></span></span>
+        <button class="btn btn-primary btn-small" type="submit">保存资料</button>
+      </div>
+      <details class="card mat-section" open data-mat-section="company">
+        <summary><h2>公司信息</h2></summary>
         <div class="form-grid">
           <label class="field">
             <span>公司名称</span>
@@ -878,10 +884,10 @@ function renderMaterials(body) {
             <textarea name="intro" rows="4">${esc(company.intro || "")}</textarea>
           </label>
         </div>
-      </section>
+      </details>
 
-      <section class="card">
-        <h2>目标客户与卖点</h2>
+      <details class="card mat-section" open data-mat-section="audience">
+        <summary><h2>目标客户与卖点</h2></summary>
         <div class="form-grid">
           <label class="field" style="grid-column:1/-1">
             <span>目标客户</span>
@@ -896,14 +902,12 @@ function renderMaterials(body) {
             <textarea name="forbiddenContent" rows="3">${esc((materials.forbiddenContent || []).join("\n"))}</textarea>
           </label>
         </div>
-      </section>
+      </details>
 
-      <section class="card">
+      <details class="card mat-section" open data-mat-section="products">
+        <summary><h2>产品与服务</h2><span class="muted small">最多 12 项</span></summary>
         <div class="row row-between">
-          <div>
-            <h2>产品与服务</h2>
-            <p class="muted small">最多添加 12 项。</p>
-          </div>
+          <p class="muted small">逐项填写名称、介绍与规格；图片在下方「图片素材」上传后关联。</p>
           <button id="add-product" class="btn btn-ghost" type="button" ${products.length >= 12 ? "disabled" : ""}>添加产品或服务</button>
         </div>
         <div id="products-editor" class="grid">
@@ -913,10 +917,10 @@ function renderMaterials(body) {
               : `<div class="empty">尚未添加产品或服务。</div>`
           }
         </div>
-      </section>
+      </details>
 
-      <section class="card">
-        <h2>品牌与联系</h2>
+      <details class="card mat-section" open data-mat-section="brand">
+        <summary><h2>品牌与联系</h2></summary>
         <div class="form-grid">
           <label class="field">
             <span>品牌文字</span>
@@ -926,16 +930,16 @@ function renderMaterials(body) {
         <h3>网站风格</h3>
         <p class="muted small">换一个风格例子，重新生成后网站配色随之更新。</p>
         ${stylePresetCards("stylePreset", project.style)}
-      </section>
+      </details>
 
-      <div class="row">
+      <div class="row materials-savebar">
         <button class="btn btn-primary" type="submit">保存资料</button>
         <button class="btn btn-ghost" type="button" id="save-generate">保存并生成</button>
       </div>
     </form>
 
-    <section class="card">
-      <h2>图片素材</h2>
+    <details class="card mat-section" open data-mat-section="assets">
+      <summary><h2>图片素材</h2></summary>
       <div class="asset-grid">
         ${
           assets.length
@@ -965,11 +969,17 @@ function renderMaterials(body) {
         </label>
         <button id="upload-asset" class="btn btn-ghost" type="button">上传图片</button>
       </div>
-    </section>`;
+    </details>`;
 
+  if (window.matchMedia("(max-width: 640px)").matches) {
+    body.querySelectorAll(".mat-section").forEach((section, index) => {
+      if (index > 0) section.removeAttribute("open");
+    });
+  }
   const editor = body.querySelector("#products-editor");
   const addProduct = body.querySelector("#add-product");
   addProduct?.addEventListener("click", () => {
+    addProduct.closest(".mat-section")?.setAttribute("open", "");
     const current = collectProducts(editor);
     if (current.length >= 12) {
       toast("最多添加 12 项", true);
@@ -1550,6 +1560,23 @@ function renderPublish(body) {
         <button id="health-btn" type="button" class="btn btn-ghost">刷新检查</button>
       </div>
       <div id="health-content" aria-live="polite">${healthHtml(null)}</div>
+    </section>
+    <section class="card" id="domain-card">
+      <h2>自定义域名</h2>
+      <div id="domain-body" aria-live="polite"></div>
+    </section>
+    <section class="card" id="services-card">
+      <h2>数据导出与月度报告</h2>
+      <p class="muted small">导出包含项目资料、站点内容、图片（base64 内嵌）与全部询盘，JSON 格式，随时可下载带走。</p>
+      <div class="actions">
+        <button id="export-btn" class="btn btn-ghost" type="button">导出我的数据（JSON）</button>
+        <label class="field" style="min-width:160px"><span>报告月份</span>
+          <input id="report-month" type="month" value="${new Date().toISOString().slice(0, 7)}"></label>
+        <button id="report-btn" class="btn btn-ghost" type="button">生成月度报告</button>
+      </div>
+      <div id="report-body" aria-live="polite"></div>
+      <h3>续费与到期</h3>
+      <div id="renewal-body" aria-live="polite"></div>
     </section>`;
   const active = () => version === panelVersion && body.isConnected && state.project?.id === project.id;
   body.querySelector('[data-goto-generate]')?.addEventListener('click',()=>{state.tab='generate';renderProject();});
@@ -1598,6 +1625,142 @@ function renderPublish(body) {
   body.querySelector('#rollback-btn')?.addEventListener('click', () => changePublication('rollback'));
   healthButton.addEventListener('click', loadHealth);
   void loadHealth();
+  // ---- custom domain / export / monthly report / renewal (P1) ----
+  const domainBody = body.querySelector('#domain-body');
+  function renderDomain(domain) {
+    if (!domainBody) return;
+    if (!domain) {
+      domainBody.innerHTML = `
+        <p class="muted small">绑定您自己的域名（如 www.example.com）。绑定后按提示添加 DNS 记录并验证；验证通过前站点继续通过平台地址访问。</p>
+        <div class="row">
+          <input id="domain-input" placeholder="www.example.com" autocomplete="off" style="flex:1;min-width:200px">
+          <button id="domain-bind" class="btn btn-primary" type="button">绑定域名</button>
+        </div><p id="domain-error" role="alert"></p>`;
+      domainBody.querySelector('#domain-bind')?.addEventListener('click', async () => {
+        const value = domainBody.querySelector('#domain-input').value.trim();
+        try {
+          const r = await api(`/api/projects/${encodeURIComponent(project.id)}/domain`,
+            { method: 'PUT', body: JSON.stringify({ domain: value }) });
+          state.project.domain = r.domain;
+          renderDomain(r.domain);
+          toast('域名已绑定，请按提示添加 DNS 记录');
+        } catch (error) {
+          domainBody.querySelector('#domain-error').textContent = errorText(error);
+        }
+      });
+      return;
+    }
+    const records = (domain.instructions?.records || []).map(r => `
+      <li><strong>${esc(r.type)}</strong> 主机记录 <code>${esc(r.host)}</code> → 值 <code>${esc(r.value)}</code>
+      <span class="muted small">（${esc(r.purpose)}）</span></li>`).join('');
+    domainBody.innerHTML = `
+      <dl class="detail-list">
+        <dt>域名</dt><dd>${esc(domain.domain)}</dd>
+        <dt>状态</dt><dd>${esc(domain.stateLabel || domain.state)}</dd>
+        ${domain.lastCheckNote ? `<dt>最近检查</dt><dd>${esc(domain.lastCheckNote)}</dd>` : ''}
+      </dl>
+      <p class="muted small">请在您的域名服务商处添加以下 DNS 记录：</p>
+      <ul>${records}</ul>
+      <p class="muted small">${esc(domain.instructions?.note || '')}</p>
+      <div class="actions">
+        <button id="domain-verify" class="btn btn-primary" type="button">我已添加，立即验证</button>
+        <button id="domain-unbind" class="btn btn-danger" type="button">解绑</button>
+      </div><p id="domain-error" role="alert"></p>`;
+    domainBody.querySelector('#domain-verify')?.addEventListener('click', async (e) => {
+      e.target.disabled = true;
+      try {
+        const r = await post(`/api/projects/${encodeURIComponent(project.id)}/domain/verify`, {});
+        state.project.domain = r.domain;
+        renderDomain(r.domain);
+        toast(r.verified ? '域名验证通过' : '尚未验证通过，请看最近检查说明', !r.verified);
+      } catch (error) {
+        domainBody.querySelector('#domain-error').textContent = errorText(error);
+        e.target.disabled = false;
+      }
+    });
+    domainBody.querySelector('#domain-unbind')?.addEventListener('click', async () => {
+      try {
+        await api(`/api/projects/${encodeURIComponent(project.id)}/domain`, { method: 'DELETE' });
+        state.project.domain = null;
+        renderDomain(null);
+        toast('域名已解绑');
+      } catch (error) { toast(errorText(error), true); }
+    });
+  }
+  renderDomain(project.domain || null);
+
+  body.querySelector('#export-btn')?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    try {
+      const response = await fetch(`/api/projects/${encodeURIComponent(project.id)}/export`,
+        { credentials: 'same-origin' });
+      if (!response.ok) throw new Error(`导出失败（${response.status}）`);
+      const blob = await response.blob();
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `siteatlas-export-${project.slug}.json`;
+      a.click();
+      URL.revokeObjectURL(a.href);
+      toast('数据已导出');
+    } catch (error) { toast(errorText(error), true); }
+    finally { e.target.disabled = false; }
+  });
+
+  body.querySelector('#report-btn')?.addEventListener('click', async () => {
+    const month = body.querySelector('#report-month')?.value || '';
+    const reportBody = body.querySelector('#report-body');
+    reportBody.textContent = '正在生成报告…';
+    try {
+      const { report } = await api(
+        `/api/projects/${encodeURIComponent(project.id)}/report?month=${encodeURIComponent(month)}`);
+      const geo = report.geo?.status === 'connected'
+        ? `已开通（镜像同步 ${esc(dateText(report.geo.syncedAt))}，品牌提及 ${esc(report.geo.brandMentions ?? '—')}，引用 ${esc(report.geo.citations ?? '—')}）`
+        : `未开通：${esc(report.geo?.reason || '')}。报告不含示例或估算数据。`;
+      reportBody.innerHTML = `
+        <dl class="detail-list">
+          <dt>月份</dt><dd>${esc(report.month)}</dd>
+          <dt>托管状态</dt><dd>${esc(report.hosting.health.status)}${report.hosting.published ? `，已发布（${esc(dateText(report.hosting.publishedAt))}）` : '，尚未发布'}</dd>
+          <dt>本月询盘</dt><dd>${esc(report.inquiries.total)} 条（累计 ${esc(report.inquiries.cumulativeTotal)} 条）</dd>
+          <dt>本月生成</dt><dd>${esc(report.generation.jobsInMonth)} 次，成功 ${esc(report.generation.succeeded)}，失败 ${esc(report.generation.failed)}</dd>
+          <dt>GEO</dt><dd>${geo}</dd>
+          <dt>续费状态</dt><dd>${esc(report.renewal?.statusLabel || '—')}${report.renewal?.expiresAt ? `，到期 ${esc(dateText(report.renewal.expiresAt))}` : ''}</dd>
+        </dl>`;
+    } catch (error) {
+      reportBody.innerHTML = `<p role="alert">报告生成失败：${esc(errorText(error))}</p>`;
+    }
+  });
+
+  const renewalBody = body.querySelector('#renewal-body');
+  function renderRenewal(renewal) {
+    if (!renewalBody) return;
+    const pending = renewal?.status === 'pending_confirmation';
+    renewalBody.innerHTML = `
+      <dl class="detail-list">
+        <dt>状态</dt><dd>${esc(renewal?.statusLabel || '暂无记录')}</dd>
+        <dt>到期日</dt><dd>${renewal?.expiresAt ? esc(dateText(renewal.expiresAt)) : '无（体验开通）'}</dd>
+        ${renewal?.daysRemaining !== null && renewal?.daysRemaining !== undefined
+          ? `<dt>剩余天数</dt><dd>${esc(renewal.daysRemaining)} 天${renewal.expiringSoon ? '（即将到期）' : ''}</dd>` : ''}
+      </dl>
+      <p class="muted small">${esc(renewal?.note || '')}</p>
+      <div class="row">
+        <select id="renewal-months" ${pending ? 'disabled' : ''} aria-label="续费周期">
+          <option value="1">1 个月</option><option value="3">3 个月</option>
+          <option value="6">6 个月</option><option value="12" selected>12 个月</option>
+        </select>
+        <button id="renewal-request" class="btn btn-ghost" type="button" ${pending ? 'disabled' : ''}>
+          ${pending ? '续费申请待确认' : '提交续费申请'}</button>
+      </div>`;
+    renewalBody.querySelector('#renewal-request')?.addEventListener('click', async () => {
+      try {
+        const months = Number(renewalBody.querySelector('#renewal-months').value);
+        const r = await post(`/api/projects/${encodeURIComponent(project.id)}/renewal`, { months });
+        state.project.renewal = r.renewal;
+        renderRenewal(r.renewal);
+        toast('续费申请已提交，等待服务方确认');
+      } catch (error) { toast(errorText(error), true); }
+    });
+  }
+  renderRenewal(project.renewal || null);
 }
 
 function renderLeads(body) {

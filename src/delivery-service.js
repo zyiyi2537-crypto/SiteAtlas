@@ -38,6 +38,7 @@
 // component so the binding is auditable, not decorative.
 
 import { PolicyError } from "./core.js";
+import { overlayScorePenalty } from "./component-feedback.js";
 import { EvidenceStore } from "./evidence.js";
 import {
   libraryEvidence,
@@ -555,7 +556,7 @@ const ROLE_COMPONENTS = {
   footer: { kinds: ["site-chrome", "footer"], preferred: ["payload-website--footer", "hyperui--footer"] },
 };
 
-function pickComponent(library, role, taxonomy, { excludeIds = new Set(), boosts = {} } = {}) {
+function pickComponent(library, role, taxonomy, { excludeIds = new Set(), boosts = {}, overlay = null } = {}) {
   const spec = ROLE_COMPONENTS[role];
   if (!spec) throw fail(`No component role mapping for section role: ${role}`, "COMPONENT_BINDING_FAILED");
   const candidates = library.entries.filter((entry) => spec.kinds.includes(entry.kind));
@@ -568,12 +569,16 @@ function pickComponent(library, role, taxonomy, { excludeIds = new Set(), boosts
     if (entry.styles.includes(taxonomy)) score += 20;
     if (excludeIds.has(entry.id)) score -= 100;
     score += boosts[entry.id] || 0;
+    // Component feedback loop: approved quarantine/quality flags in
+    // the library metadata overlay deprioritize (never hard-ban) an
+    // entry, so a sole reviewed option for a role still binds.
+    score -= overlayScorePenalty(overlay, entry.id);
     return { entry, score };
   }).sort((a, b) => b.score - a.score || a.entry.id.localeCompare(b.entry.id));
   return scored[0].entry;
 }
 
-function bindComponents(project, plan, taxonomy) {
+function bindComponents(project, plan, taxonomy, overlay = null) {
   const library = loadComponentLibrary();
   const m = project.materials;
   const rich = project.assets.length > 0 && m.sellingPoints.length >= 3;
@@ -604,7 +609,7 @@ function bindComponents(project, plan, taxonomy) {
         if (planned.role === "product-grid" && chosenByRole.has("product-preview")) excludeIds.add(chosenByRole.get("product-preview").id);
         if (planned.role === "cta" && page !== "home" && chosenByRole.has("cta")) excludeIds.add(chosenByRole.get("cta").id);
         entry = pickComponent(library, planned.role, taxonomy, {
-          excludeIds, boosts: boostsByRole[planned.role] || {},
+          excludeIds, boosts: boostsByRole[planned.role] || {}, overlay,
         });
         usedByRolePage.set(key, entry);
         if (!chosenByRole.has(planned.role)) chosenByRole.set(planned.role, entry);
@@ -613,9 +618,9 @@ function bindComponents(project, plan, taxonomy) {
     }
   }
   const header = pickComponent(library, "header", taxonomy, {
-    excludeIds: new Set([pickComponent(library, "footer", taxonomy).id]),
+    excludeIds: new Set([pickComponent(library, "footer", taxonomy, { overlay }).id]), overlay,
   });
-  const footer = pickComponent(library, "footer", taxonomy, { excludeIds: new Set([header.id]) });
+  const footer = pickComponent(library, "footer", taxonomy, { excludeIds: new Set([header.id]), overlay });
 
   const uniqueEntries = new Map();
   for (const section of sections) {
@@ -1199,7 +1204,7 @@ function reviewPrompt(project, evidence, copy, pages, forbidden) {
  *   regeneration, or any review finding; the error carries `.findings`
  *   and a partial `.report` where available. QA is the caller's stage.
  */
-export async function runDeliveryPipeline({ project: rawProject, chat = null, onStage = null } = {}) {
+export async function runDeliveryPipeline({ project: rawProject, chat = null, onStage = null, componentOverlay = null } = {}) {
   const project = normalizeProject(rawProject);
   const forbidden = forbiddenTerms(project);
   const stageLog = [];
@@ -1227,7 +1232,7 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
   await emitStage("components", "从审核组件库绑定页面组件…");
   let bound;
   try {
-    bound = bindComponents(project, plan, taxonomy);
+    bound = bindComponents(project, plan, taxonomy, componentOverlay);
   } catch (error) {
     error.report = { ...baseReport(), evidence, review: { state: "not_run", findings: [] }, modelCopy: { state: "not_run" } };
     throw error;

@@ -1,0 +1,105 @@
+name: main-auto-deploy
+
+# P1: main 分支自动部署。CI 构建不可变 sha 镜像 -> 服务器 pull ->
+# 健康检查 -> 失败自动回滚 last-good（ops/deploy-pull.sh）。
+# 服务器永不编译（1.8 GiB 主机）。
+#
+# 启用服务器部署需在仓库 Secrets 配置（未配置时构建照常进行，
+# 部署步骤明确跳过并在日志告警，绝不假装已部署）：
+#   DEPLOY_SSH_HOST  服务器地址（Tailscale IP 或公网 IP）
+#   DEPLOY_SSH_USER  部署用户（需 docker 权限）
+#   DEPLOY_SSH_KEY   对应私钥（仅部署用，勿用个人主密钥）
+#   DEPLOY_REPO_DIR  服务器上仓库目录（含 ops/deploy-pull.sh）
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "部署的镜像 tag（留空 = 本次 commit 的 sha tag）"
+        required: false
+        type: string
+  push:
+    branches: [main]
+    paths:
+      - console/**
+      - src/**
+      - library/**
+      - visual-review-service/**
+      - ops/deploy-pull.sh
+      - .github/workflows/main-auto-deploy.yml
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: production-deploy
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: tag
+        run: echo "tag=${{ inputs.tag || format('sha-{0}', github.sha) }}" >> "$GITHUB_OUTPUT"
+      - name: Console + P1 tests
+        run: node --test test/console.test.js test/console-p1.test.js test/component-feedback.test.js test/project-services.test.js
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build + push console image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: console/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/zyiyi2537-crypto/siteatlas-console:latest
+            ghcr.io/zyiyi2537-crypto/siteatlas-console:${{ steps.tag.outputs.tag }}
+      - name: Build + push visual-review image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: visual-review-service/Dockerfile
+          push: true
+          tags: |
+            ghcr.io/zyiyi2537-crypto/siteatlas-visual-review:latest
+            ghcr.io/zyiyi2537-crypto/siteatlas-visual-review:${{ steps.tag.outputs.tag }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Check deploy secrets
+        id: gate
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+        run: |
+          if [ -z "$DEPLOY_SSH_HOST" ]; then
+            echo "::warning::未配置 DEPLOY_SSH_* Secrets：镜像 ${{ needs.build.outputs.tag }} 已构建，但未部署到服务器。配置后重新运行本 workflow 即可。"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Deploy via SSH (pull + health check + auto-rollback)
+        if: steps.gate.outputs.configured == 'true'
+        env:
+          DEPLOY_SSH_HOST: ${{ secrets.DEPLOY_SSH_HOST }}
+          DEPLOY_SSH_USER: ${{ secrets.DEPLOY_SSH_USER }}
+          DEPLOY_SSH_KEY: ${{ secrets.DEPLOY_SSH_KEY }}
+          DEPLOY_REPO_DIR: ${{ secrets.DEPLOY_REPO_DIR }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          mkdir -p ~/.ssh && chmod 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new \
+            "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" \
+            "cd '$DEPLOY_REPO_DIR' && git pull --ff-only && sh ops/deploy-pull.sh '$TAG'"

@@ -63,6 +63,9 @@ nginx 把 `/console`、`/api/`、`/sites/` 与 `/healthz` 反代到
 | `VISUAL_REVIEW_TOKEN` | — | 视觉评审服务的 Bearer 令牌（生产必填；服务无令牌时拒绝评审） |
 | `VISUAL_REVIEW_TIMEOUT_MS` | `240000` | 视觉评审请求超时（15000–300000；含截图与视觉模型调用） |
 | `VISUAL_REVIEW_MODEL` | `gpt-6.3-astra` | 视觉评审服务使用的视觉模型（与 `MODEL_API_URL`/`MODEL_API_KEY` 共用接口） |
+| `ADMIN_EMAILS` | 未配置 | 管理员邮箱白名单（逗号分隔）：组件反馈评审队列（`/api/admin/component-feedback`）与续费确认（`/api/admin/renewals/:orgId/confirm`）仅管理员可用；未配置时如实返回 403，不对客户开放 |
+| `CUSTOM_DOMAIN_TARGET` | `atcode.asia` | 自定义域名 CNAME 指向目标 |
+| `CUSTOM_DOMAIN_ROUTING_ENABLED` | 未配置 | `1` 表示自定义域名路由+HTTPS 证书已由运维开启，TXT 验证通过后状态才为「已开通」；否则如实停留在「已验证，待开通」 |
 
 ## 每站后台（共享多租户服务，非 Payload）
 

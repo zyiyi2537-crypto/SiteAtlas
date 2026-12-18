@@ -12,6 +12,10 @@ on:
       - src/delivery-service.js
       - src/evidence.js
       - src/component-library.js
+      - src/component-feedback.js
+      - src/project-services.js
+      - src/model-fallback.js
+      - src/seo-artifacts.js
       - src/component-planner.js
       - library/**
       - src/core.js
