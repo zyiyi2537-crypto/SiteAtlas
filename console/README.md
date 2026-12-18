@@ -35,6 +35,10 @@ docker run -d --name siteatlas-console \
   siteatlas-console
 ```
 
+生产重部署用 `console/deploy/redeploy.sh`（root 运行）：密钥只存
+服务器 `/etc/siteatlas/console.env`（0600），经 `--env-file` 注入，
+不进镜像/仓库/日志；无此文件时模型/视觉门禁为 `not_configured`。
+
 nginx 把 `/console`、`/api/`、`/sites/` 与 `/healthz` 反代到
 `127.0.0.1:3330`，官网静态站继续占 `/`；注意透传
 `X-Forwarded-Proto`（决定会话 Cookie 的 `Secure` 标记），且
