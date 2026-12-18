@@ -19,23 +19,46 @@ function pageName(value) {
 // now keep only the blocks their role needs; the full inquiry form
 // lives on conversion pages (home/products/contact), other pages get
 // a CTA band linking to it. Unknown blocks are kept on home only.
+//
+// KGU-pattern pass (2026-12-18, patterns only — no copied content or
+// trade dress): mature B2B sites sequence the home page as a funnel
+// (claim → offerings → buyer-stage guidance → comparison → process →
+// evidence → conversion) and give every inner page its own trust +
+// conversion tail, because inner pages are landing pages too. The
+// role lists below encode that sequencing for sparse-material
+// exporters: CompanyContext (who/where/who-for, evidence only),
+// BuyerGuide (buyer self-identification by sourcing stage),
+// ProductCompare (line-by-line comparison structure), ProcessSteps
+// (the inquiry process as a numbered chain — certainty, not scale),
+// TrustStrip (evidence-only facts strip; never logos, counts or
+// credentials the customer did not supply) and FAQ (objection
+// handling + GEO citation surface) join the vocabulary. Blocks only
+// render when the strategy carries them, so a customer without the
+// evidence for a block simply never gets it.
 const PAGE_ROLE_BLOCKS = [
-  [/^home$/, null], // null = all strategy blocks
-  [/contact/, ["Hero", "FAQ", "ContactForm"]],
-  [/product/, ["Hero", "ProductGrid", "TechnicalProof", "ContactForm"]],
-  [/about|company|story/, ["Hero", "TechnicalProof", "CTA"]],
-  [/factory|quality|manufactur|process/, ["Hero", "TechnicalProof", "FAQ", "CTA"]],
+  [/^home$/, null], // null = all strategy blocks (minus redundant CTA, below)
+  [/contact/, ["Hero", "ProcessSteps", "ContactForm", "FAQ"]],
+  [/product/, ["Hero", "ProductGrid", "ProductCompare", "ProcessSteps", "TechnicalProof", "FAQ", "ContactForm"]],
+  [/about|company|story/, ["Hero", "CompanyContext", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]],
+  [/factory|quality|manufactur|process/, ["Hero", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]],
   [/faq|support|help/, ["Hero", "FAQ", "CTA"]],
 ];
 export function blocksForPage(page, blockNames) {
   for (const [pattern, allowed] of PAGE_ROLE_BLOCKS) {
     if (pattern.test(page)) {
-      if (!allowed) return [...blockNames];
+      if (!allowed) {
+        // Home is the full funnel; when it already carries the inquiry
+        // form, a CTA band repeating the same ask is conversion noise
+        // (form + sticky CTA + footer already cover it).
+        return blockNames.includes("ContactForm")
+          ? blockNames.filter((name) => name !== "CTA")
+          : [...blockNames];
+      }
       const kept = blockNames.filter((name) => allowed.includes(name));
       return kept.length ? kept : blockNames.slice(0, 1);
     }
   }
-  const kept = blockNames.filter((name) => name !== "ContactForm" && name !== "ProductGrid");
+  const kept = blockNames.filter((name) => !["ContactForm", "ProductGrid", "ProductCompare", "BuyerGuide"].includes(name));
   return kept.length ? kept : blockNames.slice(0, 1);
 }
 

@@ -12,6 +12,13 @@ const KIND_BY_BLOCK = new Map([
   ["TechnicalProof", "technical-proof"],
   ["ContentGrid", "content-grid"],
   ["CTA", "cta"],
+  // KGU-pattern pass (2026-12-18): funnel/context/process blocks for
+  // sparse-material B2B exporters (see page-composer role lists).
+  ["CompanyContext", "company-context"],
+  ["BuyerGuide", "buyer-guide"],
+  ["ProductCompare", "product-compare"],
+  ["ProcessSteps", "process-steps"],
+  ["TrustStrip", "trust-strip"],
 ]);
 
 function blockName(value) {
