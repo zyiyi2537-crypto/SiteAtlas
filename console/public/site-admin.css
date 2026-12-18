@@ -233,3 +233,15 @@ code.sa-code { font-size: 12px; background: rgba(0,0,0,.05); padding: 1px 6px; b
 }
 
 .sa-side::-webkit-scrollbar{width:4px}.sa-side::-webkit-scrollbar-thumb{background:rgba(0,0,0,.14);border-radius:4px}
+
+/* AI assistant diff + import preview (solid cards, hairlines) */
+.sa-diff { margin: 10px 0; border: 1px solid var(--sa-line); border-radius: 12px; overflow: hidden; }
+.sa-diff-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: baseline; padding: 8px 12px; background: var(--sa-card); font-size: 13px; }
+.sa-diff-row + .sa-diff-row { border-top: 1px solid var(--sa-line); }
+.sa-diff-before { color: var(--sa-bad); text-decoration: line-through; word-break: break-all; }
+.sa-diff-after { color: var(--sa-ok); word-break: break-all; }
+.sa-import-table input, .sa-import-table textarea, .sa-import-table select {
+  width: 100%; min-width: 110px; padding: 7px 9px; border: 1px solid var(--sa-line);
+  border-radius: 9px; background: var(--sa-card); color: var(--sa-ink); font: inherit; font-size: 13px;
+}
+.sa-import-table textarea { min-width: 170px; resize: vertical; }

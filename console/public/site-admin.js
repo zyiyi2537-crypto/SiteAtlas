@@ -722,38 +722,95 @@
   /* ---------------- AI 助手 / 审批 ---------------- */
   function proposalCard(p) {
     const pending = p.state === "pending";
-    const changed = pending && p.content
-      ? JSON.stringify(p.content) !== JSON.stringify(data.draft) : false;
+    const changed = pending && (arr(p.diff).length
+      || (p.content && JSON.stringify(p.content) !== JSON.stringify(data.draft)));
+    const diffHtml = arr(p.diff).length ? `<div class="sa-diff">${p.diff.map((d) => `
+      <div class="sa-diff-row"><strong>${esc(d.label)}</strong>
+      ${d.before ? `<span class="sa-diff-before">${esc(d.before)}</span>` : ""}
+      ${d.after ? `<span class="sa-diff-after">${esc(d.after)}</span>` : ""}</div>`).join("")}</div>` : "";
+    const importHtml = pending && p.kind === "import" && arr(p.importItems).length ? `
+      <form data-form="import-items" data-id="${esc(p.id)}">
+      <div class="sa-table-wrap"><table class="sa-table sa-import-table"><thead><tr>
+        <th>类型</th><th>名称</th><th>介绍</th><th>规格（每行 名称：值）</th><th>图片</th><th></th></tr></thead>
+        <tbody>${p.importItems.map((item, i) => `<tr data-import-row>
+          <td><select class="sa-i-type">
+            <option value="product" ${item.type === "product" ? "selected" : ""}>产品</option>
+            <option value="article" ${item.type === "article" ? "selected" : ""}>文章</option>
+            <option value="page" ${item.type === "page" ? "selected" : ""}>页面</option></select></td>
+          <td><input class="sa-i-name" value="${esc(item.name)}"></td>
+          <td><textarea class="sa-i-desc" rows="2">${esc(item.description)}</textarea></td>
+          <td><textarea class="sa-i-specs" rows="2">${esc(arr(item.specs).map((x) => `${x.label}：${x.value}`).join("\n"))}</textarea></td>
+          <td><select class="sa-i-image"><option value="">无图片</option>
+            ${data.assets.map((a) => `<option value="${esc(a.id)}" ${a.id === item.imageAssetId ? "selected" : ""}>${esc(a.originalName || a.fileName)}${a.kind === "virtual" ? "（虚拟图）" : ""}</option>`).join("")}</select>
+            ${item.imageKind === "virtual" ? '<div class="sa-small">虚拟产品仅供浏览</div>' : ""}</td>
+          <td><button type="button" class="sa-link-btn danger" data-action="import-row-remove">移除</button></td>
+        </tr>`).join("")}</tbody></table></div>
+      <button type="submit" class="btn btn-ghost btn-small">保存预览表修改</button>
+      </form>` : "";
     return `<section class="sa-product">
       <p><strong>${esc(p.summary || "助手提案")}</strong>
-        ${pill(PROPOSAL_STATE[p.state] || p.state, pending ? "warn" : p.state === "confirmed" ? "ok" : "")}</p>
+        ${pill(PROPOSAL_STATE[p.state] || p.state, pending ? "warn" : p.state === "confirmed" ? "ok" : "")}
+        ${p.kind ? pill({ nl: "指令修改", import: "批量导入", batch: "批量操作" }[p.kind] || p.kind) : ""}
+        ${p.undoneAt ? pill("已撤销") : ""}</p>
       <p class="sa-muted sa-small" style="margin:6px 0">指令：${esc(p.instruction)} · ${esc(dateText(p.createdAt))}
-        · 来源：${esc(p.source === "agent-model" ? "模型拟定" : "安全整理（无模型）")}
+        · 来源：${esc(String(p.source || "").includes("model") ? "模型拟定" : "安全整理")}
         ${p.createdBy ? ` · 提出人：${esc(p.createdBy)}` : ""}
         ${p.decidedAt ? ` · 处理：${esc(dateText(p.decidedAt))}${p.decidedBy ? `（${esc(p.decidedBy)}）` : ""}` : ""}</p>
-      ${arr(p.needsMaterial).length ? `<p class="sa-small">待补充材料：${p.needsMaterial.map(esc).join("；")}</p>` : ""}
+      ${arr(p.needsMaterial).length ? `<p class="sa-small">待补充/注意：${p.needsMaterial.map(esc).join("；")}</p>` : ""}
+      ${diffHtml}${importHtml}
       ${pending ? `<p class="sa-muted sa-small" style="margin:8px 0">${changed
-        ? "确认后仅写入草稿，不会直接发布；仍需生成预览、确认并通过发布门禁。"
+        ? "确认后仅写入草稿，不会直接发布；仍需生成预览、确认并通过发布门禁。确认后可撤销。"
         : "本提案不改变草稿内容（材料不足时助手不会编造）。"}</p>
       <div class="sa-row">
         <button type="button" class="btn btn-primary btn-small" data-action="proposal-confirm" data-id="${esc(p.id)}">确认写入草稿</button>
         <button type="button" class="btn btn-ghost btn-small" data-action="proposal-reject" data-id="${esc(p.id)}">拒绝并丢弃</button>
       </div>` : ""}
+      ${p.state === "confirmed" && !p.undoneAt ? `<div class="sa-row">
+        <button type="button" class="btn btn-ghost btn-small" data-action="proposal-undo" data-id="${esc(p.id)}">撤销本次写入</button>
+      </div>` : ""}
     </section>`;
   }
 
   function viewAgent() {
-    return `${pageHead("AI 助手", "助手只用您已有的资料拟定修改提案，不编造价格、认证和数字；提案经您确认后才写入草稿，发布仍走发布流程。提问前请先保存草稿，助手以已保存的草稿为准。")}
-    <section class="sa-card"><h2>让助手帮忙改内容</h2>
-      <p class="sa-muted sa-small" style="margin-bottom:12px">例如：「把首页标题改成：专注精密连接件」「整理卖点和首页介绍」。</p>
+    return `${pageHead("AI 助手", "全部交给助手：说一句话改站、批量导入产品图片和资料、批量操作。助手只用您给的资料拟定提案并预览差异，不编造价格、认证和数字；确认后才写入草稿，发布仍走发布流程。")}
+    <section class="sa-card"><h2>说一句话改站</h2>
+      <p class="sa-muted sa-small" style="margin-bottom:12px">例如：「把首页标题改成：专注精密连接件」「新增产品：折叠椅，航空铝架，承重150kg」「写一篇文章：新产线投产，……」「换成工业专业风格」「新增横幅：春季新品｜全线上市」。</p>
       <form data-form="agent">
-        <label class="sa-field">给助手的指令<textarea name="instruction" rows="3" required placeholder="请描述想修改的内容…"></textarea></label>
+        <label class="sa-field">给助手的指令<textarea name="instruction" rows="3" required placeholder="请描述想怎么改…"></textarea></label>
         <button type="submit" class="btn btn-primary">让助手拟定提案</button>
+      </form>
+    </section>
+    <section class="sa-card"><h2>批量导入产品 / 文章</h2>
+      <p class="sa-muted sa-small" style="margin-bottom:12px">一次选很多图片 + 资料文件（txt / md / csv / docx），或直接粘贴文本。助手会自动分拣成产品和文章、把图片配到对应产品、填好介绍和规格，先出可编辑预览表，您确认后才写入草稿。虚拟图片会标注「虚拟产品仅供浏览」。</p>
+      <form data-form="agent-import">
+        <div class="sa-form-grid">
+          <label class="sa-field">图片文件（可多选）<input type="file" name="images" accept="image/png,image/jpeg,image/webp" multiple></label>
+          <label class="sa-field">图片类型<select name="imageKind">
+            <option value="real">真实照片</option><option value="virtual">AI 生成（虚拟图，带标注）</option></select></label>
+          <label class="sa-field">资料文件（可多选）<input type="file" name="docs" accept=".txt,.md,.markdown,.csv,.docx" multiple></label>
+          <label class="sa-field">补充说明（可选）<input name="instruction" placeholder="如：这些都是户外产品，文章单独成栏目"></label>
+        </div>
+        <label class="sa-field">或粘贴资料文本<span class="hint">每个产品一段，用 --- 分隔；可写「产品名称：…」「介绍：…」「材质：…」</span>
+          <textarea name="text" rows="5" placeholder="产品名称：折叠露营椅&#10;介绍：航空铝架，收纳体积小&#10;承重：150kg&#10;---&#10;产品名称：铝合金蛋卷桌&#10;介绍：阳极氧化铝面，免工具安装"></textarea></label>
+        <button type="submit" class="btn btn-primary">导入并生成预览</button>
+      </form>
+    </section>
+    <section class="sa-card"><h2>批量操作</h2>
+      <form data-form="agent-batch">
+        <label class="sa-field">选择批量操作<select name="preset">
+          <option value="hide-banners">隐藏全部横幅</option>
+          <option value="show-banners">显示全部横幅</option>
+          <option value="hide-links">隐藏全部友情链接</option>
+          <option value="show-links">显示全部友情链接</option>
+          <option value="publish-articles">全部草稿文章设为待发布</option>
+          <option value="delete-draft-articles">删除全部草稿文章</option>
+        </select></label>
+        <button type="submit" class="btn btn-ghost">生成批量操作预览</button>
       </form>
     </section>
     <section class="sa-card"><h2>助手提案（${data.proposals.length}）</h2>
       ${data.proposals.length ? data.proposals.map(proposalCard).join("")
-        : empty("暂无助手提案", "在上方输入指令，助手会拟定一份可确认、可拒绝的修改提案。")}
+        : empty("暂无助手提案", "在上方输入指令或批量导入，助手会拟定一份可确认、可拒绝、可撤销的修改提案。")}
     </section>`;
   }
 
@@ -1258,6 +1315,12 @@
       case "proposal-confirm":
         await mutate(`${apiBase}/agent/proposals/${encodeURIComponent(id)}/confirm`,
           { method: "POST", body: {} }, "提案已写入草稿（未发布）"); return;
+      case "proposal-undo":
+        if (!confirm("撤销本次 AI 写入？草稿恢复到确认前状态（线上不受影响）。")) return;
+        await mutate(`${apiBase}/agent/proposals/${encodeURIComponent(id)}/undo`,
+          { method: "POST", body: {} }, "已撤销，草稿恢复"); return;
+      case "import-row-remove":
+        el.closest("[data-import-row]")?.remove(); return;
       case "proposal-reject":
         await mutate(`${apiBase}/agent/proposals/${encodeURIComponent(id)}/reject`,
           { method: "POST", body: {} }, "提案已拒绝并丢弃"); return;
@@ -1308,6 +1371,32 @@
       if (!instruction) throw new Error("请填写给助手的指令");
       await mutate(`${apiBase}/agent`, { method: "POST", body: { instruction } },
         "助手提案已生成，请确认或拒绝");
+    } else if (kind === "agent-import") {
+      const files = [];
+      const imageKind = String(fd.get("imageKind") || "real");
+      for (const file of form.querySelector('[name="images"]').files) {
+        files.push({ fileName: file.name, kind: "image", imageKind, dataBase64: await fileToBase64(file) });
+      }
+      for (const file of form.querySelector('[name="docs"]').files) {
+        files.push({ fileName: file.name, kind: "text", dataBase64: await fileToBase64(file) });
+      }
+      await mutate(`${apiBase}/agent/import`, { method: "POST", body: {
+        files, text: String(fd.get("text") || ""),
+        instruction: String(fd.get("instruction") || "").trim(),
+      } }, "导入预览已生成，请检查预览表后确认");
+    } else if (kind === "agent-batch") {
+      await mutate(`${apiBase}/agent/batch`, { method: "POST", body: { preset: fd.get("preset") } },
+        "批量操作预览已生成，请确认或拒绝");
+    } else if (kind === "import-items") {
+      const items = [...form.querySelectorAll("[data-import-row]")].map((row) => ({
+        type: row.querySelector(".sa-i-type").value,
+        name: row.querySelector(".sa-i-name").value.trim(),
+        description: row.querySelector(".sa-i-desc").value.trim(),
+        specs: row.querySelector(".sa-i-specs").value,
+        imageAssetId: row.querySelector(".sa-i-image").value,
+      })).filter((item) => item.name);
+      await mutate(`${apiBase}/agent/proposals/${encodeURIComponent(form.dataset.id)}/import-items`,
+        { method: "PUT", body: { items } }, "预览表已保存");
     } else if (kind === "agent-config") {
       await mutate(`${apiBase}/cms/agent-config`, { method: "PUT", body: {
         enabled: fd.get("enabled") === "on",

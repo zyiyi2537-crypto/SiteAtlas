@@ -46,6 +46,11 @@ import { listSkus, getSku } from "../src/sku-catalog.js";
 import {
   createModuleEventBus, createJsonlOutbox,
 } from "../src/module-events.js";
+import {
+  sanitizeOperations, applyOperations, parseInstruction,
+  clusterImportText, matchImportImages, importItemsToOperations,
+  extractTextFile,
+} from "./ai-ops.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, "public");
@@ -1288,10 +1293,12 @@ function syncDraftFromMaterials(project, actor) {
 // draft; publishing still requires generate -> preview -> customer
 // confirm -> fail-closed gates, and there is no agent publish path.
 
-function proposalSafetyProblems(project, proposed, instruction) {
+function proposalSafetyProblems(project, proposed, instruction, proposedCms = null) {
   const sc = ensureSiteContent(project);
-  const sourceText = `${JSON.stringify(sc.draft)}\n${instruction}`.toLowerCase();
-  const proposedText = JSON.stringify(proposed).toLowerCase();
+  const sourceText = `${JSON.stringify(sc.draft)}\n${JSON.stringify(ensureCms(project))}\n${instruction}`.toLowerCase();
+  // IDs/timestamps are system metadata, not customer-facing facts.
+  const stripMeta = (v) => JSON.stringify(v).replace(/"(?:id|createdAt|updatedAt|imageAssetId|coverAssetId|assetId|faviconAssetId|columnId)":"[^"]*"/g, "").replace(/"sort":-?\d+/g, "");
+  const proposedText = `${stripMeta(proposed)}\n${proposedCms ? stripMeta(proposedCms) : ""}`.toLowerCase();
   const problems = [];
   for (const token of new Set(proposedText.match(/\d+(?:[.,]\d+)?%?/g) || [])) {
     if (!sourceText.includes(token.replace(/%$/, ""))) {
@@ -1391,51 +1398,134 @@ function deterministicProposal(project, instruction) {
   };
 }
 
+// Build a previewable operations proposal from any source. Applies
+// ops to clones, sanitizes, evidence-checks; never mutates the draft.
+function operationsProposal(project, operations, { summary, needsMaterial = [], source, instruction }) {
+  const sc = ensureSiteContent(project);
+  const cms = ensureCms(project);
+  const applied = applyOperations(
+    { content: sc.draft, cms, style: project.style }, operations,
+    { newId: (prefix) => id(prefix) });
+  const content = sanitizeSiteContent(applied.content, project);
+  // Image provenance is customer-controlled: existing products keep
+  // their image + kind unless the op explicitly set a new asset.
+  content.products.forEach((product) => {
+    const before = sc.draft.products.find((x) => x.id === product.id);
+    const opSetImage = operations.some((op) => (op.type === "product.add" && op.product?.name === product.name && op.product?.imageAssetId)
+      || (op.type === "product.update" && (op.id === product.id || op.name === before?.name) && op.fields?.imageAssetId));
+    if (before && !opSetImage) {
+      product.imageAssetId = before.imageAssetId;
+      product.imageKind = before.imageKind;
+    }
+    if (product.imageAssetId) {
+      const asset = project.assets.find((a) => a.id === product.imageAssetId);
+      if (asset) product.imageKind = asset.kind === "virtual" ? "virtual" : "real";
+      else { product.imageAssetId = ""; product.imageKind = ""; }
+    }
+  });
+  const cmsDraft = sanitizeCms(applied.cms);
+  const problems = proposalSafetyProblems(project, content, instruction, cmsDraft);
+  const priorText = `${JSON.stringify(sc.draft)}\n${JSON.stringify(cms)}`.toLowerCase();
+  const nextText = `${JSON.stringify(content)}\n${JSON.stringify(cmsDraft)}`.toLowerCase();
+  if (PRICE_CERT_WORDS.some((w) => nextText.includes(w) && !priorText.includes(w))) {
+    needsMaterial = [...needsMaterial,
+      "含价格/认证表述：请确认有真实材料支撑（证照/报价单），发布门禁会按材料核查，无材料将被拦截"];
+  }
+  return {
+    content, cmsDraft, stylePreset: applied.style !== project.style ? applied.style : null,
+    operations, diff: applied.diff, skipped: applied.skipped,
+    summary, needsMaterial: [...needsMaterial, ...applied.skipped],
+    problems, source,
+  };
+}
+
 async function buildAgentProposal(project, instruction) {
   const sc = ensureSiteContent(project);
+  const cms = ensureCms(project);
   const chat = buildModelChat();
   if (chat) {
     try {
       const reply = await chat({
-        system: "You are a website operations assistant. You only draft content changes for customer confirmation; you never publish. Use ONLY facts in the current draft or the customer instruction. Never invent prices, certifications, numbers, cases or photos. If facts are missing, list them in needsMaterial and leave those fields unchanged. Reply with JSON only.",
+        system: "You are a website operations assistant. You only draft content changes for customer confirmation; you never publish. Use ONLY facts in the current draft/CMS or the customer instruction. Never invent prices, certifications, numbers, cases or photos. If facts are missing, list them in needsMaterial. Reply with JSON only.",
         prompt: [
-          "TASK: SITE-ADMIN-AGENT",
+          "TASK: SITE-ADMIN-AGENT-OPS",
           `Customer instruction: ${instruction}`,
-          "Current draft content JSON:",
-          JSON.stringify(sc.draft),
-          'Reply JSON only: {"summary":"中文摘要","needsMaterial":["待补充材料"],"content":{...full updated draft content, same shape...}}',
+          "Current draft content JSON:", JSON.stringify(sc.draft),
+          "Current CMS JSON:", JSON.stringify(cms),
+          `Style presets: ${Object.keys(STYLE_PRESETS).join(", ")}`,
+          'Reply JSON only: {"summary":"中文摘要","needsMaterial":["待补充材料"],"operations":[...]}',
+          'Operation types: {"type":"content.set","path":"pages.home.heroTitle|pages.home.heroIntro|pages.about.intro|companyName|audience|contact.email|contact.phone|contact.address","value":"..."}',
+          '{"type":"sellingPoints.set","value":["..."]}',
+          '{"type":"product.add","product":{"name":"","description":"","specs":[{"label":"","value":""}]}}',
+          '{"type":"product.update","name":"现有产品名","fields":{"description":"","specs":[]}}',
+          '{"type":"product.delete","name":"产品名"}',
+          '{"type":"cms.add","collection":"articles|columns|tags|links|banners","item":{...}}',
+          '{"type":"cms.update","collection":"banners","id":"...","fields":{"title":""}}',
+          '{"type":"cms.delete","collection":"articles","id":"..."}',
+          '{"type":"cms.settings","fields":{"seoTitle":"","seoDescription":""}}',
+          '{"type":"style.set","preset":"modern|minimal|industrial|classic|retail|tech|corporate"}',
         ].join("\n"),
         json: true,
       });
       const start = String(reply).indexOf("{");
       const end = String(reply).lastIndexOf("}");
       const parsed = start >= 0 && end > start ? JSON.parse(String(reply).slice(start, end + 1)) : null;
+      const operations = sanitizeOperations(parsed?.operations, { stylePresets: STYLE_PRESETS });
+      if (operations.length) {
+        const built = operationsProposal(project, operations, {
+          summary: str(parsed.summary, 500) || "已拟定草稿修改，确认后仅写入草稿，不会直接发布。",
+          needsMaterial: (Array.isArray(parsed.needsMaterial) ? parsed.needsMaterial : [])
+            .map((item) => str(item, 300)).filter(Boolean).slice(0, 10),
+          source: "agent-model", instruction,
+        });
+        if (!built.problems.length) return built;
+      }
+      // Legacy/full-content model replies still work as a proposal.
       if (parsed?.content && typeof parsed.content === "object") {
         const proposed = sanitizeSiteContent(parsed.content, project);
-        // Image provenance is customer-controlled: the agent may not
-        // relabel virtual imagery as real or swap product photos.
-        proposed.products.forEach((product, index) => {
-          const before = sc.draft.products.find((p) => p.id === product.id) || sc.draft.products[index];
-          if (before) {
-            product.imageAssetId = before.imageAssetId;
-            product.imageKind = before.imageKind;
-          }
+        proposed.products.forEach((product) => {
+          const before = sc.draft.products.find((x) => x.id === product.id);
+          if (before) { product.imageAssetId = before.imageAssetId; product.imageKind = before.imageKind; }
         });
-        const problems = proposalSafetyProblems(project, proposed, instruction);
-        if (!problems.length) {
+        if (!proposalSafetyProblems(project, proposed, instruction).length) {
           return {
-            content: proposed,
+            content: proposed, cmsDraft: structuredClone(cms), stylePreset: null,
+            operations: [], skipped: [],
+            diff: diffFieldPaths(sc.draft, proposed).map((path) => ({ label: `修改 ${path}`, before: "", after: "" })),
             summary: str(parsed.summary, 500) || "已拟定草稿修改，确认后仅写入草稿，不会直接发布。",
             needsMaterial: (Array.isArray(parsed.needsMaterial) ? parsed.needsMaterial : [])
               .map((item) => str(item, 300)).filter(Boolean).slice(0, 10),
-            source: "agent-model",
+            problems: [], source: "agent-model",
           };
         }
       }
-    } catch { /* fall through to the deterministic safe fallback */ }
+    } catch { /* fall through to deterministic parsing */ }
   }
-  return { ...deterministicProposal(project, instruction), source: "agent-deterministic" };
+  const parsed = parseInstruction(instruction, { products: sc.draft.products, banners: cms.banners });
+  const operations = sanitizeOperations(parsed.operations, { stylePresets: STYLE_PRESETS });
+  if (operations.length) {
+    const built = operationsProposal(project, operations, {
+      summary: `已按指令拟定 ${operations.length} 项草稿修改：${operations.map((op) => op.label).join("、")}。确认后仅写入草稿，不会直接发布。`,
+      needsMaterial: parsed.needsMaterial, source: "agent-deterministic", instruction,
+    });
+    if (!built.problems.length) return built;
+    return { ...built, operations: [], diff: [],
+      content: structuredClone(sc.draft), cmsDraft: structuredClone(cms), stylePreset: null,
+      summary: "指令包含无法核实的价格/认证/数字，已拦截，未做修改。",
+      needsMaterial: [...parsed.needsMaterial, ...built.problems] };
+  }
+  // Organize/polish fallback over existing facts.
+  const legacy = deterministicProposal(project, instruction);
+  return {
+    content: legacy.content, cmsDraft: structuredClone(cms), stylePreset: null,
+    operations: [], diff: diffFieldPaths(sc.draft, legacy.content)
+      .map((path) => ({ label: `整理 ${path}`, before: "", after: "" })),
+    skipped: [], summary: legacy.summary,
+    needsMaterial: [...parsed.needsMaterial, ...legacy.needsMaterial],
+    problems: [], source: "agent-deterministic",
+  };
 }
+
 
 
 // Explicit completeness gaps (CUSTOMER-MATERIALS-CHECKLIST categories).
@@ -3747,62 +3837,282 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
     throw new HttpError(405, "方法不支持");
   }
 
+  // ---- AI assistant: NL ops / bulk import / batch, all proposals ----
+  const saveProposal = async (built, { kind, instruction, importItems = null, actor }) => {
+    const proposal = {
+      id: id("prop"), kind, instruction,
+      summary: built.summary, needsMaterial: built.needsMaterial,
+      content: sanitizeSiteContent(built.content, project),
+      cmsDraft: built.cmsDraft ? sanitizeCms(built.cmsDraft) : null,
+      stylePreset: built.stylePreset || null,
+      operations: built.operations || [], diff: built.diff || [],
+      importItems, state: "pending", source: built.source,
+      baseDraftRevision: sc.draftRevision,
+      baseCmsHash: crypto.createHash("sha256").update(JSON.stringify(ensureCms(project))).digest("hex"),
+      createdBy: actor, createdAt: nowIso(), decidedBy: null, decidedAt: null,
+      undoSnapshot: null, undoneAt: null,
+    };
+    sc.proposals.push(proposal);
+    if (sc.proposals.length > 50) sc.proposals = sc.proposals.slice(-50);
+    auditSiteContent(project, {
+      actor, action: `agent.${kind}.proposal.create`,
+      fields: (built.diff || []).map((d) => d.label).slice(0, 60), source: built.source,
+    });
+    await persist();
+    return proposal;
+  };
+
   if (segments[0] === "agent" && segments.length === 1 && method === "POST") {
     requireCsrf(req, auth);
     if (rateLimited(`site-agent:${auth.user.id}:${slug}`, 20, 10 * 60 * 1000)) {
       throw new HttpError(429, "助手请求过于频繁，请稍后再试");
     }
     const body = await readBody(req);
-    const instruction = str(body.instruction, 2000);
+    const instruction = str(body.instruction, 4000);
     if (!instruction) throw new HttpError(400, "请填写给助手的指令");
     const built = await buildAgentProposal(project, instruction);
-    const proposal = {
-      id: id("prop"),
-      instruction,
-      summary: built.summary,
-      needsMaterial: built.needsMaterial,
-      content: sanitizeSiteContent(built.content, project),
-      state: "pending",
-      source: built.source,
-      baseDraftRevision: sc.draftRevision,
-      createdBy: auth.user.email,
-      createdAt: nowIso(),
-      decidedBy: null,
-      decidedAt: null,
-    };
-    sc.proposals.push(proposal);
-    if (sc.proposals.length > 50) sc.proposals = sc.proposals.slice(-50);
+    const proposal = await saveProposal(built, { kind: "nl", instruction, actor: auth.user.email });
+    return sendJson(res, 201, { proposal, ...siteAdminPayload(project, auth) });
+  }
+
+  // Bulk import: many images + text files. Images enter the media
+  // library (provenance recorded); text is extracted (txt/md/csv/docx),
+  // clustered into products/articles/pages, images matched, and the
+  // result is an editable preview proposal — nothing writes the draft
+  // until the customer confirms the preview table.
+  if (segments[0] === "agent" && segments[1] === "import" && segments.length === 2 && method === "POST") {
+    requireCsrf(req, auth);
+    if (rateLimited(`site-agent-import:${auth.user.id}:${slug}`, 10, 10 * 60 * 1000)) {
+      throw new HttpError(429, "导入请求过于频繁，请稍后再试");
+    }
+    const body = await readBody(req, 32 * 1024 * 1024);
+    const files = Array.isArray(body.files) ? body.files.slice(0, 60) : [];
+    const pastedText = typeof body.text === "string" ? body.text.slice(0, 200000) : "";
+    if (!files.length && !pastedText.trim()) throw new HttpError(400, "请上传图片/文本文件，或粘贴产品资料");
+    const images = [];
+    const texts = [];
+    const fileErrors = [];
+    for (const file of files) {
+      const fileName = str(file.fileName, 200) || "未命名文件";
+      try {
+        if (file.kind === "image" || /\.(png|jpe?g|webp)$/i.test(fileName)) {
+          const asset = await uploadAsset(project, {
+            dataBase64: file.dataBase64, fileName,
+            kind: file.imageKind === "virtual" ? "virtual" : "real",
+            alt: str(file.alt, 200),
+            provenance: file.provenance && typeof file.provenance === "object" ? file.provenance : undefined,
+          });
+          images.push({ id: asset.id, fileName: asset.originalName || fileName, kind: asset.kind });
+        } else {
+          const buffer = Buffer.from(String(file.dataBase64 || ""), "base64");
+          if (buffer.length > 5 * 1024 * 1024) throw new Error("文本文件不能超过 5MB");
+          const text = typeof file.text === "string" && file.text
+            ? file.text.slice(0, 200000) : extractTextFile(fileName, buffer);
+          texts.push({ fileName, text });
+        }
+      } catch (error) {
+        fileErrors.push(`${fileName}：${error.message}`);
+      }
+    }
+    if (pastedText.trim()) texts.push({ fileName: "粘贴文本", text: pastedText });
+    let items = texts.flatMap(({ fileName, text }) => clusterImportText(text, fileName));
+    const sourceText = texts.map(({ text }) => text).join("\n");
+    // Model clustering enhancement (facts only from imported text).
+    const chat = buildModelChat();
+    if (chat && sourceText.trim()) {
+      try {
+        const reply = await chat({
+          system: "You cluster customer-imported material into website products/articles. Use ONLY facts in the imported text. Never invent prices, certifications, numbers or specs. Reply JSON only.",
+          prompt: [
+            "TASK: SITE-ADMIN-IMPORT",
+            `Instruction: ${str(body.instruction, 1000) || "把导入资料整理成产品和文章"}`,
+            `Image files: ${images.map((i) => i.fileName).join(", ") || "无"}`,
+            "Imported text:", sourceText.slice(0, 60000),
+            'Reply JSON only: {"items":[{"type":"product|article|page","name":"","description":"","body":"","specs":[{"label":"","value":""}],"imageFileName":""}]}',
+          ].join("\n"),
+          json: true,
+        });
+        const start = String(reply).indexOf("{");
+        const end = String(reply).lastIndexOf("}");
+        const parsed = start >= 0 && end > start ? JSON.parse(String(reply).slice(start, end + 1)) : null;
+        const modelItems = (Array.isArray(parsed?.items) ? parsed.items : [])
+          .filter((item) => str(item.name, 200))
+          .map((item) => ({
+            type: ["article", "page"].includes(item.type) ? item.type : "product",
+            name: str(item.name, 200), description: str(item.description, 2000),
+            body: typeof item.body === "string" ? item.body.slice(0, 50000) : "",
+            specs: Array.isArray(item.specs) ? item.specs : [],
+            imageFileName: str(item.imageFileName, 200), sourceFile: "AI 整理",
+          }));
+        if (modelItems.length) items = modelItems;
+      } catch { /* deterministic clustering stands */ }
+    }
+    items = matchImportImages(items.slice(0, 60), images);
+    const needsMaterial = [...fileErrors];
+    for (const item of items) {
+      if (item.type === "product" && !item.description) needsMaterial.push(`产品「${item.name}」缺介绍`);
+      if (item.type === "product" && !item.imageAssetId) needsMaterial.push(`产品「${item.name}」未匹配到图片（可留空或补传）`);
+    }
+    if (!items.length) needsMaterial.push("未能从导入资料识别出产品/文章，请检查格式（产品名称：…，或 CSV 含名称列，或用 --- 分隔）");
+    const operations = sanitizeOperations(importItemsToOperations(items), { stylePresets: STYLE_PRESETS });
+    const built = operationsProposal(project, operations, {
+      summary: `批量导入预览：识别 ${items.length} 项（产品 ${items.filter((i) => i.type === "product").length}、文章 ${items.filter((i) => i.type === "article").length}），图片 ${images.length} 张已进媒体库。预览表可编辑，确认后才写入草稿。`,
+      needsMaterial, source: chat && sourceText.trim() ? "agent-import-model" : "agent-import",
+      instruction: `${str(body.instruction, 1000)}\n${sourceText}`,
+    });
+    if (built.problems.length) {
+      built.needsMaterial = [...built.needsMaterial, ...built.problems];
+      built.summary += "（含无法核实的价格/认证/数字，确认前请在预览表中删改）";
+    }
+    const proposal = await saveProposal(built, {
+      kind: "import", instruction: str(body.instruction, 1000) || "批量导入",
+      importItems: items, actor: auth.user.email,
+    });
+    return sendJson(res, 201, { proposal, importedImages: images, ...siteAdminPayload(project, auth) });
+  }
+
+  // Batch operations: explicit ops or a preset, as one proposal.
+  if (segments[0] === "agent" && segments[1] === "batch" && segments.length === 2 && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req, 512 * 1024);
+    const cms = ensureCms(project);
+    let operations = sanitizeOperations(body.operations, { stylePresets: STYLE_PRESETS });
+    const preset = str(body.preset, 60);
+    if (!operations.length && preset) {
+      const presets = {
+        "hide-banners": cms.banners.filter((b) => b.visible)
+          .map((b) => ({ type: "cms.update", collection: "banners", id: b.id, name: b.title, fields: { visible: false } })),
+        "show-banners": cms.banners.filter((b) => !b.visible)
+          .map((b) => ({ type: "cms.update", collection: "banners", id: b.id, name: b.title, fields: { visible: true } })),
+        "hide-links": cms.links.filter((l) => l.visible)
+          .map((l) => ({ type: "cms.update", collection: "links", id: l.id, name: l.name, fields: { visible: false } })),
+        "show-links": cms.links.filter((l) => !l.visible)
+          .map((l) => ({ type: "cms.update", collection: "links", id: l.id, name: l.name, fields: { visible: true } })),
+        "delete-draft-articles": cms.articles.filter((a) => a.status === "draft")
+          .map((a) => ({ type: "cms.delete", collection: "articles", id: a.id, name: a.title })),
+        "publish-articles": cms.articles.filter((a) => a.status === "draft")
+          .map((a) => ({ type: "cms.update", collection: "articles", id: a.id, name: a.title, fields: { status: "published" } })),
+      };
+      operations = sanitizeOperations(presets[preset] || [], { stylePresets: STYLE_PRESETS });
+      // cms.update sanitizer drops visible/status unless sent — they are sent above.
+      if (!presets[preset]) throw new HttpError(400, `未知批量操作，可选：${Object.keys(presets).join(" / ")}`);
+    }
+    if (!operations.length) throw new HttpError(400, "没有可执行的批量操作（目标为空或操作无效）");
+    const built = operationsProposal(project, operations, {
+      summary: `批量操作预览：共 ${operations.length} 项。确认后整批写入草稿，可撤销。`,
+      needsMaterial: [], source: "agent-batch",
+      instruction: JSON.stringify(operations),
+    });
+    const proposal = await saveProposal(built, {
+      kind: "batch", instruction: preset || "批量操作", actor: auth.user.email,
+    });
+    return sendJson(res, 201, { proposal, ...siteAdminPayload(project, auth) });
+  }
+
+  // Edit an import preview table before confirming.
+  if (segments[0] === "agent" && segments[1] === "proposals" && segments.length === 4
+      && segments[3] === "import-items" && ["PUT", "PATCH"].includes(method)) {
+    requireCsrf(req, auth);
+    const proposal = sc.proposals.find((p) => p.id === segments[2]);
+    if (!proposal) throw new HttpError(404, "助手提案不存在");
+    if (proposal.state !== "pending" || proposal.kind !== "import") {
+      throw new HttpError(409, "只有待确认的导入预览可编辑");
+    }
+    const body = await readBody(req, 512 * 1024);
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 60)
+      .filter((item) => str(item.name, 200))
+      .map((item) => {
+        const asset = project.assets.find((a) => a.id === str(item.imageAssetId, 80));
+        return {
+          type: ["article", "page"].includes(item.type) ? item.type : "product",
+          name: str(item.name, 200), description: str(item.description, 2000),
+          body: typeof item.body === "string" ? item.body.slice(0, 50000) : "",
+          specs: Array.isArray(item.specs) ? item.specs : String(item.specs || ""),
+          imageAssetId: asset ? asset.id : "",
+          imageKind: asset ? (asset.kind === "virtual" ? "virtual" : "real") : "",
+          imageFileName: asset ? (asset.originalName || asset.fileName) : "",
+          sourceFile: str(item.sourceFile, 200),
+        };
+      });
+    const operations = sanitizeOperations(importItemsToOperations(items), { stylePresets: STYLE_PRESETS });
+    const built = operationsProposal(project, operations, {
+      summary: proposal.summary, needsMaterial: proposal.needsMaterial,
+      source: proposal.source, instruction: JSON.stringify(items),
+    });
+    proposal.importItems = items;
+    proposal.operations = built.operations;
+    proposal.diff = built.diff;
+    proposal.content = sanitizeSiteContent(built.content, project);
+    proposal.cmsDraft = built.cmsDraft ? sanitizeCms(built.cmsDraft) : null;
     auditSiteContent(project, {
-      actor: auth.user.email, action: "agent.proposal.create",
-      fields: diffFieldPaths(sc.draft, proposal.content), source: built.source,
+      actor: auth.user.email, action: "agent.import.preview.edit",
+      fields: items.map((i) => i.name).slice(0, 60), source: "site-admin",
     });
     await persist();
-    return sendJson(res, 201, { proposal, ...siteAdminPayload(project, auth) });
+    return sendJson(res, 200, { proposal, ...siteAdminPayload(project, auth) });
   }
 
   if (segments[0] === "agent" && segments[1] === "proposals" && segments.length === 4 && method === "POST") {
     requireCsrf(req, auth);
     const proposal = sc.proposals.find((p) => p.id === segments[2]);
     if (!proposal) throw new HttpError(404, "助手提案不存在");
+    if (segments[3] === "undo") {
+      if (proposal.state !== "confirmed" || !proposal.undoSnapshot || proposal.undoneAt) {
+        throw new HttpError(409, "该提案不可撤销（未确认或已撤销）");
+      }
+      if (proposal.confirmedDraftRevision !== sc.draftRevision) {
+        throw new HttpError(409, "草稿已在确认后变更，不能直接撤销，请手动调整");
+      }
+      const snap = proposal.undoSnapshot;
+      project.cms = sanitizeCms(structuredClone(snap.cms));
+      if (snap.style && STYLE_PRESETS[snap.style]) {
+        project.style = snap.style;
+        project.colors = { ...STYLE_PRESETS[snap.style] };
+      }
+      applyDraftContent(project, snap.content, {
+        actor: auth.user.email, source: "agent-undo", action: "agent.proposal.undo",
+      });
+      patchCmsMaterials(project);
+      proposal.undoneAt = nowIso();
+      proposal.undoneBy = auth.user.email;
+      await persist();
+      return sendJson(res, 200, { proposal, ...siteAdminPayload(project, auth) });
+    }
     if (proposal.state !== "pending") throw new HttpError(409, "该提案已处理");
     if (segments[3] === "confirm") {
       if (proposal.baseDraftRevision !== sc.draftRevision) {
         throw new HttpError(409, "草稿已在提案生成后变更，请让助手重新拟定");
       }
-      // Applies to the DRAFT only. Publishing still needs generate ->
-      // preview -> customer confirm -> fail-closed gates.
+      // Applies to the DRAFT only (content + CMS + style). Publishing
+      // still needs generate -> preview -> customer confirm -> gates.
+      proposal.undoSnapshot = {
+        content: structuredClone(sc.draft),
+        cms: structuredClone(ensureCms(project)),
+        style: project.style,
+      };
+      if (proposal.cmsDraft) project.cms = sanitizeCms(structuredClone(proposal.cmsDraft));
+      if (proposal.stylePreset && STYLE_PRESETS[proposal.stylePreset]) {
+        requireOwner(auth);
+        project.style = proposal.stylePreset;
+        project.colors = { ...STYLE_PRESETS[proposal.stylePreset] };
+        if (project.materials?.brand) project.materials.brand.primaryColor = project.colors.primary;
+      }
       const result = applyDraftContent(project, proposal.content, {
         actor: auth.user.email, source: "agent-confirm", action: "agent.proposal.confirm",
       });
+      patchCmsMaterials(project);
+      invalidateConfirmation(project, auth.user.email, "AI 助手提案已写入草稿，旧确认失效，请重新生成并确认");
       proposal.state = "confirmed";
       proposal.decidedBy = auth.user.email;
       proposal.decidedAt = nowIso();
+      proposal.confirmedDraftRevision = sc.draftRevision;
       await persist();
       return sendJson(res, 200, { proposal, ...siteAdminPayload(project, auth), changedFields: result.fields });
     }
     if (segments[3] === "reject") {
       proposal.state = "rejected";
       proposal.content = null; // discarded
+      proposal.cmsDraft = null;
       proposal.decidedBy = auth.user.email;
       proposal.decidedAt = nowIso();
       auditSiteContent(project, {

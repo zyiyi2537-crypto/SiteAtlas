@@ -921,9 +921,8 @@ test("site admin: draft/agent edits never touch live site; gated publish records
     const prompt = (body.messages || []).map((m) => m.content).join("\n");
     let content;
     if (prompt.includes("TASK: SITE-ADMIN-AGENT")) {
-      const draft = JSON.parse(prompt.match(/Current draft content JSON:\n(\{[\s\S]*\})\nReply JSON/)[1]);
-      draft.pages.home.heroTitle = "模型拟定标题";
-      content = JSON.stringify({ summary: "已拟定首页标题修改", needsMaterial: [], content: draft });
+      content = JSON.stringify({ summary: "已拟定首页标题修改", needsMaterial: [],
+        operations: [{ type: "content.set", path: "pages.home.heroTitle", value: "模型拟定标题" }] });
     } else if (prompt.startsWith("TASK: REVIEW")) {
       content = JSON.stringify({ findings: [] });
     } else {
