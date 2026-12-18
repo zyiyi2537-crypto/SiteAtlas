@@ -17,6 +17,7 @@
 | `/console/preview/<projectId>/<page>` | 登录态站点预览（桌面/移动切换在控制台内） |
 | `/api/*` | 控制台 API + 公开询盘接口 |
 | `/sites/<slug>/`、`/about`、`/products`、`/factory-quality`、`/contact` | 已发布客户站点 |
+| `/sites/<slug>/admin` | 每站后台（中文）：草稿编辑、产品图片、生成/确认/发布、询盘收件箱、运营助手、操作记录；未登录跳控制台登录（带 `next` 回跳），其他组织/不存在的 slug 一律 404 |
 | `/sites/<slug>/assets/<file>` | 已发布站点图片 |
 | `/healthz` | 健康检查 |
 
@@ -62,6 +63,42 @@ nginx 把 `/console`、`/api/`、`/sites/` 与 `/healthz` 反代到
 | `VISUAL_REVIEW_TOKEN` | — | 视觉评审服务的 Bearer 令牌（生产必填；服务无令牌时拒绝评审） |
 | `VISUAL_REVIEW_TIMEOUT_MS` | `240000` | 视觉评审请求超时（15000–300000；含截图与视觉模型调用） |
 | `VISUAL_REVIEW_MODEL` | `gpt-6.3-astra` | 视觉评审服务使用的视觉模型（与 `MODEL_API_URL`/`MODEL_API_KEY` 共用接口） |
+
+## 每站后台（共享多租户服务，非 Payload）
+
+生产机只有 1.8 GiB 内存，每站一个 Payload 实例不可行；每站后台是
+共享控制台服务上的独立站点级界面 `/sites/<slug>/admin`，用现有
+控制台账号登录，按组织做租户隔离（跨组织 404），所有变更接口要求
+CSRF。每个项目在 `db.json` 内带结构化站点内容：
+
+```
+project.siteContent = {
+  draft, draftRevision,          // 草稿（materials 镜像草稿供生成）
+  published, publishedRevision,  // 已发布快照（发布时记录，含图片清单）
+  proposals: [...],              // 运营助手提案，待客户确认
+  audit: [{at, actor, action, fields, source}],  // 内容变更可追溯
+}
+```
+
+旧项目在启动/首次使用时从 materials/assets 自动迁移（已发布站点以
+当时材料记为已发布快照；旧版本哈希在输入未变时自动重绑，不强制
+重新生成已确认版本）。可编辑：首页主标题/介绍、关于我们介绍、
+联系方式、公司/品牌/卖点/目标客户/禁止内容、产品（名称/介绍/
+规格/图片）。产品图片分真实/虚拟：虚拟图（素材或占位）在生成前台
+带清晰标注「虚拟产品仅供浏览」，在后台上传真实照片替换并重新
+发布后标注消失。**保存草稿永不影响线上站点**：草稿只镜像到
+materials 供生成，线上 HTML 与图片只在「生成预览 → 客户确认 →
+三道门禁全过 → 发布」时原子换入；草稿专属上传的图片不对外公开，
+已发布快照中的图片不能从草稿侧删除。回滚同时换回已发布内容快照。
+
+运营助手只拟草稿、永不发布：`POST .../admin/agent {instruction}`
+生成待确认提案（配置了 `MODEL_*` 时用模型拟定并做数字/价格/认证/
+禁止内容安全校验，校验不过或未配置模型时走确定性安全整理：只
+重组现有事实或应用指令中客户明示的文案，缺材料标记
+`needsMaterial`，绝不编造价格/认证/数字；助手也不能把虚拟图改标
+为真实图）。客户确认提案才写入草稿，拒绝即丢弃；提案基于的草稿
+版本已变更时确认会被 409 拦截、需重新拟定。发布仍必须走生成 →
+预览 → 确认 → 门禁全流程。
 
 ## 数据布局（`CONSOLE_DATA_DIR`）
 
@@ -120,6 +157,22 @@ provisionedAt}`）、`POST /api/projects/:id/rollback`（回滚到上一发布
 版本，再次回滚可换回）、`POST /api/projects/:id/unpublish`（同时删除
 上一版本）、`GET /api/projects/:id/health`（已发布文件 + 最近询盘）。
 
+每站后台：`GET /api/sites/:slug/admin`（草稿/已发布快照/提案/
+审计/询盘/图片一次返回）、`PUT /api/sites/:slug/admin/draft {content}`、
+`POST /api/sites/:slug/admin/assets`（上传，`kind: real|virtual`）、
+`POST /api/sites/:slug/admin/products/:productId/image`（已有
+`assetId` 或新上传 `dataBase64` + `kind`，只改草稿）、
+`GET /api/sites/:slug/admin/leads|audit`、
+`POST /api/sites/:slug/admin/agent {instruction}`、
+`POST /api/sites/:slug/admin/agent/proposals/:id/confirm|reject`、
+`POST /api/sites/:slug/admin/generate|confirm|publish|rollback|unpublish`
+（委托既有项目接口，同一交付流水线与 fail-closed 发布门禁）。
+项目接口的 `publicProject` 带 `siteAdminUrl` 与 `siteContent` 摘要
+（草稿/已发布版本、是否有未发布修改、待确认提案数）。材料接口
+`products[].imageKind` 与 `materials.pages.{homeHeroTitle,
+homeHeroIntro,aboutIntro}` 为后台字段的生成侧镜像；旧客户端不带
+这些字段时保留草稿既有值（换图时按新图素材类型更新）。
+
 询盘与 GEO：`POST /api/sites/:slug/inquiry`（公开，表单或 JSON；
 字段 company/contactPerson/email/countryRegion/productLine/message/
 consent，浏览器提交 303 回原页带 `?inquiry=received|error`）、
@@ -146,8 +199,16 @@ contactPerson/contact/need/message/consent + 蜜罐 `websiteUrl`，
   409 拦截并说明缺哪项。视觉评审配置后评审失败会使生成任务失败。
 - **无在线支付**：订单/权益与激活门已记录（价格待定/开通后确认），
   激活门当前不拦截自助生成与发布；定价与支付方式决策后在此收口。
-- **站点后台账号是开通记录**：日常运营在控制台内自助完成（改材料、
-  重新生成、确认、发布、看询盘）；独立的站点级后台登录尚未拆分。
+- **每站后台是共享服务、非独立 Payload**：`/sites/<slug>/admin`
+  已上线（草稿/已发布快照、产品与图片、询盘、助手提案、审计），
+  但登录仍是控制台组织账号——没有每站独立密码/角色/多成员权限；
+  可编辑范围是结构化字段（5 页结构由交付流水线决定），不是自由
+  页面编辑器。发布时记录的 `siteAdmin` 仍是开通记录（用户名=客户
+  邮箱），与后台登录为同一账号。
+- **运营助手能力有限**：无模型配置时只能做确定性整理（字段明示
+  修改、卖点去重、简介首句补首页介绍等）并标记待补充材料；有模型
+  时提案仍受安全校验与客户确认约束，助手永远不能发布。提案保留
+  最近 50 条、审计保留最近 300 条。
 - **单实例**：JSON 文件存储 + 进程内任务队列与限流，适合当前单机
   部署；多实例前需换数据库与外部队列。
 - **自定义域名未做**：当前发布地址为 `/sites/<slug>/`；客户自有域名
@@ -163,4 +224,7 @@ node --test test/console.test.js
 测试以临时数据目录在随机端口启动真实服务，覆盖：注册→登录→建项目
 →材料→上传图片→生成轮询→预览→确认→发布→公开站点 5 页→询盘→收件箱、
 租户隔离、未登录 401、CSRF 403、完整度缺口、官网询盘兼容与蜜罐、
-英文站缺材料 Pending 且不编造。
+英文站缺材料 Pending 且不编造；每站后台覆盖未登录跳登录/跨租户
+404、草稿编辑不影响线上、虚拟图标注→真实图替换去标注、助手提案
+（确定性与模型两种）确认/拒绝与待补充材料、审计记录、门禁发布
+记录已发布快照、回滚换回快照、草稿图片不公开、已发布图片防删。

@@ -299,6 +299,8 @@ function renderAuth() {
           });
 
       if (result.csrfToken) csrfToken = result.csrfToken;
+      const next = safeNextPath();
+      if (next) { location.href = next; return; }
       await loadProjects();
       render();
     } catch (error) {
@@ -307,6 +309,11 @@ function renderAuth() {
       submit.textContent = isRegister ? "创建账户" : "登录";
     }
   });
+}
+
+function safeNextPath() {
+  const next = new URLSearchParams(location.search).get("next") || "";
+  return /^\/sites\/[a-z0-9-]+\/admin$/.test(next) ? next : "";
 }
 
 async function loadProjects() {
@@ -781,7 +788,10 @@ function renderProject() {
           完整度 ${percent}%
         </p>
       </div>
-      <button id="back-btn" class="btn btn-ghost" type="button">返回列表</button>
+      <div class="row">
+        <a class="btn btn-ghost" href="/sites/${esc(project.slug)}/admin">站点后台</a>
+        <button id="back-btn" class="btn btn-ghost" type="button">返回列表</button>
+      </div>
     </header>
     ${stepsHtml(project)}
     <nav class="tabs" aria-label="项目页面">
@@ -1503,6 +1513,8 @@ function renderPublish(body) {
       </dl>
       ${gatesHtml}
       ${publish.previous ? `<p class="muted small">上一版本发布时间：${esc(dateText(publish.previous.publishedAt))}，可一键回滚（再次回滚可换回当前版本）。</p>` : ''}
+      <h3>站点后台</h3>
+      <p class="muted">每站后台（草稿编辑、产品图片、询盘、运营助手）：<a href="/sites/${esc(project.slug)}/admin">/sites/${esc(project.slug)}/admin</a>，使用当前控制台账号登录。</p>
       ${admin ? `<h3>站点管理员</h3><dl class="detail-list">
         <dt>用户名</dt><dd>${cellText(admin.username)}</dd>
         <dt>角色</dt><dd>${cellText(admin.role)}</dd>
@@ -1666,6 +1678,8 @@ function render() {
   try {
     state.me = await api('/api/auth/me');
     if (state.me?.csrfToken) csrfToken = state.me.csrfToken;
+    const next = safeNextPath();
+    if (next) { location.href = next; return; }
     await loadProjects();
     render();
   } catch (error) {

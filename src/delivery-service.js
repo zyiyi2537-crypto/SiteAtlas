@@ -152,18 +152,31 @@ function normalizeProject(project) {
           .filter((spec) => spec.label || spec.value),
         imageAlt: str(p.imageAlt, 200),
         assetId: str(p.assetId, 80),
+        // Per-site admin: product image provenance. "virtual" (AI /
+        // placeholder imagery) must render with the visible
+        // 虚拟产品仅供浏览 label until replaced by a real photo.
+        imageKind: ["real", "virtual"].includes(p.imageKind) ? p.imageKind : "",
       };
     })
     .filter((p) => p.name || p.description);
   const assets = (Array.isArray(project.assets) ? project.assets : [])
     .map((asset) => {
       const a = asset && typeof asset === "object" ? asset : {};
-      return { id: str(a.id, 80), fileName: str(a.fileName, 200), alt: str(a.alt, 200) };
+      return {
+        id: str(a.id, 80), fileName: str(a.fileName, 200), alt: str(a.alt, 200),
+        kind: ["real", "virtual"].includes(a.kind) ? a.kind : "",
+      };
     })
     // Only plain file names may be rendered under assets/; anything with
     // a path separator is dropped rather than rendered broken/escaping.
     .filter((a) => a.fileName && !/[\\/]/.test(a.fileName) && !a.fileName.includes(".."));
   const colors = project.colors && typeof project.colors === "object" ? project.colors : {};
+  const pagesInput = m.pages && typeof m.pages === "object" ? m.pages : {};
+  const pages = {
+    homeHeroTitle: str(pagesInput.homeHeroTitle, 200),
+    homeHeroIntro: str(pagesInput.homeHeroIntro, 2000),
+    aboutIntro: str(pagesInput.aboutIntro, 4000),
+  };
   return {
     id: str(project.id, 120) || slug,
     slug,
@@ -178,7 +191,7 @@ function normalizeProject(project) {
     materials: {
       company: {
         name: str(company.name, 200),
-        intro: str(company.intro, 4000),
+        intro: str(company.intro, 4000) || pages.aboutIntro,
         contactEmail: str(company.contactEmail, 200),
         phone: str(company.phone, 60),
         address: str(company.address, 300),
@@ -192,6 +205,7 @@ function normalizeProject(project) {
       sellingPoints: (Array.isArray(m.sellingPoints) ? m.sellingPoints : [])
         .map((point) => str(point, 300)).filter(Boolean).slice(0, 10),
       forbiddenContent: str(m.forbiddenContent, 2000),
+      pages,
     },
     assets,
   };
@@ -222,6 +236,9 @@ function evidenceFields(project) {
   add("materials.company.address", "contact", m.company.address);
   add("materials.brand.logoText", "brand", m.brand.logoText);
   add("materials.audience", "audience", m.audience);
+  add("materials.pages.homeHeroTitle", "heroTitle", m.pages?.homeHeroTitle);
+  add("materials.pages.homeHeroIntro", "intro", m.pages?.homeHeroIntro);
+  add("materials.pages.aboutIntro", "intro", m.pages?.aboutIntro);
   m.sellingPoints.forEach((point, i) => add(`materials.sellingPoints[${i}]`, "sellingPoint", point));
   m.products.forEach((product, i) => {
     add(`materials.products[${i}].name`, "productName", product.name);
@@ -318,6 +335,7 @@ const LABELS = {
     "factory-quality": "工厂与品质", contact: "联系我们",
     pendingBody: "这部分资料尚未提供。如需现在了解，请通过询盘说明您的问题。", pendingBodyFactory: "工厂与品质资料尚未提供。如需了解生产与质检安排，请通过询盘说明您的问题。", pendingBodyAbout: "公司历程与团队资料尚未提供。如需了解公司背景，请通过询盘说明您的问题。",
     photoPending: "产品图片待补充",
+    virtualLabel: "虚拟产品仅供浏览",
     productsTitle: "产品与服务", sellingPoints: "我们的优势", audience: "服务对象",
     specsTitle: "规格参数", specsPending: "规格参数待补充",
     descriptionPending: "产品介绍待补充", introPending: "公司简介待补充",
@@ -342,6 +360,7 @@ const LABELS = {
     "factory-quality": "Factory & Quality", contact: "Contact",
     pendingBody: "These details have not been supplied yet. Send an inquiry if you need this information now.", pendingBodyFactory: "Factory and quality details have not been supplied yet. Use the inquiry form to ask about production and quality arrangements.", pendingBodyAbout: "Company history and team details have not been supplied yet. Use the inquiry form to ask about our background.",
     photoPending: "Product photo to be supplied",
+    virtualLabel: "Virtual product — for browsing only",
     productsTitle: "Products & Services", sellingPoints: "Why work with us", audience: "Who we serve",
     specsTitle: "Specifications", specsPending: "Specifications to be supplied",
     descriptionPending: "Product description to be supplied", introPending: "Company introduction to be supplied",
@@ -400,7 +419,7 @@ function planPages(project, evidence, index) {
 
   const pages = {
     home: [
-      section("home", "hero-home", [...companyIds, ...introIds, ...audienceIds, ...productNameIds, ...assetAltIds], { slot: "heroLede" }),
+      section("home", "hero-home", [...ids(byRole("heroTitle")), ...companyIds, ...introIds, ...audienceIds, ...productNameIds, ...assetAltIds], { slot: "heroLede" }),
       hasSelling
         ? section("home", "feature", sellingIds)
         : pendingSection("home", "sellingPending"),
@@ -818,8 +837,17 @@ function pendingPanel(label, L) {
 function productMedia(project, product, L) {
   const asset = project.assets.find((a) => a.id && a.id === product.assetId)
     || (product.imageAlt ? project.assets.find((a) => a.alt && a.alt === product.imageAlt) : null);
+  // Effective provenance: explicit product kind wins, then the asset's
+  // own kind. Virtual imagery (asset or placeholder) always carries
+  // the visible label; a real replacement removes it.
+  const kind = product.imageKind || asset?.kind || "";
+  const virtualLabel = kind === "virtual"
+    ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : "";
   if (asset) {
-    return `<figure class="sp-media"><img src="assets/${esc(asset.fileName)}" alt="${esc(product.imageAlt || asset.alt || product.name)}" loading="lazy"></figure>`;
+    return `<figure class="sp-media"><img src="assets/${esc(asset.fileName)}" alt="${esc(product.imageAlt || asset.alt || product.name)}" loading="lazy">${virtualLabel}</figure>`;
+  }
+  if (kind === "virtual") {
+    return `<div class="sp-image-placeholder" style="position:relative" role="img" aria-label="${esc(L.virtualLabel)}">${esc(L.photoPending)}${virtualLabel}</div>`;
   }
   return `<div class="sp-image-placeholder" role="img" aria-label="${esc(L.photoPending)}">${esc(L.photoPending)}</div>`;
 }
@@ -902,7 +930,9 @@ function renderPages(project, plan, bound, copy) {
   const heroPanel = () => {
     const asset = project.assets[0];
     if (asset) {
-      return `<div class="sp-hero-panel"><img src="assets/${esc(asset.fileName)}" alt="${esc(asset.alt || companyName)}" loading="lazy"></div>`;
+      const virtualLabel = asset.kind === "virtual"
+        ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : "";
+      return `<div class="sp-hero-panel" style="position:relative"><img src="assets/${esc(asset.fileName)}" alt="${esc(asset.alt || companyName)}" loading="lazy">${virtualLabel}</div>`;
     }
     if (m.products.length) return "";
     return `<div class="sp-hero-panel"><span class="sp-pending-tag">Pending</span><h2 style="margin-top:12px">${esc(L.productsTitle)}</h2><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
@@ -923,15 +953,24 @@ function renderPages(project, plan, bound, copy) {
     }
     switch (section.role) {
       case "hero-home": {
-        const lede = copy.heroLede
-          ? `<p class="sp-hero-lede">${esc(copy.heroLede.text)}</p>`
+        // Admin-edited hero intro is customer-supplied evidence and
+        // renders verbatim (excerpted only if it would duplicate the
+        // about intro verbatim across pages); otherwise model /
+        // verbatim copy fills the slot as before.
+        const heroIntro = m.pages?.homeHeroIntro || "";
+        const heroText = heroIntro
+          ? (heroIntro === (m.pages?.aboutIntro || m.company.intro) ? distinctExcerpt(heroIntro, 90) : heroIntro)
+          : copy.heroLede?.text || "";
+        const lede = heroText
+          ? `<p class="sp-hero-lede">${esc(heroText)}</p>`
           : `<p class="sp-hero-lede"><span class="sp-pending-tag">Pending</span> ${esc(L.introPending)}</p>`;
+        const heroTitle = m.pages?.homeHeroTitle || companyName;
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "));
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
         const marqueeItems = m.products.map((prod) => prod.name).filter(Boolean);
         const marquee = marqueeItems.length >= 2 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name) => `<span class="sp-marquee-item">${esc(name)}</span>`).join("")}</div></div>` : "";
         return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
-<div data-reveal-group><span class="sp-eyebrow" data-reveal>${esc(L.home)}</span><h1 class="sp-hero-title" data-reveal>${esc(companyName)}</h1>
+<div data-reveal-group><span class="sp-eyebrow" data-reveal>${esc(L.home)}</span><h1 class="sp-hero-title" data-reveal>${esc(heroTitle)}</h1>
 ${lede}
 <div class="sp-hero-actions" data-reveal><a class="sp-button" href="./products">${esc(L.viewProducts)}</a><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></div>${counterRow}</div>
 ${heroPanel()}
@@ -950,7 +989,7 @@ ${heroPanel()}
       case "product-grid":
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.productsTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L, { full: true })).join("")}</div></section>`;
       case "content-intro":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.about)}</h2></div><p style="max-width:46rem;font-size:1.125rem">${esc(copy.aboutIntro?.text || m.company.intro)}</p></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.about)}</h2></div><p style="max-width:46rem;font-size:1.125rem">${esc(m.pages?.aboutIntro || copy.aboutIntro?.text || m.company.intro)}</p></section>`;
       case "content-audience":
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.audience)}</h2><p>${esc(copy.audienceText?.text || m.audience)}</p></div></section>`;
       case "specs": {
@@ -958,7 +997,7 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.specsTitle)}</h2></div><div class="sp-card"><table class="sp-spec-table"><tbody>${rows.map((s) => `<tr><th>${esc(s.product)} · ${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table></div></section>`;
       }
       case "media":
-        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy"></figure>`).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy">${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
       case "content-contact":
         return `<section class="sp-section"${attrs}><div class="sp-contact-grid"><aside class="sp-contact-aside"><h2>${esc(companyName)}</h2><ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></aside></div></section>`;
       case "contact-form":

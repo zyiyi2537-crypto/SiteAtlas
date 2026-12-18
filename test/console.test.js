@@ -755,3 +755,314 @@ test("gated publish: all gates pass, atomic publish, rollback swaps versions", a
   assert.equal((await anon.get("/sites/gated-demo/")).status, 404);
   assert.equal((await user.post(`/api/projects/${projectId}/rollback`)).status, 409);
 });
+
+// ---------------------------------------------------------------------------
+// Per-site backend admin (/sites/<slug>/admin)
+
+test("site admin: login/tenant isolation, draft, virtual image, agent proposal confirm/reject, audit", async (t) => {
+  const { base } = await bootServer(t);
+  const anon = client(base);
+  const alice = client(base);
+  const bob = client(base);
+  await alice.post("/api/auth/register", {
+    email: "admin-alice@example.com", password: "password-123", companyName: "后台示例有限公司",
+  });
+  await bob.post("/api/auth/register", {
+    email: "admin-bob@example.com", password: "password-456", companyName: "Bob 公司",
+  });
+  const created = await alice.post("/api/projects", { name: "官网", slug: "admin-demo", language: "zh", style: "modern" });
+  const projectId = created.json.project.id;
+  assert.equal(created.json.project.siteAdminUrl, "/sites/admin-demo/admin");
+  await alice.put(`/api/projects/${projectId}/materials`, {
+    company: {
+      name: "后台示例有限公司",
+      intro: "后台示例有限公司生产精密连接件，按客户图纸组织生产与检验，服务装备制造客户。",
+      contactEmail: "sales@example.com", phone: "0512-00000000", address: "苏州市工业园区示例路 1 号",
+    },
+    brand: { logoText: "后台示例" },
+    products: [{
+      name: "精密连接件", description: "用于装备装配的精密连接件，按客户图纸加工。",
+      specs: [{ label: "材质", value: "不锈钢" }], imageKind: "virtual",
+    }],
+    audience: "装备制造企业的采购与工程团队",
+    sellingPoints: ["按图纸生产", "出厂检验记录齐全"],
+    forbiddenContent: "无",
+  });
+
+  // Admin surface: unauthenticated -> login path, other tenant -> 404,
+  // owner -> usable Chinese admin UI.
+  const anonPage = await anon.get("/sites/admin-demo/admin");
+  assert.equal(anonPage.status, 302);
+  assert.match(anonPage.headers.get("location"), /^\/console\?next=/);
+  assert.equal((await anon.get("/api/sites/admin-demo/admin")).status, 401);
+  assert.equal((await bob.get("/sites/admin-demo/admin")).status, 404);
+  assert.equal((await bob.get("/api/sites/admin-demo/admin")).status, 404);
+  assert.equal((await bob.put("/api/sites/admin-demo/admin/draft", { content: {} })).status, 404);
+  const adminPage = await alice.get("/sites/admin-demo/admin");
+  assert.equal(adminPage.status, 200);
+  assert.match(adminPage.text, /站点后台/);
+  assert.match(adminPage.text, /site-admin\.js/);
+  const adminJs = await alice.get("/console/site-admin.js");
+  assert.match(adminJs.text, /运营助手（只拟草稿，不发布）/);
+  assert.match(adminJs.text, /询盘收件箱/);
+
+  // Draft initialized/migrated from materials, virtual placeholder kept.
+  const admin = await alice.get("/api/sites/admin-demo/admin");
+  assert.equal(admin.status, 200, admin.text);
+  assert.equal(admin.json.draft.companyName, "后台示例有限公司");
+  assert.equal(admin.json.draft.products[0].imageKind, "virtual");
+  assert.equal(admin.json.published, null);
+  assert.deepEqual(admin.json.leads, []);
+
+  // Virtual placeholder renders with the label in preview.
+  const job1 = await waitJob(alice, (await alice.post(`/api/projects/${projectId}/generate`)).json.job.id);
+  assert.equal(job1.state, "ready", JSON.stringify(job1));
+  const previewProducts = await alice.get(`/console/preview/${projectId}/products`);
+  assert.match(previewProducts.text, /sp-virtual-label/);
+  assert.match(previewProducts.text, /虚拟产品仅供浏览/);
+
+  // CSRF: cookie-only draft mutation is refused.
+  const loginResponse = await fetch(`${base}/api/auth/login`, {
+    method: "POST", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ email: "admin-alice@example.com", password: "password-123" }),
+  });
+  const cookieOnly = loginResponse.headers.get("set-cookie").split(";")[0];
+  const csrfAttempt = await fetch(`${base}/api/sites/admin-demo/admin/draft`, {
+    method: "PUT",
+    headers: { "content-type": "application/json", cookie: cookieOnly },
+    body: JSON.stringify({ content: admin.json.draft }),
+  });
+  assert.equal(csrfAttempt.status, 403);
+
+  // Draft edit (home hero / about / contact / product) + audit trail.
+  const draft = structuredClone(admin.json.draft);
+  draft.pages.home.heroTitle = "专注精密连接件";
+  draft.pages.home.heroIntro = "按客户图纸生产精密连接件，服务装备制造客户。";
+  draft.pages.about.intro = "后台示例有限公司专注于精密连接件的生产与交付，坚持按图纸组织生产与检验。";
+  draft.contact.phone = "0512-11111111";
+  draft.products[0].description = "用于装备装配的精密连接件，支持按客户图纸加工与检验。";
+  const saved = await alice.put("/api/sites/admin-demo/admin/draft", { content: draft });
+  assert.equal(saved.status, 200, saved.text);
+  assert.ok(saved.json.changedFields.includes("pages.home.heroTitle"));
+  assert.ok(saved.json.changedFields.includes("contact.phone"));
+  const draftAudit = saved.json.audit.find((entry) => entry.action === "draft.update");
+  assert.equal(draftAudit.actor, "admin-alice@example.com");
+  assert.equal(draftAudit.source, "site-admin");
+  assert.ok(draftAudit.at);
+  assert.ok(draftAudit.fields.includes("pages.about.intro"));
+  // Nothing is live (never published) and publish gates still block.
+  assert.equal((await anon.get("/sites/admin-demo/")).status, 404);
+  assert.equal((await alice.post(`/api/sites/admin-demo/admin/confirm`, {})).status, 409);
+
+  // Agent (deterministic fallback, no model configured): proposal is
+  // pending until the customer confirms; confirm writes draft only.
+  const proposalRes = await alice.post("/api/sites/admin-demo/admin/agent", {
+    instruction: "把首页标题改成：精密连接件制造伙伴",
+  });
+  assert.equal(proposalRes.status, 201, proposalRes.text);
+  const proposal = proposalRes.json.proposal;
+  assert.equal(proposal.state, "pending");
+  assert.equal(proposal.source, "agent-deterministic");
+  assert.equal(proposal.content.pages.home.heroTitle, "精密连接件制造伙伴");
+  assert.equal(proposalRes.json.draft.pages.home.heroTitle, "专注精密连接件");
+  const confirmedProposal = await alice.post(
+    `/api/sites/admin-demo/admin/agent/proposals/${proposal.id}/confirm`, {});
+  assert.equal(confirmedProposal.status, 200, confirmedProposal.text);
+  assert.equal(confirmedProposal.json.draft.pages.home.heroTitle, "精密连接件制造伙伴");
+  assert.equal(confirmedProposal.json.published, null);
+  assert.ok(confirmedProposal.json.audit.some((entry) => entry.action === "agent.proposal.confirm"));
+
+  // Agent must not invent price/certification facts: needs_material.
+  const priceProposal = await alice.post("/api/sites/admin-demo/admin/agent", {
+    instruction: "给产品加上价格和认证信息，突出性价比",
+  });
+  assert.equal(priceProposal.status, 201, priceProposal.text);
+  assert.ok(priceProposal.json.proposal.needsMaterial.some((item) => /价格\/认证/.test(item)));
+  assert.doesNotMatch(JSON.stringify(priceProposal.json.proposal.content), /价格|认证/);
+  const rejected = await alice.post(
+    `/api/sites/admin-demo/admin/agent/proposals/${priceProposal.json.proposal.id}/reject`, {});
+  assert.equal(rejected.status, 200);
+  assert.equal(rejected.json.proposal.state, "rejected");
+  assert.equal(rejected.json.proposal.content, null);
+  assert.ok(rejected.json.audit.some((entry) => entry.action === "agent.proposal.reject"));
+
+  // Replace virtual placeholder with a real photo in the draft, then
+  // regenerate: hero title from the agent draft renders, label gone.
+  const productId = confirmedProposal.json.draft.products[0].id;
+  const replaced = await alice.post(`/api/sites/admin-demo/admin/products/${productId}/image`, {
+    dataBase64: PNG_1PX, fileName: "real.png", kind: "real", alt: "精密连接件实拍",
+  });
+  assert.equal(replaced.status, 200, replaced.text);
+  assert.equal(replaced.json.draft.products[0].imageKind, "real");
+  assert.ok(replaced.json.draft.products[0].imageAssetId);
+  const job2 = await waitJob(alice, (await alice.post("/api/sites/admin-demo/admin/generate", {})).json.job.id);
+  assert.equal(job2.state, "ready", JSON.stringify(job2));
+  const previewHome = await alice.get(`/console/preview/${projectId}/home`);
+  assert.match(previewHome.text, /精密连接件制造伙伴/);
+  const previewProducts2 = await alice.get(`/console/preview/${projectId}/products`);
+  assert.doesNotMatch(previewProducts2.text, /虚拟产品仅供浏览/);
+  // Confirm works, publish remains fail-closed without gates.
+  assert.equal((await alice.post("/api/sites/admin-demo/admin/confirm", {})).status, 200);
+  const blocked = await alice.post("/api/sites/admin-demo/admin/publish", {});
+  assert.equal(blocked.status, 409);
+  assert.match(blocked.json.error, /发布门禁未满足/);
+});
+
+test("site admin: draft/agent edits never touch live site; gated publish records snapshot; inbox", async (t) => {
+  const modelStub = http.createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = JSON.parse(raw || "{}");
+    const prompt = (body.messages || []).map((m) => m.content).join("\n");
+    let content;
+    if (prompt.includes("TASK: SITE-ADMIN-AGENT")) {
+      const draft = JSON.parse(prompt.match(/Current draft content JSON:\n(\{[\s\S]*\})\nReply JSON/)[1]);
+      draft.pages.home.heroTitle = "模型拟定标题";
+      content = JSON.stringify({ summary: "已拟定首页标题修改", needsMaterial: [], content: draft });
+    } else if (prompt.startsWith("TASK: REVIEW")) {
+      content = JSON.stringify({ findings: [] });
+    } else {
+      const evidence = JSON.parse(prompt.match(/Evidence:\n(\[[\s\S]*?\])\nSlots:/)[1]);
+      const byId = new Map(evidence.map((r) => [r.id, r]));
+      const slots = {};
+      for (const line of prompt.split("\n")) {
+        const match = line.match(/^- (\w+): max \d+ characters; allowed evidence ids: (.+)$/);
+        if (!match) continue;
+        const ids = match[2].split(", ");
+        slots[match[1]] = { text: byId.get(ids[0]).text.slice(0, 300), evidenceIds: [ids[0]] };
+      }
+      if (slots.heroLede) slots.heroLede.text = slots.heroLede.text.slice(0, 50);
+      content = JSON.stringify({ slots });
+    }
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ choices: [{ message: { role: "assistant", content } }] }));
+  });
+  await new Promise((resolve) => modelStub.listen(0, "127.0.0.1", resolve));
+  t.after(() => modelStub.close());
+  const visualStub = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ pass: true, message: "ok" }));
+  });
+  await new Promise((resolve) => visualStub.listen(0, "127.0.0.1", resolve));
+  t.after(() => visualStub.close());
+
+  const { base } = await bootServer(t, {
+    MODEL_API_URL: `http://127.0.0.1:${modelStub.address().port}/v1`,
+    MODEL_API_KEY: "test-model-key",
+    MODEL_NAME: "stub-model",
+    VISUAL_REVIEW_URL: `http://127.0.0.1:${visualStub.address().port}/review`,
+  });
+  const anon = client(base);
+  const user = client(base);
+  await user.post("/api/auth/register", {
+    email: "live-admin@example.com", password: "password-123", companyName: "上线后台有限公司",
+  });
+  const created = await user.post("/api/projects", { name: "官网", slug: "live-admin", language: "zh", style: "modern" });
+  const projectId = created.json.project.id;
+  const virtualAsset = await user.post(`/api/projects/${projectId}/assets`, {
+    fileName: "virtual.png", dataBase64: PNG_1PX, alt: "虚拟产品图", kind: "virtual",
+  });
+  assert.equal(virtualAsset.json.asset.kind, "virtual");
+  await user.put(`/api/projects/${projectId}/materials`, {
+    company: {
+      name: "上线后台有限公司",
+      intro: "上线后台有限公司生产精密连接件，按客户图纸组织生产与检验，服务装备制造客户。",
+      contactEmail: "sales@example.com", phone: "0512-00000000", address: "苏州市工业园区示例路 1 号",
+    },
+    brand: { logoText: "上线后台" },
+    products: [{
+      name: "精密连接件", description: "用于装备装配的精密连接件，按客户图纸加工。",
+      specs: [{ label: "材质", value: "不锈钢" }],
+      assetId: virtualAsset.json.asset.id, imageKind: "virtual", imageAlt: "虚拟产品图",
+    }],
+    audience: "装备制造企业的采购与工程团队",
+    sellingPoints: ["按图纸生产", "出厂检验记录齐全"],
+    forbiddenContent: "无",
+  });
+  const generateConfirmPublish = async () => {
+    const job = await waitJob(user, (await user.post("/api/sites/live-admin/admin/generate", {})).json.job.id);
+    assert.equal(job.state, "ready", JSON.stringify(job));
+    assert.equal((await user.post("/api/sites/live-admin/admin/confirm", {})).status, 200);
+    const published = await user.post("/api/sites/live-admin/admin/publish", {});
+    assert.equal(published.status, 200, published.text);
+  };
+  await generateConfirmPublish();
+  let liveHome = (await anon.get("/sites/live-admin/")).text;
+  assert.match(liveHome, /上线后台有限公司/);
+  const liveProducts = (await anon.get("/sites/live-admin/products")).text;
+  assert.match(liveProducts, /虚拟产品仅供浏览/);
+  let admin = (await user.get("/api/sites/live-admin/admin")).json;
+  assert.equal(admin.published.companyName, "上线后台有限公司");
+  assert.equal(admin.hasUnpublishedChanges, false);
+
+  // Draft edit does not affect the live site.
+  const draft = structuredClone(admin.draft);
+  draft.pages.home.heroTitle = "未发布标题";
+  const saved = await user.put("/api/sites/live-admin/admin/draft", { content: draft });
+  assert.equal(saved.json.hasUnpublishedChanges, true);
+  liveHome = (await anon.get("/sites/live-admin/")).text;
+  assert.doesNotMatch(liveHome, /未发布标题/);
+
+  // Agent proposal (model) + confirm: draft only, live untouched,
+  // agent has no publish path.
+  const proposalRes = await user.post("/api/sites/live-admin/admin/agent", {
+    instruction: "把首页标题改得更醒目",
+  });
+  assert.equal(proposalRes.status, 201, proposalRes.text);
+  assert.equal(proposalRes.json.proposal.source, "agent-model");
+  assert.equal(proposalRes.json.proposal.state, "pending");
+  const confirmed = await user.post(
+    `/api/sites/live-admin/admin/agent/proposals/${proposalRes.json.proposal.id}/confirm`, {});
+  assert.equal(confirmed.json.draft.pages.home.heroTitle, "模型拟定标题");
+  liveHome = (await anon.get("/sites/live-admin/")).text;
+  assert.doesNotMatch(liveHome, /模型拟定标题/);
+
+  // Replace virtual image with a real photo, publish through gates:
+  // live title updates, virtual label disappears, snapshot recorded.
+  const productId = confirmed.json.draft.products[0].id;
+  const replaced = await user.post(`/api/sites/live-admin/admin/products/${productId}/image`, {
+    dataBase64: PNG_1PX, fileName: "real.png", kind: "real", alt: "精密连接件实拍",
+  });
+  assert.equal(replaced.status, 200, replaced.text);
+  const realAsset = replaced.json.asset;
+  await generateConfirmPublish();
+  liveHome = (await anon.get("/sites/live-admin/")).text;
+  assert.match(liveHome, /模型拟定标题/);
+  assert.doesNotMatch((await anon.get("/sites/live-admin/products")).text, /虚拟产品仅供浏览/);
+  admin = (await user.get("/api/sites/live-admin/admin")).json;
+  assert.equal(admin.published.pages.home.heroTitle, "模型拟定标题");
+  assert.equal(admin.published.products[0].imageKind, "real");
+  assert.equal(admin.hasUnpublishedChanges, false);
+  assert.ok(admin.audit.some((entry) => entry.action === "site.publish" && entry.actor === "live-admin@example.com"));
+  assert.ok(admin.audit.some((entry) => entry.action === "agent.proposal.confirm"));
+
+  // Rollback swaps the published snapshot too (title + virtual label
+  // return), and rolling back again restores the newer snapshot.
+  assert.equal((await user.post("/api/sites/live-admin/admin/rollback", {})).status, 200);
+  assert.doesNotMatch((await anon.get("/sites/live-admin/")).text, /模型拟定标题/);
+  assert.match((await anon.get("/sites/live-admin/products")).text, /虚拟产品仅供浏览/);
+  admin = (await user.get("/api/sites/live-admin/admin")).json;
+  assert.equal(admin.published.pages.home.heroTitle, "");
+  assert.equal((await user.post("/api/sites/live-admin/admin/rollback", {})).status, 200);
+  assert.match((await anon.get("/sites/live-admin/")).text, /模型拟定标题/);
+
+  // Inquiry inbox in the site admin (reuses leads).
+  const inquiry = await anon.post("/api/sites/live-admin/inquiry", {
+    company: "采购方公司", contactPerson: "王工", email: "buyer@example.com",
+    productLine: "精密连接件", message: "请提供产品资料。", consent: true,
+  });
+  assert.equal(inquiry.status, 201, inquiry.text);
+  const leads = await user.get("/api/sites/live-admin/admin/leads");
+  assert.equal(leads.json.leads.length, 1);
+  assert.equal(leads.json.leads[0].company, "采购方公司");
+
+  // Draft-only uploads are not public; published assets cannot be
+  // deleted from under the live site.
+  const draftOnly = await user.post("/api/sites/live-admin/admin/assets", {
+    fileName: "draft-only.png", dataBase64: PNG_1PX, alt: "草稿图", kind: "real",
+  });
+  assert.equal(draftOnly.status, 201, draftOnly.text);
+  assert.equal((await anon.get(`/sites/live-admin/assets/${draftOnly.json.asset.fileName}`)).status, 404);
+  assert.equal((await anon.get(`/sites/live-admin/assets/${realAsset.fileName}`)).status, 200);
+  assert.equal((await user.delete(`/api/projects/${projectId}/assets/${realAsset.id}`)).status, 409);
+});
