@@ -6,6 +6,7 @@ import {
   AtSign,
   BookOpen,
   CalendarDays,
+  ChevronDown,
   Eye,
   FileText,
   Info,
@@ -19,6 +20,7 @@ import {
 import { SiteHeader } from "@/components/site-header";
 import { InView } from "@/components/motion-primitives/in-view";
 import { Badge } from "@/components/ui/badge";
+import { SiteFooter } from "../../components/site-footer";
 
 export const metadata = {
   title: "GEO 可见度 — 衡图 SiteAtlas：看品牌在 AI 搜索里被提及、被引用",
@@ -128,30 +130,26 @@ const indicators = [
   {
     icon: AtSign,
     title: "品牌提及",
-    description:
-      "AI 回答里出现你品牌名的次数。名单里有没有你，这是最直观的一关。",
+    description: "AI 回答里出现你品牌名的次数。",
     guidance: "按平台拆开，哪个 AI 还不认识你，一眼分明。",
   },
   {
     icon: Quote,
     title: "引用次数",
-    description:
-      "你的官网或内容被 AI 当作来源引用的次数。被引用，等于被当作可信依据。",
+    description: "AI 回答将你的网站或内容列为来源的次数。",
     guidance: "引用来源列表会标出哪些是本站、哪些是外部站点。",
   },
   {
     icon: Eye,
     title: "可见度",
-    description:
-      "提及覆盖与出现位置的综合分数，方便跨平台、跨月份比较走势。",
-    guidance: "看趋势，不看单日抖动；和竞品份额对照着看。",
+    description: "品牌提及覆盖与出现位置的综合分数。",
+    guidance: "跨平台、跨月份比较走势，不看单日抖动；和竞品份额对照着看。",
   },
   {
     icon: Smile,
     title: "情感分",
-    description:
-      "AI 提到你时语气偏正面还是负面，附正 / 中 / 负分布与相关关键词。",
-    guidance: "负面占比抬头时，先查是哪些问题触发的。",
+    description: "AI 提到你的品牌时，语气偏正面还是负面。",
+    guidance: "结合正面、中性、负面分布与相关关键词，负面占比抬头时，先查是哪些问题触发的。",
   },
 ] as const;
 
@@ -225,27 +223,21 @@ const steps = [
     description:
       "报告结构、草稿、月报、积分账本现在就能预览，数字明确标注演示数据。",
   },
-  {
-    number: "4",
-    title: "真实数据切换",
-    description:
-      "真实监测接口开通后，报告自动切换为真实数据；开通前不收费、不承诺效果。",
-  },
 ] as const;
 
 const questions = [
   {
-    question: "GEO 现在能用吗？数据是真的吗？",
+    question: "GEO 能用了吗？数据真实吗？",
     answer:
       "报告页、监测配置、文章草稿、月度报告和积分账本已经在控制台上线，可以先配起来、先看结构。但真实监测数据的接口还在预留中，现阶段数字是演示数据，页面会明确标注，不会冒充真实监测。真实数据开通前不收费。",
   },
   {
-    question: "GEO 和 SEO 有什么区别，要二选一吗？",
+    question: "GEO 和 SEO 有何区别，怎么选？",
     answer:
       "不用二选一。SEO 管传统搜索结果页里排第几，GEO 管 AI 回答里提不提你、引不引用你。衡图生成网站时就带 SEO 基础，上线后控制台有审计和修复；GEO 报告在同一个控制台里看。",
   },
   {
-    question: "能保证 AI 一定提到我的品牌吗？",
+    question: "能保证 AI 提到我的品牌吗？",
     answer:
       "不能，我们也不这样承诺。GEO 能做的是把提及、引用、竞品份额和引用来源看清楚，再用内容草稿去补短板；AI 回答由各平台决定，任何「保证排名、保证引用」的说法都不可信。",
   },
@@ -260,40 +252,9 @@ const questions = [
       "积分是控制台里计量 GEO 用量的账本：数据同步、生成草稿、生成月报会消耗积分，余额和流水都可查。现阶段是演示账目；真实数据与价格开通前会在控制台明确告诉你，你确认了再开通。",
   },
   {
-    question: "没有衡图网站，能单独用 GEO 吗？",
+    question: "没有衡图网站也能用 GEO 吗？",
     answer:
       "GEO 在控制台的网站项目里使用。已有网站的，可以把现有内容整理成材料在衡图重做或新建项目，再在项目里配置 GEO 监测；具体开通方式以控制台内显示为准。",
-  },
-] as const;
-
-const footerGroups = [
-  {
-    title: "产品",
-    links: [
-      ["能力", "/capabilities"],
-      ["风格预设", "/styles"],
-      ["适用行业", "/industries"],
-      ["GEO 可见度", "/geo"],
-    ],
-  },
-  {
-    title: "开始使用",
-    links: [
-      ["自助流程", "/process"],
-      ["为什么选衡图", "/compare"],
-      ["服务包", "/packages"],
-      ["开始建站", "/console"],
-      ["登录控制台", "/console"],
-    ],
-  },
-  {
-    title: "帮助",
-    links: [
-      ["常见问题", "/faq"],
-      ["咨询留言", "/faq#contact"],
-      ["演示站（虚构试点）", null],
-      ["回到首页", "/"],
-    ],
   },
 ] as const;
 
@@ -449,25 +410,25 @@ function Distribution({
             : "w-full space-y-3 text-sm"
         }
       >
-        {parts.map((part, index) => (
-          <li key={part.label} className="flex items-center gap-2">
-            <span
-              aria-hidden="true"
-              className="size-2 shrink-0 rounded-full"
-              style={{ backgroundColor: part.color }}
-            />
-            <span className="text-[#6e6e73]">
-              {preview
-                ? (part.previewLabel ?? part.label)
-                : part.label}
+        {parts.map((part) => (
+          <li
+            key={part.label}
+            className="grid grid-cols-[1fr_auto] items-center gap-2"
+          >
+            <span className="flex min-w-0 items-center gap-2 text-[#6e6e73]">
+              <span
+                aria-hidden="true"
+                className="size-2 shrink-0 rounded-full"
+                style={{ backgroundColor: part.color }}
+              />
+              <span>
+                {preview
+                  ? (part.previewLabel ?? part.label)
+                  : part.label}
+              </span>
             </span>
-            <span className="ml-auto whitespace-nowrap font-medium tabular-nums">
+            <span className="text-right font-medium whitespace-nowrap tabular-nums">
               {part.value}%
-              {!preview && index === 0 ? (
-                <span className="ml-1.5 text-xs font-normal text-[#6e6e73]">
-                  示意
-                </span>
-              ) : null}
             </span>
           </li>
         ))}
@@ -578,70 +539,6 @@ function ReportPreview() {
         演示数据 · 仅示意报告结构，不代表任何真实品牌的表现。
       </figcaption>
     </figure>
-  );
-}
-
-function SiteFooter() {
-  return (
-    <footer className="border-t border-black/[0.08] bg-[#f5f5f7]">
-      <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
-        <div className="grid gap-12 py-14 sm:py-16 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
-          <div className="max-w-sm">
-            <Link href="/" className="inline-flex items-center gap-3">
-              <span className="flex size-10 items-center justify-center rounded-xl bg-[#1d1d1f] text-lg font-semibold text-white">
-                衡
-              </span>
-              <span className="flex flex-col">
-                <span className="text-lg font-semibold leading-tight tracking-tight">
-                  衡图
-                </span>
-                <span className="mt-0.5 text-[10px] font-medium tracking-[0.18em] text-[#6e6e73]">
-                  SITEATLAS
-                </span>
-              </span>
-            </Link>
-
-            <p className="mt-5 text-sm font-medium leading-7">
-              全自动托管建站：给材料，AI 建站，你确认上线。
-            </p>
-            <p className="mt-2 text-sm leading-7 text-[#6e6e73]">
-              为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。
-            </p>
-          </div>
-
-          <nav className="grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3">
-            {footerGroups.map((group) => (
-              <div key={group.title}>
-                <h2 className="text-sm font-semibold">{group.title}</h2>
-                <ul className="mt-4 space-y-3">
-                  {group.links.map(([label, href]) => (
-                    <li
-                      key={label}
-                      className="text-[13px] leading-5 text-[#6e6e73]"
-                    >
-                      {href ? (
-                        <Link
-                          href={href}
-                          className="transition-colors hover:text-[#0071e3]"
-                        >
-                          {label}
-                        </Link>
-                      ) : (
-                        <span>{label}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </div>
-
-        <p className="border-t border-black/[0.08] py-6 text-xs leading-6 text-[#6e6e73]">
-          © 2026 衡图 SiteAtlas · 标注「演示数据」的内容为演示用途，「价格待定」的服务开通前会在控制台确认。演示站为虚构试点，非客户案例。
-        </p>
-      </div>
-    </footer>
   );
 }
 
@@ -794,22 +691,21 @@ export default function GeoPage() {
             <SectionIntro
               id="geo-platforms"
               eyebrow="监测平台"
-              title="客户常问的 AI，"
-              secondLine="都在监测范围里。"
+              title="演示报告覆盖的平台"
             >
-              在控制台勾选要监测的平台，保存品牌词、监测问题和竞品，下一次同步就按新配置监测。实际可监测平台以真实数据开通时为准。
+              <span className="mb-1 block font-medium text-[#1d1d1f]">
+                提及 · 引用 · 可见度
+              </span>
+              当前可保存监测配置并预览演示报告。实际支持的平台以真实监测接口开通时为准。
             </SectionIntro>
 
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-6">
               {platforms.map(({ name }, index) => (
                 <Reveal key={name} order={index}>
-                  <article className="flex h-full flex-col items-center justify-center rounded-[22px] border border-black/[0.065] bg-white px-2 py-7 text-center sm:rounded-[26px] sm:py-9">
-                    <h3 className="text-lg font-semibold tracking-[-0.03em] sm:text-xl">
+                  <article className="flex h-full items-center justify-center rounded-[16px] border border-black/[0.065] bg-white px-2 py-3.5 text-center sm:rounded-[22px] sm:py-6">
+                    <h3 className="text-base font-semibold tracking-[-0.03em] sm:text-xl">
                       {name}
                     </h3>
-                    <p className="mt-2.5 text-[11px] leading-5 text-[#6e6e73] sm:text-xs">
-                      提及 · 引用 · 可见度
-                    </p>
                   </article>
                 </Reveal>
               ))}
@@ -824,10 +720,14 @@ export default function GeoPage() {
               secondLine="看清品牌在 AI 里的位置。"
             />
 
-            <div className="grid gap-4 sm:gap-5 md:grid-cols-2">
+            <div className="grid items-stretch gap-4 sm:gap-5 md:grid-cols-2">
               {indicators.map(
                 ({ icon: Icon, title, description, guidance }, index) => (
-                  <Reveal key={title} order={index}>
+                  <Reveal
+                    key={title}
+                    order={index}
+                    className="h-full min-w-0 [&>*]:h-full"
+                  >
                     <article className={`${panelClass} flex flex-col`}>
                       <div className="flex items-center justify-between gap-4">
                         <h3 className={cardTitleClass}>{title}</h3>
@@ -840,18 +740,24 @@ export default function GeoPage() {
                         </span>
                       </div>
 
-                      <p className={`${bodyClass} mt-4 mb-7`}>
+                      <p className={`${bodyClass} mt-4 mb-2`}>
                         {description}
                       </p>
 
-                      <div className="mt-auto rounded-2xl bg-[#f5f5f7] px-5 py-4">
-                        <p className="text-[15px] leading-[1.8] text-[#6e6e73]">
-                          <strong className="font-semibold text-[#1d1d1f]">
-                            怎么看：
-                          </strong>
+                      <details className="group mt-auto">
+                        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-sm text-[15px] font-medium text-[#0071e3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3] [&::-webkit-details-marker]:hidden">
+                          <span>
+                            怎么看<span className="sr-only">：{title}</span>
+                          </span>
+                          <ChevronDown
+                            aria-hidden="true"
+                            className="size-4 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+                          />
+                        </summary>
+                        <p className="mt-1 rounded-2xl bg-[#f5f5f7] px-5 py-4 text-[15px] leading-[1.8] text-[#6e6e73]">
                           {guidance}
                         </p>
-                      </div>
+                      </details>
                     </article>
                   </Reveal>
                 ),
@@ -877,11 +783,22 @@ export default function GeoPage() {
               ，只示意长什么样。
             </SectionIntro>
 
-            <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
+            <div className="grid items-stretch gap-4 sm:gap-5 lg:grid-cols-3">
               {reportSections.map(({ title, description, parts }, index) => (
-                <Reveal key={title} order={index}>
+                <Reveal
+                  key={title}
+                  order={index}
+                  className="h-full min-w-0 [&>*]:h-full"
+                >
                   <article className={`${panelClass} flex flex-col`}>
-                    <h3 className={cardTitleClass}>{title}</h3>
+                    <h3 className={`${cardTitleClass} flex items-center gap-2.5`}>
+                      {title}
+                      {parts ? (
+                        <span className="shrink-0 rounded-full bg-[#f5f5f7] px-2.5 py-1 text-xs font-medium tracking-normal text-[#6e6e73]">
+                          示意
+                        </span>
+                      ) : null}
+                    </h3>
 
                     <p className={`${bodyClass} mt-4 mb-8`}>
                       {description}
@@ -926,10 +843,14 @@ export default function GeoPage() {
               secondLine="有草稿、有月报、有账本。"
             />
 
-            <div className="grid gap-4 sm:gap-5 lg:grid-cols-3">
+            <div className="grid items-stretch gap-4 sm:gap-5 lg:grid-cols-3">
               {contentTools.map(
                 ({ icon: Icon, title, description }, index) => (
-                  <Reveal key={title} order={index}>
+                  <Reveal
+                    key={title}
+                    order={index}
+                    className="h-full min-w-0 [&>*]:h-full"
+                  >
                     <article className={panelClass}>
                       <div className={iconClass}>
                         <Icon
@@ -972,15 +893,15 @@ export default function GeoPage() {
             <SectionIntro
               id="geo-start"
               eyebrow="怎么开始"
-              title="四步，先把监测配起来。"
+              title="三步配置并预览 GEO 报告"
             >
               GEO 在控制台里和建站、后台、询盘是同一个入口，不用另开账号。
             </SectionIntro>
 
-            <ol className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-4">
+            <ol className="grid items-stretch gap-4 sm:gap-5 md:grid-cols-3">
               {steps.map(({ number, title, description }, index) => (
-                <li key={number} className="min-w-0">
-                  <Reveal order={index} className="h-full">
+                <li key={number} className="h-full min-w-0">
+                  <Reveal order={index} className="h-full [&>*]:h-full">
                     <article className="h-full rounded-[26px] border border-black/[0.065] bg-white p-6 sm:p-7">
                       <span className="flex size-10 items-center justify-center rounded-full bg-[#0071e3] text-base font-semibold text-white tabular-nums">
                         {number}
@@ -998,6 +919,21 @@ export default function GeoPage() {
             </ol>
 
             <Reveal order={2}>
+              <aside
+                aria-labelledby="geo-monitoring-status"
+                className="mt-5 flex items-start gap-3 text-[15px] leading-[1.85] text-[#6e6e73]"
+              >
+                <Info aria-hidden="true" className="mt-1 size-5 shrink-0" />
+                <div>
+                  <h3 id="geo-monitoring-status" className="font-semibold">
+                    真实监测接口待开通
+                  </h3>
+                  <p className="mt-1">
+                    真实监测接口开通后，报告自动切换为真实数据；开通前不收费、不承诺效果。
+                  </p>
+                </div>
+              </aside>
+
               <div className="mt-8 sm:mt-10">
                 <ConsoleLink />
               </div>
@@ -1023,8 +959,8 @@ export default function GeoPage() {
                     open={index === 0}
                     className="group rounded-[22px] border border-black/[0.065] bg-white transition-[border-color,box-shadow] duration-300 hover:border-black/[0.12] open:shadow-[0_12px_36px_-20px_rgba(29,29,31,0.16)] sm:rounded-[26px]"
                   >
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-5 rounded-[inherit] px-5 py-5 text-[17px] font-semibold leading-[1.55] tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:px-7 sm:py-6 sm:text-[19px] [&::-webkit-details-marker]:hidden">
-                      <span>{question}</span>
+                    <summary className="flex cursor-pointer list-none items-center justify-between gap-3 rounded-[inherit] px-5 py-5 text-[17px] font-semibold leading-[1.55] tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:gap-5 sm:px-7 sm:py-6 sm:text-[19px] [&::-webkit-details-marker]:hidden">
+                      <span className="min-w-0 text-balance">{question}</span>
 
                       <span
                         aria-hidden="true"
@@ -1063,7 +999,7 @@ export default function GeoPage() {
               进控制台配好品牌词、监测问题和竞品，先预览报告结构；真实数据开通后自动切换。
             </p>
 
-            <div className="mt-8">
+            <div className="mt-8 sm:mt-10">
               <ConsoleLink />
             </div>
           </section>

@@ -77,6 +77,14 @@
 
 对照旧 `app.js` 全部 render 函数（shell/auth/dashboard/project/materials/generate/publish/leads/geo/seo/sku + 通知/成员）与 `site-admin.js` VIEWS 19 视图逐项核对：3A/3B1/3B2/3C1/3C2 清单已覆盖全部视图与动作，无未迁功能项、无占位视图。遗留为阶段 4 事项：生产 nginx 路由切换（`/sites/<slug>/admin` 重写新页）、旧前端下线与回滚演练；及各批验证段落中如实标注的本地未验证项（发布成功态、真实模型、已发布站点链路等）。
 
-## 阶段 4（未开始）
+## 阶段 4 批次 4A：生产切换准备（2026-12-20，只准备未切生产）
 
-- [ ] 生产切换（nginx 路由）、旧前端下线与回滚演练
+详见 `docs/next-migration-stage4.md`（生产只读核查、切换设计、本地实测、4B 步骤、风险）。
+
+- [x] 生产只读核查：atcode vhost/root/证书、lanfeng 与 wildcard 独立 vhost、控制台容器 healthy、磁盘 avail 9.7G/内存 available 1.0Gi、旧官网无 autoupdate timer（手动同步）、koda 权限边界
+- [x] CI `.github/workflows/web-build.yml`：npm ci + tsc + next build + 产物校验 + tar.gz/sha256 artifact；本地干净副本等价命令全绿（Actions 本体待推送触发确认）
+- [x] nginx 新配置 `official-site/deploy/nginx-atcode-next.conf` + 回滚配置 `nginx-atcode-legacy.conf`（现行生产逐字）；本地编译 nginx + 真实后端 51 项路由断言全过（9 页/.html 301/console/site-admin/preview/api/sites admin 302/404 不回退/缓存与安全头/gzip）
+- [x] 部署/回滚脚本 `ops/deploy-web.sh`、`ops/rollback-web.sh`：版本目录+current/active 软链、nginx -t+reload、健康检查、失败自动回滚；本地全周期实测通过（首轮抓到 bash 子串与 Location 绝对 URL 两 bug 已修）
+- [x] robots.txt/sitemap.xml 补齐（web/public/）；全站统一页脚组件；生成站移动导航/hero/marquee 修复
+- [ ] 截图评审门 ≥8.5：三轮必修修复+复评后仍未全部达标（最终官网桌面 6/9、移动 6/9、控制台桌面 4/8、移动 5/8 达标），剩余必修见 stage4 文档；**4B 不得切生产**，须修完复评通过或用户明确豁免
+- [ ] 阶段 4B：生产切换（root 一次性 include 包装 + koda 一条命令部署）、回滚演练、旧前端下线

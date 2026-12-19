@@ -1,0 +1,116 @@
+name: web-build
+
+# 服务器永不编译，静态导出和打包全部在 CI 完成。
+# 4B 由执行者在本地鉴权下载 GitHub artifact，解包后用 scp 上传压缩包和校验文件。
+# GitHub artifact 下载需要鉴权，服务器不存放 GitHub token。
+on:
+  push:
+    # 合并 main 后将触发分支改为 main，本批保留迁移分支。
+    branches:
+      - feat/next-migration-20261220
+    paths:
+      - 'web/**'
+      - '.github/workflows/web-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 仅构建产物，不部署生产；同一 ref 的新构建取消旧构建。
+concurrency:
+  group: web-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24.15.0"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: 安装依赖
+        working-directory: web
+        run: npm ci
+
+      - name: TypeScript 类型检查
+        working-directory: web
+        run: npx tsc --noEmit
+
+      - name: 构建静态导出
+        working-directory: web
+        run: npm run build
+
+      - name: 校验静态导出产物
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          files=(
+            web/out/index.html
+            web/out/capabilities/index.html
+            web/out/styles/index.html
+            web/out/industries/index.html
+            web/out/process/index.html
+            web/out/compare/index.html
+            web/out/packages/index.html
+            web/out/faq/index.html
+            web/out/geo/index.html
+            web/out/console/index.html
+            web/out/console/site-admin/index.html
+            web/out/404.html
+            web/out/hero.mp4
+            web/out/robots.txt
+            web/out/sitemap.xml
+          )
+
+          for file in "${files[@]}"; do
+            if test -f "$file"; then
+              echo "OK $file"
+            else
+              echo "FAIL $file" >&2
+              exit 1
+            fi
+          done
+
+          static_dir=web/out/_next/static
+          if test -d "$static_dir"; then
+            echo "OK $static_dir"
+          else
+            echo "FAIL $static_dir" >&2
+            exit 1
+          fi
+
+          for ext in js css; do
+            count=$(find "$static_dir" -type f -name "*.$ext" -printf '.' | wc -c)
+            if (( count > 0 )); then
+              echo "OK $static_dir: $count *.$ext"
+            else
+              echo "FAIL $static_dir: missing *.$ext" >&2
+              exit 1
+            fi
+          done
+
+      - name: 打包并生成 SHA-256 校验文件
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="siteatlas-web-${{ github.sha }}.tar.gz"
+          # 从 out 内部打包，使 ./index.html 位于压缩包根目录。
+          tar -czf "$archive" -C web/out .
+          sha256sum "$archive" > "${archive}.sha256"
+
+      - name: 上传构建产物
+        uses: actions/upload-artifact@v4
+        with:
+          name: siteatlas-web-${{ github.sha }}
+          path: |
+            siteatlas-web-${{ github.sha }}.tar.gz
+            siteatlas-web-${{ github.sha }}.tar.gz.sha256
+          retention-days: 30
+          if-no-files-found: error

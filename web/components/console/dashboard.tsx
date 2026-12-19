@@ -265,7 +265,11 @@ function OrderCard({ order }: { order: Order | null }) {
     gateLabel = valueText(gate.status, "待确认");
   }
 
-  const expiresAt = valueText(entitlement.expiresAt);
+  const expiresAt = valueText(entitlement.expiresAt).trim();
+  const hostingTermDays = valueText(entitlement.hostingTermDays).trim();
+  const hasFormalEntitlement =
+    gate.status === "active" && Boolean(hostingTermDays);
+  const formalExpiresAt = hasFormalEntitlement ? expiresAt : "";
   const skuName = valueText(
     skuSelection.skuName || skuSelection.skuId,
   );
@@ -318,37 +322,50 @@ function OrderCard({ order }: { order: Order | null }) {
           </p>
         )}
 
-        {hasSitesLimit ? (
-          <ul className="divide-y divide-border border-y border-border text-sm">
+        <ul className="divide-y divide-border border-y border-border text-sm">
+          {hasSitesLimit ? (
+            <>
+              <li className="flex min-w-0 flex-wrap justify-between gap-3 py-3">
+                <span>站点额度</span>
+                <span className="text-muted-foreground">
+                  {valueText(usage.sitesUsed, "0")} /{" "}
+                  {valueText(entitlement.sitesLimit)} 个
+                </span>
+              </li>
+              <li className="flex min-w-0 flex-wrap justify-between gap-3 py-3">
+                <span>本月生成额度</span>
+                <span className="text-muted-foreground">
+                  已用 {valueText(usage.generationsUsedThisMonth, "0")} /{" "}
+                  {valueText(entitlement.generationsPerMonth)} 次
+                </span>
+              </li>
+            </>
+          ) : null}
+          {hostingTermDays ? (
             <li className="flex min-w-0 flex-wrap justify-between gap-3 py-3">
-              <span>站点额度</span>
-              <span className="text-muted-foreground">
-                {valueText(usage.sitesUsed, "0")} /{" "}
-                {valueText(entitlement.sitesLimit)} 个
-              </span>
-            </li>
-            <li className="flex min-w-0 flex-wrap justify-between gap-3 py-3">
-              <span>本月生成额度</span>
-              <span className="text-muted-foreground">
-                已用 {valueText(usage.generationsUsedThisMonth, "0")} /{" "}
-                {valueText(entitlement.generationsPerMonth)} 次
-              </span>
-            </li>
-            <li className="flex min-w-0 flex-wrap justify-between gap-3 py-3">
-              <span>托管期限</span>
+              <span>正式套餐托管期限</span>
               <span className="text-right text-muted-foreground">
-                {valueText(entitlement.hostingTermDays)} 天 · 到期{" "}
-                {expiresAt ? expiresAt.slice(0, 10) : ""}
+                {hostingTermDays} 天
               </span>
             </li>
+          ) : null}
+          <li className="flex min-w-0 flex-wrap justify-between gap-3 py-3">
+            <span>到期日</span>
+            <span className="text-right text-muted-foreground">
+              {formalExpiresAt
+                ? formalExpiresAt.slice(0, 10)
+                : "无到期日，正式开通后确认"}
+            </span>
+          </li>
+          {valueText(entitlement.expiryPolicy) ? (
             <li className="flex min-w-0 flex-wrap justify-between gap-3 py-3">
               <span>到期处理</span>
               <span className="text-right text-muted-foreground">
                 {valueText(entitlement.expiryPolicy)}
               </span>
             </li>
-          </ul>
-        ) : null}
+          ) : null}
+        </ul>
 
         {hasSkuSelection ? (
           <div className="flex min-w-0 flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-sm">
@@ -557,7 +574,7 @@ export function Dashboard({
   }
 
   return (
-    <div className="min-w-0 space-y-8">
+    <div className="min-w-0 space-y-4">
       <section className="flex min-w-0 flex-wrap items-end justify-between gap-5">
         <div className="min-w-0">
           <p className="mb-2 text-sm text-muted-foreground">
@@ -590,7 +607,7 @@ export function Dashboard({
 
       {projects.length ? (
         <section
-          className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+          className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4"
           aria-label="项目概况"
         >
           {[
@@ -603,7 +620,7 @@ export function Dashboard({
               className="min-w-0 rounded-2xl border-border bg-white"
               key={String(label)}
             >
-              <CardContent className="space-y-2 p-5">
+              <CardContent className="flex min-h-[120px] flex-col justify-center space-y-1 p-3 sm:p-5">
                 <p className="text-sm text-muted-foreground">{label}</p>
                 <p className="text-3xl font-semibold tracking-tight">
                   {value}
@@ -780,7 +797,7 @@ export function Dashboard({
 
       {next && nextProject ? (
         <Card className="overflow-hidden rounded-3xl border-border bg-white">
-          <CardContent className="flex min-w-0 flex-wrap items-center justify-between gap-5 p-6 sm:p-7">
+          <CardContent className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
             <div className="min-w-0">
               <p className="mb-2 text-xs font-medium tracking-[0.16em] text-muted-foreground">
                 下一步 · {nextProject.name}
@@ -788,7 +805,7 @@ export function Dashboard({
               <h2 className="text-xl font-semibold tracking-tight">
                 {next.title}
               </h2>
-              <p className="mt-2 max-w-2xl text-sm leading-6 text-muted-foreground">
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-muted-foreground">
                 {next.desc}
               </p>
             </div>
@@ -805,7 +822,7 @@ export function Dashboard({
       ) : null}
 
       {projects.length ? (
-        <section className="min-w-0 space-y-4">
+        <section className="min-w-0 space-y-3">
           <div className="flex min-w-0 flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="text-2xl font-semibold tracking-tight">
@@ -820,7 +837,7 @@ export function Dashboard({
             </span>
           </div>
 
-          <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-2">
+          <div className="grid min-w-0 grid-cols-1 gap-4 xl:grid-cols-2">
             {projects.map((project) => {
               const percent = projectCompleteness(project);
               const status = project.status || "draft";
@@ -854,7 +871,7 @@ export function Dashboard({
                   className="min-w-0 overflow-hidden rounded-3xl border-border bg-white"
                   key={project.id}
                 >
-                  <CardHeader className="gap-3">
+                  <CardHeader className="gap-2 p-4 sm:p-5">
                     <div className="flex min-w-0 flex-wrap items-start justify-between gap-3">
                       <CardTitle className="min-w-0 truncate text-xl">
                         {project.name || "未命名项目"}
@@ -871,9 +888,9 @@ export function Dashboard({
                     </CardDescription>
                   </CardHeader>
 
-                  <CardContent className="space-y-5">
+                  <CardContent className="space-y-3 p-4 pt-0 sm:p-5 sm:pt-0">
                     <div className="grid grid-cols-1 gap-3 text-sm sm:grid-cols-2">
-                      <div className="rounded-xl bg-[#f5f5f7] px-3 py-3">
+                      <div className="rounded-xl bg-[#f5f5f7] px-3 py-2">
                         <p className="text-xs text-muted-foreground">
                           网站风格
                         </p>
@@ -881,7 +898,7 @@ export function Dashboard({
                           {styleLabel}
                         </p>
                       </div>
-                      <div className="rounded-xl bg-[#f5f5f7] px-3 py-3">
+                      <div className="rounded-xl bg-[#f5f5f7] px-3 py-2">
                         <p className="text-xs text-muted-foreground">
                           更新时间
                         </p>
@@ -913,7 +930,7 @@ export function Dashboard({
 
                     <Steps project={project} />
 
-                    <div className="flex min-w-0 flex-wrap gap-3 border-t border-border pt-5">
+                    <div className="flex min-w-0 flex-wrap gap-3 border-t border-border pt-3">
                       <Button
                         type="button"
                         size="sm"
@@ -999,4 +1016,3 @@ export function Dashboard({
     </div>
   );
 }
-

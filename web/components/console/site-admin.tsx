@@ -77,6 +77,19 @@ type TodoItem = {
   sub: string;
   view: SiteAdminView;
   label: string;
+  target?: 'publish-flow';
+};
+
+type PublishGateInspection = {
+  hasResult: boolean;
+  canPublish: boolean | null;
+  blockers: string[];
+};
+
+type PublishAvailability = {
+  allowed: boolean;
+  gate: PublishGateInspection;
+  unpassedItems: string[];
 };
 
 const CARD_CLASS = 'rounded-3xl border border-border bg-white p-5 sm:p-6';
@@ -85,7 +98,7 @@ const BUTTON_CLASS =
 const PRIMARY_BUTTON_CLASS =
   'inline-flex min-h-10 items-center justify-center gap-2 rounded-full border border-primary bg-primary px-4 py-2 text-sm font-medium text-white transition hover:opacity-90 disabled:pointer-events-none disabled:opacity-50';
 const LINK_BUTTON_CLASS =
-  'mt-2 inline-flex min-h-9 items-center rounded-full px-3 text-sm font-medium text-primary transition hover:bg-primary/10';
+  'inline-flex min-h-9 items-center rounded-full px-3 text-sm font-medium text-primary transition hover:bg-primary/10';
 
 const ICONS: Readonly<Record<string, LucideIcon>> = {
   House,
@@ -113,6 +126,144 @@ const ICONS: Readonly<Record<string, LucideIcon>> = {
   ShieldCheck,
 };
 
+const AUDIT_ACTION_LABELS: Readonly<Record<string, string>> = {
+  'draft.save': '保存草稿',
+  'draft.sync-from-materials': '从资料同步草稿',
+  'draft.update': '更新草稿',
+  'preview.generate': '生成预览',
+  'generation.ready': '预览生成完成',
+  'preview.confirm': '确认预览',
+  'site-content.migrate': '站点内容迁移',
+  'site.publish': '发布站点',
+  'site.rollback': '回滚站点',
+};
+
+const PUBLISH_GATE_WRAPPER_KEYS = [
+  'publishGate',
+  'publish_gate',
+  'publishGateResult',
+  'publish_gate_result',
+  'releaseGate',
+  'release_gate',
+  'releaseGateResult',
+  'release_gate_result',
+  'publicationGate',
+  'publication_gate',
+  'gateResult',
+  'gate_result',
+  'publishGates',
+  'publish_gates',
+  'releaseGates',
+  'release_gates',
+] as const;
+
+const PUBLISH_GATE_FLAG_KEYS = [
+  'canPublish',
+  'can_publish',
+  'publishable',
+  'isPublishable',
+  'is_publishable',
+  'publishAllowed',
+  'publish_allowed',
+  'publishGatePassed',
+  'publish_gate_passed',
+  'releaseGatePassed',
+  'release_gate_passed',
+  'allPublishGatesPassed',
+  'all_publish_gates_passed',
+  'allPassed',
+  'all_passed',
+  'passed',
+  'isPassed',
+  'is_passed',
+  'ready',
+  'isReady',
+  'is_ready',
+  'allowed',
+] as const;
+
+const PUBLISH_GATE_BLOCKER_KEYS = [
+  'publishBlockers',
+  'publish_blockers',
+  'publishBlockedBy',
+  'publish_blocked_by',
+  'releaseBlockers',
+  'release_blockers',
+  'blockers',
+  'blockedBy',
+  'blocked_by',
+  'failedItems',
+  'failed_items',
+  'failedChecks',
+  'failed_checks',
+  'unpassedItems',
+  'unpassed_items',
+  'unpassed',
+  'missing',
+  'failed',
+] as const;
+
+const PUBLISH_GATE_CHECK_KEYS = [
+  'checks',
+  'items',
+  'results',
+  'requirements',
+  'gates',
+] as const;
+
+const NAMED_PUBLISH_GATE_CHECKS = [
+  {
+    group: 'visual',
+    label: '视觉评审',
+    keys: [
+      'visualReview',
+      'visual_review',
+      'visualReviewStatus',
+      'visual_review_status',
+      'visualReviewPassed',
+      'visual_review_passed',
+      'visualGate',
+      'visual_gate',
+      'visual',
+    ],
+  },
+  {
+    group: 'delivery',
+    label: '交付评审',
+    keys: [
+      'deliveryReview',
+      'delivery_review',
+      'deliveryReviewStatus',
+      'delivery_review_status',
+      'deliveryReviewPassed',
+      'delivery_review_passed',
+      'deliveryGate',
+      'delivery_gate',
+      'delivery',
+    ],
+  },
+  {
+    group: 'model-text',
+    label: '模型文案门禁',
+    keys: [
+      'modelTextGate',
+      'model_text_gate',
+      'modelTextGateStatus',
+      'model_text_gate_status',
+      'modelTextGatePassed',
+      'model_text_gate_passed',
+      'modelText',
+      'model_text',
+      'modelCopyGate',
+      'model_copy_gate',
+      'modelCopy',
+      'model_copy',
+      'copyGate',
+      'copy_gate',
+    ],
+  },
+] as const;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
 }
@@ -135,6 +286,424 @@ function countUnreadLeads(data: SiteAdminData): number {
 function fieldsText(value: unknown): string[] {
   if (!Array.isArray(value)) return [];
   return value.map((field) => str(field)).filter(Boolean);
+}
+
+function auditActionText(value: unknown): string {
+  const action = str(value);
+  return AUDIT_ACTION_LABELS[action] || action || '—';
+}
+
+function gateStatus(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+  if (typeof value !== 'string') return undefined;
+
+  const status = value.trim().toLowerCase().replace(/\s+/g, ' ');
+  if (
+    [
+      'passed',
+      'pass',
+      'approved',
+      'ready',
+      'success',
+      'succeeded',
+      'complete',
+      'completed',
+      'confirmed',
+      'ok',
+      'true',
+      'yes',
+      '通过',
+      '已通过',
+      '通过审核',
+      '可发布',
+    ].includes(status)
+  ) {
+    return true;
+  }
+
+  if (
+    [
+      'blocked',
+      'failed',
+      'failure',
+      'rejected',
+      'pending',
+      'waiting',
+      'not_passed',
+      'not-passed',
+      'not passed',
+      'incomplete',
+      'invalid',
+      'invalidated',
+      'unconfirmed',
+      'false',
+      'no',
+      '未通过',
+      '未完成',
+      '待审核',
+      '待确认',
+      '受阻',
+      '不允许',
+      '未就绪',
+      '失败',
+    ].includes(status)
+  ) {
+    return false;
+  }
+
+  return undefined;
+}
+
+function readGateFlag(
+  record: Record<string, unknown>,
+  keys: readonly string[],
+): boolean | undefined {
+  for (const key of keys) {
+    if (!Object.prototype.hasOwnProperty.call(record, key)) continue;
+    const value = gateStatus(record[key]);
+    if (value !== undefined) return value;
+  }
+
+  return undefined;
+}
+
+function normalizeGateLabel(value: string): string {
+  const key = value.toLowerCase().replace(/[\s_.:/-]/g, '');
+  const labels: Readonly<Record<string, string>> = {
+    visual: '视觉评审',
+    visualreview: '视觉评审',
+    visualgate: '视觉评审',
+    delivery: '交付评审',
+    deliveryreview: '交付评审',
+    deliverygate: '交付评审',
+    modeltext: '模型文案门禁',
+    modeltextgate: '模型文案门禁',
+    modelcopy: '模型文案门禁',
+    modelcopygate: '模型文案门禁',
+    copygate: '模型文案门禁',
+    preview: '预览确认',
+    previewconfirmation: '预览确认',
+  };
+
+  return labels[key] || value;
+}
+
+function gateItemLabel(value: unknown): string {
+  if (isRecord(value)) {
+    const label =
+      str(value.label) ||
+      str(value.title) ||
+      str(value.name) ||
+      str(value.message) ||
+      str(value.key) ||
+      str(value.code) ||
+      str(value.id);
+
+    return label ? normalizeGateLabel(label) : '发布门禁项';
+  }
+
+  const label = str(value);
+  return label ? normalizeGateLabel(label) : '发布门禁项';
+}
+
+function gateItemStatus(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') return value;
+
+  if (isRecord(value)) {
+    const positive = readGateFlag(value, [
+      'passed',
+      'isPassed',
+      'is_passed',
+      'pass',
+      'ok',
+      'success',
+      'ready',
+      'approved',
+      'confirmed',
+      'allowed',
+      'canPublish',
+      'can_publish',
+      'publishable',
+    ]);
+    if (positive !== undefined) return positive;
+
+    for (const key of [
+      'blocked',
+      'isBlocked',
+      'is_blocked',
+      'failed',
+      'isFailed',
+      'is_failed',
+      'rejected',
+    ]) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+      const status = gateStatus(value[key]);
+      if (status !== undefined) return !status;
+    }
+
+    for (const key of ['status', 'state', 'result']) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+      const status = gateStatus(value[key]);
+      if (status !== undefined) return status;
+    }
+
+    return undefined;
+  }
+
+  return gateStatus(value);
+}
+
+function uniqueTexts(values: string[]): string[] {
+  return [...new Set(values.filter(Boolean))];
+}
+
+function inspectGateChecks(value: unknown[]): PublishGateInspection {
+  const statuses = value.map((item) => gateItemStatus(item));
+  const blockers = value.flatMap((item, index) =>
+    statuses[index] === false ? [gateItemLabel(item)] : [],
+  );
+  const hasResult = statuses.some((status) => status !== undefined);
+  const allPassed = value.length > 0 && statuses.every((status) => status === true);
+
+  return {
+    hasResult,
+    canPublish: blockers.length
+      ? false
+      : allPassed
+        ? true
+        : null,
+    blockers: uniqueTexts(blockers),
+  };
+}
+
+function inspectPublishGateValue(value: unknown): PublishGateInspection {
+  if (typeof value === 'boolean') {
+    return { hasResult: true, canPublish: value, blockers: [] };
+  }
+
+  const directStatus = gateStatus(value);
+  if (directStatus !== undefined) {
+    return { hasResult: true, canPublish: directStatus, blockers: [] };
+  }
+
+  if (Array.isArray(value)) return inspectGateChecks(value);
+  if (!isRecord(value)) {
+    return { hasResult: false, canPublish: null, blockers: [] };
+  }
+
+  const blockers: string[] = [];
+  let hasBlockerList = false;
+
+  for (const key of PUBLISH_GATE_BLOCKER_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+
+    const blockerValue = value[key];
+    if (Array.isArray(blockerValue)) {
+      hasBlockerList = true;
+      blockers.push(...blockerValue.map(gateItemLabel));
+    } else if (typeof blockerValue === 'string' && blockerValue.trim()) {
+      hasBlockerList = true;
+      blockers.push(normalizeGateLabel(blockerValue.trim()));
+    } else if (blockerValue === true) {
+      hasBlockerList = true;
+      blockers.push(normalizeGateLabel(key));
+    }
+  }
+
+  let explicitStatus = readGateFlag(value, PUBLISH_GATE_FLAG_KEYS);
+
+  if (explicitStatus === undefined) {
+    for (const key of ['blocked', 'isBlocked', 'is_blocked']) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+      const status = gateStatus(value[key]);
+      if (status !== undefined) {
+        explicitStatus = !status;
+        break;
+      }
+    }
+  }
+
+  if (explicitStatus === undefined) {
+    for (const key of ['status', 'state', 'result']) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+      const status = gateItemStatus(value[key]);
+      if (status !== undefined) {
+        explicitStatus = status;
+        break;
+      }
+    }
+  }
+
+  let checkHasResult = false;
+  let checkStatus: boolean | null = null;
+
+  for (const key of PUBLISH_GATE_CHECK_KEYS) {
+    if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+
+    const checks = value[key];
+    const inspection = Array.isArray(checks)
+      ? inspectGateChecks(checks)
+      : isRecord(checks)
+        ? inspectGateChecks(
+            Object.entries(checks).map(([name, result]) => ({
+              name,
+              result,
+            })),
+          )
+        : { hasResult: false, canPublish: null, blockers: [] };
+
+    checkHasResult ||= inspection.hasResult;
+    blockers.push(...inspection.blockers);
+
+    if (inspection.canPublish === false) checkStatus = false;
+    else if (inspection.canPublish === true && checkStatus === null) {
+      checkStatus = true;
+    }
+  }
+
+  const namedGroups = new Map<string, boolean>();
+  for (const check of NAMED_PUBLISH_GATE_CHECKS) {
+    for (const key of check.keys) {
+      if (!Object.prototype.hasOwnProperty.call(value, key)) continue;
+
+      const status = gateItemStatus(value[key]);
+      if (status === undefined) continue;
+
+      if (!namedGroups.has(check.group)) {
+        namedGroups.set(check.group, status);
+      }
+      if (!status) blockers.push(check.label);
+      break;
+    }
+  }
+
+  const uniqueBlockers = uniqueTexts(blockers);
+  let canPublish: boolean | null = null;
+
+  if (uniqueBlockers.length) {
+    canPublish = false;
+  } else if (explicitStatus !== undefined) {
+    canPublish = explicitStatus;
+  } else if (checkStatus !== null) {
+    canPublish = checkStatus;
+  } else if (namedGroups.size === 3) {
+    canPublish = [...namedGroups.values()].every(Boolean);
+  } else if (hasBlockerList) {
+    canPublish = true;
+  }
+
+  return {
+    hasResult:
+      explicitStatus !== undefined ||
+      hasBlockerList ||
+      checkHasResult ||
+      namedGroups.size > 0,
+    canPublish,
+    blockers: uniqueBlockers,
+  };
+}
+
+function inspectPublishGate(data: SiteAdminData | null): PublishGateInspection {
+  if (!data) return { hasResult: false, canPublish: null, blockers: [] };
+
+  const root: Record<string, unknown> = isRecord(data) ? data : {};
+  const site: Record<string, unknown> = isRecord(root.site) ? root.site : {};
+  const review: Record<string, unknown> = isRecord(site.review) ? site.review : {};
+  const containers = [root, site, review];
+  const candidates: unknown[] = [];
+
+  for (const container of containers) {
+    for (const key of PUBLISH_GATE_WRAPPER_KEYS) {
+      if (Object.prototype.hasOwnProperty.call(container, key)) {
+        candidates.push(container[key]);
+      }
+    }
+
+    const directGate: Record<string, unknown> = {};
+    for (const key of [
+      ...PUBLISH_GATE_FLAG_KEYS,
+      ...PUBLISH_GATE_BLOCKER_KEYS,
+    ]) {
+      if (Object.prototype.hasOwnProperty.call(container, key)) {
+        directGate[key] = container[key];
+      }
+    }
+    if (Object.keys(directGate).length) candidates.push(directGate);
+
+    const namedGateChecks: Record<string, unknown> = {};
+    for (const check of NAMED_PUBLISH_GATE_CHECKS) {
+      for (const key of check.keys) {
+        if (Object.prototype.hasOwnProperty.call(container, key)) {
+          namedGateChecks[key] = container[key];
+        }
+      }
+    }
+    if (Object.keys(namedGateChecks).length) candidates.push(namedGateChecks);
+  }
+
+  const inspections = candidates
+    .map(inspectPublishGateValue)
+    .filter((inspection) => inspection.hasResult);
+
+  if (!inspections.length) {
+    return { hasResult: false, canPublish: null, blockers: [] };
+  }
+
+  const blockers = uniqueTexts(
+    inspections.flatMap((inspection) => inspection.blockers),
+  );
+  const isBlocked =
+    blockers.length > 0 ||
+    inspections.some((inspection) => inspection.canPublish === false);
+  const isPassed = inspections.some(
+    (inspection) => inspection.canPublish === true,
+  );
+
+  return {
+    hasResult: true,
+    canPublish: isBlocked ? false : isPassed ? true : null,
+    blockers,
+  };
+}
+
+function isPreviewConfirmed(data: SiteAdminData): boolean {
+  const site: Record<string, unknown> = isRecord(data.site) ? data.site : {};
+  const review: Record<string, unknown> = isRecord(site.review) ? site.review : {};
+  const reviewState = str(review.state || review.status);
+
+  return (
+    (reviewState === 'confirmed' || reviewState === 'approved') &&
+    !site.materialsChangedSinceGeneration
+  );
+}
+
+function getPublishAvailability(data: SiteAdminData | null): PublishAvailability {
+  const gate = inspectPublishGate(data);
+  const unpassedItems = [...gate.blockers];
+  const previewConfirmed = data ? isPreviewConfirmed(data) : false;
+
+  if (
+    gate.hasResult &&
+    gate.canPublish === false &&
+    !unpassedItems.length
+  ) {
+    unpassedItems.push('发布门禁未通过');
+  }
+
+  if (!previewConfirmed) unpassedItems.unshift('预览尚未确认');
+
+  return {
+    allowed: previewConfirmed && gate.canPublish === true,
+    gate,
+    unpassedItems: uniqueTexts(unpassedItems),
+  };
+}
+
+function publishGateText(gate: PublishGateInspection): string {
+  if (!gate.hasResult) return '发布门禁结果未返回';
+  if (gate.canPublish === true) return '发布门禁已通过';
+  if (gate.canPublish === false) return '发布门禁未通过';
+  return '发布门禁结果不完整';
 }
 
 function ErrorPanel({ slug, message }: { slug: string; message: string }) {
@@ -262,9 +831,10 @@ function DashboardView({
   if (!published) {
     todos.push({
       text: '站点尚未发布',
-      sub: '完成下面的发布流程后，访客才能打开您的网站',
+      sub: '确认预览并通过发布门禁后，访客即可访问您的网站',
       view: 'content',
-      label: '查看内容',
+      label: '前往发布流程',
+      target: 'publish-flow',
     });
   }
 
@@ -281,47 +851,75 @@ function DashboardView({
     invalidated: '确认已失效',
   };
   const reviewText = reviewLabels[reviewState] || reviewState || '未审核';
-  const step = published && !unpublished
-    ? 4
-    : reviewState === 'confirmed' || reviewState === 'approved'
-      ? 3
+  const previewConfirmed = isPreviewConfirmed(data);
+  const publishAvailability = getPublishAvailability(data);
+  const currentGateText = publishGateText(publishAvailability.gate);
+  const publishedFlowComplete = published && !unpublished;
+  const step = publishedFlowComplete
+    ? 5
+    : previewConfirmed
+      ? 4
       : site.generatedAt && !site.materialsChangedSinceGeneration
         ? 2
         : 1;
+  const publishDescription = publishedFlowComplete
+    ? `已发布 · ${currentGateText}`
+    : !publishAvailability.gate.hasResult
+      ? '尚未获取门禁结果，暂不可发布'
+      : publishAvailability.gate.canPublish === false
+        ? publishAvailability.gate.blockers.length
+          ? `阻断原因：${publishAvailability.gate.blockers.join('、')}`
+          : '发布门禁未通过，暂不可发布'
+        : publishAvailability.gate.canPublish === null
+          ? '发布门禁结果不完整，暂不可发布'
+          : publishAvailability.allowed
+            ? '发布门禁已通过，可发布'
+            : '发布门禁已通过，预览尚未确认';
 
   const steps = [
     ['保存草稿', '编辑内容、产品与文章，保存只改草稿，不影响线上站点。'],
     ['生成预览', '按草稿重新生成整站，先看效果再决定。'],
-    ['确认预览', '打开预览逐页检查，确认无误后锁定这一版。'],
-    ['发布上线', '视觉评审、交付评审、模型文案三道门禁全部通过才可发布。'],
+    [
+      '确认预览',
+      previewConfirmed
+        ? '打开预览逐页检查，确认无误后锁定这一版。'
+        : '打开预览逐页检查，确认无误后锁定这一版。',
+    ],
+    ['发布上线', publishDescription],
   ] as const;
 
   const stats = [
     {
       value: published ? '已发布' : '未发布',
-      detail: published
-        ? `${dateText(site.publish?.publishedAt)} 发布`
-        : '完成发布流程后访客可见',
+      details: published
+        ? ['最近发布', `${dateText(site.publish?.publishedAt)} 发布`]
+        : ['状态说明', '完成发布后访客可见'],
     },
     {
       value: `${percent}%`,
-      detail: `资料完整度${gaps.length ? ` · 还缺 ${gaps.length} 项` : ' · 资料齐全'}`,
+      details: [
+        '资料完整度',
+        gaps.length ? `缺少 ${gaps.length} 项` : '资料齐全',
+      ],
     },
     {
       value: String(data.leads.length),
-      detail: `询盘总数${unreadCount ? ` · ${unreadCount} 条未读` : ''}`,
+      details: [
+        '询盘总数',
+        unreadCount ? `${unreadCount} 条未读` : '暂无未读',
+      ],
       link: '询盘管理',
       view: 'leads' as const,
     },
     {
       value: String(pendingCount),
-      detail: '待审批提案',
+      details: ['待审批提案'],
       link: '审批管理',
       view: 'approvals' as const,
     },
     {
       value: String(articles.length),
-      detail: `文章 · ${publishedArticles} 篇待随站发布`,
+      details: ['文章总数', `${publishedArticles} 篇随站发布`],
       link: '文章管理',
       view: 'content' as const,
       tab: 'articles' as const,
@@ -340,20 +938,22 @@ function DashboardView({
       >
         {stats.map((stat, index) => (
           <article
-            className={
-              index === 0 ? `${CARD_CLASS} col-span-2 sm:col-span-1` : CARD_CLASS
-            }
-            key={stat.detail}
+            className={`${
+              index === 0 ? 'col-span-2 sm:col-span-1 ' : ''
+            }${CARD_CLASS} flex min-w-0 flex-col`}
+            key={`${stat.value}-${index}`}
           >
             <p className="break-words text-2xl font-semibold tracking-tight">
               {stat.value}
             </p>
-            <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
-              {stat.detail}
-            </p>
+            <div className="mt-2 space-y-1 break-words text-sm leading-6 text-muted-foreground">
+              {stat.details.map((detail, detailIndex) => (
+                <p key={`${detailIndex}-${detail}`}>{detail}</p>
+              ))}
+            </div>
             {stat.link && stat.view ? (
               <button
-                className={LINK_BUTTON_CLASS}
+                className={`${LINK_BUTTON_CLASS} mt-auto self-start`}
                 onClick={() => goto(stat.view, stat.tab)}
                 type="button"
               >
@@ -364,7 +964,10 @@ function DashboardView({
         ))}
       </section>
 
-      <section className={CARD_CLASS}>
+      <section
+        className={`${CARD_CLASS} scroll-mt-24`}
+        id="publish-flow"
+      >
         <h2 className="text-xl font-semibold tracking-tight">发布流程</h2>
         <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
           草稿版本 {data.draftRevision ?? '—'} · 已发布版本{' '}
@@ -381,8 +984,10 @@ function DashboardView({
         <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {steps.map(([title, description], index) => {
             const number = index + 1;
-            const complete = number < step;
-            const current = number === step;
+            const complete = publishedFlowComplete || number < step;
+            const current = !publishedFlowComplete && number === step;
+            const gateUnknown =
+              number === 4 && !publishAvailability.gate.hasResult;
 
             return (
               <div
@@ -394,6 +999,7 @@ function DashboardView({
                       ? 'border-border bg-background'
                       : 'border-border bg-white'
                 }`}
+                id={number === 4 ? 'publish-gate' : undefined}
                 key={title}
               >
                 <div className="flex min-w-0 items-center gap-2">
@@ -408,7 +1014,31 @@ function DashboardView({
                   </span>
                   <h3 className="min-w-0 break-words font-semibold">{title}</h3>
                 </div>
-                <p className="mt-3 break-words text-sm leading-6 text-muted-foreground">
+                {number === 3 ? (
+                  <p
+                    className={`mt-3 break-words text-sm font-semibold ${
+                      previewConfirmed ? 'text-primary' : 'text-muted-foreground'
+                    }`}
+                  >
+                    {previewConfirmed ? '预览已确认' : '预览尚未确认'}
+                  </p>
+                ) : null}
+                {number === 4 && !gateUnknown ? (
+                  <p
+                    className={`mt-3 break-words text-sm font-semibold ${
+                      publishAvailability.allowed
+                        ? 'text-primary'
+                        : 'text-amber-700'
+                    }`}
+                  >
+                    {publishedFlowComplete
+                      ? '已发布'
+                      : publishAvailability.allowed
+                        ? '可发布'
+                        : '暂不可发布'}
+                  </p>
+                ) : null}
+                <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
                   {description}
                 </p>
               </div>
@@ -416,7 +1046,7 @@ function DashboardView({
           })}
         </div>
 
-        <div className="mt-5 flex min-w-0 flex-wrap gap-2">
+        <div className="mt-5 flex min-w-0 flex-wrap items-center gap-2">
           <button
             className={step === 1 ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS}
             disabled={Boolean(busyAction)}
@@ -441,24 +1071,42 @@ function DashboardView({
           >
             打开预览
           </a>
+          {previewConfirmed ? (
+            <span
+              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-2 text-sm font-medium text-primary"
+              role="status"
+            >
+              <CheckCircle2 aria-hidden="true" size={16} />
+              已完成
+            </span>
+          ) : (
+            <button
+              className={step === 2 ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS}
+              disabled={step < 2 || Boolean(busyAction)}
+              onClick={() => onAction('confirm')}
+              title={step < 2 ? '先生成预览' : undefined}
+              type="button"
+            >
+              确认预览
+            </button>
+          )}
           <button
-            className={step === 2 ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS}
-            disabled={step < 2 || Boolean(busyAction)}
-            onClick={() => onAction('confirm')}
-            title={step < 2 ? '先生成预览' : undefined}
-            type="button"
-          >
-            确认预览
-          </button>
-          <button
-            className={step >= 3 ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS}
-            disabled={step < 3 || Boolean(busyAction)}
+            className={step === 4 ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS}
+            disabled={
+              step < 4 ||
+              !publishAvailability.allowed ||
+              Boolean(busyAction)
+            }
             onClick={() => onAction('publish')}
-            title={step < 3 ? '先确认预览，门禁全部通过后可发布' : undefined}
             type="button"
           >
             发布到线上
           </button>
+          {!publishAvailability.gate.hasResult ? (
+            <a className={LINK_BUTTON_CLASS} href="#publish-gate">
+              查看门禁
+            </a>
+          ) : null}
           {site.rollbackAvailable ? (
             <button
               className={BUTTON_CLASS}
@@ -496,13 +1144,19 @@ function DashboardView({
                       {todo.sub}
                     </p>
                   </div>
-                  <button
-                    className={BUTTON_CLASS}
-                    onClick={() => goto(todo.view)}
-                    type="button"
-                  >
-                    {todo.label}
-                  </button>
+                  {todo.target === 'publish-flow' ? (
+                    <a className={BUTTON_CLASS} href="#publish-flow">
+                      {todo.label}
+                    </a>
+                  ) : (
+                    <button
+                      className={BUTTON_CLASS}
+                      onClick={() => goto(todo.view)}
+                      type="button"
+                    >
+                      {todo.label}
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
@@ -565,44 +1219,123 @@ function DashboardView({
       <section className={CARD_CLASS}>
         <h2 className="text-xl font-semibold tracking-tight">最近操作</h2>
         {recentAudit.length ? (
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[660px] table-auto text-left text-sm">
-              <thead className="border-b border-border text-muted-foreground">
-                <tr>
-                  <th className="px-3 py-3 font-medium">时间</th>
-                  <th className="px-3 py-3 font-medium">操作人</th>
-                  <th className="px-3 py-3 font-medium">操作</th>
-                  <th className="px-3 py-3 font-medium">来源</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recentAudit.map((entry, index) => (
-                  <tr
-                    className="border-b border-border last:border-0"
+          <>
+            <div className="mt-4 hidden overflow-x-auto sm:block">
+              <table className="w-full min-w-[660px] table-auto text-left text-sm">
+                <thead className="border-b border-border text-muted-foreground">
+                  <tr>
+                    <th className="px-3 py-3 font-medium">时间</th>
+                    <th className="px-3 py-3 font-medium">操作人</th>
+                    <th className="px-3 py-3 font-medium">操作</th>
+                    <th className="px-3 py-3 font-medium">来源</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {recentAudit.map((entry, index) => {
+                    const fields = fieldsText(entry.fields);
+                    const actor =
+                      str(entry.actor) || str(entry.actorEmail) || '—';
+                    const rawAction = str(entry.action) || '—';
+
+                    return (
+                      <tr
+                        className="border-b border-border last:border-0"
+                        key={entry.id || `${entry.action}-${index}`}
+                      >
+                        <td className="px-3 py-3 align-top">
+                          {dateText(entry.at || entry.createdAt)}
+                        </td>
+                        <td className="break-words px-3 py-3 align-top">
+                          {actor}
+                        </td>
+                        <td className="break-words px-3 py-3 align-top">
+                          {auditActionText(entry.action)}
+                          <details className="mt-2 text-xs text-muted-foreground">
+                            <summary className="cursor-pointer">查看详情</summary>
+                            <div className="mt-2 space-y-2">
+                              <p className="break-all">
+                                原始事件码：{rawAction}
+                              </p>
+                              {fields.length ? (
+                                <div>
+                                  <p>原始字段（{fields.length}）</p>
+                                  <ul className="mt-1 space-y-1">
+                                    {fields.map((field, fieldIndex) => (
+                                      <li
+                                        className="break-all"
+                                        key={`${fieldIndex}-${field}`}
+                                      >
+                                        {field}
+                                      </li>
+                                    ))}
+                                  </ul>
+                                </div>
+                              ) : null}
+                            </div>
+                          </details>
+                        </td>
+                        <td className="break-words px-3 py-3 align-top">
+                          {str(entry.source) || '—'}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-4 grid min-w-0 gap-3 sm:hidden">
+              {recentAudit.map((entry, index) => {
+                const fields = fieldsText(entry.fields);
+                const actor =
+                  str(entry.actor) || str(entry.actorEmail) || '—';
+                const rawAction = str(entry.action) || '—';
+
+                return (
+                  <article
+                    className="min-w-0 rounded-2xl border border-border bg-white p-4"
                     key={entry.id || `${entry.action}-${index}`}
                   >
-                    <td className="px-3 py-3 align-top">
-                      {dateText(entry.at || entry.createdAt)}
-                    </td>
-                    <td className="px-3 py-3 align-top break-words">
-                      {entry.actor || entry.actorEmail || '—'}
-                    </td>
-                    <td className="px-3 py-3 align-top break-words">
-                      {entry.action}
-                      {fieldsText(entry.fields).length ? (
-                        <span className="ml-2 break-words text-xs text-muted-foreground">
-                          {fieldsText(entry.fields).join(', ')}
-                        </span>
-                      ) : null}
-                    </td>
-                    <td className="px-3 py-3 align-top break-words">
-                      {str(entry.source) || '—'}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    <p className="break-all text-sm font-medium leading-6">
+                      {auditActionText(entry.action)}
+                    </p>
+                    <div className="mt-2 grid min-w-0 gap-1 text-xs leading-5 text-muted-foreground">
+                      <p className="break-all">
+                        时间：{dateText(entry.at || entry.createdAt)}
+                      </p>
+                      <p className="break-all">操作人：{actor}</p>
+                      <p className="break-all">
+                        来源：{str(entry.source) || '—'}
+                      </p>
+                    </div>
+                    <details className="mt-3 min-w-0 text-sm">
+                      <summary className="cursor-pointer break-words text-primary">
+                        查看详情
+                      </summary>
+                      <div className="mt-2 min-w-0 space-y-2 text-xs leading-5 text-muted-foreground">
+                        <p className="break-all">原始事件码：{rawAction}</p>
+                        {fields.length ? (
+                          <div>
+                            <p>原始字段（{fields.length}）</p>
+                            <ul className="mt-2 min-w-0 space-y-2">
+                              {fields.map((field, fieldIndex) => (
+                                <li
+                                  className="break-all"
+                                  key={`${fieldIndex}-${field}`}
+                                >
+                                  {field}
+                                </li>
+                              ))}
+                            </ul>
+                          </div>
+                        ) : null}
+                      </div>
+                    </details>
+                  </article>
+                );
+              })}
+            </div>
+          </>
         ) : (
           <div className="mt-4 rounded-2xl bg-background p-4">
             <p className="font-medium">暂无操作记录</p>
@@ -612,7 +1345,7 @@ function DashboardView({
           </div>
         )}
         <button
-          className={LINK_BUTTON_CLASS}
+          className={`${LINK_BUTTON_CLASS} mt-2`}
           onClick={() => goto('audit')}
           type="button"
         >
@@ -622,8 +1355,6 @@ function DashboardView({
     </div>
   );
 }
-
-
 
 function LoadingDataView() {
   return (
@@ -854,6 +1585,19 @@ export function SiteAdminApp({ slug }: { slug: string }) {
     ) => {
       if (busyAction) return;
 
+      if (action === 'publish') {
+        const availability = getPublishAvailability(data);
+        if (!availability.allowed) {
+          const message = !availability.gate.hasResult
+            ? '尚未获取门禁结果，暂不可发布'
+            : availability.unpassedItems.length
+              ? `暂不可发布：${availability.unpassedItems.join('、')}`
+              : '暂不可发布';
+          setFlowStatus(message, true);
+          return;
+        }
+      }
+
       if (
         action === 'publish' &&
         draftDirty &&
@@ -931,13 +1675,14 @@ export function SiteAdminApp({ slug }: { slug: string }) {
     [
       apiBase,
       busyAction,
+      data,
       draftDirty,
       mutate,
       pollJob,
       refreshData,
       saveDraft,
-      showToast,
       setFlowStatus,
+      showToast,
     ],
   );
 

@@ -1,8 +1,9 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { Bot, Check, Globe, Inbox, LayoutDashboard, Search, Sparkles } from 'lucide-react'
+import { Bot, Check, ChevronDown, Globe, Inbox, LayoutDashboard, Search, Sparkles } from 'lucide-react'
 import { SiteHeader } from '@/components/site-header'
 import { InView } from '@/components/motion-primitives/in-view'
+import { SiteFooter } from "../../components/site-footer";
 
 export const metadata = {
   title: '能力 — 衡图 SiteAtlas：AI 建站、CMS 后台、AI 助手、托管、SEO 与 GEO',
@@ -130,22 +131,19 @@ const features: Feature[] = [
   },
 ]
 
+const mobileDescriptions: Record<string, string> = {
+  'AI 建站': 'AI 根据你上传的公司材料生成网站。',
+  'CMS 内容后台': '在后台改图文、管理产品、查看询盘。',
+  'AI 运营助手': '告诉 AI 要改什么，先看预览再确认。',
+  '托管与询盘': '平台托管网站，访客留言进入询盘收件箱。',
+  'GEO 可见度': '预览品牌在 AI 搜索中的提及与引用。',
+  'SEO 优化': '检查 SEO 问题，一键修复到草稿。',
+}
+
 function FeatureCard({ title, icon: Icon, description, points, example, geo }: Feature) {
-  return (
-    <article className={`${surface} flex h-full flex-col p-6 sm:p-7 lg:p-6 xl:p-8`}>
-      <div className='flex items-center justify-between gap-3'>
-        <div className='grid size-11 shrink-0 place-items-center rounded-[14px] bg-[#eaf3ff] text-[#0071e3]'>
-          <Icon aria-hidden='true' size={23} strokeWidth={1.7} />
-        </div>
-        <Status tone={geo ? 'demo' : 'live'}>
-          {geo ? '演示数据 · 接口预留' : '已上线'}
-        </Status>
-      </div>
-      <h2 className='mt-7 text-[25px] font-semibold leading-tight tracking-[-0.035em] sm:text-[27px]'>
-        {title}
-      </h2>
-      <p className='mt-3 text-[15px] leading-[1.8] text-[#6e6e73]'>{description}</p>
-      <ul className='mt-6 space-y-3'>
+  const detailContent = (
+    <>
+      <ul className='mt-1 space-y-2 sm:mt-6 sm:space-y-3'>
         {points.map((point) => (
           <li key={point} className='flex items-start gap-2.5 text-[14px] leading-6'>
             <Check aria-hidden='true' className='mt-1 size-4 shrink-0 text-[#0071e3]' strokeWidth={2} />
@@ -154,7 +152,7 @@ function FeatureCard({ title, icon: Icon, description, points, example, geo }: F
         ))}
       </ul>
       {(example || geo) && (
-        <div className='mt-auto pt-7'>
+        <div className='mt-auto pt-4 sm:pt-7'>
           <div className='border-t border-black/[0.07] pt-4'>
             <p className='mb-1.5 text-xs font-medium text-[#6e6e73]'>{geo ? '专页' : '示例'}</p>
             {geo ? (
@@ -165,6 +163,38 @@ function FeatureCard({ title, icon: Icon, description, points, example, geo }: F
           </div>
         </div>
       )}
+    </>
+  )
+
+  return (
+    <article className={`${surface} flex h-full flex-col px-4 pt-4 pb-2 sm:p-7 lg:p-6 xl:p-8`}>
+      <div className='grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 sm:grid-cols-[1fr_auto] sm:gap-x-3'>
+        <div className='grid size-9 shrink-0 place-items-center rounded-xl bg-[#eaf3ff] text-[#0071e3] sm:size-11 sm:rounded-[14px]'>
+          <Icon aria-hidden='true' className='size-5 sm:size-[23px]' strokeWidth={1.7} />
+        </div>
+        <h2 className='min-w-0 text-lg font-semibold leading-tight tracking-[-0.035em] sm:order-last sm:col-span-2 sm:mt-7 sm:text-[27px]'>
+          {title}
+        </h2>
+        <Status tone={geo ? 'demo' : 'live'}>
+          {geo ? (
+            <span>演示数据<span className='hidden sm:inline'> · 接口预留</span></span>
+          ) : '已上线'}
+        </Status>
+      </div>
+      <p className='mt-3 text-[15px] leading-6 text-[#6e6e73] sm:leading-[1.8]'>
+        <span className='sm:hidden'>{mobileDescriptions[title] ?? description}</span>
+        <span className='hidden sm:inline'>{description}</span>
+      </p>
+      <details className='group mt-1 open:pb-2 sm:hidden'>
+        <summary className='flex min-h-11 cursor-pointer list-none items-center justify-between rounded-sm text-sm font-medium text-[#0071e3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3] [&::-webkit-details-marker]:hidden'>
+          <span>查看详情<span className='sr-only'>：{title}</span></span>
+          <ChevronDown aria-hidden='true' className='size-4 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none' />
+        </summary>
+        {detailContent}
+      </details>
+      <div className='hidden sm:contents'>
+        {detailContent}
+      </div>
     </article>
   )
 }
@@ -172,31 +202,20 @@ function FeatureCard({ title, icon: Icon, description, points, example, geo }: F
 type StoryProps = {
   label: string
   title: ReactNode
-  description: string
-  points: [string, string][]
   panelTitle: string
   children: ReactNode
   reverse?: boolean
 }
 
-function Story({ label, title, description, points, panelTitle, children, reverse = false }: StoryProps) {
+function Story({ label, title, panelTitle, children, reverse = false }: StoryProps) {
   return (
-    <section className='grid items-center gap-10 lg:grid-cols-2 lg:gap-14 xl:gap-20'>
+    <section className='grid items-center gap-6 sm:gap-10 lg:grid-cols-2 lg:gap-14 xl:gap-20'>
       <Reveal>
         <div className='max-w-[560px]'>
           <p className={eyebrow}>{label}</p>
           <h2 className='mt-4 text-balance text-[clamp(1.75rem,7.6vw,2.875rem)] font-semibold leading-[1.22] tracking-[-0.045em] lg:text-[35px] xl:text-[41px]'>
             {title}
           </h2>
-          <p className='mt-5 text-[17px] leading-[1.85] text-[#6e6e73]'>{description}</p>
-          <ul className='mt-8 space-y-4'>
-            {points.map(([name, detail]) => (
-              <li key={name} className='text-[15px] leading-[1.8]'>
-                <strong className='font-semibold'>{name}</strong>
-                <span className='text-[#6e6e73]'>——{detail}</span>
-              </li>
-            ))}
-          </ul>
         </div>
       </Reveal>
       <Reveal order={1} className={reverse ? 'lg:order-first' : ''}>
@@ -290,86 +309,25 @@ const availability = [
   {
     tone: 'live',
     label: '已上线',
-    description: 'AI 建站、CMS 后台、AI 运营助手、托管与询盘、SEO 优化，现已在控制台可用。',
+    description: '可直接在控制台使用。',
     href: '/console',
     action: '进控制台使用 →',
   },
   {
     tone: 'demo',
-    label: '演示数据 · 接口预留',
-    description: 'GEO 报告页已上线，真实监测数据接口预留中，页面数字为演示数据。',
+    label: 'GEO 演示数据',
+    description: '报告页已上线，真实监测接口预留中。',
     href: '/geo',
     action: '查看 GEO 专页 →',
   },
   {
     tone: 'price',
     label: '价格待定',
-    description: '服务包结构已公布，价格尚未正式公布，开通前会在控制台确认。',
+    description: '开通前在控制台确认服务包价格。',
     href: '/packages',
     action: '查看服务包 →',
   },
 ] as const
-
-const footerGroups = [
-  ['产品', [
-    ['能力', '/capabilities'],
-    ['风格预设', '/styles'],
-    ['适用行业', '/industries'],
-    ['GEO 可见度', '/geo'],
-  ]],
-  ['开始使用', [
-    ['自助流程', '/process'],
-    ['为什么选衡图', '/compare'],
-    ['服务包', '/packages'],
-    ['开始建站', '/console'],
-    ['登录控制台', '/console'],
-  ]],
-  ['帮助', [
-    ['常见问题', '/faq'],
-    ['咨询留言', null],
-    ['演示站（虚构试点）', null],
-    ['回到首页', '/'],
-  ]],
-] as const
-
-function SiteFooter() {
-  return (
-    <footer className='border-t border-black/[0.08]'>
-      <div className={container}>
-        <div className='grid gap-12 py-12 sm:py-16 lg:grid-cols-[1fr_1.4fr] lg:gap-16'>
-          <div className='max-w-sm'>
-            <Link href='/' className='inline-flex items-center gap-3'>
-              <span className='grid size-10 place-items-center rounded-[12px] bg-[#1d1d1f] text-lg font-semibold text-white'>衡</span>
-              <span className='flex flex-col'>
-                <span className='text-lg font-semibold leading-6'>衡图</span>
-                <span className='text-[10px] font-semibold tracking-[0.16em] text-[#6e6e73]'>SITEATLAS</span>
-              </span>
-            </Link>
-            <p className='mt-5 text-sm font-medium leading-6'>全自动托管建站：给材料，AI 建站，你确认上线。</p>
-            <p className='mt-2 text-sm leading-6 text-[#6e6e73]'>为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。</p>
-          </div>
-          <nav className='grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3'>
-            {footerGroups.map(([heading, links]) => (
-              <div key={heading}>
-                <h2 className='text-sm font-semibold'>{heading}</h2>
-                <ul className='mt-4 space-y-3 text-[13px] leading-5 text-[#6e6e73]'>
-                  {links.map(([label, href]) => (
-                    <li key={label}>
-                      {href ? <Link href={href} className='transition-colors hover:text-[#0071e3]'>{label}</Link> : <span>{label}</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </div>
-        <p className='border-t border-black/[0.08] py-6 text-xs leading-6 text-[#6e6e73]'>
-          © 2026 衡图 SiteAtlas · 标注「演示数据」的内容为演示用途，「价格待定」的服务开通前会在控制台确认。演示站为虚构试点，非客户案例。
-        </p>
-      </div>
-    </footer>
-  )
-}
 
 export default function CapabilitiesPage() {
   return (
@@ -388,7 +346,7 @@ export default function CapabilitiesPage() {
           </p>
         </header>
 
-        <section aria-label='能力' className='grid gap-5 sm:grid-cols-2 lg:grid-cols-3'>
+        <section aria-label='能力' className='grid gap-3 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3'>
           {features.map((feature, index) => (
             <Reveal key={feature.title} order={index % 3}>
               <FeatureCard {...feature} />
@@ -396,16 +354,10 @@ export default function CapabilitiesPage() {
           ))}
         </section>
 
-        <div className='mt-24 space-y-24 sm:mt-32 sm:space-y-32 lg:mt-40 lg:space-y-40'>
+        <div className='mt-20 space-y-20 sm:mt-32 sm:space-y-32 lg:mt-40 lg:space-y-40'>
           <Story
             label='AI 建站'
             title={<>材料进来，网站出去。<br />中间不用你操心。</>}
-            description='系统先读懂你的材料，再规划页面、组装组件、写文案、做检查。你要做的只有两件事：给材料，确认结果。'
-            points={[
-              ['只用你的事实', '文案引用材料出处，没有的资质和数字绝不编'],
-              ['组件库组装', '从审核过的组件里搭站，不是 AI 自由发挥'],
-              ['质量门禁', '生成结果过不了检查，就不会让你发布'],
-            ]}
             panelTitle='生成进度 · 示意'
           >
             <GenerationPreview />
@@ -415,12 +367,6 @@ export default function CapabilitiesPage() {
             reverse
             label='后台 + AI 助手'
             title={<>上线不是结束，<br />日常运营也不求人。</>}
-            description='每个网站自带完整 CMS 后台。会打字就能改站：自己在后台改，或者对 AI 助手说一句话、把一堆产品图和文字丢给它归档。'
-            points={[
-              ['一句话改站', '先生成修改预览，你确认才进草稿'],
-              ['批量导入', '图片和文字一起导入，AI 自动对应到产品'],
-              ['草稿 / 发布分离', '改到一半不影响线上，发布永远要你点头'],
-            ]}
             panelTitle='AI 助手 · 示意对话'
           >
             <AssistantPreview />
@@ -428,42 +374,34 @@ export default function CapabilitiesPage() {
 
           <Story
             label='GEO + SEO'
-            title={<>网站建好之后，<br />还要被搜得到、被 AI 引用。</>}
-            description='SEO 审计帮你把基础打牢；GEO 报告看你的品牌在 AI 搜索里的提及与引用。真实 GEO 数据接口预留中，现阶段页面明确标注演示数据，不冒充。'
-            points={[
-              ['SEO 19 项审计', '标题、结构、站点地图逐页检查，一键修复到草稿'],
-              ['GEO 可见度报告', '提及、引用、竞品份额、引用来源'],
-              ['文章草稿', '多平台草稿一次生成，发布由你决定'],
-            ]}
+            title={<>网站建好之后，<br />还要被搜得到、<span className='inline-block whitespace-nowrap'>被 AI 引用。</span></>}
             panelTitle='增长面板 · 示意'
           >
             <GrowthPreview />
           </Story>
         </div>
 
-        <section className='mt-28 sm:mt-36 lg:mt-44'>
+        <section aria-labelledby='availability-title' className='mt-16 sm:mt-20 lg:mt-24'>
           <Reveal>
-            <div className='mx-auto max-w-3xl text-center'>
-              <p className={eyebrow}>状态说明</p>
-              <h2 className='mt-4 text-[clamp(1.875rem,8.2vw,3.75rem)] font-semibold leading-[1.2] tracking-[-0.045em]'>
-                每一项能力，<br />都标明现在的状态。
+            <div className={`${surface} px-4 py-5 sm:px-7 sm:py-6`}>
+              <h2 id='availability-title' className='mb-2 text-base font-semibold tracking-tight'>
+                状态说明
               </h2>
-              <p className='mx-auto mt-5 max-w-2xl text-balance text-[17px] leading-[1.8] text-[#6e6e73] sm:text-lg'>
-                已上线的可以直接在控制台使用；演示数据的会明确标注，不拿规划当现货。
-              </p>
+              <ul className='divide-y divide-black/[0.065]'>
+                {availability.map((item) => (
+                  <li key={item.label} className='grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1 py-3 last:pb-0 sm:grid-cols-[7.5rem_1fr_auto] sm:gap-x-5'>
+                    <Status tone={item.tone}>{item.label}</Status>
+                    <span className='order-last col-span-full text-sm leading-6 text-[#6e6e73] sm:order-none sm:col-span-1'>
+                      {item.description}
+                    </span>
+                    <Link href={item.href} className={`${inlineLink} inline-flex min-h-9 items-center justify-self-end whitespace-nowrap text-sm`}>
+                      {item.action}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             </div>
           </Reveal>
-          <div className='mt-10 grid gap-5 sm:mt-14 md:grid-cols-3'>
-            {availability.map((item, index) => (
-              <Reveal key={item.label} order={index}>
-                <article className={`${surface} flex h-full flex-col items-start p-6 sm:p-8 md:p-6 xl:p-8`}>
-                  <h3><Status tone={item.tone}>{item.label}</Status></h3>
-                  <p className='mt-5 mb-7 text-[15px] leading-[1.8] text-[#6e6e73]'>{item.description}</p>
-                  <Link href={item.href} className={`${inlineLink} mt-auto text-[15px]`}>{item.action}</Link>
-                </article>
-              </Reveal>
-            ))}
-          </div>
         </section>
 
         <section className='mx-auto max-w-3xl py-24 text-center sm:py-32 lg:py-40'>

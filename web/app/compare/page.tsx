@@ -1,8 +1,10 @@
 import type { ReactNode } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { SiteHeader } from '@/components/site-header';
 import { InView } from '@/components/motion-primitives/in-view';
 import { Card } from '@/components/ui/card';
+import { SiteFooter } from "../../components/site-footer";
 
 export const metadata = {
   title: '为什么选衡图 — 衡图 SiteAtlas：与外包、自助建站工具对比',
@@ -16,33 +18,33 @@ const approaches = ['找外包建站', '自助建站工具', '衡图 SiteAtlas']
 const comparisons = [
   [
     '谁来做',
-    '等外包排期、反复对需求',
+    '服务商按约定搭建',
     '自己拖拽拼页面、写文案',
-    '给材料，AI 自动生成完整网站',
+    '给材料，\nAI 生成整站',
   ],
   [
     '内容真实性',
-    '靠人工核对，容易写过头',
+    '按交付约定核对内容（事实核对按服务约定）',
     '模板文案自己改',
-    '只引用你的材料事实，不编造',
+    '仅引用所给事实',
   ],
   [
     '上线后改站',
-    '再找外包，按次沟通',
-    '自己进编辑器慢慢改',
+    '按维护约定更新',
+    '在编辑器中自行更新',
     '后台自助改，或一句话让 AI 改',
   ],
   [
     '发布把关',
-    '对方上线，你事后看',
-    '自己点发布，无人检查',
-    '质量检查 + 你确认后才发布',
+    '验收与发布按服务约定',
+    '由用户确认发布，检查能力视工具而定',
+    '质检后由你确认发布',
   ],
   [
     '增长能力',
-    '另找服务商',
-    '插件另购、自己研究',
-    'SEO 审计内置，GEO 报告逐步开通',
+    '视服务交付范围而定',
+    '视工具内置能力及可用扩展而定（功能和费用视工具及插件而定）',
+    'SEO 审计内置；GEO 报告展示演示数据，真实监测接口预留',
   ],
 ] as const;
 
@@ -61,40 +63,10 @@ const principles = [
   },
   {
     title: '状态说实话',
-    description: '没上线的能力标「建设中」，价格没定就写「价格待定」。页面上写的，就是现在能用的。',
+    description: '没上线的能力标「建设中」，价格没定就写「价格待定」。标为『已上线』的功能可在控制台使用。',
   },
 ] as const;
 
-const footerGroups = [
-  {
-    title: '产品',
-    links: [
-      ['能力', '/capabilities'],
-      ['风格预设', '/styles'],
-      ['适用行业', '/industries'],
-      ['GEO 可见度', '/geo'],
-    ],
-  },
-  {
-    title: '开始使用',
-    links: [
-      ['自助流程', '/process'],
-      ['为什么选衡图', '/compare'],
-      ['服务包', '/packages'],
-      ['开始建站', '/console'],
-      ['登录控制台', '/console'],
-    ],
-  },
-  {
-    title: '帮助',
-    links: [
-      ['常见问题', '/faq'],
-      ['咨询留言', '/#contact'],
-      ['演示站（虚构试点）', demoUrl],
-      ['回到首页', '/'],
-    ],
-  },
-] as const;
 
 const eyebrowClass = 'text-sm font-semibold tracking-[0.08em] text-[#0071e3] sm:text-base';
 const headingClass = 'text-[clamp(1.875rem,8.2vw,3.5rem)] leading-[1.16] font-semibold tracking-[-0.045em]';
@@ -162,7 +134,7 @@ function ComparisonTable() {
                   >
                     {approaches[index]}
                   </span>
-                  <span>{value}</span>
+                  <span className='whitespace-pre-line text-balance'>{value}</span>
                 </td>
               ))}
             </tr>
@@ -183,7 +155,7 @@ function DemoPreview() {
             target='_blank'
             rel='noopener noreferrer'
             aria-describedby='demo-caption'
-            className='text-[13px] font-medium tracking-[-0.01em] after:absolute after:inset-0 after:z-10 hover:text-[#0071e3] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0071e3] sm:text-sm'
+            className='text-[13px] font-medium tracking-[-0.01em] hover:text-[#0071e3] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0071e3] sm:text-sm'
           >
             lanfeng.atcode.asia
           </a>
@@ -191,73 +163,31 @@ function DemoPreview() {
             虚构演示站
           </span>
         </div>
-        <div className='pointer-events-none relative aspect-[16/10] overflow-hidden bg-[#f5f5f7]'>
-          <iframe
-            src={demoUrl}
-            title='岚峰户外'
-            loading='lazy'
-            sandbox='allow-scripts'
-            referrerPolicy='no-referrer'
-            tabIndex={-1}
-            aria-hidden='true'
-            className='absolute top-0 left-0 h-[300%] w-[300%] origin-top-left scale-[0.333334] border-0 sm:h-[200%] sm:w-[200%] sm:scale-50'
-          />
+        <div className='relative aspect-[16/10] overflow-hidden bg-[#f5f5f7]'>
+          <a
+            href={demoUrl}
+            target='_blank'
+            rel='noopener noreferrer'
+            aria-describedby='demo-caption'
+            className='absolute inset-0 z-10 block focus-visible:outline-2 focus-visible:outline-[#0071e3]'
+          >
+            <Image
+              src='/lanfeng-shot.webp'
+              alt='岚峰户外演示站首屏截图'
+              fill
+              sizes='(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 560px'
+              className='object-contain'
+            />
+          </a>
         </div>
       </div>
       <figcaption
         id='demo-caption'
         className='border-t border-black/[0.06] px-5 py-4 text-xs leading-5 text-[#6e6e73] sm:px-6 sm:text-[13px]'
       >
-        演示站真实首屏（虚构试点 · 虚拟产品图已标注），点图打开。
+        演示站首屏截图（虚构试点 · 虚拟产品图已标注），点图打开。
       </figcaption>
     </figure>
-  );
-}
-
-function SiteFooter() {
-  return (
-    <footer className='border-t border-black/[0.08] bg-[#f5f5f7]'>
-      <div className='mx-auto max-w-6xl px-5 pt-12 pb-8 sm:px-8 sm:pt-16'>
-        <div className='grid gap-12 lg:grid-cols-[1fr_1.55fr] lg:gap-20'>
-          <div>
-            <Link href='/' className='inline-flex items-center gap-2.5'>
-              <span aria-hidden='true' className='grid size-10 place-items-center rounded-xl bg-[#1d1d1f] text-lg font-semibold text-white'>
-                衡
-              </span>
-              <span className='flex flex-col gap-1'>
-                <span className='text-lg leading-none font-semibold tracking-[-0.03em]'>衡图</span>
-                <span className='text-[10px] leading-none font-semibold tracking-[0.16em] text-[#6e6e73]'>SITEATLAS</span>
-              </span>
-            </Link>
-            <p className='mt-5 text-sm leading-6 font-medium'>
-              全自动托管建站：给材料，AI 建站，你确认上线。
-            </p>
-            <p className='mt-2 max-w-sm text-[13px] leading-6 text-[#6e6e73]'>
-              为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。
-            </p>
-          </div>
-          <nav className='grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3'>
-            {footerGroups.map((group) => (
-              <div key={group.title}>
-                <h2 className='text-sm font-semibold'>{group.title}</h2>
-                <ul className='mt-4 space-y-3 text-[13px] leading-5 text-[#6e6e73]'>
-                  {group.links.map(([label, href]) => (
-                    <li key={label}>
-                      <Link href={href} className='transition-colors hover:text-[#0071e3]'>
-                        {label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </div>
-        <p className='mt-12 border-t border-black/[0.08] pt-6 text-xs leading-6 text-[#6e6e73]'>
-          © 2026 衡图 SiteAtlas · 标注「演示数据」的内容为演示用途，「价格待定」的服务开通前会在控制台确认。演示站为虚构试点，非客户案例。
-        </p>
-      </div>
-    </footer>
   );
 }
 

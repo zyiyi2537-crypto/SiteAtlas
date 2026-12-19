@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ChevronDown, Copy, ExternalLink, LoaderCircle, RefreshCw } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -34,6 +34,8 @@ const TYPE_LABELS = new Map<string, string>([
   ['deduct', '扣减'],
   ['refund', '退回'],
 ]);
+
+const HAN_TEXT = /[\u3400-\u9fff]/;
 
 const STATUS_LABELS = new Map<string, string>([
   ['draft', '草稿'],
@@ -147,8 +149,8 @@ function platformName(platform: Row): string {
 }
 
 function typeLabel(value: unknown): string {
-  const key = valueText(value);
-  return TYPE_LABELS.get(key) || key || '积分变动';
+  const key = valueText(value).trim();
+  return TYPE_LABELS.get(key.toLowerCase()) || (HAN_TEXT.test(key) ? key : '积分变动');
 }
 
 function statusLabel(value: unknown): string {
@@ -338,20 +340,43 @@ function TrendChart({ trend }: { trend: Row[] }) {
   const points = trend.filter((point) =>
     numOrNull(point.mentions) !== null || numOrNull(point.citations) !== null,
   );
+  const hasTrend = points.length >= 2;
+  const chartRef = useRef<SVGSVGElement>(null);
+  const [W, setWidth] = useState(720);
 
-  if (points.length < 2) {
+  useLayoutEffect(() => {
+    const chart = chartRef.current;
+    if (!hasTrend || !chart) return;
+
+    // 按容器的实际 CSS 像素绘制，避免固定 viewBox 在窄屏上缩小坐标文字。
+    const measure = () => {
+      const width = chart.clientWidth;
+      if (width > 0) setWidth(width);
+    };
+
+    measure();
+    if (typeof ResizeObserver === 'undefined') {
+      window.addEventListener('resize', measure);
+      return () => window.removeEventListener('resize', measure);
+    }
+
+    const observer = new ResizeObserver(measure);
+    observer.observe(chart);
+    return () => observer.disconnect();
+  }, [hasTrend]);
+
+  if (!hasTrend) {
     return <Empty text='趋势数据不足，同步后将在这里显示提及与引用走势。' />;
   }
 
-  const W = 720;
-  const H = 240;
-  const L = 44;
-  const R = 16;
-  const T = 16;
-  const B = 34;
   const max = points.reduce((largest, point) => Math.max(
     largest, numOrNull(point.mentions) ?? 0, numOrNull(point.citations) ?? 0,
   ), 1) * 1.15;
+  const H = Math.max(180, Math.min(240, Math.round(W / 3)));
+  const L = Math.max(44, String(Math.round(max)).length * 8 + 12);
+  const R = 16;
+  const T = 16;
+  const B = 34;
   const x = (index: number) => L + (W - L - R) * (index / (points.length - 1));
   const y = (value: unknown) => T + (H - T - B) * (1 - (numOrNull(value) ?? 0) / max);
   const line = (key: 'mentions' | 'citations') => points.map((point, index) =>
@@ -360,18 +385,20 @@ function TrendChart({ trend }: { trend: Row[] }) {
   const mentions = line('mentions');
   const citations = line('citations');
   const area = `${L},${H - B} ${mentions} ${x(points.length - 1).toFixed(1)},${H - B}`;
-  const labelIndices = Array.from(new Set([0, Math.floor((points.length - 1) / 2), points.length - 1]));
+  const labelIndices = [0, points.length - 1];
+  const tickFractions = Math.round(max) < 2 ? [0, 1] : [0, 0.5, 1];
 
   return (
     <div className='min-w-0 space-y-3'>
       <svg
-        className='block h-auto w-full max-w-full'
+        ref={chartRef}
+        className='block w-full max-w-full'
         width='100%'
-        viewBox='0 0 720 240'
+        height={H}
         role='img'
         aria-label='品牌提及与引用趋势折线图'
       >
-        {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
+        {tickFractions.map((fraction) => {
           const gy = T + (H - T - B) * (1 - fraction);
           return (
             <g key={fraction}>
@@ -423,12 +450,12 @@ function TrendChart({ trend }: { trend: Row[] }) {
               key={index}
               x={x(index).toFixed(1)}
               y={H - 10}
-              textAnchor={index === 0 ? 'start' : index === points.length - 1 ? 'end' : 'middle'}
+              textAnchor={index === 0 ? 'start' : 'end'}
               fontSize={12}
               fill='currentColor'
               className='text-muted-foreground'
             >
-              {date.slice(5) || date}
+              {date.match(/^\d{4}-(\d{2}-\d{2})/)?.[1] || date}
             </text>
           );
         })}
@@ -520,6 +547,7 @@ function SentimentChart({ sentiment }: { sentiment: Row }) {
 }
 
 function Monitoring({ geo }: { geo: GeoData }) {
+  const hasCompetitors = geo.competitors.length > 0;
   const maxShare = geo.competitors.reduce((max, item) => Math.max(max, pctVal(item.share)), 1);
   const maxCite = geo.citationSources.reduce((max, item) => Math.max(max, numOrNull(item.count) ?? 0), 1);
   const metrics = [
@@ -556,7 +584,7 @@ function Monitoring({ geo }: { geo: GeoData }) {
       </section>
 
       <div className={COLUMNS}>
-        <section className={CARD}>
+        <section className={hasCompetitors ? CARD : `${CARD} col-span-full`}>
           <h3 className={HEADING}>各平台表现</h3>
           <div className={TABLE_WRAP}>
             <table className={TABLE} aria-label='各平台表现'>
@@ -577,11 +605,22 @@ function Monitoring({ geo }: { geo: GeoData }) {
               </tbody>
             </table>
           </div>
+          {!hasCompetitors && (
+            <p className={`flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-3 ${MUTED}`}>
+              <span>暂无竞品数据，配置后同步可见。</span>
+              <a
+                href='#geo-competitors'
+                className='inline-flex min-h-8 shrink-0 items-center whitespace-nowrap rounded-md font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2'
+              >
+                去配置竞品
+              </a>
+            </p>
+          )}
         </section>
 
-        <section className={`${CARD} space-y-5`}>
-          <h3 className={HEADING}>竞品提及份额</h3>
-          {geo.competitors.length ? (
+        {hasCompetitors && (
+          <section className={`${CARD} space-y-5`}>
+            <h3 className={HEADING}>竞品提及份额</h3>
             <div className='min-w-0 space-y-5'>
               {geo.competitors.map((competitor, index) => (
                 <div key={index} className='min-w-0 space-y-2.5'>
@@ -596,8 +635,8 @@ function Monitoring({ geo }: { geo: GeoData }) {
                 </div>
               ))}
             </div>
-          ) : <Empty text='暂无竞品数据，在下方配置竞品后同步可见。' />}
-        </section>
+          </section>
+        )}
       </div>
 
       <div className={COLUMNS}>
@@ -674,6 +713,60 @@ function Monitoring({ geo }: { geo: GeoData }) {
   );
 }
 
+function LedgerNote({ entry }: { entry: Row }) {
+  const note = valueText(entry.note).trim();
+  const type = valueText(entry.type).trim();
+  const hasChineseNote = HAN_TEXT.test(note);
+  const eventPattern = /\b[a-z][a-z0-9]*(?:[._:-][a-z0-9]+)+\b/gi;
+  const codes: string[] = hasChineseNote
+    ? note.match(eventPattern) ?? []
+    : /[a-z]/i.test(note) ? [note] : [];
+
+  if (type && !TYPE_LABELS.has(type.toLowerCase()) && !HAN_TEXT.test(type) && !codes.includes(type)) {
+    codes.push(type);
+  }
+
+  if (!codes.length) {
+    return <span className='whitespace-pre-wrap'>{cellText(entry.note)}</span>;
+  }
+
+  // 保留已有中文说明，原始事件码仅在展开详情时显示。
+  const localizedNote = hasChineseNote
+    ? note.replace(eventPattern, '').replace(/\(\s*\)|（\s*）/g, '').replace(/^[\s·：:]+|[\s·：:]+$/g, '')
+    : '';
+  const monthlyLimit = codes.some((code) =>
+    /month.*(?:quota|limit|cap|allowance)|(?:quota|limit|cap|allowance).*month/i.test(code),
+  );
+  const description = localizedNote || (monthlyLimit
+    ? '月度积分限额'
+    : TYPE_LABELS.get(note.toLowerCase()) || typeLabel(type));
+
+  return (
+    <details className='group min-w-0 max-w-full'>
+      <summary className='flex min-w-0 cursor-pointer list-none flex-wrap items-center gap-x-2 gap-y-0.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 [&::-webkit-details-marker]:hidden'>
+        <span className='min-w-0 whitespace-pre-wrap break-words'>{description}</span>
+        <span className='inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap text-xs font-medium text-primary'>
+          详情
+          <ChevronDown
+            className='h-3.5 w-3.5 shrink-0 transition-transform group-open:rotate-180'
+            aria-hidden='true'
+          />
+        </span>
+      </summary>
+      {codes.map((code, index) => (
+        <code
+          key={`${code}-${index}`}
+          tabIndex={0}
+          title={code}
+          className='mt-1 block w-0 min-w-full overflow-x-auto whitespace-nowrap break-normal rounded-md bg-muted/40 px-2 py-1 font-mono text-xs leading-5 text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/30'
+        >
+          {code}
+        </code>
+      ))}
+    </details>
+  );
+}
+
 function Ledger({ geo }: { geo: GeoData }) {
   const { ledger } = geo;
   const balance = ledger.balance ?? (ledger.quota !== null ? ledger.quota - (ledger.used ?? 0) : null);
@@ -710,27 +803,35 @@ function Ledger({ geo }: { geo: GeoData }) {
         同步、生成草稿与报告会消耗积分{geo.demo ? '（演示模式下为演示账目）' : ''}。
       </p>
       <div className={TABLE_WRAP}>
-        <table className={TABLE} aria-label='积分流水'>
+        <table
+          className={`${TABLE} max-sm:block max-sm:[&_thead]:sr-only max-sm:[&_tbody_td]:border-b-0 max-sm:[&_tbody_td]:p-0`}
+          aria-label='积分流水'
+        >
           <TableHead columns={['时间', '类型', '积分', '说明']} />
-          <tbody>
+          <tbody className='max-sm:block max-sm:divide-y max-sm:divide-border'>
             {ledger.entries.length ? ledger.entries.map((entry, index) => {
               const points = numOrNull(entry.points);
               return (
-                <tr key={index}>
-                  <td className='whitespace-nowrap text-xs leading-6 text-muted-foreground'>
+                <tr
+                  key={index}
+                  className='max-sm:grid max-sm:min-w-0 max-sm:grid-cols-[minmax(0,1fr)_auto] max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:py-4 max-sm:last:pb-0'
+                >
+                  <td className='whitespace-nowrap text-xs leading-6 text-muted-foreground max-sm:col-start-1 max-sm:row-start-1'>
                     {dateText(entry.at || entry.createdAt)}
                   </td>
-                  <td>
-                    <div className='flex flex-wrap items-center gap-1.5'>
-                      <span className='whitespace-nowrap'>{typeLabel(entry.type)}</span>
+                  <td className='min-w-0 max-sm:col-span-full max-sm:row-start-2'>
+                    <div className='flex min-w-0 flex-wrap items-center gap-1.5'>
+                      <span className='min-w-0 max-w-full max-sm:text-xs max-sm:font-medium max-sm:leading-5 max-sm:[overflow-wrap:anywhere] sm:whitespace-nowrap'>
+                        {typeLabel(entry.type)}
+                      </span>
                       {Boolean(entry.demo) && <Badge variant='warning'>演示</Badge>}
                     </div>
                   </td>
-                  <td className={`whitespace-nowrap font-medium ${points === null ? 'text-muted-foreground' : points < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
+                  <td className={`whitespace-nowrap font-medium max-sm:col-start-2 max-sm:row-start-1 max-sm:text-right ${points === null ? 'text-muted-foreground' : points < 0 ? 'text-red-600' : 'text-emerald-700'}`}>
                     {points === null ? '—' : `${points > 0 ? '+' : ''}${fmt(points)}`}
                   </td>
-                  <td className='w-full max-w-0 whitespace-pre-wrap break-words text-muted-foreground [overflow-wrap:anywhere]'>
-                    {cellText(entry.note)}
+                  <td className='w-full min-w-0 break-words text-muted-foreground max-sm:col-span-full max-sm:row-start-3 max-sm:text-xs max-sm:leading-5 sm:min-w-[6em] sm:max-w-0'>
+                    <LedgerNote entry={entry} />
                   </td>
                 </tr>
               );
@@ -1168,7 +1269,7 @@ function GeoPanel({ projectId }: { projectId: string }) {
             <span>竞品（每行一个）</span>
             <textarea
               id='geo-competitors'
-              className={TEXTAREA}
+              className={`${TEXTAREA} scroll-mt-56`}
               rows={3}
               value={fields.competitors}
               onChange={(event) => editFields({ competitors: event.currentTarget.value })}
@@ -1212,7 +1313,7 @@ function GeoPanel({ projectId }: { projectId: string }) {
         <div className='space-y-1'>
           <h3 className={HEADING}>文章草稿</h3>
           <p className={MUTED}>
-            输入选题，一次生成豆包 / Kimi / DeepSeek / 文心一言 / 千问等平台适配的草稿。我们只出草稿不代发，请审核后自行发布到各平台。
+            输入选题，一次生成豆包 / Kimi / DeepSeek / 文心一言 / 千问 / 元宝等平台适配的草稿。我们只出草稿不代发，请审核后自行发布到各平台。
           </p>
         </div>
         <form

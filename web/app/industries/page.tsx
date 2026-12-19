@@ -3,8 +3,9 @@ import Link from "next/link"
 import type { ReactNode } from "react"
 import { SiteHeader } from "@/components/site-header"
 import { InView } from "@/components/motion-primitives/in-view"
+import { SiteFooter } from "../../components/site-footer";
 
-// 当前环境无法运行 next build。两页的组件导入路径及首页 #contact、#demo 锚点尚未在仓库中核实。
+// 当前环境无法运行 TypeScript strict 检查、next build 或截图复评。两页的组件导入路径及首页 #contact、#demo 锚点尚未在仓库中核实。
 
 export const metadata = {
   title: "适用行业 — 衡图 SiteAtlas：制造、外贸、商贸、服务、科技与集团",
@@ -112,36 +113,6 @@ const principles = [
   },
 ] as const
 
-const footerGroups = [
-  {
-    title: "产品",
-    links: [
-      ["能力", "/capabilities"],
-      ["风格预设", "/styles"],
-      ["适用行业", "/industries"],
-      ["GEO 可见度", "/geo"],
-    ],
-  },
-  {
-    title: "开始使用",
-    links: [
-      ["自助流程", "/process"],
-      ["为什么选衡图", "/compare"],
-      ["服务包", "/packages"],
-      ["开始建站", "/console"],
-      ["登录控制台", "/console"],
-    ],
-  },
-  {
-    title: "帮助",
-    links: [
-      ["常见问题", "/faq"],
-      ["咨询留言", "/#contact"],
-      ["演示站（虚构试点）", "/#demo"],
-      ["回到首页", "/"],
-    ],
-  },
-] as const
 
 const container = "mx-auto w-full max-w-6xl px-5 sm:px-8 lg:px-10"
 
@@ -161,7 +132,7 @@ function Reveal({
   index?: number
 }) {
   return (
-    <div className="h-full motion-reduce:transform-none! motion-reduce:opacity-100! noscript:transform-none! noscript:opacity-100!">
+    <div className="h-full [&>*]:h-full motion-reduce:transform-none! motion-reduce:opacity-100! noscript:transform-none! noscript:opacity-100!">
       <InView
         variants={{
           hidden: { opacity: 0, y: 18 },
@@ -183,9 +154,9 @@ function Reveal({
 function IndustryGrid() {
   return (
     <section aria-label="适用行业" className={container}>
-      <ul className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+      <ul className="grid items-stretch gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
         {industries.map((industry, index) => (
-          <li key={industry.title} className="min-w-0">
+          <li key={industry.title} className="h-full min-w-0">
             <Reveal index={index}>
               <article className="flex h-full flex-col rounded-[28px] border border-black/[0.07] bg-white p-6 shadow-[0_2px_5px_rgba(0,0,0,0.015)] transition-shadow duration-300 hover:shadow-[0_12px_36px_rgba(0,0,0,0.055)] sm:p-7 lg:p-8">
                 <div className="mb-7 flex size-14 items-center justify-center rounded-[18px] bg-[#0071e3]/[0.065] text-[#0071e3]">
@@ -241,11 +212,11 @@ function MaterialsSection() {
   return (
     <section
       aria-labelledby="materials-title"
-      className={`${container} grid gap-10 py-24 sm:py-32 lg:grid-cols-[0.95fr_1.05fr] lg:gap-20`}
+      className={`${container} grid gap-10 py-24 sm:py-32 lg:grid-cols-[0.95fr_1.05fr] lg:items-center lg:gap-20`}
     >
       <div>
         <Reveal>
-          <div className="lg:pt-7">
+          <div>
             <p className={eyebrow}>材料诚实原则</p>
             <h2 id="materials-title" className={`${sectionTitle} mt-4`}>
               有什么材料，
@@ -262,7 +233,7 @@ function MaterialsSection() {
       <div className="grid gap-4">
         {principles.map((item, index) => (
           <Reveal key={item.title} index={index}>
-            <article className="h-full rounded-[26px] border border-black/[0.07] bg-white p-6 sm:p-8">
+            <article className="h-full rounded-[26px] border border-black/[0.07] bg-white px-6 py-6 sm:px-8">
               <h3 className="text-xl font-semibold tracking-[-0.025em] text-[#1d1d1f] sm:text-[22px]">
                 {item.title}
               </h3>
@@ -315,76 +286,6 @@ function ClosingCTA() {
   )
 }
 
-function SiteFooter() {
-  return (
-    <footer className="border-t border-black/[0.07] bg-[#f5f5f7]">
-      <div className={container}>
-        <div className="grid gap-12 py-12 sm:py-16 lg:grid-cols-[0.9fr_1.4fr] lg:gap-16">
-          <div className="max-w-sm">
-            <Link
-              href="/"
-              aria-label="衡图 SiteAtlas"
-              className={`inline-flex items-center gap-2.5 rounded-lg ${focusRing}`}
-            >
-              <span
-                aria-hidden="true"
-                className="flex size-10 items-center justify-center rounded-[12px] bg-[#1d1d1f] text-lg font-semibold text-white"
-              >
-                衡
-              </span>
-              <span className="flex flex-col">
-                <span className="text-lg font-semibold leading-tight tracking-tight">
-                  衡图
-                </span>
-                <span className="mt-0.5 text-[10px] font-semibold tracking-[0.16em] text-[#6e6e73]">
-                  SITEATLAS
-                </span>
-              </span>
-            </Link>
-
-            <p className="mt-5 text-sm font-medium leading-6 text-[#1d1d1f]">
-              全自动托管建站：给材料，AI 建站，你确认上线。
-            </p>
-            <p className="mt-2 text-sm leading-6 text-[#6e6e73]">
-              为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。
-            </p>
-          </div>
-
-          <nav
-            aria-label="衡图 SiteAtlas"
-            className="grid grid-cols-[auto_auto_auto] justify-between gap-x-2 text-[13px] sm:grid-cols-3 sm:gap-x-6 sm:text-sm"
-          >
-            {footerGroups.map((group) => (
-              <div key={group.title}>
-                <h2 className="font-semibold text-[#1d1d1f]">
-                  {group.title}
-                </h2>
-                <ul className="mt-4 space-y-2.5">
-                  {group.links.map(([label, href]) => (
-                    <li key={label}>
-                      <Link
-                        href={href}
-                        className={`inline-block rounded-sm leading-6 text-[#6e6e73] transition-colors hover:text-[#0071e3] ${focusRing}`}
-                      >
-                        {label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </div>
-
-        <p className="border-t border-black/[0.09] py-6 text-xs leading-6 text-[#6e6e73]">
-          © 2026 衡图 SiteAtlas ·
-          标注「演示数据」的内容为演示用途，「价格待定」的服务开通前会在控制台确认。演示站为虚构试点，非客户案例。
-        </p>
-      </div>
-    </footer>
-  )
-}
-
 export default function IndustriesPage() {
   return (
     <div className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f]">
@@ -401,7 +302,10 @@ export default function IndustriesPage() {
             把公司和产品讲清楚。
           </h1>
           <p className="mx-auto mt-6 max-w-2xl text-lg leading-[1.8] text-balance text-[#6e6e73] sm:mt-7 sm:text-xl">
-            {metadata.description}
+            只要需要展示产品、让客户方便询盘，就适合{" "}
+            <span className="whitespace-nowrap">衡图</span>。
+            <br className="hidden sm:block" />
+            点风格标签，查看对应预览。
           </p>
         </header>
 

@@ -6,6 +6,7 @@ import { SiteHeader } from "@/components/site-header";
 import { InView } from "@/components/motion-primitives/in-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SiteFooter } from "../../components/site-footer";
 
 export const metadata = {
   title: "常见问题 — 衡图 SiteAtlas：材料、价格、GEO、域名与数据导出",
@@ -91,42 +92,12 @@ const contactNeeds = [
   "还不确定，想先聊聊",
 ] as const;
 
-const footerGroups = [
-  {
-    title: "产品",
-    links: [
-      ["能力", "/capabilities"],
-      ["风格预设", "/styles"],
-      ["适用行业", "/industries"],
-      ["GEO 可见度", "/geo"],
-    ],
-  },
-  {
-    title: "开始使用",
-    links: [
-      ["自助流程", "/process"],
-      ["为什么选衡图", "/compare"],
-      ["服务包", "/packages"],
-      ["开始建站", "/console"],
-      ["登录控制台", "/console"],
-    ],
-  },
-  {
-    title: "帮助",
-    links: [
-      ["常见问题", "/faq"],
-      ["咨询留言", "/faq#contact"],
-      ["演示站（虚构试点）", null],
-      ["回到首页", "/"],
-    ],
-  },
-] as const;
 
 const primaryButton =
   "group inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#0071e3] px-6 py-3 text-[15px] font-medium text-white transition-colors duration-200 hover:bg-[#0077ed] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0071e3]";
 
 const fieldClass =
-  "mt-2 block w-full min-w-0 rounded-xl border border-black/10 bg-[#f5f5f7]/70 px-4 text-base font-normal text-[#1d1d1f] shadow-none outline-none transition-[background-color,border-color,box-shadow] focus-visible:border-[#0071e3] focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-[#0071e3]/10 disabled:cursor-not-allowed disabled:opacity-60 md:text-base";
+  "mt-2 block w-full min-w-0 rounded-xl border border-[#8a8a8e] bg-[#f5f5f7]/70 px-4 text-base font-normal text-[#1d1d1f] shadow-none outline-none transition-[background-color,border-color,box-shadow] focus-visible:border-[#0071e3] focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-[#0071e3]/10 disabled:cursor-not-allowed disabled:opacity-60 md:text-base";
 
 function Reveal({
   children,
@@ -246,6 +217,9 @@ function ContactForm() {
             autoComplete="url"
             className={`${fieldClass} h-12`}
           />
+          <span className="mt-1 block text-xs font-normal leading-5 text-[#6e6e73]">
+            已有网站可填，没有可留空
+          </span>
         </label>
 
         <div className="flex flex-col gap-6 border-t border-black/[0.07] pt-6 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between">
@@ -254,7 +228,7 @@ function ContactForm() {
               type="checkbox"
               name="consent"
               required
-              className="mt-1 size-4 shrink-0 cursor-pointer rounded accent-[#0071e3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
+              className="mt-1 size-4 shrink-0 cursor-pointer rounded border border-[#8a8a8e] accent-[#0071e3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
             />
             <span>
               我同意{" "}
@@ -266,7 +240,7 @@ function ContactForm() {
           <Button
             type="submit"
             disabled={!action}
-            className="h-12 shrink-0 rounded-full bg-[#0071e3] px-6 text-[15px] font-medium text-white shadow-none hover:bg-[#0077ed] disabled:cursor-not-allowed disabled:opacity-50"
+            className="h-12 shrink-0 rounded-full bg-[#0071e3] px-6 text-[15px] font-medium text-white shadow-none hover:bg-[#0077ed] disabled:cursor-not-allowed disabled:bg-[#005bb5] disabled:hover:bg-[#005bb5] disabled:opacity-100"
           >
             提交留言
             <ArrowRight aria-hidden="true" className="size-4" />
@@ -274,70 +248,6 @@ function ContactForm() {
         </div>
       </fieldset>
     </form>
-  );
-}
-
-function SiteFooter() {
-  return (
-    <footer className="border-t border-black/[0.08] bg-[#f5f5f7]">
-      <div className="mx-auto max-w-[1200px] px-5 sm:px-8">
-        <div className="grid gap-12 py-14 sm:py-16 lg:grid-cols-[1fr_1.4fr] lg:gap-20">
-          <div className="max-w-sm">
-            <Link href="/" className="inline-flex items-center gap-3">
-              <span className="flex size-10 items-center justify-center rounded-xl bg-[#1d1d1f] text-lg font-semibold text-white">
-                衡
-              </span>
-              <span className="flex flex-col">
-                <span className="text-lg font-semibold leading-tight tracking-tight">
-                  衡图
-                </span>
-                <span className="mt-0.5 text-[10px] font-medium tracking-[0.18em] text-[#6e6e73]">
-                  SITEATLAS
-                </span>
-              </span>
-            </Link>
-
-            <p className="mt-5 text-sm font-medium leading-7">
-              全自动托管建站：给材料，AI 建站，你确认上线。
-            </p>
-            <p className="mt-2 text-sm leading-7 text-[#6e6e73]">
-              为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。
-            </p>
-          </div>
-
-          <nav className="grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3">
-            {footerGroups.map((group) => (
-              <div key={group.title}>
-                <h2 className="text-sm font-semibold">{group.title}</h2>
-                <ul className="mt-4 space-y-3">
-                  {group.links.map(([label, href]) => (
-                    <li
-                      key={label}
-                      className="text-[13px] leading-5 text-[#6e6e73]"
-                    >
-                      {href ? (
-                        <Link
-                          href={href}
-                          className="transition-colors hover:text-[#0071e3]"
-                        >
-                          {label}
-                        </Link>
-                      ) : (
-                        <span>{label}</span>
-                      )}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </div>
-
-        <p className="border-t border-black/[0.08] py-6 text-xs leading-6 text-[#6e6e73]">
-          © 2026 衡图 SiteAtlas · 标注「演示数据」的内容为演示用途，「价格待定」的服务开通前会在控制台确认。演示站为虚构试点，非客户案例。
-        </p>
-      </div>
-    </footer>
   );
 }
 
@@ -389,7 +299,7 @@ export default function FAQPage() {
                   open={index === 0}
                   className="group rounded-[22px] border border-black/[0.065] bg-white transition-[border-color,box-shadow] duration-300 hover:border-black/[0.12] open:shadow-[0_12px_36px_-20px_rgba(29,29,31,0.16)] sm:rounded-[26px]"
                 >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-5 rounded-[inherit] px-5 py-5 text-[17px] font-semibold leading-[1.55] tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:px-7 sm:py-6 sm:text-[19px] [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-5 rounded-[inherit] px-5 py-5 text-[17px] font-semibold leading-[1.55] tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:px-7 sm:py-6 sm:text-[19px] md:min-h-16 md:py-0 [&::-webkit-details-marker]:hidden">
                     <span>{question}</span>
 
                     <span
@@ -414,7 +324,7 @@ export default function FAQPage() {
         <section
           id="contact"
           aria-labelledby="contact-heading"
-          className="mt-24 scroll-mt-28 sm:mt-32 lg:mt-40"
+          className="mt-24 scroll-mt-28"
         >
           <Reveal>
             <div className="relative isolate overflow-hidden rounded-[30px] border border-black/[0.065] bg-white p-6 sm:rounded-[36px] sm:p-10 lg:p-14">
@@ -464,7 +374,7 @@ export default function FAQPage() {
               <span className="text-[#0071e3]">你确认上线。</span>
             </h2>
 
-            <p className="mx-auto mt-6 max-w-[560px] text-[17px] leading-[1.85] text-[#6e6e73] sm:text-lg">
+            <p className="mx-auto mt-6 max-w-[560px] text-[17px] leading-[1.85] text-balance text-[#6e6e73] sm:text-lg">
               不用等排期，不用学建站工具。进控制台上传材料，先看生成结果，再决定要不要发布。
             </p>
 

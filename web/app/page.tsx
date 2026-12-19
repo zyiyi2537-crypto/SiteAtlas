@@ -25,8 +25,8 @@ import { SiteHeader } from "@/components/site-header";
 import { InView } from "@/components/motion-primitives/in-view";
 import { TextEffect } from "@/components/motion-primitives/text-effect";
 import { HaloButton } from "@/components/ui/halo-button";
-import { ShiftCard } from "@/components/ui/shift-card";
 import { cn } from "@/lib/utils";
+import { SiteFooter } from "../components/site-footer";
 
 const container = "mx-auto w-full max-w-[1200px] px-5 sm:px-8 lg:px-10";
 
@@ -126,16 +126,6 @@ const steps = [
   },
 ] as const;
 
-const footerLinks = [
-  { label: "能力", href: "/capabilities" },
-  { label: "风格", href: "/styles" },
-  { label: "行业", href: "/industries" },
-  { label: "流程", href: "/process" },
-  { label: "对比", href: "/compare" },
-  { label: "服务包", href: "/packages" },
-  { label: "FAQ", href: "/faq" },
-  { label: "GEO", href: "/geo" },
-] as const;
 
 const motionQuery = "(prefers-reduced-motion: no-preference)";
 
@@ -238,7 +228,7 @@ function HeroBackground({ animated }: { animated: boolean }) {
           title={playing ? "暂停背景视频" : "播放背景视频"}
           onClick={togglePlayback}
           className={cn(
-            "absolute right-5 bottom-[calc(var(--peek)+1rem)] inline-flex size-10 items-center justify-center rounded-full border border-black/10 bg-white text-muted-foreground transition-colors hover:border-black/20 hover:text-foreground sm:right-8 lg:right-12",
+            "absolute right-5 bottom-[calc(var(--peek)+0.75rem)] inline-flex size-10 items-center justify-center rounded-full border border-black/10 bg-white text-muted-foreground transition-colors hover:border-black/20 hover:text-foreground sm:right-8 sm:bottom-[calc(var(--peek)+1rem)] lg:right-12",
             focusRing,
           )}
         >
@@ -267,7 +257,7 @@ function Hero({ animated }: { animated: boolean }) {
   return (
     <section
       aria-labelledby="hero-title"
-      className="relative isolate flex min-h-screen min-h-svh flex-col items-center justify-center overflow-hidden px-5 pt-28 pb-[calc(var(--peek)+4.5rem)] text-center sm:px-8 sm:pt-32 lg:pt-36"
+      className="relative isolate flex flex-col items-center justify-center overflow-hidden px-5 pt-28 pb-[calc(var(--peek)+4rem)] text-center sm:min-h-screen sm:min-h-svh sm:px-8 sm:pt-32 sm:pb-[calc(var(--peek)+4.5rem)] lg:pt-36"
     >
       <HeroBackground animated={animated} />
 
@@ -368,15 +358,77 @@ function WorkbenchPreview({ animated }: { animated: boolean }) {
         href="/workbench-shot.webp"
         target="_blank"
         rel="noopener noreferrer"
+        aria-label="在新标签页查看控制台工作台示意原图"
+        className="block focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-primary sm:hidden"
+      >
+        <div
+          aria-hidden="true"
+          className="bg-[#f5f5f7] p-3"
+        >
+          <div className="overflow-hidden rounded-xl border border-black/10 bg-white shadow-sm">
+            <div className="flex h-12 items-center justify-between gap-2 border-b border-black/10 bg-white px-3">
+              <span className="inline-flex min-w-0 items-center gap-2 text-[13px] font-medium text-[#1d1d1f]">
+                <LayoutDashboard
+                  className="size-4 shrink-0 text-[#6e6e73]"
+                  strokeWidth={1.7}
+                />
+                工作台
+              </span>
+
+              <span className="inline-flex items-center gap-2">
+                <span className="inline-flex size-8 items-center justify-center rounded-lg border border-black/10 bg-white text-[#6e6e73]">
+                  <Search className="size-4" strokeWidth={1.8} />
+                </span>
+                <span className="inline-flex h-8 items-center rounded-lg bg-[#0071e3] px-3 text-xs font-medium text-white">
+                  预览网站
+                </span>
+              </span>
+            </div>
+
+            <div className="p-3">
+              <article className="rounded-lg border border-black/10 bg-white p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="min-w-0 truncate text-sm font-semibold tracking-[-0.02em] text-[#1d1d1f]">
+                    网站首页
+                  </p>
+
+                  <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#f5f5f7] px-2.5 py-1 text-[11px] font-medium text-[#6e6e73]">
+                    <span
+                      aria-hidden="true"
+                      className="size-1.5 rounded-full bg-[#ae8a4c]"
+                    />
+                    待确认
+                  </span>
+                </div>
+
+                <div className="mt-3 flex items-center justify-end gap-2 border-t border-black/10 pt-3">
+                  <span className="inline-flex h-8 items-center rounded-lg border border-black/10 px-3 text-xs font-medium text-[#1d1d1f]">
+                    预览
+                  </span>
+                  <span className="inline-flex h-8 items-center gap-1 rounded-lg bg-[#0071e3] px-3 text-xs font-medium text-white">
+                    编辑
+                    <ArrowRight className="size-3.5" strokeWidth={1.8} />
+                  </span>
+                </div>
+              </article>
+            </div>
+          </div>
+        </div>
+      </a>
+
+      <a
+        href="/workbench-shot.webp"
+        target="_blank"
+        rel="noopener noreferrer"
         aria-label="在新标签页查看控制台工作台原图"
-        className="group relative block cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-primary"
+        className="group relative hidden cursor-zoom-in focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-primary sm:block"
       >
         <img
           src="/workbench-shot.webp"
           alt="衡图控制台工作台截图，展示演示站的项目和内容管理界面"
           loading="eager"
           decoding="async"
-          className="block h-auto w-full [aspect-ratio:auto_16/10]"
+          className="block h-auto w-full sm:[aspect-ratio:auto_16/10]"
         />
 
         <span
@@ -405,85 +457,6 @@ function WorkbenchPreview({ animated }: { animated: boolean }) {
           preview
         )}
       </div>
-    </div>
-  );
-}
-
-function StylePreview({ animated }: { animated: boolean }) {
-  const artwork = (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 144 80"
-      preserveAspectRatio="xMidYMid slice"
-      className="block h-full min-h-12 w-full"
-    >
-      <rect width="144" height="80" fill="#eaf2fc" />
-      <circle cx="108" cy="24" r="13" fill="#ffffff" />
-      <path
-        d="M0 62C23 56 39 22 65 30C85 36 95 58 117 45C127 39 137 35 144 35V80H0Z"
-        fill="#b8d4f1"
-      />
-      <path
-        d="M0 67C28 48 47 51 67 62C93 75 114 40 144 47V80H0Z"
-        fill="#79a9da"
-      />
-      <path
-        d="M0 72C25 65 44 63 68 70C93 77 122 53 144 58V80H0Z"
-        fill="#477fb8"
-      />
-      <rect x="13" y="14" width="38" height="4" rx="2" fill="#315d88" />
-      <rect x="13" y="23" width="26" height="2" rx="1" fill="#7595b7" />
-    </svg>
-  );
-
-  const colors = (
-    <div className="flex h-6 w-full items-center justify-center gap-1 bg-white px-2">
-      {[
-        "#467ba9",
-        "#638a79",
-        "#b9946c",
-        "#807aa1",
-        "#b77e7a",
-        "#657386",
-        "#313336",
-      ].map((color) => (
-        <span
-          key={color}
-          className="size-2 rounded-full"
-          style={{ backgroundColor: color }}
-        />
-      ))}
-    </div>
-  );
-
-  return (
-    <div
-      aria-hidden="true"
-      className="absolute top-5 right-6 h-[76px] w-[124px] overflow-hidden rounded-xl sm:right-7"
-    >
-      {animated ? (
-        <ShiftCard
-          className="h-full w-full overflow-hidden rounded-xl border border-border/60 bg-white shadow-none"
-          topContent={
-            <div className="flex h-4 items-center gap-1 bg-white px-2">
-              <span className="size-1 rounded-full bg-[#abc4dc]" />
-              <span className="h-1 w-5 rounded-full bg-[#d6e2ee]" />
-            </div>
-          }
-          middleContent={artwork}
-          topAnimateContent={
-            <div className="flex h-4 items-center justify-end bg-white px-2">
-              <span className="h-1 w-8 rounded-full bg-[#87add1]" />
-            </div>
-          }
-          bottomContent={colors}
-        />
-      ) : (
-        <div className="flex h-full flex-col overflow-hidden rounded-xl border border-border/60 bg-white">
-          <div className="min-h-0 flex-1">{artwork}</div>
-          {colors}
-        </div>
-      )}
     </div>
   );
 }
@@ -520,9 +493,7 @@ function Capabilities({ animated }: { animated: boolean }) {
                   strokeWidth={1.6}
                 />
 
-                {capability.status === null ? (
-                  <StylePreview animated={animated} />
-                ) : (
+                {capability.status !== null && (
                   <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                     <span
                       aria-hidden="true"
@@ -818,88 +789,25 @@ function DemoSite() {
           </a>
         </div>
 
-        <div className="self-stretch overflow-hidden bg-[#edf0f3] px-5 pt-7 sm:px-10 sm:pt-10 lg:flex lg:items-end lg:pr-0 lg:pl-10">
+        <div className="flex min-w-0 items-center self-stretch bg-[#edf0f3] px-5 py-7 sm:p-10">
           <a
             href="https://lanfeng.atcode.asia/"
             target="_blank"
             rel="noopener noreferrer"
             aria-label="在新标签页打开岚峰虚构演示站"
-            className="block w-full overflow-hidden rounded-t-xl border border-b-0 border-black/10 bg-white shadow-[0_12px_36px_rgba(29,38,56,0.12)] focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-primary sm:rounded-t-2xl lg:rounded-tr-none lg:border-r-0"
+            className="block w-full min-w-0 overflow-hidden rounded-xl border border-black/10 bg-white shadow-[0_12px_36px_rgba(29,38,56,0.12)] focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-primary sm:rounded-2xl"
           >
             <img
               src="/lanfeng-shot.webp"
               alt="岚峰虚构演示站首页截图"
               loading="lazy"
               decoding="async"
-              className="block aspect-[16/10] w-full object-cover object-top lg:aspect-[1.4/1]"
+              className="block h-auto w-full object-contain"
             />
           </a>
         </div>
       </div>
     </section>
-  );
-}
-
-function SiteFooter() {
-  return (
-    <footer className="border-t border-border/70">
-      <div className={cn(container, "py-10 sm:py-12")}>
-        <div className="flex flex-col gap-8 lg:flex-row lg:items-center lg:justify-between">
-          <a
-            href="/"
-            aria-label="衡图 SiteAtlas 首页"
-            className={cn(
-              "inline-flex w-fit items-center gap-2.5 rounded-sm",
-              focusRing,
-            )}
-          >
-            <span className="text-lg font-semibold tracking-[-0.04em]">
-              衡图
-            </span>
-            <span className="text-[11px] font-semibold tracking-[0.14em] text-muted-foreground">
-              SITEATLAS
-            </span>
-          </a>
-
-          <nav
-            aria-label="页脚导航"
-            className="grid grid-cols-4 gap-x-5 gap-y-4 text-sm sm:flex sm:flex-wrap sm:gap-x-7"
-          >
-            {footerLinks.map((link) => (
-              <a
-                key={link.href}
-                href={link.href}
-                className={cn(
-                  "inline-flex min-h-8 w-fit items-center whitespace-nowrap rounded-sm text-muted-foreground transition-colors hover:text-foreground",
-                  focusRing,
-                )}
-              >
-                {link.label}
-              </a>
-            ))}
-          </nav>
-
-          <a
-            href="/console"
-            className={cn(
-              "group inline-flex min-h-10 w-fit items-center gap-1.5 rounded-sm text-sm font-medium text-[#0066cc] hover:underline hover:underline-offset-4",
-              focusRing,
-            )}
-          >
-            进入控制台
-            <ArrowRight
-              aria-hidden="true"
-              className="size-4 transition-transform duration-200 motion-safe:group-hover:translate-x-0.5"
-              strokeWidth={1.8}
-            />
-          </a>
-        </div>
-
-        <div className="mt-8 border-t border-border/60 pt-6 text-xs text-muted-foreground">
-          © 衡图 SiteAtlas
-        </div>
-      </div>
-    </footer>
   );
 }
 

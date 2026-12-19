@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Info, LoaderCircle } from "lucide-react";
+import { ChevronDown, Info, LoaderCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -29,6 +29,7 @@ const STATUS = {
   fail: { label: "需修复", variant: "destructive", order: 0 },
   warn: { label: "待优化", variant: "warning", order: 1 },
   pass: { label: "通过", variant: "success", order: 2 },
+  deferred: { label: "发布后核验", variant: "secondary", order: 3 },
 } as const;
 
 const FIELD_LABEL = new Map<string, string>([
@@ -100,6 +101,16 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
+function isPublicationFileCheck(check: Row): boolean {
+  const id = valueText(check.id).trim();
+  const label = valueText(check.label).trim();
+  return (
+    /^\/?(?:sitemap(?:[._-]?xml)?|robots(?:[._-]?txt)?)$/i.test(id) ||
+    /\b(?:sitemap\.xml|robots\.txt)\b/i.test(label) ||
+    /^(?:sitemap|robots)$/i.test(label)
+  );
+}
+
 function readCheck(check: Row) {
   const status = valueText(check.status);
   const chip =
@@ -134,16 +145,46 @@ function normalize(raw: unknown) {
   const pending = asRecord(data.pendingFixes);
   const lastAudit = data.lastAudit;
   const lastFixes = data.lastFixes;
+  const source = valueText(data.source, "none");
+  const sourceLabel = valueText(data.sourceLabel, "尚未生成页面");
+  const isPreview =
+    !/^(?:published|live|online)(?:$|[_-])/i.test(source.trim()) &&
+    !/已发布|已上线/.test(sourceLabel) &&
+    (/^(?:preview|generated|draft|unpublished)(?:$|[_-])/i.test(source.trim()) ||
+      /未发布|预览|已生成/.test(sourceLabel));
+
+  const rawChecks = records(data.checks || audit.checks);
+  const summary: Row = { ...asRecord(data.summary || audit.summary) };
+  const checks = rawChecks
+    .map((check) => {
+      const result = readCheck(check);
+      if (!isPreview || !isPublicationFileCheck(check)) return result;
+
+      // 仅扣除实际转为发布后核验的项目，保留其他检查的服务端汇总。
+      const status = valueText(check.status);
+      if (status === "fail" || status === "warn" || status === "pass") {
+        const count =
+          numOrNull(summary[status]) ??
+          rawChecks.filter((item) => item.status === status).length;
+        summary[status] = Math.max(0, count - 1);
+      }
+
+      return {
+        chip: STATUS.deferred,
+        label: result.label,
+        detail: "",
+        fix: "",
+      };
+    })
+    .sort((a, b) => a.chip.order - b.chip.order);
 
   return {
-    source: valueText(data.source, "none"),
-    sourceLabel: valueText(data.sourceLabel, "尚未生成页面"),
+    source,
+    sourceLabel,
     siteUrl: valueText(data.siteUrl) || valueText(audit.siteUrl),
     score: numOrNull(data.score ?? audit.score),
-    summary: asRecord(data.summary || audit.summary),
-    checks: records(data.checks || audit.checks)
-      .map(readCheck)
-      .sort((a, b) => a.chip.order - b.chip.order),
+    summary,
+    checks,
     pages: records(data.pages || audit.pages).map((page) => ({
       path: valueText(page.path, "/"),
       score: cellText(page.score),
@@ -275,6 +316,9 @@ function ScoreRing({ score }: { score: number | null }) {
 }
 
 function SeoKpis({ data }: { data: SeoData }) {
+  const previewWithoutFailures =
+    numOrNull(data.summary.fail) === 0 &&
+    data.checks.some((check) => check.chip === STATUS.deferred);
   const metrics = [
     ["通过", valueText(data.summary.pass, "0"), "检查项达标", "text-emerald-700"],
     ["待优化", valueText(data.summary.warn, "0"), "建议改进", "text-amber-700"],
@@ -300,9 +344,17 @@ function SeoKpis({ data }: { data: SeoData }) {
           </h3>
           <p className={MUTED}>
             {data.pages.length
-              ? "分数由下方检查项通过情况计算，先处理「需修复」项。"
+              ? previewWithoutFailures
+                ? "分数由下方检查项通过情况计算。"
+                : "分数由下方检查项通过情况计算，先处理「需修复」项。"
               : "先在「生成与预览」生成网站，再回来审计；当前分数为无页面时的审计结果。"}
           </p>
+          <a
+            href="#seo-keywords"
+            className="inline-flex min-h-8 items-center rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2"
+          >
+            设置目标关键词
+          </a>
         </div>
       </article>
       <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
@@ -330,6 +382,10 @@ function CheckList({
   checks: SeoData["checks"];
   suggestion?: "修复建议" | "建议";
 }) {
+  const badgeWidth = checks.some((check) => check.chip === STATUS.deferred)
+    ? "sm:w-24"
+    : "sm:w-20";
+
   return (
     <ul className="min-w-0 divide-y divide-border">
       {checks.map((check, index) => (
@@ -337,14 +393,22 @@ function CheckList({
           key={`${check.label}-${index}`}
           className="flex min-w-0 flex-col gap-2 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start sm:gap-4"
         >
-          <div className="min-w-0 max-w-full sm:w-20 sm:shrink-0 [&>*]:max-w-full">
+          <div className={`min-w-0 max-w-full sm:shrink-0 [&>*]:max-w-full ${badgeWidth}`}>
             <Badge variant={check.chip.variant}>
-              <span className="min-w-0 whitespace-normal break-words">{check.chip.label}</span>
+              <span
+                className={check.chip === STATUS.deferred
+                  ? "whitespace-nowrap"
+                  : "min-w-0 whitespace-normal break-words"}
+              >
+                {check.chip.label}
+              </span>
             </Badge>
           </div>
           <div className="min-w-0 flex-1 space-y-1">
             <strong className="block font-semibold">{check.label}</strong>
-            <p className="whitespace-pre-wrap break-words text-sm leading-6">{check.detail}</p>
+            {check.detail && (
+              <p className="whitespace-pre-wrap break-words text-sm leading-6">{check.detail}</p>
+            )}
             {check.fix && (
               <p className={`${MUTED} whitespace-pre-wrap break-words`}>
                 {suggestion}：{check.fix}
@@ -358,94 +422,140 @@ function CheckList({
 }
 
 function PageTable({ pages }: { pages: SeoData["pages"] }) {
-  const columns = ["页面", "分数", "标题", "Meta 描述", "H1", "缺 Alt 图片", "正文字数"];
+  const [expandedPages, setExpandedPages] = useState<Set<string>>(
+    () => new Set<string>(),
+  );
+
+  function togglePage(key: string) {
+    setExpandedPages((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  }
+
   return (
-    <div className="min-w-0 max-w-full sm:overflow-x-auto sm:rounded-2xl sm:border sm:border-border">
-      <ul className="min-w-0 space-y-3 sm:hidden">
-        {pages.map((page, index) => (
-          <li
-            key={`${page.path}-${index}`}
-            className="min-w-0 rounded-2xl border border-border bg-white p-4"
-          >
-            <dl className="grid min-w-0 grid-cols-3 gap-x-2 gap-y-3 text-sm leading-6 [overflow-wrap:anywhere] [&_dt]:text-xs [&_dt]:font-medium [&_dt]:text-muted-foreground [&_dd]:mt-1">
-              <div className="col-span-2 min-w-0">
-                <dt>页面</dt>
-                <dd>
-                  <code className="block max-w-full break-all text-xs leading-6">
-                    {page.path}
-                  </code>
-                </dd>
-              </div>
-              <div className="min-w-0 text-right">
-                <dt>分数</dt>
-                <dd className="font-semibold tabular-nums">{page.score}</dd>
-              </div>
-              <div className="col-span-3 min-w-0">
-                <dt>标题</dt>
-                <dd className="whitespace-pre-wrap font-medium">{page.title}</dd>
-              </div>
-              <div className="col-span-3 min-w-0">
-                <dt>Meta 描述</dt>
-                <dd className="whitespace-pre-wrap">{page.metaDescription}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt>H1</dt>
-                <dd className="tabular-nums">{page.h1Count}</dd>
-              </div>
-              <div className="min-w-0">
-                <dt>缺 Alt 图片</dt>
-                <dd className="tabular-nums">
-                  {page.imagesMissingAlt} / {page.imagesTotal}
-                </dd>
-              </div>
-              <div className="min-w-0 text-right">
-                <dt>正文字数</dt>
-                <dd className="tabular-nums">{page.wordCount}</dd>
-              </div>
-            </dl>
-          </li>
-        ))}
-      </ul>
-      <table className="hidden w-full border-collapse text-left text-sm leading-6 sm:table">
-        <thead className="bg-muted/40 text-muted-foreground">
+    <div className="min-w-0 max-w-full sm:overflow-hidden sm:rounded-2xl sm:border sm:border-border">
+      <table className="block w-full table-fixed border-collapse text-left text-sm leading-6 sm:table">
+        <thead className="hidden bg-muted/40 text-muted-foreground sm:table-header-group">
           <tr>
-            {columns.map((column) => (
-              <th key={column} scope="col" className="whitespace-nowrap px-4 py-3 font-medium">
-                {column}
-              </th>
-            ))}
+            <th scope="col" className="w-1/3 px-4 py-3 font-medium">
+              路径
+            </th>
+            <th scope="col" className="px-4 py-3 font-medium">
+              标题
+            </th>
+            <th scope="col" className="w-20 whitespace-nowrap px-4 py-3 text-right font-medium">
+              分数
+            </th>
+            <th scope="col" className="w-24 px-4 py-3">
+              <span className="sr-only">详情</span>
+            </th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-border">
-          {pages.map((page, index) => (
-            <tr key={`${page.path}-${index}`} className="align-top">
-              <td className="px-4 py-3">
-                <code className="block min-w-24 max-w-56 break-all text-xs leading-6">
-                  {page.path}
-                </code>
-              </td>
-              <td className="whitespace-nowrap px-4 py-3 font-semibold tabular-nums">
-                {page.score}
-              </td>
-              <td className="px-4 py-3">
-                <div className="min-w-32 max-w-64 break-words">{page.title}</div>
-              </td>
-              <td className="px-4 py-3">
-                <div
-                  className="line-clamp-3 min-w-44 max-w-xs break-words text-muted-foreground"
-                  title={page.metaDescription}
-                >
-                  {page.metaDescription}
-                </div>
-              </td>
-              <td className="whitespace-nowrap px-4 py-3 tabular-nums">{page.h1Count}</td>
-              <td className="whitespace-nowrap px-4 py-3 tabular-nums">
-                {page.imagesMissingAlt} / {page.imagesTotal}
-              </td>
-              <td className="whitespace-nowrap px-4 py-3 tabular-nums">{page.wordCount}</td>
-            </tr>
-          ))}
-        </tbody>
+        {pages.map((page, index) => {
+          const key = `${page.path}-${index}`;
+          const expanded = expandedPages.has(key);
+          const detailsId = `seo-page-details-${index}`;
+
+          return (
+            <tbody
+              key={key}
+              className="mt-3 block min-w-0 rounded-2xl border border-border bg-white first-of-type:mt-0 sm:table-row-group sm:rounded-none sm:border-0 sm:border-t"
+            >
+              <tr className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 p-4 sm:table-row sm:p-0 sm:align-top">
+                <td className="col-start-1 row-start-1 min-w-0 sm:px-4 sm:py-4">
+                  <span className="mb-1 block text-xs font-medium text-muted-foreground sm:hidden">
+                    路径
+                  </span>
+                  <code
+                    className="block max-w-full truncate break-normal text-xs leading-6"
+                    title={page.path}
+                  >
+                    {page.path}
+                  </code>
+                </td>
+                <td className="col-start-1 row-start-2 min-w-0 sm:px-4 sm:py-4">
+                  <span className="mb-1 block text-xs font-medium text-muted-foreground sm:hidden">
+                    标题
+                  </span>
+                  <span
+                    className={`font-medium ${
+                      expanded ? "block whitespace-pre-wrap" : "line-clamp-2"
+                    }`}
+                    title={page.title}
+                  >
+                    {page.title}
+                  </span>
+                </td>
+                <td className="col-start-2 row-start-1 min-w-0 text-right sm:px-4 sm:py-4">
+                  <span className="mb-1 block text-xs font-medium text-muted-foreground sm:hidden">
+                    分数
+                  </span>
+                  <span className="font-semibold tabular-nums">{page.score}</span>
+                </td>
+                <td className="col-start-2 row-start-2 self-end text-right sm:px-4 sm:py-3">
+                  <button
+                    type="button"
+                    aria-expanded={expanded}
+                    aria-controls={expanded ? detailsId : undefined}
+                    aria-label={`${expanded ? "收起" : "展开"} ${page.path} 的详情`}
+                    onClick={() => togglePage(key)}
+                    className="inline-flex min-h-8 items-center justify-end gap-1 whitespace-nowrap rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2"
+                  >
+                    {expanded ? "收起" : "详情"}
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 transition-transform ${
+                        expanded ? "rotate-180" : ""
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </td>
+              </tr>
+              {expanded && (
+                <tr id={detailsId} className="block min-w-0 sm:table-row">
+                  <td colSpan={4} className="block min-w-0 px-4 pb-4 sm:table-cell">
+                    <dl className="grid min-w-0 grid-cols-3 gap-x-3 gap-y-4 border-t border-border pt-4 text-sm leading-6 [&_dt]:text-xs [&_dt]:font-medium [&_dt]:text-muted-foreground [&_dd]:mt-1">
+                      <div className="col-span-3 min-w-0">
+                        <dt>完整路径</dt>
+                        <dd className="min-w-0 max-w-full">
+                          <code className="block max-w-full overflow-x-auto whitespace-nowrap break-normal text-xs leading-6">
+                            {page.path}
+                          </code>
+                        </dd>
+                      </div>
+                      <div className="col-span-3 min-w-0">
+                        <dt>Meta 描述</dt>
+                        <dd className="whitespace-pre-wrap break-words">
+                          {page.metaDescription}
+                        </dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt>H1</dt>
+                        <dd className="tabular-nums">{page.h1Count}</dd>
+                      </div>
+                      <div className="min-w-0">
+                        <dt>缺 Alt 图片</dt>
+                        <dd className="tabular-nums">
+                          {page.imagesMissingAlt} / {page.imagesTotal}
+                        </dd>
+                      </div>
+                      <div className="min-w-0 text-right sm:text-left">
+                        <dt>正文字数</dt>
+                        <dd className="tabular-nums">{page.wordCount}</dd>
+                      </div>
+                    </dl>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          );
+        })}
       </table>
     </div>
   );
@@ -502,7 +612,7 @@ function SeoLoading() {
         </div>
         <Badge variant="secondary">读取中</Badge>
       </div>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3" aria-hidden="true">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3" aria-hidden="true">
         {[0, 1, 2].map((index) => (
           <div key={index} className="h-24 animate-pulse rounded-2xl bg-muted" />
         ))}
@@ -674,7 +784,7 @@ function SeoPanel({ projectId }: { projectId: string }) {
         role="alert"
         className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm leading-6 text-red-700"
       >
-        <span className="min-w-0 whitespace-pre-wrap break-words">{text}</span>
+        <span className="min-w-0 flex-1 basis-40 whitespace-pre-wrap break-words">{text}</span>
         <Button
           type="button"
           variant="outline"
@@ -716,6 +826,8 @@ function SeoPanel({ projectId }: { projectId: string }) {
 
   const pending = seo.pendingFixes;
   const connected = seo.provider.status === "connected";
+  const attentionChecks = seo.checks.filter((check) => check.chip !== STATUS.pass);
+  const passedChecks = seo.checks.filter((check) => check.chip === STATUS.pass);
 
   return (
     <div className="min-w-0 space-y-6 break-words text-sm leading-6 text-foreground [overflow-wrap:anywhere]">
@@ -783,7 +895,30 @@ function SeoPanel({ projectId }: { projectId: string }) {
       <section className={`${CARD} space-y-5`}>
         <h3 className="text-lg font-semibold">检查结果</h3>
         {seo.checks.length > 0 ? (
-          <CheckList checks={seo.checks} />
+          <>
+            {attentionChecks.length > 0 && (
+              <CheckList checks={attentionChecks} />
+            )}
+            {passedChecks.length > 0 && (
+              <details className="group min-w-0 rounded-2xl border border-border bg-white">
+                <summary className="flex min-w-0 cursor-pointer list-none items-center justify-between gap-3 rounded-2xl px-4 py-3 font-medium transition-colors hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 [&::-webkit-details-marker]:hidden">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <span>已通过</span>
+                    <span className="font-normal tabular-nums text-muted-foreground">
+                      {passedChecks.length} 项
+                    </span>
+                  </span>
+                  <ChevronDown
+                    className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180"
+                    aria-hidden="true"
+                  />
+                </summary>
+                <div className="min-w-0 border-t border-border p-4">
+                  <CheckList checks={passedChecks} />
+                </div>
+              </details>
+            )}
+          </>
         ) : (
           <div className={EMPTY}>暂无检查结果，点击「重新审计」后显示。</div>
         )}
@@ -819,7 +954,7 @@ function SeoPanel({ projectId }: { projectId: string }) {
               <textarea
                 id="seo-keywords"
                 rows={4}
-                className={TEXTAREA}
+                className={`${TEXTAREA} scroll-mt-56`}
                 value={keywordsText}
                 onChange={(event) => setKeywordsText(event.currentTarget.value)}
                 placeholder={"例如：精密零部件加工\n自动化设备制造"}
@@ -839,9 +974,9 @@ function SeoPanel({ projectId }: { projectId: string }) {
               {seo.provider.rankings.map((item, index) => (
                 <li
                   key={`${item.keyword}-${index}`}
-                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 py-3"
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3"
                 >
-                  <span className="min-w-0 break-words">{item.keyword}</span>
+                  <span className="min-w-0 break-words font-medium">{item.keyword}</span>
                   <span className={MUTED}>排名 {item.position}</span>
                 </li>
               ))}
@@ -849,7 +984,7 @@ function SeoPanel({ projectId }: { projectId: string }) {
           )}
         </section>
 
-        <section className={`${CARD} space-y-4`}>
+        <section className={`${CARD} space-y-5`}>
           <h3 className="text-lg font-semibold">一键修复</h3>
           <p className={MUTED}>
             根据您的真实资料拟定修复（不编造公司信息）。先预览差异，确认后只写入草稿；重新生成、预览确认并发布后生效，已发布站点不会被直接修改。
@@ -984,7 +1119,7 @@ function SeoPanel({ projectId }: { projectId: string }) {
               placeholder="粘贴要检查的正文（纯文本、Markdown 或 HTML 均可）"
             />
           </label>
-          <div className="flex min-w-0 flex-wrap items-center gap-3 sm:col-span-2">
+          <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
             <Button type="submit" disabled={disabled}>
               {busy === "content" && <Spinner />}
               开始检查

@@ -123,6 +123,24 @@ export function ProjectWorkspace({
   onTabChangeRef.current = onTabChange;
   onProjectChangeRef.current = onProjectChange;
 
+  const activeTabRef = useCallback((button: HTMLButtonElement | null) => {
+    if (!button) return;
+
+    const nav = button.closest("nav");
+    if (!nav || nav.scrollWidth <= nav.clientWidth) return;
+
+    const rect = button.getBoundingClientRect();
+    if (rect.top >= 0 && rect.bottom <= window.innerHeight) {
+      button.scrollIntoView({ inline: "center", block: "nearest" });
+      return;
+    }
+
+    // 导航未完全进入视口时，仅调整横向位置，避免页面纵向跳动。
+    const navRect = nav.getBoundingClientRect();
+    nav.scrollLeft +=
+      rect.left - navRect.left + (rect.width - navRect.width) / 2;
+  }, []);
+
   const handleProjectChange = useCallback((nextProject: Project) => {
     if (nextProject.id !== currentProjectIdRef.current) return;
     setProject(nextProject);
@@ -398,11 +416,12 @@ export function ProjectWorkspace({
               return (
                 <button
                   key={item.id}
+                  ref={selected ? activeTabRef : undefined}
                   id={`project-tab-${item.id}`}
                   className={[
                     "shrink-0 border-b-2 px-3 py-3 text-sm font-medium transition-colors sm:px-4",
                     selected
-                      ? "border-primary text-primary"
+                      ? "border-primary bg-primary/5 text-primary"
                       : "border-transparent text-muted-foreground hover:text-foreground",
                   ].join(" ")}
                   type="button"

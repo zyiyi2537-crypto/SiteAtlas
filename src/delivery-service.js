@@ -1000,7 +1000,7 @@ function renderPages(project, plan, bound, copy) {
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "));
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
         const marqueeItems = m.products.map((prod) => prod.name).filter(Boolean);
-        const marquee = marqueeItems.length >= 2 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name) => `<span class="sp-marquee-item">${esc(name)}</span>`).join("")}</div></div>` : "";
+        const marquee = marqueeItems.length >= 2 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name, i) => `<span class="sp-marquee-item${i >= marqueeItems.length ? " sp-marquee-duplicate" : ""}">${esc(name)}</span>`).join("")}</div></div>` : "";
         return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
 <div data-reveal-group><span class="sp-eyebrow" data-reveal>${esc(L.home)}</span><h1 class="sp-hero-title" data-reveal>${esc(heroTitle)}</h1>
 ${lede}

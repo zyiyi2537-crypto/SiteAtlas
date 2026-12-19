@@ -2,6 +2,7 @@ import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { SiteHeader } from '@/components/site-header'
 import { InView } from '@/components/motion-primitives/in-view'
+import { SiteFooter } from "../../components/site-footer";
 
 export const metadata = {
   title: '风格预设 — 衡图 SiteAtlas：7 种风格，选一张顺眼的',
@@ -381,66 +382,6 @@ const selectionGuide = [
   },
 ] as const
 
-const footerGroups = [
-  ['产品', [
-    ['能力', '/capabilities'],
-    ['风格预设', '/styles'],
-    ['适用行业', '/industries'],
-    ['GEO 可见度', '/geo'],
-  ]],
-  ['开始使用', [
-    ['自助流程', '/process'],
-    ['为什么选衡图', '/compare'],
-    ['服务包', '/packages'],
-    ['开始建站', '/console'],
-    ['登录控制台', '/console'],
-  ]],
-  ['帮助', [
-    ['常见问题', '/faq'],
-    ['咨询留言', null],
-    ['演示站（虚构试点）', null],
-    ['回到首页', '/'],
-  ]],
-] as const
-
-function SiteFooter() {
-  return (
-    <footer className='border-t border-black/[0.08]'>
-      <div className={container}>
-        <div className='grid gap-12 py-12 sm:py-16 lg:grid-cols-[1fr_1.4fr] lg:gap-16'>
-          <div className='max-w-sm'>
-            <Link href='/' className='inline-flex items-center gap-3'>
-              <span className='grid size-10 place-items-center rounded-[12px] bg-[#1d1d1f] text-lg font-semibold text-white'>衡</span>
-              <span className='flex flex-col'>
-                <span className='text-lg font-semibold leading-6'>衡图</span>
-                <span className='text-[10px] font-semibold tracking-[0.16em] text-[#6e6e73]'>SITEATLAS</span>
-              </span>
-            </Link>
-            <p className='mt-5 text-sm font-medium leading-6'>全自动托管建站：给材料，AI 建站，你确认上线。</p>
-            <p className='mt-2 text-sm leading-6 text-[#6e6e73]'>为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。</p>
-          </div>
-          <nav className='grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3'>
-            {footerGroups.map(([heading, links]) => (
-              <div key={heading}>
-                <h2 className='text-sm font-semibold'>{heading}</h2>
-                <ul className='mt-4 space-y-3 text-[13px] leading-5 text-[#6e6e73]'>
-                  {links.map(([label, href]) => (
-                    <li key={label}>
-                      {href ? <Link href={href} className='transition-colors hover:text-[#0071e3]'>{label}</Link> : <span>{label}</span>}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </div>
-        <p className='border-t border-black/[0.08] py-6 text-xs leading-6 text-[#6e6e73]'>
-          © 2026 衡图 SiteAtlas · 标注「演示数据」的内容为演示用途，「价格待定」的服务开通前会在控制台确认。演示站为虚构试点，非客户案例。
-        </p>
-      </div>
-    </footer>
-  )
-}
 
 export default function StylesPage() {
   return (

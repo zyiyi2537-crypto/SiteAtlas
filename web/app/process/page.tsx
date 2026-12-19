@@ -3,6 +3,7 @@ import Link from "next/link"
 import type { ReactNode } from "react"
 import { SiteHeader } from "@/components/site-header"
 import { InView } from "@/components/motion-primitives/in-view"
+import { SiteFooter } from "../../components/site-footer";
 
 export const metadata = {
   title: "自助流程 — 衡图 SiteAtlas：六步从材料到上线",
@@ -49,9 +50,9 @@ const steps = [
   },
   {
     number: 6,
-    title: "发布与运营",
+    title: "开通托管，发布与运营",
     description:
-      "一键发布到平台地址。之后用后台和 AI 助手日常维护，询盘在收件箱里等你。",
+      "首次公开发布前，需先开通托管，价格待定，开通前在控制台确认。发布后可用后台和 AI 助手维护网站、跟进询盘。",
   },
 ] as const
 
@@ -92,37 +93,6 @@ const materials = [
   },
 ] as const
 
-const footerGroups = [
-  {
-    title: "产品",
-    links: [
-      ["能力", "/capabilities"],
-      ["风格预设", "/styles"],
-      ["适用行业", "/industries"],
-      ["GEO 可见度", "/geo"],
-    ],
-  },
-  {
-    title: "开始使用",
-    links: [
-      ["自助流程", "/process"],
-      ["为什么选衡图", "/compare"],
-      ["服务包", "/packages"],
-      ["开始建站", "/console"],
-      ["登录控制台", "/console"],
-    ],
-  },
-  {
-    title: "帮助",
-    links: [
-      ["常见问题", "/faq"],
-      ["咨询留言", "/#contact"],
-      ["演示站（虚构试点）", "/#demo"],
-      ["回到首页", "/"],
-    ],
-  },
-] as const
-
 const container = "mx-auto w-full max-w-6xl px-5 sm:px-8 lg:px-10"
 
 const eyebrow = "text-base font-semibold tracking-tight text-[#0071e3] sm:text-lg"
@@ -141,7 +111,7 @@ function Reveal({
   index?: number
 }) {
   return (
-    <div className="h-full motion-reduce:transform-none! motion-reduce:opacity-100! noscript:transform-none! noscript:opacity-100!">
+    <div className="h-full [&>*]:h-full motion-reduce:transform-none! motion-reduce:opacity-100! noscript:transform-none! noscript:opacity-100!">
       <InView
         variants={{
           hidden: { opacity: 0, y: 18 },
@@ -160,11 +130,20 @@ function Reveal({
   )
 }
 
-function StartLink() {
+function StartLink({
+  variant = "primary",
+}: {
+  variant?: "primary" | "secondary"
+}) {
+  const appearance =
+    variant === "secondary"
+      ? "border border-[#0071e3]/30 bg-white text-[#0071e3] hover:bg-[#0071e3]/[0.04]"
+      : "bg-[#0071e3] text-white hover:brightness-95"
+
   return (
     <Link
       href="/console"
-      className={`inline-flex min-h-13 items-center justify-center rounded-full bg-[#0071e3] px-8 text-[17px] font-medium text-white transition-[filter,transform] duration-200 hover:brightness-95 motion-safe:active:scale-[0.98] ${focusRing}`}
+      className={`inline-flex min-h-13 items-center justify-center rounded-full px-8 text-[17px] font-medium transition-[filter,transform,background-color] duration-200 motion-safe:active:scale-[0.98] ${appearance} ${focusRing}`}
     >
       开始建站
     </Link>
@@ -209,7 +188,7 @@ function PhaseNavigation() {
 function ProcessSteps() {
   return (
     <section aria-label="自助流程" className={container}>
-      <ol className="grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+      <ol className="grid auto-rows-fr items-stretch gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
         {steps.map((step, index) => {
           const isConfirmation = step.number === 5
 
@@ -217,7 +196,7 @@ function ProcessSteps() {
             <li
               key={step.number}
               id={`step-${step.number}`}
-              className="min-w-0 scroll-mt-28"
+              className="h-full min-w-0 scroll-mt-28"
             >
               <Reveal index={index}>
                 <article
@@ -257,7 +236,7 @@ function ProcessSteps() {
                   </div>
 
                   <h2
-                    className={`text-2xl font-semibold tracking-[-0.035em] ${
+                    className={`text-2xl font-semibold tracking-[-0.035em] text-balance ${
                       isConfirmation ? "text-[#0071e3]" : "text-[#1d1d1f]"
                     }`}
                   >
@@ -267,6 +246,15 @@ function ProcessSteps() {
                   <p className="mt-3 text-base leading-[1.8] text-pretty text-[#6e6e73]">
                     {step.description}
                   </p>
+
+                  {step.number === 6 && (
+                    <Link
+                      href="/packages/"
+                      className={`mt-auto inline-flex min-h-11 items-center self-start rounded-sm pt-4 text-base font-medium text-[#0071e3] underline-offset-4 hover:underline ${focusRing}`}
+                    >
+                      查看服务包 →
+                    </Link>
+                  )}
                 </article>
               </Reveal>
             </li>
@@ -298,9 +286,9 @@ function PreparationSection() {
         </Reveal>
       </div>
 
-      <ul className="grid gap-4 sm:gap-5 md:grid-cols-3">
+      <ul className="grid items-stretch gap-4 sm:gap-5 md:grid-cols-3">
         {materials.map((item, index) => (
-          <li key={item.title} className="min-w-0">
+          <li key={item.title} className="h-full min-w-0">
             <Reveal index={index}>
               <article className="flex h-full flex-col rounded-[28px] border border-black/[0.07] bg-white p-6 shadow-[0_2px_5px_rgba(0,0,0,0.015)] transition-shadow duration-300 hover:shadow-[0_12px_36px_rgba(0,0,0,0.055)] sm:p-7 lg:p-8">
                 <div className="mb-7 flex size-14 items-center justify-center rounded-[18px] bg-[#0071e3]/[0.065] text-[#0071e3]">
@@ -360,7 +348,7 @@ function OperationsSection() {
             </p>
 
             <div className="mt-7 flex flex-wrap items-center gap-x-6 gap-y-4">
-              <StartLink />
+              <StartLink variant="secondary" />
 
               <Link
                 href="/capabilities"
@@ -408,76 +396,6 @@ function ClosingCTA() {
         </div>
       </Reveal>
     </section>
-  )
-}
-
-function SiteFooter() {
-  return (
-    <footer className="border-t border-black/[0.07] bg-[#f5f5f7]">
-      <div className={container}>
-        <div className="grid gap-12 py-12 sm:py-16 lg:grid-cols-[0.9fr_1.4fr] lg:gap-16">
-          <div className="max-w-sm">
-            <Link
-              href="/"
-              aria-label="衡图 SiteAtlas"
-              className={`inline-flex items-center gap-2.5 rounded-lg ${focusRing}`}
-            >
-              <span
-                aria-hidden="true"
-                className="flex size-10 items-center justify-center rounded-[12px] bg-[#1d1d1f] text-lg font-semibold text-white"
-              >
-                衡
-              </span>
-              <span className="flex flex-col">
-                <span className="text-lg font-semibold leading-tight tracking-tight">
-                  衡图
-                </span>
-                <span className="mt-0.5 text-[10px] font-semibold tracking-[0.16em] text-[#6e6e73]">
-                  SITEATLAS
-                </span>
-              </span>
-            </Link>
-
-            <p className="mt-5 text-sm font-medium leading-6 text-[#1d1d1f]">
-              全自动托管建站：给材料，AI 建站，你确认上线。
-            </p>
-            <p className="mt-2 text-sm leading-6 text-[#6e6e73]">
-              为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。
-            </p>
-          </div>
-
-          <nav
-            aria-label="衡图 SiteAtlas"
-            className="grid grid-cols-[auto_auto_auto] justify-between gap-x-2 text-[13px] sm:grid-cols-3 sm:gap-x-6 sm:text-sm"
-          >
-            {footerGroups.map((group) => (
-              <div key={group.title}>
-                <h2 className="font-semibold text-[#1d1d1f]">
-                  {group.title}
-                </h2>
-                <ul className="mt-4 space-y-2.5">
-                  {group.links.map(([label, href]) => (
-                    <li key={label}>
-                      <Link
-                        href={href}
-                        className={`inline-block rounded-sm leading-6 text-[#6e6e73] transition-colors hover:text-[#0071e3] ${focusRing}`}
-                      >
-                        {label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </div>
-
-        <p className="border-t border-black/[0.09] py-6 text-xs leading-6 text-[#6e6e73]">
-          © 2026 衡图 SiteAtlas ·
-          标注「演示数据」的内容为演示用途，「价格待定」的服务开通前会在控制台确认。演示站为虚构试点，非客户案例。
-        </p>
-      </div>
-    </footer>
   )
 }
 

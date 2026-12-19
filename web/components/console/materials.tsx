@@ -2,7 +2,13 @@
 
 import { useEffect, useId, useRef, useState } from "react";
 import type { CSSProperties, FormEvent } from "react";
-import { LoaderCircle, Plus, Trash2, Upload } from "lucide-react";
+import {
+  ChevronRight,
+  LoaderCircle,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { api } from "@/lib/api";
 import {
   errMsg,
@@ -15,7 +21,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -74,6 +79,13 @@ type ChecklistGroup = {
   section: string;
   items: ChecklistItem[];
 };
+
+type MaterialsSection =
+  | "company"
+  | "audience"
+  | "products"
+  | "brand"
+  | "assets";
 
 const textAreaClassName =
   "w-full min-w-0 rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 md:text-sm";
@@ -243,6 +255,17 @@ function imagePreviewUrl(projectId: string, fileName: string): string {
   return `/console/preview/${encodeURIComponent(projectId)}/assets/${encodeURIComponent(fileName)}`;
 }
 
+function isImageGap(label: string): boolean {
+  return /图片|图像|照片|产品图|image|photo/i.test(label);
+}
+
+function scrollToImageAssets(): void {
+  document.getElementById("image-assets")?.scrollIntoView({
+    behavior: "smooth",
+    block: "start",
+  });
+}
+
 function radiusStyle(value: unknown): CSSProperties["borderRadius"] {
   if (typeof value === "number") return `${value}px`;
   if (typeof value === "string" && value.trim()) {
@@ -252,70 +275,134 @@ function radiusStyle(value: unknown): CSSProperties["borderRadius"] {
   return "12px";
 }
 
+function isProductEmpty(product: ProductForm): boolean {
+  return (
+    !product.name.trim() &&
+    !product.description.trim() &&
+    !product.imageAlt.trim() &&
+    !product.assetId.trim() &&
+    product.specs.every(
+      (spec) => !spec.label.trim() && !spec.value.trim(),
+    )
+  );
+}
+
+function CollapseArrow({ expanded }: { expanded: boolean }) {
+  return (
+    <ChevronRight
+      aria-hidden="true"
+      className={`size-5 shrink-0 text-muted-foreground transition-transform duration-200 ${
+        expanded ? "rotate-90" : ""
+      }`}
+    />
+  );
+}
+
 export function GapsCard({ project }: { project: Project }) {
+  const [checklistExpanded, setChecklistExpanded] = useState(false);
   const completeness = asRecord(project.completeness);
   const percent = boundedPercent(completeness.percent);
   const gaps = readGaps(project);
   const checklist = readChecklist(project);
+  const highlightedGap =
+    gaps.find((gap) => isImageGap(gap.label)) ?? gaps[0];
+  const gapSummary = [
+    ...(highlightedGap ? [highlightedGap] : []),
+    ...gaps.filter((gap) => gap !== highlightedGap),
+  ]
+    .map((gap) => gap.label)
+    .filter(Boolean)
+    .join("、");
 
   return (
-    <Card className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8">
-      <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-4 p-0">
-        <div className="min-w-0">
-          <CardTitle className="text-xl font-semibold text-foreground">
+    <Card
+      className="min-h-[128px] min-w-0 rounded-2xl border border-border bg-white p-4 sm:p-5"
+      id="materials-completeness"
+    >
+      <CardHeader className="flex min-w-0 items-center gap-3 p-0">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <CardTitle className="shrink-0 text-base font-semibold text-foreground">
             资料完整度
           </CardTitle>
-          <CardDescription className="mt-2 text-sm text-muted-foreground">
-            补充资料有助于生成更完整的网站。
-          </CardDescription>
+          <div
+            className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-background"
+            role="progressbar"
+            aria-label="资料完整度"
+            aria-valuenow={percent}
+            aria-valuemin={0}
+            aria-valuemax={100}
+          >
+            <div
+              className="h-full rounded-full bg-primary transition-[width]"
+              style={{ width: `${percent}%` }}
+            />
+          </div>
         </div>
-        <strong className="shrink-0 text-lg text-foreground">{percent}%</strong>
+        <strong className="shrink-0 text-base text-foreground">
+          {percent}%
+        </strong>
       </CardHeader>
 
-      <CardContent className="mt-5 space-y-6 p-0">
-        <div
-          className="h-2.5 w-full overflow-hidden rounded-full bg-background"
-          role="progressbar"
-          aria-label="资料完整度"
-          aria-valuenow={percent}
-          aria-valuemin={0}
-          aria-valuemax={100}
-        >
-          <div
-            className="h-full rounded-full bg-primary transition-[width]"
-            style={{ width: `${percent}%` }}
-          />
+      <CardContent className="mt-3 p-0">
+        <div className="flex min-w-0 items-center gap-2">
+          {highlightedGap ? (
+            <>
+              <Badge
+                className="shrink-0 text-xs"
+                variant={
+                  highlightedGap.severity === "required"
+                    ? "destructive"
+                    : "warning"
+                }
+              >
+                {highlightedGap.severity === "required" ? "必填" : "建议"}
+              </Badge>
+              <span
+                className="min-w-0 flex-1 truncate text-sm text-foreground"
+                title={gapSummary || undefined}
+              >
+                {gapSummary || "待补充"}
+              </span>
+              {isImageGap(highlightedGap.label) ? (
+                <Button
+                  className="shrink-0 px-2.5"
+                  onClick={scrollToImageAssets}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  去上传
+                </Button>
+              ) : null}
+            </>
+          ) : (
+            <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+              资料齐全，可以继续下一步。
+            </p>
+          )}
+
+          {checklist.length > 0 ? (
+            <Button
+              aria-controls="materials-checklist"
+              aria-expanded={checklistExpanded}
+              className="shrink-0 px-2.5"
+              onClick={() => setChecklistExpanded((current) => !current)}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {checklistExpanded ? "收起清单" : "展开清单"}
+            </Button>
+          ) : null}
         </div>
 
-        {gaps.length > 0 ? (
-          <div className="space-y-3">
-            {gaps.map((gap, index) => {
-              const required = gap.severity === "required";
-              return (
-                <div
-                  className="flex min-w-0 flex-wrap items-center gap-3"
-                  key={`${gap.label}-${index}`}
-                >
-                  <Badge variant={required ? "destructive" : "warning"}>
-                    {required ? "必填" : "建议"}
-                  </Badge>
-                  <span className="min-w-0 break-words text-sm text-foreground">
-                    {gap.label}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        ) : (
-          <p className="rounded-2xl bg-background px-4 py-3 text-sm text-muted-foreground">
-            资料齐全，可以继续下一步。
-          </p>
-        )}
-
-        {checklist.length > 0 ? (
-          <div className="space-y-5 border-t border-border pt-6">
+        {checklist.length > 0 && checklistExpanded ? (
+          <div
+            className="mt-4 border-t border-border pt-4"
+            id="materials-checklist"
+          >
             <div>
-              <h3 className="text-base font-semibold text-foreground">
+              <h3 className="text-sm font-semibold text-foreground">
                 客户资料清单
               </h3>
               <p className="mt-2 text-sm leading-6 text-muted-foreground">
@@ -323,17 +410,17 @@ export function GapsCard({ project }: { project: Project }) {
               </p>
             </div>
 
-            <div className="space-y-5">
+            <div className="mt-4 space-y-4">
               {checklist.map((group, groupIndex) => (
                 <section
-                  className="min-w-0 space-y-3"
+                  className="min-w-0"
                   key={`${group.section}-${groupIndex}`}
                 >
                   <h4 className="text-sm font-semibold text-foreground">
                     {group.section}
                   </h4>
                   {group.items.length > 0 ? (
-                    <ul className="space-y-3">
+                    <ul className="mt-3 space-y-3">
                       {group.items.map((item, itemIndex) => {
                         const statusVariant =
                           item.status === "provided"
@@ -404,13 +491,33 @@ export function MaterialsTab({
   const [formState, setFormState] = useState<EditableMaterials>(() =>
     readEditableMaterials(project),
   );
+  const [expandedProductKeys, setExpandedProductKeys] = useState<Set<string>>(
+    () =>
+      new Set(
+        formState.products
+          .filter(isProductEmpty)
+          .map((product) => product.key),
+      ),
+  );
+  const [expandedSections, setExpandedSections] = useState<
+    Record<MaterialsSection, boolean>
+  >({
+    company: true,
+    audience: true,
+    products: true,
+    brand: true,
+    assets: true,
+  });
   const [uploadAlt, setUploadAlt] = useState("");
+  const [selectedFileName, setSelectedFileName] = useState("");
   const [saving, setSaving] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [deletingAssetId, setDeletingAssetId] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
+  const [styleOptionsExpanded, setStyleOptionsExpanded] = useState(false);
+  const [completenessCardVisible, setCompletenessCardVisible] = useState(true);
 
   const assets = readAssets(project);
   const percent = boundedPercent(asRecord(project.completeness).percent);
@@ -421,14 +528,61 @@ export function MaterialsTab({
     deletingAssetId !== null;
 
   useEffect(() => {
-    setFormState(readEditableMaterials(project));
+    const nextMaterials = readEditableMaterials(project);
+    setFormState(nextMaterials);
+    setExpandedProductKeys(
+      new Set(
+        nextMaterials.products
+          .filter(isProductEmpty)
+          .map((product) => product.key),
+      ),
+    );
     setUploadAlt("");
+    setSelectedFileName("");
     setSuccessMessage("");
     setErrorMessage("");
+    setStyleOptionsExpanded(false);
     if (fileInputRef.current) fileInputRef.current.value = "";
     nextProductKeyRef.current = 0;
     nextSpecKeyRef.current = 0;
   }, [project.id]);
+
+  useEffect(() => {
+    setCompletenessCardVisible(true);
+
+    const completenessCard = document.getElementById(
+      "materials-completeness",
+    );
+    if (
+      !completenessCard ||
+      typeof IntersectionObserver === "undefined"
+    ) {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setCompletenessCardVisible(entry?.isIntersecting ?? false);
+      },
+      { threshold: 0 },
+    );
+
+    observer.observe(completenessCard);
+    return () => observer.disconnect();
+  }, [project.id]);
+
+  function setSectionOpen(
+    section: MaterialsSection,
+    open: boolean,
+  ): void {
+    setExpandedSections((current) => {
+      if (current[section] === open) return current;
+      return {
+        ...current,
+        [section]: open,
+      };
+    });
+  }
 
   function beginOperation(): boolean {
     if (operationLockRef.current) return false;
@@ -572,6 +726,7 @@ export function MaterialsTab({
       );
       onProjectChange(projectFromResponse(refreshed));
       setUploadAlt("");
+      setSelectedFileName("");
       if (fileInputRef.current) fileInputRef.current.value = "";
       setSuccessMessage("图片已上传");
     } catch (error) {
@@ -641,6 +796,11 @@ export function MaterialsTab({
         },
       ],
     }));
+    setExpandedProductKeys((current) => {
+      const next = new Set(current);
+      next.add(key);
+      return next;
+    });
   }
 
   function removeProduct(productKey: string): void {
@@ -648,6 +808,11 @@ export function MaterialsTab({
       ...current,
       products: current.products.filter((product) => product.key !== productKey),
     }));
+    setExpandedProductKeys((current) => {
+      const next = new Set(current);
+      next.delete(productKey);
+      return next;
+    });
   }
 
   function addSpec(productKey: string): void {
@@ -730,43 +895,60 @@ export function MaterialsTab({
       <GapsCard project={project} />
 
       <form className="min-w-0 space-y-6" onSubmit={handleSubmit}>
-        <div className="sticky top-3 z-10 flex flex-wrap items-center gap-3 rounded-full border border-border bg-white/80 px-4 py-2.5 backdrop-blur">
-          <span className="shrink-0 text-sm font-medium text-foreground">
-            资料完整度 {percent}%
-          </span>
-          <div
-            className="h-2 min-w-24 flex-1 overflow-hidden rounded-full bg-background"
-            role="progressbar"
-            aria-label="资料完整度进度"
-            aria-valuenow={percent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-[width]"
-              style={{ width: `${percent}%` }}
-            />
+        <div className="sticky top-3 z-10 flex min-w-0 flex-wrap items-center gap-3 rounded-full border border-border bg-white/80 px-4 py-2.5 backdrop-blur">
+          {!completenessCardVisible ? (
+            <>
+              <span className="shrink-0 text-sm font-medium text-foreground">
+                资料完整度 {percent}%
+              </span>
+              <div
+                className="h-2 min-w-24 flex-1 overflow-hidden rounded-full bg-background"
+                role="progressbar"
+                aria-label="资料完整度进度"
+                aria-valuenow={percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+              >
+                <div
+                  className="h-full rounded-full bg-primary transition-[width]"
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
+            </>
+          ) : null}
+
+          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
+            <Button disabled={isBusy} size="sm" type="submit">
+              {saving ? (
+                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              ) : null}
+              保存资料
+            </Button>
+            <Button
+              disabled={isBusy}
+              onClick={() => void handleSaveAndGenerate()}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {generating ? (
+                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              ) : null}
+              保存并生成
+            </Button>
           </div>
-          <Button disabled={isBusy} size="sm" type="submit">
-            {saving ? (
-              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-            ) : null}
-            保存资料
-          </Button>
         </div>
 
         <details
-          className="group min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
-          open
+          className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
+          open={expandedSections.company}
+          onToggle={(event) =>
+            setSectionOpen("company", event.currentTarget.open)
+          }
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
             <h2 className="text-lg font-semibold text-foreground">公司信息</h2>
-            <span
-              aria-hidden="true"
-              className="text-muted-foreground transition-transform group-open:rotate-180"
-            >
-              ▾
-            </span>
+            <CollapseArrow expanded={expandedSections.company} />
           </summary>
 
           <div className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
@@ -856,19 +1038,17 @@ export function MaterialsTab({
         </details>
 
         <details
-          className="group min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
-          open
+          className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
+          open={expandedSections.audience}
+          onToggle={(event) =>
+            setSectionOpen("audience", event.currentTarget.open)
+          }
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
             <h2 className="text-lg font-semibold text-foreground">
               目标客户与卖点
             </h2>
-            <span
-              aria-hidden="true"
-              className="text-muted-foreground transition-transform group-open:rotate-180"
-            >
-              ▾
-            </span>
+            <CollapseArrow expanded={expandedSections.audience} />
           </summary>
 
           <div className="mt-6 grid min-w-0 grid-cols-1 gap-4">
@@ -927,277 +1107,304 @@ export function MaterialsTab({
         </details>
 
         <details
-          className="group min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
-          open
+          className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
+          open={expandedSections.products}
+          onToggle={(event) =>
+            setSectionOpen("products", event.currentTarget.open)
+          }
         >
           <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-foreground">产品与服务</h2>
             <span className="flex items-center gap-3">
               <span className="text-sm text-muted-foreground">最多 12 项</span>
-              <span
-                aria-hidden="true"
-                className="text-muted-foreground transition-transform group-open:rotate-180"
-              >
-                ▾
-              </span>
+              <CollapseArrow expanded={expandedSections.products} />
             </span>
           </summary>
 
-          <div className="mt-6 space-y-5">
-            <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-              <p className="min-w-0 break-words text-sm leading-6 text-muted-foreground">
-                逐项填写名称、介绍与规格；图片在下方「图片素材」上传后关联。
-              </p>
-              <Button
-                disabled={isBusy || formState.products.length >= 12}
-                onClick={addProduct}
-                size="sm"
-                type="button"
-                variant="outline"
-              >
-                <Plus aria-hidden="true" className="size-4" />
-                添加产品或服务
-              </Button>
-            </div>
-
-            {formState.products.length > 0 ? (
-              <div className="grid min-w-0 grid-cols-1 gap-4">
-                {formState.products.map((product, index) => {
-                  const productNameId = `${formId}-${product.key}-name`;
-                  const productAltId = `${formId}-${product.key}-image-alt`;
-                  const descriptionId = `${formId}-${product.key}-description`;
-                  const assetSelectId = `${formId}-${product.key}-asset`;
-                  const selectedAsset = assets.find(
-                    (asset) => asset.id === product.assetId,
-                  );
-
-                  return (
-                    <article
-                      className="min-w-0 rounded-2xl border border-border bg-white p-5 sm:p-6"
-                      key={product.key}
-                    >
-                      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
-                        <h3 className="text-base font-semibold text-foreground">
-                          产品或服务 {index + 1}
-                        </h3>
-                        <Button
-                          disabled={isBusy}
-                          onClick={() => removeProduct(product.key)}
-                          size="sm"
-                          type="button"
-                          variant="ghost"
-                        >
-                          <Trash2 aria-hidden="true" className="size-4" />
-                          删除
-                        </Button>
-                      </div>
-
-                      <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
-                        <label className={fieldClassName} htmlFor={productNameId}>
-                          <span className="text-sm font-medium text-foreground">
-                            名称
-                          </span>
-                          <Input
-                            id={productNameId}
-                            maxLength={120}
-                            value={product.name}
-                            onChange={(event) =>
-                              updateProduct(
-                                product.key,
-                                "name",
-                                event.target.value,
-                              )
-                            }
-                          />
-                        </label>
-
-                        <label className={fieldClassName} htmlFor={productAltId}>
-                          <span className="text-sm font-medium text-foreground">
-                            图片替代文本
-                          </span>
-                          <Input
-                            id={productAltId}
-                            maxLength={240}
-                            value={product.imageAlt}
-                            onChange={(event) =>
-                              updateProduct(
-                                product.key,
-                                "imageAlt",
-                                event.target.value,
-                              )
-                            }
-                          />
-                        </label>
-
-                        <label
-                          className={`${fieldClassName} sm:col-span-2`}
-                          htmlFor={descriptionId}
-                        >
-                          <span className="text-sm font-medium text-foreground">
-                            产品或服务介绍
-                          </span>
-                          <textarea
-                            className={textAreaClassName}
-                            id={descriptionId}
-                            rows={3}
-                            value={product.description}
-                            onChange={(event) =>
-                              updateProduct(
-                                product.key,
-                                "description",
-                                event.target.value,
-                              )
-                            }
-                          />
-                        </label>
-
-                        <div className="min-w-0 space-y-3 sm:col-span-2">
-                          <span className="text-sm font-medium text-foreground">
-                            规格参数
-                          </span>
-                          {product.specs.length > 0 ? (
-                            <div className="space-y-3">
-                              {product.specs.map((spec) => {
-                                const specLabelId = `${formId}-${product.key}-${spec.key}-label`;
-                                const specValueId = `${formId}-${product.key}-${spec.key}-value`;
-
-                                return (
-                                  <div
-                                    className="grid min-w-0 grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
-                                    key={spec.key}
-                                  >
-                                    <Input
-                                      aria-label="规格名称"
-                                      className="min-w-0"
-                                      id={specLabelId}
-                                      placeholder="规格名称"
-                                      value={spec.label}
-                                      onChange={(event) =>
-                                        updateSpec(
-                                          product.key,
-                                          spec.key,
-                                          "label",
-                                          event.target.value,
-                                        )
-                                      }
-                                    />
-                                    <Input
-                                      aria-label="规格值"
-                                      className="min-w-0"
-                                      id={specValueId}
-                                      placeholder="规格值"
-                                      value={spec.value}
-                                      onChange={(event) =>
-                                        updateSpec(
-                                          product.key,
-                                          spec.key,
-                                          "value",
-                                          event.target.value,
-                                        )
-                                      }
-                                    />
-                                    <Button
-                                      aria-label="删除规格"
-                                      disabled={isBusy}
-                                      onClick={() =>
-                                        removeSpec(product.key, spec.key)
-                                      }
-                                      size="sm"
-                                      type="button"
-                                      variant="ghost"
-                                    >
-                                      <Trash2
-                                        aria-hidden="true"
-                                        className="size-4"
-                                      />
-                                      删除
-                                    </Button>
-                                  </div>
-                                );
-                              })}
-                            </div>
-                          ) : (
-                            <p className="text-sm text-muted-foreground">
-                              尚未添加规格。
-                            </p>
-                          )}
-                          <Button
-                            disabled={isBusy}
-                            onClick={() => addSpec(product.key)}
-                            size="sm"
-                            type="button"
-                            variant="ghost"
-                          >
-                            <Plus aria-hidden="true" className="size-4" />
-                            添加规格
-                          </Button>
-                        </div>
-
-                        <label
-                          className={fieldClassName}
-                          htmlFor={assetSelectId}
-                        >
-                          <span className="text-sm font-medium text-foreground">
-                            关联图片
-                          </span>
-                          <select
-                            className="w-full min-w-0 rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 md:text-sm"
-                            id={assetSelectId}
-                            value={product.assetId}
-                            onChange={(event) =>
-                              updateProduct(
-                                product.key,
-                                "assetId",
-                                event.target.value,
-                              )
-                            }
-                          >
-                            <option value="">不关联</option>
-                            {assets.map((asset) => (
-                              <option key={asset.id} value={asset.id}>
-                                {asset.originalName || asset.fileName}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-
-                        {selectedAsset ? (
-                          <div className="min-w-0 sm:col-span-2">
-                            <img
-                              alt={product.imageAlt}
-                              className="max-h-28 max-w-full rounded-xl object-contain"
-                              src={imagePreviewUrl(
-                                project.id,
-                                selectedAsset.fileName,
-                              )}
-                            />
-                          </div>
-                        ) : null}
-                      </div>
-                    </article>
-                  );
-                })}
+          <div className="mt-6">
+            <div className="rounded-2xl border border-border/70 bg-background p-3 sm:p-4">
+              <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+                <p className="min-w-0 break-words text-sm leading-6 text-muted-foreground">
+                  逐项填写名称、介绍与规格；图片在下方「图片素材」上传后关联。
+                </p>
+                <Button
+                  disabled={isBusy || formState.products.length >= 12}
+                  onClick={addProduct}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  <Plus aria-hidden="true" className="size-4" />
+                  添加产品或服务
+                </Button>
               </div>
-            ) : (
-              <p className="rounded-2xl bg-background px-4 py-3 text-sm text-muted-foreground">
-                尚未添加产品或服务。
-              </p>
-            )}
+
+              {formState.products.length > 0 ? (
+                <div className="mt-3 grid min-w-0 grid-cols-1 gap-3">
+                  {formState.products.map((product, index) => {
+                    const productNameId = `${formId}-${product.key}-name`;
+                    const productAltId = `${formId}-${product.key}-image-alt`;
+                    const descriptionId = `${formId}-${product.key}-description`;
+                    const assetSelectId = `${formId}-${product.key}-asset`;
+                    const selectedAsset = assets.find(
+                      (asset) => asset.id === product.assetId,
+                    );
+                    const productExpanded = expandedProductKeys.has(
+                      product.key,
+                    );
+
+                    return (
+                      <details
+                        className="min-w-0 rounded-2xl border border-border border-l-4 border-l-primary/40 bg-white p-4 sm:p-5"
+                        key={product.key}
+                        open={productExpanded}
+                        onToggle={(event) => {
+                          const details =
+                            event.currentTarget as HTMLDetailsElement;
+                          setExpandedProductKeys((current) => {
+                            const next = new Set(current);
+                            if (details.open) {
+                              next.add(product.key);
+                            } else {
+                              next.delete(product.key);
+                            }
+                            return next;
+                          });
+                        }}
+                      >
+                        <summary className="flex cursor-pointer list-none items-center justify-between gap-3">
+                          <span className="min-w-0 break-words text-base font-semibold text-foreground">
+                            {product.name.trim() || `产品或服务 ${index + 1}`}
+                          </span>
+                          <CollapseArrow expanded={productExpanded} />
+                        </summary>
+
+                        <div className="mt-5">
+                          <div className="flex min-w-0 flex-wrap items-center justify-end gap-3">
+                            <Button
+                              disabled={isBusy}
+                              onClick={() => removeProduct(product.key)}
+                              size="sm"
+                              type="button"
+                              variant="ghost"
+                            >
+                              <Trash2 aria-hidden="true" className="size-4" />
+                              删除
+                            </Button>
+                          </div>
+
+                          <div className="mt-5 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                            <label
+                              className={fieldClassName}
+                              htmlFor={productNameId}
+                            >
+                              <span className="text-sm font-medium text-foreground">
+                                名称
+                              </span>
+                              <Input
+                                id={productNameId}
+                                maxLength={120}
+                                value={product.name}
+                                onChange={(event) =>
+                                  updateProduct(
+                                    product.key,
+                                    "name",
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </label>
+
+                            <label
+                              className={fieldClassName}
+                              htmlFor={productAltId}
+                            >
+                              <span className="text-sm font-medium text-foreground">
+                                图片替代文本
+                              </span>
+                              <Input
+                                id={productAltId}
+                                maxLength={240}
+                                value={product.imageAlt}
+                                onChange={(event) =>
+                                  updateProduct(
+                                    product.key,
+                                    "imageAlt",
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </label>
+
+                            <label
+                              className={`${fieldClassName} sm:col-span-2`}
+                              htmlFor={descriptionId}
+                            >
+                              <span className="text-sm font-medium text-foreground">
+                                产品或服务介绍
+                              </span>
+                              <textarea
+                                className={textAreaClassName}
+                                id={descriptionId}
+                                rows={3}
+                                value={product.description}
+                                onChange={(event) =>
+                                  updateProduct(
+                                    product.key,
+                                    "description",
+                                    event.target.value,
+                                  )
+                                }
+                              />
+                            </label>
+
+                            <div className="min-w-0 space-y-3 sm:col-span-2">
+                              <span className="text-sm font-medium text-foreground">
+                                规格参数
+                              </span>
+                              {product.specs.length > 0 ? (
+                                <div className="space-y-3">
+                                  {product.specs.map((spec) => {
+                                    const specLabelId = `${formId}-${product.key}-${spec.key}-label`;
+                                    const specValueId = `${formId}-${product.key}-${spec.key}-value`;
+
+                                    return (
+                                      <div
+                                        className="grid min-w-0 grid-cols-1 items-start gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]"
+                                        key={spec.key}
+                                      >
+                                        <Input
+                                          aria-label="规格名称"
+                                          className="min-w-0"
+                                          id={specLabelId}
+                                          placeholder="规格名称"
+                                          value={spec.label}
+                                          onChange={(event) =>
+                                            updateSpec(
+                                              product.key,
+                                              spec.key,
+                                              "label",
+                                              event.target.value,
+                                            )
+                                          }
+                                        />
+                                        <Input
+                                          aria-label="规格值"
+                                          className="min-w-0"
+                                          id={specValueId}
+                                          placeholder="规格值"
+                                          value={spec.value}
+                                          onChange={(event) =>
+                                            updateSpec(
+                                              product.key,
+                                              spec.key,
+                                              "value",
+                                              event.target.value,
+                                            )
+                                          }
+                                        />
+                                        <Button
+                                          aria-label="删除规格"
+                                          disabled={isBusy}
+                                          onClick={() =>
+                                            removeSpec(product.key, spec.key)
+                                          }
+                                          size="sm"
+                                          type="button"
+                                          variant="ghost"
+                                        >
+                                          <Trash2
+                                            aria-hidden="true"
+                                            className="size-4"
+                                          />
+                                          删除
+                                        </Button>
+                                      </div>
+                                    );
+                                  })}
+                                </div>
+                              ) : (
+                                <p className="text-sm text-muted-foreground">
+                                  尚未添加规格。
+                                </p>
+                              )}
+                              <Button
+                                disabled={isBusy}
+                                onClick={() => addSpec(product.key)}
+                                size="sm"
+                                type="button"
+                                variant="ghost"
+                              >
+                                <Plus aria-hidden="true" className="size-4" />
+                                添加规格
+                              </Button>
+                            </div>
+
+                            <label
+                              className={fieldClassName}
+                              htmlFor={assetSelectId}
+                            >
+                              <span className="text-sm font-medium text-foreground">
+                                关联图片
+                              </span>
+                              <select
+                                className="w-full min-w-0 rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 md:text-sm"
+                                id={assetSelectId}
+                                value={product.assetId}
+                                onChange={(event) =>
+                                  updateProduct(
+                                    product.key,
+                                    "assetId",
+                                    event.target.value,
+                                  )
+                                }
+                              >
+                                <option value="">不关联</option>
+                                {assets.map((asset) => (
+                                  <option key={asset.id} value={asset.id}>
+                                    {asset.originalName || asset.fileName}
+                                  </option>
+                                ))}
+                              </select>
+                            </label>
+
+                            {selectedAsset ? (
+                              <div className="min-w-0 sm:col-span-2">
+                                <img
+                                  alt={product.imageAlt}
+                                  className="max-h-28 max-w-full rounded-xl object-contain"
+                                  src={imagePreviewUrl(
+                                    project.id,
+                                    selectedAsset.fileName,
+                                  )}
+                                />
+                              </div>
+                            ) : null}
+                          </div>
+                        </div>
+                      </details>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="mt-3 rounded-xl border border-border bg-white px-4 py-3 text-sm text-muted-foreground">
+                  尚未添加产品或服务。
+                </p>
+              )}
+            </div>
           </div>
         </details>
 
         <details
-          className="group min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
-          open
+          className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
+          open={expandedSections.brand}
+          onToggle={(event) =>
+            setSectionOpen("brand", event.currentTarget.open)
+          }
         >
           <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
             <h2 className="text-lg font-semibold text-foreground">品牌与联系</h2>
-            <span
-              aria-hidden="true"
-              className="text-muted-foreground transition-transform group-open:rotate-180"
-            >
-              ▾
-            </span>
+            <CollapseArrow expanded={expandedSections.brand} />
           </summary>
 
           <div className="mt-6 space-y-6">
@@ -1228,11 +1435,30 @@ export function MaterialsTab({
                 换一个风格例子，重新生成后网站配色随之更新。
               </p>
 
+              {STYLE_PRESETS.length > 1 ? (
+                <div className="mt-4 sm:hidden">
+                  <Button
+                    aria-expanded={styleOptionsExpanded}
+                    onClick={() =>
+                      setStyleOptionsExpanded((current) => !current)
+                    }
+                    type="button"
+                    variant="outline"
+                  >
+                    {styleOptionsExpanded ? "收起风格选项" : "更换风格"}
+                  </Button>
+                </div>
+              ) : null}
+
               <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 {STYLE_PRESETS.map((preset, index) => {
                   const presetValue = valueText(preset.value);
                   const presetId = `${formId}-style-${index}`;
                   const selected = formState.stylePreset === presetValue;
+                  const visibilityClass =
+                    !selected && !styleOptionsExpanded
+                      ? "hidden sm:block"
+                      : "block";
                   const previewStyle: CSSProperties = {
                     backgroundColor: valueText(preset.colors.surface),
                     borderRadius: radiusStyle(preset.radius),
@@ -1241,7 +1467,7 @@ export function MaterialsTab({
 
                   return (
                     <label
-                      className={`min-w-0 cursor-pointer rounded-2xl border p-4 transition-colors ${
+                      className={`${visibilityClass} min-w-0 cursor-pointer rounded-2xl border p-4 transition-colors ${
                         selected
                           ? "border-primary ring-1 ring-primary"
                           : "border-border hover:border-primary/50"
@@ -1277,7 +1503,9 @@ export function MaterialsTab({
                         <div className="pt-2">
                           <div
                             className="h-2 w-2/3 rounded-full"
-                            style={{ backgroundColor: valueText(preset.colors.text) }}
+                            style={{
+                              backgroundColor: valueText(preset.colors.text),
+                            }}
                           />
                           <div className="mt-2 h-1.5 w-4/5 rounded-full bg-black/15" />
                           <div
@@ -1313,26 +1541,6 @@ export function MaterialsTab({
           </div>
         </details>
 
-        <div className="flex min-w-0 flex-wrap items-center gap-3">
-          <Button disabled={isBusy} type="submit">
-            {saving ? (
-              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-            ) : null}
-            保存资料
-          </Button>
-          <Button
-            disabled={isBusy}
-            onClick={() => void handleSaveAndGenerate()}
-            type="button"
-            variant="outline"
-          >
-            {generating ? (
-              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-            ) : null}
-            保存并生成
-          </Button>
-        </div>
-
         {errorMessage || successMessage ? (
           <div aria-live="polite" className="space-y-2">
             {errorMessage ? (
@@ -1353,17 +1561,16 @@ export function MaterialsTab({
       </form>
 
       <details
-        className="group min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
-        open
+        className="min-w-0 scroll-mt-24 rounded-3xl border border-border bg-white p-6 sm:p-8"
+        id="image-assets"
+        open={expandedSections.assets}
+        onToggle={(event) =>
+          setSectionOpen("assets", event.currentTarget.open)
+        }
       >
         <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
           <h2 className="text-lg font-semibold text-foreground">图片素材</h2>
-          <span
-            aria-hidden="true"
-            className="text-muted-foreground transition-transform group-open:rotate-180"
-          >
-            ▾
-          </span>
+          <CollapseArrow expanded={expandedSections.assets} />
         </summary>
 
         <div className="mt-6 space-y-6">
@@ -1413,18 +1620,37 @@ export function MaterialsTab({
           )}
 
           <div className="grid min-w-0 grid-cols-1 items-end gap-4 sm:grid-cols-2">
-            <label className={fieldClassName} htmlFor={assetFileId}>
+            <div className={fieldClassName}>
               <span className="text-sm font-medium text-foreground">
                 选择图片，最大 2 MB
               </span>
-              <input
-                accept="image/*"
-                className="block w-full min-w-0 rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 file:mr-3 file:rounded-lg file:border-0 file:bg-background file:px-3 file:py-1.5 file:text-sm md:text-sm"
-                id={assetFileId}
-                ref={fileInputRef}
-                type="file"
-              />
-            </label>
+              <div className="flex min-w-0 items-center gap-3 rounded-xl border border-border bg-white px-3.5 py-2.5 focus-within:border-primary focus-within:ring-[3px] focus-within:ring-primary/20">
+                <input
+                  accept="image/*"
+                  className="sr-only"
+                  id={assetFileId}
+                  onChange={(event) =>
+                    setSelectedFileName(event.target.files?.[0]?.name ?? "")
+                  }
+                  ref={fileInputRef}
+                  type="file"
+                />
+                <label
+                  className="inline-flex shrink-0 cursor-pointer items-center rounded-lg bg-background px-3 py-1.5 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                  htmlFor={assetFileId}
+                >
+                  选择图片
+                </label>
+                <span
+                  aria-live="polite"
+                  className="min-w-0 break-all text-sm text-muted-foreground"
+                >
+                  {selectedFileName
+                    ? `已选择：${selectedFileName}`
+                    : "未选择文件"}
+                </span>
+              </div>
+            </div>
 
             <label className={fieldClassName} htmlFor={assetAltId}>
               <span className="text-sm font-medium text-foreground">

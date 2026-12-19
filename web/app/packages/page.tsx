@@ -4,10 +4,11 @@ import { SiteHeader } from '@/components/site-header';
 import { InView } from '@/components/motion-primitives/in-view';
 import { Card } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { SiteFooter } from "../../components/site-footer";
 
 export const metadata = {
   title: '服务包 — 衡图 SiteAtlas：建站包、托管年费、GEO 增项（价格待定）',
-  description: '建站、托管、按需增项三部分。价格待定，不在页面上编数字；开通前控制台会先说清。',
+  description: '建站、托管、按需增项三部分。价格待定，开通前在控制台确认。',
 };
 
 const packages = [
@@ -19,9 +20,10 @@ const packages = [
     features: [
       'AI 根据材料生成完整网站',
       '风格预设任选，可重新生成',
-      '预览确认后一键发布',
+      '确认预览并开通托管后，可一键发布',
       '自带 CMS 内容后台',
     ],
+    openingNote: '先根据材料生成网站并预览确认；首次公开发布需要开通托管。',
     action: '先去控制台建站',
     href: '/console',
   },
@@ -36,6 +38,7 @@ const packages = [
       '询盘收件箱',
       '内容修改先预览、后发布',
     ],
+    openingNote: '托管含站点上线、平台子域名与询盘；年费从首次发布起算。',
     action: '查看托管说明',
     href: '/capabilities',
   },
@@ -50,6 +53,7 @@ const packages = [
       '真实数据开通前不收费',
       '不承诺效果数字',
     ],
+    openingNote: null,
     action: '控制台内关注开通通知',
     href: '/console',
   },
@@ -76,36 +80,6 @@ const pricingNotes = [
   },
 ] as const;
 
-const footerGroups = [
-  {
-    title: '产品',
-    links: [
-      ['能力', '/capabilities'],
-      ['风格预设', '/styles'],
-      ['适用行业', '/industries'],
-      ['GEO 可见度', '/geo'],
-    ],
-  },
-  {
-    title: '开始使用',
-    links: [
-      ['自助流程', '/process'],
-      ['为什么选衡图', '/compare'],
-      ['服务包', '/packages'],
-      ['开始建站', '/console'],
-      ['登录控制台', '/console'],
-    ],
-  },
-  {
-    title: '帮助',
-    links: [
-      ['常见问题', '/faq'],
-      ['咨询留言', '/#contact'],
-      ['演示站（虚构试点）', 'https://lanfeng.atcode.asia/'],
-      ['回到首页', '/'],
-    ],
-  },
-] as const;
 
 const eyebrowClass = 'text-sm font-semibold tracking-[0.08em] text-[#0071e3] sm:text-base';
 const headingClass = 'text-[clamp(1.875rem,8.2vw,3.5rem)] leading-[1.16] font-semibold tracking-[-0.045em]';
@@ -193,6 +167,11 @@ function PackageCards() {
                 </li>
               ))}
             </ul>
+            {item.openingNote && (
+              <p className='mb-4 text-[13px] leading-6 text-pretty text-[#6e6e73]'>
+                {item.openingNote}
+              </p>
+            )}
             <Link href={item.href} className={index === 0 ? primaryClass : secondaryClass}>
               {item.action}
             </Link>
@@ -200,53 +179,6 @@ function PackageCards() {
         </Reveal>
       ))}
     </div>
-  );
-}
-
-function SiteFooter() {
-  return (
-    <footer className='border-t border-black/[0.08] bg-[#f5f5f7]'>
-      <div className='mx-auto max-w-6xl px-5 pt-12 pb-8 sm:px-8 sm:pt-16'>
-        <div className='grid gap-12 lg:grid-cols-[1fr_1.55fr] lg:gap-20'>
-          <div>
-            <Link href='/' className='inline-flex items-center gap-2.5'>
-              <span aria-hidden='true' className='grid size-10 place-items-center rounded-xl bg-[#1d1d1f] text-lg font-semibold text-white'>
-                衡
-              </span>
-              <span className='flex flex-col gap-1'>
-                <span className='text-lg leading-none font-semibold tracking-[-0.03em]'>衡图</span>
-                <span className='text-[10px] leading-none font-semibold tracking-[0.16em] text-[#6e6e73]'>SITEATLAS</span>
-              </span>
-            </Link>
-            <p className='mt-5 text-sm leading-6 font-medium'>
-              全自动托管建站：给材料，AI 建站，你确认上线。
-            </p>
-            <p className='mt-2 max-w-sm text-[13px] leading-6 text-[#6e6e73]'>
-              为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。
-            </p>
-          </div>
-          <nav className='grid grid-cols-2 gap-x-5 gap-y-9 sm:grid-cols-3'>
-            {footerGroups.map((group) => (
-              <div key={group.title}>
-                <h2 className='text-sm font-semibold'>{group.title}</h2>
-                <ul className='mt-4 space-y-3 text-[13px] leading-5 text-[#6e6e73]'>
-                  {group.links.map(([label, href]) => (
-                    <li key={label}>
-                      <Link href={href} className='transition-colors hover:text-[#0071e3]'>
-                        {label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </nav>
-        </div>
-        <p className='mt-12 border-t border-black/[0.08] pt-6 text-xs leading-6 text-[#6e6e73]'>
-          © 2026 衡图 SiteAtlas · 标注「演示数据」的内容为演示用途，「价格待定」的服务开通前会在控制台确认。演示站为虚构试点，非客户案例。
-        </p>
-      </div>
-    </footer>
   );
 }
 
@@ -281,13 +213,8 @@ export default function PackagesPage() {
             <div className='mx-auto max-w-3xl text-center'>
               <p className={eyebrowClass}>价格说明</p>
               <h2 id='pricing-heading' className={`mt-4 ${headingClass}`}>
-                价格待定，
-                <br />
-                <span className='text-[#6e6e73]'>开通前先说清。</span>
+                开通前须知
               </h2>
-              <p className='mx-auto mt-6 max-w-[42rem] text-base leading-[1.85] text-pretty text-[#6e6e73] sm:text-lg'>
-                我们还没把价格正式公布，所以页面统一标注「价格待定」。任何服务开通前，控制台会先明确告诉你价格，你确认了再开通，不会先斩后奏。
-              </p>
             </div>
           </Reveal>
 

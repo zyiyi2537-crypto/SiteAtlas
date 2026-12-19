@@ -202,21 +202,21 @@ function HealthDetails({ health }: { health: unknown }) {
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="min-w-0 rounded-2xl border bg-muted/40 p-4">
+        <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
           <span className="text-sm text-muted-foreground">资源数量</span>
           <strong className="mt-1 block break-words text-lg">{countText(record.assetsCount)}</strong>
         </div>
-        <div className="min-w-0 rounded-2xl border bg-muted/40 p-4">
+        <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
           <span className="text-sm text-muted-foreground">询盘数量</span>
           <strong className="mt-1 block break-words text-lg">{countText(record.leadsCount)}</strong>
         </div>
-        <div className="min-w-0 rounded-2xl border bg-muted/40 p-4">
+        <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
           <span className="text-sm text-muted-foreground">最近询盘</span>
           <strong className="mt-1 block break-words text-sm">{dateText(record.lastInquiryAt)}</strong>
         </div>
       </div>
 
-      <details className="min-w-0 rounded-2xl border bg-muted/40 p-4">
+      <details className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
         <summary className="cursor-pointer text-sm font-medium">文件检查结果</summary>
         <div className="mt-3 min-w-0 break-words text-sm">{filesContent}</div>
       </details>
@@ -380,12 +380,10 @@ export function PublishTab({
   const reviewLabel = reviewStates[reviewState] || reviewState || "暂无";
   const siteUrl = safeSiteUrl(publication.url);
   const slug = typeof project.slug === "string" ? project.slug : "";
-  const adminPath = slug ? `/sites/${encodeURIComponent(slug)}/admin` : "";
 
   const generatedVersion = asRecord(project.generatedVersion);
   const deliveryValue = generatedVersion.delivery;
   const delivery = asRecord(deliveryValue);
-  const hasDelivery = Boolean(deliveryValue);
 
   function gateText(value: unknown): string {
     const state = valueText(asRecord(value).state, "");
@@ -395,19 +393,39 @@ export function PublishTab({
     return state ? `状态：${state}` : "暂无数据";
   }
 
-  const visualReview = asRecord(delivery.visualReview);
-  const deliveryReview = asRecord(delivery.review);
-  const modelCopy = asRecord(delivery.modelCopy);
-  const allGatesPassed =
-    visualReview.state === "passed" &&
-    deliveryReview.state === "passed" &&
-    modelCopy.state === "passed";
+  const gateChecks = [
+    { label: "视觉评审", value: delivery.visualReview },
+    { label: "交付评审", value: delivery.review },
+    { label: "模型文案", value: delivery.modelCopy },
+  ];
+  const allGatesPassed = gateChecks.every(
+    ({ value }) => asRecord(value).state === "passed",
+  );
 
   const previousValue = publication.previous;
   const previous = asRecord(previousValue);
   const adminValue = publication.siteAdmin;
   const admin = asRecord(adminValue);
   const canPublish = review.state === "confirmed";
+  const canSubmitPublish = (published || canPublish) && allGatesPassed;
+  const publishChecks = [
+    {
+      label: "网站确认",
+      passed: published || canPublish,
+      detail: published
+        ? "站点已发布"
+        : canPublish
+          ? "已确认"
+          : "请先在「生成与预览」确认网站",
+    },
+    ...gateChecks.map(({ label, value }) => ({
+      label,
+      passed: asRecord(value).state === "passed",
+      detail: gateText(value),
+    })),
+  ];
+  const blockedPublishChecks = publishChecks.filter(({ passed }) => !passed);
+  const publicationBlockSummary = `暂不可发布 · ${blockedPublishChecks.length} 项待完成`;
   const rollbackAvailable = Boolean(project.rollbackAvailable);
 
   function publicationConfirmationText(): string {
@@ -424,7 +442,13 @@ export function PublishTab({
 
   async function confirmPublicationChange() {
     const action = publicationConfirmAction;
-    if (!action || publicationBusy) return;
+    if (
+      !action ||
+      publicationBusy ||
+      (action === "publish" && !canSubmitPublish)
+    ) {
+      return;
+    }
 
     const projectId = project.id;
     const version = panelVersionRef.current;
@@ -655,6 +679,10 @@ export function PublishTab({
       ? valueText(daysRemainingValue, "—")
       : String(daysRemainingNumber);
 
+  const projectEntitlement = asRecord(asRecord(project).entitlement);
+  const entitlementExpiresAt = valueText(projectEntitlement.expiresAt).trim();
+  const hostingTermDays = valueText(projectEntitlement.hostingTermDays).trim();
+
   const reportRecord = asRecord(report);
   const hosting = asRecord(reportRecord.hosting);
   const hostingHealth = asRecord(hosting.health);
@@ -669,7 +697,12 @@ export function PublishTab({
     <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6">
       <section className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8">
         <div className="min-w-0 space-y-3">
-          <h2 className="text-2xl font-semibold tracking-tight text-foreground">站点发布</h2>
+          <div className="flex min-w-0 flex-wrap items-center gap-3">
+            <h2 className="text-2xl font-semibold tracking-tight text-foreground">站点发布</h2>
+            {!canSubmitPublish ? (
+              <Badge variant="warning">暂不可发布</Badge>
+            ) : null}
+          </div>
           <p className="break-words text-sm leading-6 text-muted-foreground">
             {published
               ? "站点已发布，可查看线上地址或重新发布最新内容。"
@@ -677,88 +710,57 @@ export function PublishTab({
           </p>
         </div>
 
-        <dl className="mt-6 grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
-          <dt className="text-sm text-muted-foreground">审核状态</dt>
-          <dd className="break-words text-sm">{reviewLabel}</dd>
-          <dt className="text-sm text-muted-foreground">发布时间</dt>
-          <dd className="break-words text-sm">{dateText(publication.publishedAt)}</dd>
-          <dt className="text-sm text-muted-foreground">访问地址</dt>
-          <dd className="min-w-0 break-all text-sm">
-            {siteUrl ? (
-              <a
-                href={siteUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="break-all text-primary underline-offset-4 hover:underline"
-              >
-                {siteUrl}
-              </a>
-            ) : (
-              <span className="text-muted-foreground">暂无可用地址</span>
-            )}
-          </dd>
+        <dl className="mt-5 flex min-w-0 flex-wrap gap-x-6 gap-y-2">
+          <div className="flex min-w-0 items-baseline gap-2">
+            <dt className="shrink-0 text-xs text-muted-foreground">审核状态</dt>
+            <dd className="min-w-0 break-words text-sm">{reviewLabel}</dd>
+          </div>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <dt className="shrink-0 text-xs text-muted-foreground">发布时间</dt>
+            <dd className="min-w-0 break-words text-sm">{dateText(publication.publishedAt)}</dd>
+          </div>
+          <div className="flex min-w-0 items-baseline gap-2">
+            <dt className="shrink-0 text-xs text-muted-foreground">访问地址</dt>
+            <dd className="min-w-0 break-all text-sm">
+              {siteUrl ? (
+                <a
+                  href={siteUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="break-all text-primary underline-offset-4 hover:underline"
+                >
+                  {siteUrl}
+                </a>
+              ) : (
+                <span className="text-muted-foreground">暂无可用地址</span>
+              )}
+            </dd>
+          </div>
         </dl>
 
-        {hasDelivery ? (
-          <div className="mt-6 min-w-0 rounded-2xl border bg-muted/40 p-4 sm:p-5">
-            <h3 className="text-base font-semibold">发布门禁</h3>
-            <dl className="mt-4 grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
-              <dt className="text-sm text-muted-foreground">视觉评审</dt>
-              <dd className="break-words text-sm">{gateText(delivery.visualReview)}</dd>
-              <dt className="text-sm text-muted-foreground">交付评审</dt>
-              <dd className="break-words text-sm">{gateText(delivery.review)}</dd>
-              <dt className="text-sm text-muted-foreground">模型文案</dt>
-              <dd className="break-words text-sm">{gateText(delivery.modelCopy)}</dd>
-            </dl>
-            <p className="mt-4 text-sm leading-6 text-muted-foreground">
-              {allGatesPassed
-                ? "三道门禁已全部实际通过，可以发布。"
-                : "门禁未全部实际通过时发布会被拦截并说明原因；预览与确认不受影响，补齐配置后重新生成即可。"}
-            </p>
-          </div>
-        ) : null}
-
-        {previousValue ? (
-          <p className="mt-5 break-words text-sm leading-6 text-muted-foreground">
-            上一版本发布时间：{dateText(previous.publishedAt)}，可一键回滚（再次回滚可换回当前版本）。
-          </p>
-        ) : null}
-
-        <div className="mt-6 min-w-0">
-          <h3 className="text-base font-semibold">站点后台</h3>
-          <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
-            每站后台（草稿编辑、产品图片、询盘、运营助手）：
-            {adminPath ? (
-              <>
-                {" "}
-                <a href={`/console/site-admin/?slug=${encodeURIComponent(slug)}`} className="break-all text-primary underline-offset-4 hover:underline">
-                  {adminPath}
-                </a>
-                ，点击进入新版站点后台；旧地址仍可打开（阶段4切换后自动重写到新版），使用当前控制台账号登录。
-              </>
-            ) : (
-              "暂无站点标识，使用当前控制台账号登录。"
-            )}
-          </p>
+        <div className="mt-6 min-w-0 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+          <h3 className="text-base font-semibold">发布门禁</h3>
+          <ul className="mt-2 divide-y divide-border">
+            {publishChecks.map(({ label, passed, detail }) => (
+              <li
+                key={label}
+                className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-3"
+              >
+                <span className="text-sm font-medium">{label}</span>
+                <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+                  <span className="min-w-0 break-words text-sm text-muted-foreground">
+                    {detail}
+                  </span>
+                  <Badge variant={passed ? "success" : "warning"}>
+                    {passed ? "通过" : "阻断"}
+                  </Badge>
+                </div>
+              </li>
+            ))}
+          </ul>
         </div>
 
-        {adminValue ? (
-          <div className="mt-6 min-w-0">
-            <h3 className="text-base font-semibold">站点管理员</h3>
-            <dl className="mt-3 grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
-              <dt className="text-sm text-muted-foreground">用户名</dt>
-              <dd className="break-words text-sm">{cellText(admin.username)}</dd>
-              <dt className="text-sm text-muted-foreground">角色</dt>
-              <dd className="break-words text-sm">{cellText(admin.role)}</dd>
-              <dt className="text-sm text-muted-foreground">开通时间</dt>
-              <dd className="break-words text-sm">{dateText(admin.provisionedAt)}</dd>
-            </dl>
-          </div>
-        ) : (
-          <p className="mt-5 text-sm text-muted-foreground">暂无站点管理员开通信息。</p>
-        )}
-
-        <div className="mt-6 flex min-w-0 flex-wrap items-center gap-3">
+        <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">
           {publicationConfirmAction ? (
             <div className="w-full min-w-0 rounded-2xl border bg-muted/40 p-4">
               <p
@@ -782,7 +784,10 @@ export function PublishTab({
                       ? ""
                       : "border-amber-300 text-amber-800 hover:bg-amber-50"
                   }
-                  disabled={publicationBusy}
+                  disabled={
+                    publicationBusy ||
+                    (publicationConfirmAction === "publish" && !canSubmitPublish)
+                  }
                   onClick={() => void confirmPublicationChange()}
                 >
                   {publicationBusy ? (
@@ -790,6 +795,8 @@ export function PublishTab({
                       <LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
                       处理中…
                     </>
+                  ) : publicationConfirmAction === "publish" && !canSubmitPublish ? (
+                    "暂不可发布"
                   ) : (
                     "确认"
                   )}
@@ -811,7 +818,7 @@ export function PublishTab({
             <>
               <Button
                 type="button"
-                disabled={publicationBusy}
+                disabled={publicationBusy || !canSubmitPublish}
                 onClick={() => {
                   setPublicationError("");
                   setPublicationNotice("");
@@ -820,6 +827,11 @@ export function PublishTab({
               >
                 重新发布
               </Button>
+              {!canSubmitPublish ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {publicationBlockSummary}
+                </p>
+              ) : null}
               {rollbackAvailable ? (
                 <Button
                   type="button"
@@ -853,7 +865,7 @@ export function PublishTab({
             <>
               <Button
                 type="button"
-                disabled={publicationBusy || !canPublish}
+                disabled={publicationBusy || !canSubmitPublish}
                 onClick={() => {
                   setPublicationError("");
                   setPublicationNotice("");
@@ -862,24 +874,26 @@ export function PublishTab({
               >
                 发布站点
               </Button>
-              {!canPublish ? (
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <p className="break-words text-sm text-muted-foreground">
-                    发布前需先在「生成与预览」确认网站，确认后这里可一键发布。
-                  </p>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={onGotoGenerate}
-                  >
-                    去预览确认
-                  </Button>
-                </div>
+              {!canSubmitPublish ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {publicationBlockSummary}
+                </p>
               ) : null}
             </>
           )}
         </div>
+
+        {!publicationConfirmAction && !canSubmitPublish && !published && !canPublish ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="mt-2"
+            onClick={onGotoGenerate}
+          >
+            去预览确认
+          </Button>
+        ) : null}
 
         {publicationNotice ? (
           <p
@@ -894,6 +908,48 @@ export function PublishTab({
             {publicationError}
           </p>
         ) : null}
+
+        {previousValue ? (
+          <p className="mt-5 break-words text-sm leading-6 text-muted-foreground">
+            上一版本发布时间：{dateText(previous.publishedAt)}，可一键回滚（再次回滚可换回当前版本）。
+          </p>
+        ) : null}
+
+        <div className="mt-6 min-w-0">
+          <h3 className="text-base font-semibold">站点后台</h3>
+          <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
+            草稿编辑、产品图片、询盘与运营助手。使用当前控制台账号登录。
+          </p>
+          {slug ? (
+            <a
+              href={`/console/site-admin/?slug=${encodeURIComponent(slug)}`}
+              className="mt-3 inline-flex items-center gap-2 text-sm text-primary underline-offset-4 hover:underline"
+            >
+              <ExternalLink className="h-4 w-4" aria-hidden="true" />
+              进入站点后台
+            </a>
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">
+              暂无站点标识，使用当前控制台账号登录。
+            </p>
+          )}
+        </div>
+
+        {adminValue ? (
+          <div className="mt-6 min-w-0">
+            <h3 className="text-base font-semibold">站点管理员</h3>
+            <dl className="mt-3 grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
+              <dt className="text-sm text-muted-foreground">用户名</dt>
+              <dd className="break-words text-sm">{cellText(admin.username)}</dd>
+              <dt className="text-sm text-muted-foreground">角色</dt>
+              <dd className="break-words text-sm">{cellText(admin.role)}</dd>
+              <dt className="text-sm text-muted-foreground">开通时间</dt>
+              <dd className="break-words text-sm">{dateText(admin.provisionedAt)}</dd>
+            </dl>
+          </div>
+        ) : (
+          <p className="mt-5 text-sm text-muted-foreground">暂无站点管理员开通信息。</p>
+        )}
       </section>
 
       <section className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8">
@@ -1229,8 +1285,8 @@ export function PublishTab({
                 <dt className="text-sm text-muted-foreground">续费状态</dt>
                 <dd className="break-words text-sm">
                   {valueText(reportRenewal.statusLabel, "—") || "—"}
-                  {reportRenewal.expiresAt
-                    ? `，到期 ${dateText(reportRenewal.expiresAt)}`
+                  {entitlementExpiresAt
+                    ? `，到期 ${dateText(entitlementExpiresAt)}`
                     : ""}
                 </dd>
               </dl>
@@ -1238,7 +1294,7 @@ export function PublishTab({
           ) : null}
         </div>
 
-        <div className="mt-8 border-t pt-6">
+        <div className="mt-8 border-t border-gray-200 pt-6">
           <h3 className="text-lg font-semibold">续费与到期</h3>
           <div className="mt-4 min-w-0" aria-live="polite">
             <dl className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
@@ -1246,13 +1302,21 @@ export function PublishTab({
               <dd className="break-words text-sm">
                 {valueText(renewalRecord.statusLabel, "暂无记录") || "暂无记录"}
               </dd>
+              {hostingTermDays ? (
+                <>
+                  <dt className="text-sm text-muted-foreground">正式套餐托管期限</dt>
+                  <dd className="break-words text-sm">{hostingTermDays} 天</dd>
+                </>
+              ) : null}
               <dt className="text-sm text-muted-foreground">到期日</dt>
               <dd className="break-words text-sm">
-                {renewalRecord.expiresAt
-                  ? dateText(renewalRecord.expiresAt)
-                  : "无（体验开通）"}
+                {entitlementExpiresAt
+                  ? dateText(entitlementExpiresAt)
+                  : "无到期日，正式开通后确认"}
               </dd>
-              {daysRemainingValue !== null && daysRemainingValue !== undefined ? (
+              {entitlementExpiresAt &&
+              daysRemainingValue !== null &&
+              daysRemainingValue !== undefined ? (
                 <>
                   <dt className="text-sm text-muted-foreground">剩余天数</dt>
                   <dd className="break-words text-sm">
