@@ -48,13 +48,34 @@
 - [x] columns 栏目、tags 标签、links 友链、banners 横幅、articles 文章（collection 通用 CRUD：列表/分页/新增/编辑/删除确认、资产选择、显示/隐藏 pill，`POST|PUT|DELETE /cms/<collection>[/<id>]`，旧行 453-585）
 - [x] style 风格管理：7 张风格预设卡+当前风格标记，应用 `PUT /style`（旧行 586-611）
 - [x] media 媒体库：上传（类型/可见范围/来源/许可证/权利确认，`POST /assets`）、分类筛选、虚拟图标注、删除确认（被引用后端 409 原样显示）、分页（旧行 612-664）
-- [ ] leads 询盘管理、approvals 审批管理（3C2；本批导航可达、内容如实占位并链旧版入口）
-- [ ] agent AI 助手、agent-config 助手配置（3C2 占位）
-- [ ] stats 统计、settings 设置、audit 日志审计（3C2 占位）
-- [ ] model 内容模型、dict 数据字典（3C2 占位）
-- [ ] members 成员、permissions 权限（3C2 占位）
+- [x] leads 询盘管理、approvals 审批管理（3C2 已迁，见下）
+- [x] agent AI 助手、agent-config 助手配置（3C2 已迁）
+- [x] stats 统计、settings 设置、audit 日志审计（3C2 已迁）
+- [x] model 内容模型、dict 数据字典（3C2 已迁）
+- [x] members 成员、permissions 权限（3C2 已迁）
 
 验证：`npx tsc --noEmit` + `npm run build` 全绿（新增 `/console/site-admin` 静态路由）；本地真实后端（临时 `CONSOLE_DATA_DIR`）+ 静态导出代理 `/api`、`/sites`、`/console/preview` 的 Playwright E2E 走通未登录错误卡→注册→建项目→材料→生成 ready→确认→项目头链接进新后台→工作台渲染（19 导航入口）→发布被视觉评审/模型文案门禁拦截原样显示→内容改首页主标题存草稿（API 回读一致）→产品规格名保留→文章/栏目/标签创建→媒体上传虚拟图（标注在）→横幅创建（选资产）→风格应用→占位视图如实标注+旧入口→tabs 关闭→站点不存在错误卡。桌面 1280 与移动 375（工作台/内容/媒体/风格横滚溢出 0px）截图存档 shots/stage3c1-*。gpt-6.3-astra 评审桌面 8.2/移动 7.5，必须修项（规格 label/name 兼容、移动统计双列、活动 tab 滚入）已修并复跑 E2E。未验证：发布成功态（本地无视觉评审/模型配置，门禁拦截为预期）、已发布站点后台的查看站点/回滚、产品图片上传替换与媒体删除的实际点击（代码按旧契约，未在 E2E 点）。
+
+## 批次 3C2：site-admin 站点后台下半（剩余 11 视图，2026-12-20）
+
+新文件 `web/components/console/site-admin-views2.tsx`（leads/agent/approvals/stats/agent-config + proposalCard）与 `site-admin-views3.tsx`（settings/audit/model/dict/members/permissions）；外壳删除 PlaceholderView，19 视图全部真渲染，无占位。后端零改动，写操作走旧 `/api/sites/<slug>/admin/**` 与 `/api/org/members` 契约。
+
+- [x] leads 询盘管理：状态筛选 seg+计数、搜索、分页 10、七列表格、详情展开（mailTo/状态历史）、跟进状态+备注保存 `POST /leads/<id>/status`（旧行 665-720）
+- [x] agent AI 助手：指令提案 `POST /agent`、批量导入（图片/资料文件+粘贴文本，中文文件选择、类型/2MB 校验）`POST /agent/import`、批量操作六 preset `POST /agent/batch`、提案卡（diff 修改前/后标签、导入预览表卡片化可编辑+保存 `PUT .../import-items`、确认/拒绝/撤销，确认只写草稿纪律文案照旧；确认/拒绝补二次确认框，旧版无，为补强）（旧行 721-814）
+- [x] approvals 审批管理：待审批提案卡+已处理表格分页 10（旧行 815-836）
+- [x] stats AI 统计：5 卡（访问量「未接入」如实）、询盘/提案分布 meter、内容与生成明细（含生成额度条件行），数字全来自后端 stats/本地集合兜底，不编造（旧行 837-882）
+- [x] agent-config Agent 配置：enabled/autoDraft/语气/禁止话题/长期指令，requireApproval 固定开启不可关闭，`PUT /cms/agent-config`（旧行 883-902）
+- [x] settings 系统配置：站点信息 dl、SEO/页脚/ICP/favicon/联系方式显示，canManageSettings 只读态，`PUT /cms/settings`（旧行 903-940）
+- [x] audit 日志审计：搜索（操作人/操作/来源/字段）、分页 15、五列表格（旧行 941-954）
+- [x] model 数据模型 / dict 数据字典：旧版即只读说明（SCHEMA 11 组 / 枚举 9 组全量照抄），无增删、无 key 字段，未发明 CRUD（旧行 955-1084；dict 风格组 corporate 标题沿新版 STYLE_PRESETS「集团动态」，旧 PRESETS 为「企业官网」）
+- [x] members 用户管理：邀请成员（初始密码不回显）`POST /api/org/members`、成员表、移除确认 `DELETE /api/org/members/<id>`、仅所有者提示（旧行 1085-1108）
+- [x] permissions 权限配置：我的账号、角色权限对照 8 行、AI 助手尾注（旧行 1109-1141）
+
+验证：`npx tsc --noEmit` + `npm run build` 全绿；本地真实后端（临时 `CONSOLE_DATA_DIR`）+ 静态导出代理 Playwright E2E：注册→建项目→材料→生成 ready→确认→进后台逐一打开 11 视图真渲染并实际操作——询盘（本地未发布无访客询盘，临时数据目录种子 1 条后测详情/状态改已回复+备注保存）、agent 指令出提案（本地无模型，后端「安全整理」如实呈现）+粘贴文本批量导入出预览表、approvals 确认 1/拒绝 1、stats 真实数字、agent-config 与 settings 改后保存并 API 回读一致、audit 21 条+搜索、model/dict 只读渲染、members 邀请后移除、permissions 渲染。桌面 1280 与移动 375（11 视图横滚溢出全 0px，表格容器内横滚带「可左右滑动」提示）截图 shots/stage3c2-*。gpt-6.3-astra+max 评审桌面 8.1/移动 6.6，必修（移动提案卡标题挤压、pill 换行、文件选择英文、diff 前后标签）已修并复跑 E2E；评审第 5 项「已处理提案摘要仍含待确认时态」为后端 summary 原文，旧版同，未改前端数据。未验证：真实模型提案（本地无模型配置）、已发布站点访客询盘全链路、非 owner 成员登录后的只读态实际点击。
+
+## 阶段 3 全量核对（2026-12-20，3C2 完成时）
+
+对照旧 `app.js` 全部 render 函数（shell/auth/dashboard/project/materials/generate/publish/leads/geo/seo/sku + 通知/成员）与 `site-admin.js` VIEWS 19 视图逐项核对：3A/3B1/3B2/3C1/3C2 清单已覆盖全部视图与动作，无未迁功能项、无占位视图。遗留为阶段 4 事项：生产 nginx 路由切换（`/sites/<slug>/admin` 重写新页）、旧前端下线与回滚演练；及各批验证段落中如实标注的本地未验证项（发布成功态、真实模型、已发布站点链路等）。
 
 ## 阶段 4（未开始）
 

@@ -32,20 +32,20 @@ import type {
 import { STYLE_PRESETS, errMsg } from "@/lib/console";
 import { Button } from "@/components/ui/button";
 
-const inputClass =
+export const inputClass =
   "mt-2 block w-full min-w-0 rounded-2xl border border-border bg-white px-4 py-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60";
 
-const textareaClass =
+export const textareaClass =
   "mt-2 block w-full min-w-0 resize-y rounded-2xl border border-border bg-white px-4 py-3 text-sm text-foreground shadow-sm outline-none transition placeholder:text-muted-foreground focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60";
 
-const selectClass =
+export const selectClass =
   "mt-2 block w-full min-w-0 rounded-2xl border border-border bg-white px-4 py-3 text-sm text-foreground shadow-sm outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60";
 
-const cardClass = "min-w-0 rounded-3xl border border-border bg-white p-5 sm:p-7";
+export const cardClass = "min-w-0 rounded-3xl border border-border bg-white p-5 sm:p-7";
 
-type PillTone = "neutral" | "success" | "warning" | "info";
+export type PillTone = "neutral" | "success" | "warning" | "info";
 
-function Pill({
+export function Pill({
   children,
   tone = "neutral",
 }: {
@@ -61,14 +61,14 @@ function Pill({
 
   return (
     <span
-      className={`inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-xs font-medium break-words ${toneClass[tone]}`}
+      className={`inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap shrink-0 ${toneClass[tone]}`}
     >
       {children}
     </span>
   );
 }
 
-function PageHeader({
+export function PageHeader({
   title,
   description,
   action,
@@ -92,7 +92,7 @@ function PageHeader({
   );
 }
 
-function Field({
+export function Field({
   label,
   hint,
   wide = false,
@@ -116,7 +116,7 @@ function Field({
   );
 }
 
-function Pager({
+export function Pager({
   total,
   page,
   pageSize,

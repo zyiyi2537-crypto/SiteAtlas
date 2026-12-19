@@ -1,7 +1,7 @@
 /**
  * 从旧版 site-admin.js 移植站点管理数据模型、导航与公共工具。
  * 后端 API 契约不变，保留草稿 → 生成 → 确认 → 发布的门禁纪律。
- * 3C2 视图暂由管理壳展示占位，保留全部导航入口及视图类型。
+ * 3C2 视图已全量迁移至 Next.js App Router，管理壳渲染迁移后的视图组件。
  */
 
 type Fields = Record<string, unknown>;
@@ -124,9 +124,18 @@ export interface SiteAdminLead extends Fields {
   status?: string;
   name?: string;
   company?: string;
+  contactPerson?: string;
+  countryRegion?: string;
   email?: string;
   phone?: string;
   message?: string;
+  productLine?: string;
+  note?: string;
+  statusHistory?: Array<Fields & {
+    at?: string;
+    status?: string;
+    by?: string;
+  }>;
   source?: string;
   createdAt?: string;
   updatedAt?: string;
@@ -137,6 +146,28 @@ export interface SiteAdminProposal extends Fields {
   state: string;
   title?: string;
   summary?: string;
+  kind?: string;
+  instruction?: string;
+  source?: string;
+  createdBy?: string;
+  decidedAt?: string;
+  decidedBy?: string;
+  undoneAt?: string;
+  needsMaterial?: string[];
+  diff?: Array<Fields & {
+    label?: string;
+    before?: string;
+    after?: string;
+  }>;
+  importItems?: Array<Fields & {
+    type?: string;
+    name?: string;
+    description?: string;
+    specs?: Array<Fields & { label?: string; value?: string }>;
+    imageAssetId?: string;
+    imageKind?: string;
+  }>;
+  content?: unknown;
   createdAt?: string;
   updatedAt?: string;
   confirmedAt?: string | null;
@@ -151,6 +182,8 @@ export interface SiteAdminAuditEntry extends Fields {
   at?: string;
   createdAt?: string;
   detail?: unknown;
+  source?: string;
+  fields?: string[];
 }
 
 export interface SiteAdminMember extends Fields {
@@ -176,14 +209,53 @@ export interface SiteAdminPermissions extends Fields {
 }
 
 export interface SiteAdminStats extends Fields {
-  total?: number;
-  requests?: number;
-  inputTokens?: number;
-  outputTokens?: number;
-  totalTokens?: number;
-  pending?: number;
-  confirmed?: number;
-  rejected?: number;
+  leads?: Fields & {
+    total?: number;
+    lastInquiryAt?: string;
+    new?: number;
+    read?: number;
+    replied?: number;
+    archived?: number;
+  };
+  proposals?: Fields & {
+    total?: number;
+    pending?: number;
+    confirmed?: number;
+    rejected?: number;
+  };
+  generation?: Fields & {
+    total?: number;
+    thisMonth?: number;
+    lastGeneratedAt?: string | null;
+    orgLimitPerMonth?: number | null;
+    orgUsedThisMonth?: number;
+    orgRemainingThisMonth?: number | null;
+  };
+  assets?: Fields & {
+    total?: number;
+    real?: number;
+    virtual?: number;
+  };
+  articles?: Fields & {
+    total?: number;
+    published?: number;
+  };
+  columns?: Fields & {
+    total?: number;
+    visible?: number;
+  };
+  tags?: Fields & {
+    total?: number;
+  };
+  links?: Fields & {
+    total?: number;
+    visible?: number;
+  };
+  banners?: Fields & {
+    total?: number;
+    visible?: number;
+  };
+  completenessPercent?: number;
 }
 
 export interface CompletenessGap extends Fields {
@@ -197,6 +269,12 @@ export interface SiteAdminCompleteness extends Fields {
 }
 
 export interface CmsSettings extends Fields {
+  seoTitle?: string;
+  seoDescription?: string;
+  seoKeywords?: string;
+  footerText?: string;
+  icp?: string;
+  faviconAssetId?: string;
   contactVisibility: Fields & {
     email: boolean;
     phone: boolean;
@@ -207,6 +285,10 @@ export interface CmsSettings extends Fields {
 export interface CmsAgentConfig extends Fields {
   forbiddenTopics: string[];
   requireApproval: boolean;
+  enabled?: boolean;
+  autoDraft?: boolean;
+  tone?: string;
+  instructions?: string;
 }
 
 export type SiteAdminCms = Fields &
@@ -396,6 +478,12 @@ function normalizeCms(value: unknown): SiteAdminCms {
     banners: arr<CmsItem>(cms.banners),
     settings: {
       ...settings,
+      seoTitle: str(settings.seoTitle),
+      seoDescription: str(settings.seoDescription),
+      seoKeywords: str(settings.seoKeywords),
+      footerText: str(settings.footerText),
+      icp: str(settings.icp),
+      faviconAssetId: str(settings.faviconAssetId),
       contactVisibility: {
         ...visibility,
         email: visibility.email !== false,
@@ -407,6 +495,10 @@ function normalizeCms(value: unknown): SiteAdminCms {
       ...agentConfig,
       forbiddenTopics: arr<string>(agentConfig.forbiddenTopics),
       requireApproval: agentConfig.requireApproval !== false,
+      enabled: agentConfig.enabled === true,
+      autoDraft: agentConfig.autoDraft === true,
+      tone: str(agentConfig.tone),
+      instructions: str(agentConfig.instructions),
     },
   };
 }
@@ -542,9 +634,16 @@ export const LEAD_STATUS: Readonly<Record<string, string>> = {
 
 export const ROLE_LABEL: Readonly<Record<string, string>> = {
   owner: '所有者',
+  member: '成员',
   admin: '管理员',
   editor: '编辑',
   viewer: '查看者',
+};
+
+export const PROPOSAL_STATE: Record<string, string> = {
+  pending: '待您确认',
+  confirmed: '已确认写入草稿',
+  rejected: '已拒绝',
 };
 
 /* ---------------- 日期、文件与媒体 ---------------- */

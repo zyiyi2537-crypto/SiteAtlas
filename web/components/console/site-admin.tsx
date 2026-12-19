@@ -51,6 +51,21 @@ import {
   MediaView,
   StyleView,
 } from './site-admin-views';
+import {
+  AgentConfigView,
+  AgentView,
+  ApprovalsView,
+  LeadsView,
+  StatsView,
+} from './site-admin-views2';
+import {
+  AuditView,
+  DictView,
+  MembersView,
+  ModelView,
+  PermissionsView,
+  SettingsView,
+} from './site-admin-views3';
 
 type ToastState = {
   msg: string;
@@ -608,23 +623,7 @@ function DashboardView({
   );
 }
 
-function PlaceholderView({ label, slug }: { label: string; slug: string }) {
-  return (
-    <section className={`${CARD_CLASS} mx-auto w-full max-w-4xl`}>
-      <h1 className="text-2xl font-semibold tracking-tight">{label}</h1>
-      <p className="mt-3 break-words text-sm leading-7 text-muted-foreground">
-        该视图将在下一批（3C2）迁入新版站点后台；当前可继续使用旧版入口
-        /sites/{slug}/admin 操作，数据与新版共用同一后端。
-      </p>
-      <a
-        className={`${PRIMARY_BUTTON_CLASS} mt-6`}
-        href={`/sites/${encodeURIComponent(slug)}/admin`}
-      >
-        打开旧版入口
-      </a>
-    </section>
-  );
-}
+
 
 function LoadingDataView() {
   return (
@@ -1026,9 +1025,49 @@ export function SiteAdminApp({ slug }: { slug: string }) {
     case 'media':
       currentView = <MediaView {...viewProps} />;
       break;
+    case 'leads':
+      currentView = <LeadsView {...viewProps} />;
+      break;
+    case 'agent':
+      currentView = <AgentView {...viewProps} />;
+      break;
+    case 'approvals':
+      currentView = <ApprovalsView {...viewProps} />;
+      break;
+    case 'stats':
+      currentView = <StatsView {...viewProps} />;
+      break;
+    case 'agent-config':
+      currentView = <AgentConfigView {...viewProps} />;
+      break;
+    case 'settings':
+      currentView = <SettingsView {...viewProps} />;
+      break;
+    case 'audit':
+      currentView = <AuditView {...viewProps} />;
+      break;
+    case 'model':
+      currentView = <ModelView />;
+      break;
+    case 'dict':
+      currentView = <DictView />;
+      break;
+    case 'members':
+      currentView = <MembersView {...viewProps} />;
+      break;
+    case 'permissions':
+      currentView = <PermissionsView {...viewProps} />;
+      break;
     default:
       currentView = (
-        <PlaceholderView label={VIEW_LABELS[view]} slug={slug} />
+        <DashboardView
+          busyAction={busyAction}
+          data={data}
+          draftDirty={draftDirty}
+          flowMessage={flowMessage}
+          goto={goto}
+          onAction={(action) => void handleAction(action)}
+        />
       );
   }
 
