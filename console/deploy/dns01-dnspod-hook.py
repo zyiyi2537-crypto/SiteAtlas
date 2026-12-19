@@ -109,7 +109,7 @@ def auth():
         "RecordType": "TXT",
         "RecordLine": "默认",
         "Value": validation,
-        "TTL": 120,
+        "TTL": 600,
     })
     record_id = inner.get("RecordId")
     state = []
