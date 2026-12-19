@@ -158,3 +158,27 @@
   var video=document.getElementById('heroVideo');
   if(video && window.matchMedia('(prefers-reduced-motion: reduce)').matches){ video.removeAttribute('autoplay'); video.pause(); }
 })();
+
+/* GEO: rotating platform name (reduced-motion / shot mode = static) */
+(function(){
+  var els=document.querySelectorAll('[data-rotate]');
+  if(!els.length) return;
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if(document.documentElement.classList.contains('shot')) return;
+  els.forEach(function(el){
+    var words=el.getAttribute('data-rotate').split(',').map(function(w){return w.trim();}).filter(Boolean);
+    if(words.length<2) return;
+    var i=0;
+    window.setInterval(function(){
+      if(document.hidden) return;
+      var r=el.getBoundingClientRect();
+      if(r.bottom<0||r.top>window.innerHeight) return;
+      el.classList.add('is-out');
+      window.setTimeout(function(){
+        i=(i+1)%words.length;
+        el.textContent=words[i];
+        el.classList.remove('is-out');
+      },330);
+    },2400);
+  });
+})();
