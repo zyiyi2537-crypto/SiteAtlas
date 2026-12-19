@@ -213,35 +213,101 @@
   });
 })();
 
-/* Trae 启发浅色点阵:hero/page-hero 画布点波,鼠标轻斥;reduced-motion/shot 不跑 */
+/* HERO2:交互点阵场(浅色版Trae启发) 流动态高线点波+指针/触摸涟漪
+   DPR上限1.5/离屏与隐藏暂停/reduced-motion与shot不跑;视频离屏暂停 */
 (function(){
-  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  if(document.documentElement.classList.contains('shot')) return;
-  var hosts=document.querySelectorAll('.hero,.page-hero');
+  var reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  var shot=document.documentElement.classList.contains('shot');
+
+  /* 手机汉堡菜单 */
+  var toggle=document.querySelector('.nav-toggle');
+  if(toggle){
+    toggle.addEventListener('click',function(){
+      var open=document.body.classList.toggle('nav-open');
+      toggle.setAttribute('aria-expanded',open?'true':'false');
+      toggle.setAttribute('aria-label',open?'关闭菜单':'打开菜单');
+    });
+    var navEl=document.querySelector('.main-nav');
+    if(navEl&&!navEl.querySelector('.nav-cta')){var cta=document.createElement('a');cta.className='nav-cta';cta.href='/console';cta.textContent='开始建站';navEl.appendChild(cta);}
+    document.querySelectorAll('.main-nav a').forEach(function(a){
+      a.addEventListener('click',function(){document.body.classList.remove('nav-open');});
+    });
+  }
+
+  /* hero视频:确保自动播放(移动端),离屏/隐藏暂停,回屏恢复 */
+  var video=document.getElementById('heroVideo');
+  if(video){
+    if(reduced){video.removeAttribute('autoplay');video.pause();}
+    else{
+      var tryPlay=function(){var pr=video.play();if(pr&&pr.catch)pr.catch(function(){});};
+      tryPlay();
+      document.addEventListener('touchstart',tryPlay,{once:true,passive:true});
+      new IntersectionObserver(function(en){
+        if(en[0].isIntersecting&&!document.hidden)tryPlay();else video.pause();
+      },{threshold:.08}).observe(video);
+      document.addEventListener('visibilitychange',function(){
+        if(document.hidden)video.pause();else tryPlay();
+      });
+    }
+  }
+
+  if(reduced||shot)return;
+  var hosts=document.querySelectorAll('.hero--immersive,.page-hero');
   hosts.forEach(function(host){
-    var cv=document.createElement('canvas'); cv.className='dot-field'; cv.setAttribute('aria-hidden','true');
-    host.insertBefore(cv,host.firstChild);
-    var ctx=cv.getContext('2d'),W=0,H=0,mx=-999,my=-999,t=0,running=true;
-    function size(){var r=host.getBoundingClientRect();W=cv.width=Math.min(r.width,1600);H=cv.height=r.height;}
-    size(); window.addEventListener('resize',size);
-    host.addEventListener('pointermove',function(e){var r=host.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top;});
-    host.addEventListener('pointerleave',function(){mx=my=-999;});
+    var strong=host.classList.contains('hero--immersive');
+    var cv=document.createElement('canvas');cv.className='dot-field';cv.setAttribute('aria-hidden','true');
+    if(strong){var media=host.querySelector('.hero-media');host.insertBefore(cv,media?media.nextSibling:host.firstChild);}
+    else host.insertBefore(cv,host.firstChild);
+    var ctx=cv.getContext('2d'),W=0,H=0,dpr=1,mx=-9999,my=-9999,tx=-9999,ty=-9999,t=Math.random()*10,running=true,ripples=[];
+    function size(){
+      var r=host.getBoundingClientRect();W=r.width;H=r.height;
+      dpr=Math.min(window.devicePixelRatio||1,1.5);
+      cv.width=Math.round(W*dpr);cv.height=Math.round(H*dpr);
+      ctx.setTransform(dpr,0,0,dpr,0,0);
+    }
+    size();window.addEventListener('resize',size);
+    host.addEventListener('pointermove',function(e){var r=host.getBoundingClientRect();tx=e.clientX-r.left;ty=e.clientY-r.top;});
+    host.addEventListener('pointerdown',function(e){
+      var r=host.getBoundingClientRect();
+      ripples.push({x:e.clientX-r.left,y:e.clientY-r.top,r:0,a:1});
+      if(ripples.length>4)ripples.shift();
+    });
+    host.addEventListener('pointerleave',function(){tx=ty=-9999;});
     new IntersectionObserver(function(en){running=en[0].isIntersecting;}).observe(host);
     (function frame(){
       requestAnimationFrame(frame);
-      if(!running||document.hidden) return;
-      t+=0.012; ctx.clearRect(0,0,W,H);
-      var gap=34;
+      if(!running||document.hidden)return;
+      t+=0.011;
+      mx+=(tx-mx)*0.08;my+=(ty-my)*0.08;
+      ctx.clearRect(0,0,W,H);
+      var gap=W<640?27:31;
       for(var x=gap/2;x<W;x+=gap)for(var y=gap/2;y<H;y+=gap){
-        var wave=Math.sin(x*0.008+t*2)+Math.cos(y*0.01+t*1.4);
-        var dx=x-mx,dy=y-my,d=Math.sqrt(dx*dx+dy*dy);
-        var lift=d<150?(150-d)/150*10:0;
-        var r=1.1+Math.max(0,wave)*0.55+lift*0.12;
+        /* 对角流动等高线波:两组正弦叠加,下半部更明显 */
+        var wave=Math.sin(x*0.006+y*0.004-t*1.7)+Math.cos(y*0.009-x*0.0025+t*1.15);
+        var depth=strong?Math.min(1,Math.max(0,(y/H-0.18)/0.75)):0.55;
+        var dx=x-mx,dy=y-my,d2=dx*dx+dy*dy;
+        var lift=0;
+        if(d2<32400){var d=Math.sqrt(d2)||1;var f=1-d/180;lift=f*f;}
+        var rip=0;
+        for(var i=0;i<ripples.length;i++){
+          var rp=ripples[i],rd=Math.abs(Math.sqrt((x-rp.x)*(x-rp.x)+(y-rp.y)*(y-rp.y))-rp.r);
+          if(rd<46)rip=Math.max(rip,(1-rd/46)*rp.a);
+        }
+        var glow=Math.max(lift,rip);
+        var crest=Math.max(0,wave-0.55);
+        var r=0.95+crest*0.95+glow*1.7;
+        var alpha=(strong?0.085:0.04)+crest*(strong?0.27:0.10)*depth+glow*0.5;
+        if(strong){alpha+=crest*(1-x/W)*0.14;
+          var ex=(x-W/2)/(W*0.34),ey=(y-H*0.43)/(H*0.30);
+          if(ex*ex+ey*ey<1)alpha*=0.32;}
+        if(alpha<0.015)continue;
         ctx.beginPath();
-        ctx.arc(x,y-wave*2.2-lift,r,0,6.283);
-        ctx.fillStyle=lift>1?'rgba(0,113,227,.5)':'rgba(0,113,227,'+(0.10+Math.max(0,wave)*0.07)+')';
+        ctx.arc(x,y-wave*2.6-lift*9-rip*7,r,0,6.283);
+        ctx.fillStyle=glow>0.25?'rgba(0,113,227,'+Math.min(0.85,alpha)+')'
+          :'rgba(46,110,180,'+Math.min(0.6,alpha)+')';
         ctx.fill();
       }
+      ripples=ripples.filter(function(rp){rp.r+=5.2;rp.a*=0.965;return rp.a>0.03&&rp.r<Math.max(W,H);});
     })();
   });
 })();
