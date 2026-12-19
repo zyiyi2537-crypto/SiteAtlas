@@ -275,8 +275,11 @@ export function ProjectWorkspace({
   const slug = typeof project.slug === "string" ? project.slug.trim() : "";
   const configuredAdminUrl =
     typeof project.siteAdminUrl === "string" ? project.siteAdminUrl.trim() : "";
+  // 阶段4 nginx 将 /sites/<slug>/admin 重写到新页，旧 URL 兼容保留。
   const siteAdminUrl =
-    configuredAdminUrl || (slug ? `/sites/${encodeURIComponent(slug)}/admin` : "");
+    slug
+      ? `/console/site-admin/?slug=${encodeURIComponent(slug)}`
+      : configuredAdminUrl;
 
   let currentStep = 1;
 

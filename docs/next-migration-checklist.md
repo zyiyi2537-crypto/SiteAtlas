@@ -38,20 +38,23 @@
 
 验证：`npx tsc --noEmit` + `npm run build` 全绿；本地真实后端（临时数据目录）+ 静态导出代理 `/api`、`/console/preview`、`/sites` 的 Playwright E2E 走通注册→建项目→材料（必填完整）→生成 ready（交付评审通过，视觉评审/模型文案 not_configured 如实显示）→确认→发布 tab 二次确认后实际发布被门禁拦截并原样显示原因（本地无 VISUAL_REVIEW_URL/模型配置，未能验证发布成功与站点 URL 打开）→域名绑定/验证（未通过如实）/解绑→月报→导出下载→续费申请待确认→询盘空状态（询盘接口因未发布返回 404，未能造询盘验证列表有数据态）→GEO 演示标注/配置保存/同步/5 篇草稿/月报/账本不被清空→SEO 审计 68 分 19 项/关键词/33 项修复预览并应用到草稿/内容检查 75 分。桌面 1280 与移动 375（四 tab 横滚溢出 0px）截图存档 shots/stage3b2-*。
 
-## 批次 3C：site-admin 站点后台（未迁）
+## 批次 3C1：site-admin 站点后台上半（外壳+工作台+内容集合+媒体+样式，2026-12-20）
 
-旧 `console/public/site-admin.js` 全部视图未迁：
+新页 `web/app/console/site-admin/page.tsx`（slug 走 `?slug=<slug>`，静态导出无动态路由；阶段 4 nginx 将 `/sites/<slug>/admin` 重写到此页，本批未改 nginx，旧 URL 仍由后端直服旧页兼容）。控制台项目头「站点后台」与发布 tab 链接改指新页（发布 tab 仍展示旧地址文案并注明兼容）。后端 `handleSiteAdmin` 零改动，API `/api/sites/<slug>/admin/**` 契约不变；后台不要求已发布（`ownProjectBySlug` 只验登录与组织归属），未发布态全功能可用，发布动作保留草稿→生成→确认→门禁纪律。未登录/站点不存在如实显示后端错误（「请先登录」/「站点不存在」）并给前往登录（带 next）/返回控制台入口。
 
-- [ ] 外壳与多标签页（shell/render、多 tab 打开与关闭）
-- [ ] dashboard 数据概览
-- [ ] content 内容管理（页面/产品/文章 tab）
-- [ ] columns 栏目、tags 标签、links 友链、banners 横幅（collection 视图）
-- [ ] style 风格、media 媒体库
-- [ ] leads 询盘管理、approvals 审批管理
-- [ ] agent AI 助手、agent-config 助手配置
-- [ ] stats 统计、settings 设置、audit 日志审计
-- [ ] model 内容模型、dict 数据字典
-- [ ] members 成员、permissions 权限
+- [x] 外壳与多标签页：侧栏 5 组 19 视图入口（分组折叠、询盘/提案 badge、站点名/slug、当前用户角色、返回控制台）、毛玻璃顶栏（发布状态点/草稿与已发布版本/预览/已发布时查看站点）、tabs 打开/关闭（工作台钉住、活动 tab 自动滚入可视区）、移动抽屉导航、toast、受控草稿状态（等价旧 collectDraft/saveDraft，切视图不丢未保存编辑）、publishFlow 发布流程条四步+pollJob 轮询（旧行 1-320、1142-1231）
+- [x] dashboard 工作台：5 统计卡、发布流程、待办事项、访问统计未接入如实标注+最近询盘、最近操作（旧行 321-379）
+- [x] content 内容管理：页面编辑/产品（产品卡、规格、图片类型与上传替换、虚拟图「虚拟产品仅供浏览」标注）/文章 tab，保存草稿 `PUT /draft`（旧行 380-452）
+- [x] columns 栏目、tags 标签、links 友链、banners 横幅、articles 文章（collection 通用 CRUD：列表/分页/新增/编辑/删除确认、资产选择、显示/隐藏 pill，`POST|PUT|DELETE /cms/<collection>[/<id>]`，旧行 453-585）
+- [x] style 风格管理：7 张风格预设卡+当前风格标记，应用 `PUT /style`（旧行 586-611）
+- [x] media 媒体库：上传（类型/可见范围/来源/许可证/权利确认，`POST /assets`）、分类筛选、虚拟图标注、删除确认（被引用后端 409 原样显示）、分页（旧行 612-664）
+- [ ] leads 询盘管理、approvals 审批管理（3C2；本批导航可达、内容如实占位并链旧版入口）
+- [ ] agent AI 助手、agent-config 助手配置（3C2 占位）
+- [ ] stats 统计、settings 设置、audit 日志审计（3C2 占位）
+- [ ] model 内容模型、dict 数据字典（3C2 占位）
+- [ ] members 成员、permissions 权限（3C2 占位）
+
+验证：`npx tsc --noEmit` + `npm run build` 全绿（新增 `/console/site-admin` 静态路由）；本地真实后端（临时 `CONSOLE_DATA_DIR`）+ 静态导出代理 `/api`、`/sites`、`/console/preview` 的 Playwright E2E 走通未登录错误卡→注册→建项目→材料→生成 ready→确认→项目头链接进新后台→工作台渲染（19 导航入口）→发布被视觉评审/模型文案门禁拦截原样显示→内容改首页主标题存草稿（API 回读一致）→产品规格名保留→文章/栏目/标签创建→媒体上传虚拟图（标注在）→横幅创建（选资产）→风格应用→占位视图如实标注+旧入口→tabs 关闭→站点不存在错误卡。桌面 1280 与移动 375（工作台/内容/媒体/风格横滚溢出 0px）截图存档 shots/stage3c1-*。gpt-6.3-astra 评审桌面 8.2/移动 7.5，必须修项（规格 label/name 兼容、移动统计双列、活动 tab 滚入）已修并复跑 E2E。未验证：发布成功态（本地无视觉评审/模型配置，门禁拦截为预期）、已发布站点后台的查看站点/回滚、产品图片上传替换与媒体删除的实际点击（代码按旧契约，未在 E2E 点）。
 
 ## 阶段 4（未开始）
 

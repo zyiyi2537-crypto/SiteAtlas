@@ -731,10 +731,10 @@ export function PublishTab({
             {adminPath ? (
               <>
                 {" "}
-                <a href={adminPath} className="break-all text-primary underline-offset-4 hover:underline">
+                <a href={`/console/site-admin/?slug=${encodeURIComponent(slug)}`} className="break-all text-primary underline-offset-4 hover:underline">
                   {adminPath}
                 </a>
-                ，使用当前控制台账号登录。
+                ，点击进入新版站点后台；旧地址仍可打开（阶段4切换后自动重写到新版），使用当前控制台账号登录。
               </>
             ) : (
               "暂无站点标识，使用当前控制台账号登录。"
