@@ -191,3 +191,24 @@
     },2400);
   });
 })();
+
+/* motion1:给网格子项编号做错峰;FAQ 平滑展开 */
+(function(){
+  document.querySelectorAll('.summary-grid,.cap-grid,.style-grid,.industry-list,.process-list,.process-track,.geo-platforms,.plan-grid').forEach(function(g){
+    Array.prototype.forEach.call(g.children,function(el,i){ el.style.setProperty('--i',String(i%8)); });
+  });
+  document.querySelectorAll('.industry-row,.process-step,.geo-platform,.plan-card').forEach(function(el,i){
+    if(!el.style.getPropertyValue('--i')) el.style.setProperty('--i',String(i%8));
+  });
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelectorAll('.faq-item').forEach(function(item){
+    var summary=item.querySelector('summary'), body=item.querySelector('p');
+    if(!summary||!body) return;
+    summary.addEventListener('click',function(ev){
+      if(item.open){ /* closing: animate then close */
+        ev.preventDefault();
+        body.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-6px)'}],{duration:220,easing:'ease'}).onfinish=function(){ item.open=false; };
+      }
+    });
+  });
+})();

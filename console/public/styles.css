@@ -1453,3 +1453,10 @@ body{font-size:15px}
   .seo-checks li{gap:10px}
 }
 @media(prefers-reduced-motion:reduce){.seo-ring-value{transition:none}}
+
+/* 返回官网主页:登录/注册页常驻入口 */
+.auth-home{display:inline-flex;align-items:center;gap:7px;margin-bottom:30px;padding:9px 16px;border:1px solid rgba(0,0,0,.1);border-radius:980px;background:rgba(255,255,255,.72);color:var(--ink);font-size:14px;font-weight:600;text-decoration:none;transition:transform .25s ease,border-color .25s ease,color .25s ease}
+.auth-home span{color:#0071e3;transition:transform .25s ease}
+.auth-home:hover{color:#0071e3;border-color:rgba(0,113,227,.45);transform:translateY(-1px)}
+.auth-home:hover span{transform:translateX(-3px)}
+@media(prefers-reduced-motion:reduce){.auth-home,.auth-home span{transition:none}}
