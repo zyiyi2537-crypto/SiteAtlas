@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GEO 可见度 — 衡图 SiteAtlas：看品牌在 AI 搜索里被提及、被引用</title>
+<meta name="description" content="衡图 GEO 可见度：监测品牌在豆包、Kimi、DeepSeek、文心一言、千问、元宝等 AI 搜索回答中的提及、引用、可见度与情感，含竞品份额、引用来源、5 个平台文章草稿与月度报告。现阶段为演示数据，真实数据接口预留中。">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css?v=20261219-geo1">
+</head>
+<body>
+
+<header class="site-header" id="top">
+  <div class="wrap header-inner">
+    <a class="logo" href="index.html" aria-label="回到衡图首页">
+      <span class="logo-mark" data-brand-mark>S</span>
+      <span class="logo-name" data-brand-name>SiteAtlas</span><span class="logo-en">SITEATLAS</span>
+    </a>
+    <nav class="main-nav" aria-label="主导航">
+      <a href="index.html#capabilities">能力</a>
+      <a href="geo.html" class="is-current" aria-current="page">GEO</a>
+      <a href="index.html#styles">风格</a>
+      <a href="index.html#industries">行业</a>
+      <a href="index.html#process">流程</a>
+      <a href="index.html#compare">对比</a>
+      <a href="index.html#plans">服务包</a>
+      <a href="index.html#faq">常见问题</a>
+    </nav>
+    <div class="header-actions">
+      <a class="btn btn-ghost" href="/console">登录</a>
+      <a class="btn btn-primary btn-sm" href="/console">开始建站</a>
+    </div>
+  </div>
+</header>
+
+<main>
+  <!-- ============ GEO HERO ============ -->
+  <section class="geo-hero">
+    <div class="wrap">
+      <div class="geo-hero-grid">
+        <div class="reveal">
+          <p class="eyebrow">GEO 可见度 · 演示数据 · 接口预留</p>
+          <h1>让品牌在<span class="geo-rotate" data-rotate="豆包,Kimi,DeepSeek,文心一言,千问,元宝">豆包</span>的回答里被看见。</h1>
+          <p class="geo-sub">客户越来越习惯先问 AI 再做决定：哪家靠谱、选哪个品牌、有什么注意事项。GEO 看的，就是这些回答里有没有你、引用了谁、说得正不正——衡图把这份监测放进建站的同一个控制台。</p>
+          <div class="geo-pills" aria-label="GEO 能力">
+            <span>可见度监测</span><span>竞品份额</span><span>引用来源</span>
+            <span>情感分析</span><span>文章草稿</span><span>月度报告</span>
+          </div>
+          <div class="geo-cta">
+            <a class="btn btn-primary btn-lg" href="/console">注册进控制台</a>
+            <a class="btn btn-outline btn-lg" href="#report">看报告包含什么</a>
+          </div>
+        </div>
+        <div class="geo-report reveal" role="img" aria-label="GEO 可见度报告示意（演示数据）：可见度、提及、引用、情感四项指标，各平台可见度条形图与竞品提及份额">
+          <div class="geo-report-head"><b>GEO 可见度报告</b><small>品牌提及 · 引用 · 竞品</small><span class="demo-badge">演示数据</span></div>
+          <div class="geo-tiles">
+            <div class="geo-tile"><small>可见度</small><strong>46<i>% 示意</i></strong></div>
+            <div class="geo-tile"><small>品牌提及</small><strong>128<i>次 示意</i></strong></div>
+            <div class="geo-tile"><small>引用次数</small><strong>37<i>次 示意</i></strong></div>
+            <div class="geo-tile"><small>情感分</small><strong>72<i>分 示意</i></strong></div>
+          </div>
+          <div class="geo-bars">
+            <h4>各平台可见度（示意）</h4>
+            <div class="geo-bar-row"><span>豆包</span><span class="bar"><i style="width:58%"></i></span><b>58<i>%</i></b></div>
+            <div class="geo-bar-row"><span>DeepSeek</span><span class="bar"><i style="width:52%"></i></span><b>52<i>%</i></b></div>
+            <div class="geo-bar-row"><span>Kimi</span><span class="bar"><i style="width:47%"></i></span><b>47<i>%</i></b></div>
+            <div class="geo-bar-row"><span>千问</span><span class="bar"><i style="width:41%"></i></span><b>41<i>%</i></b></div>
+            <div class="geo-bar-row"><span>元宝</span><span class="bar"><i style="width:36%"></i></span><b>36<i>%</i></b></div>
+            <div class="geo-bar-row"><span>文心一言</span><span class="bar"><i style="width:33%"></i></span><b>33<i>%</i></b></div>
+          </div>
+          <div class="geo-share">
+            <h4>竞品提及份额（示意）</h4>
+            <div class="geo-stack"><i class="s-you" style="width:32%"></i><i class="s-a" style="width:41%"></i><i class="s-b" style="width:27%"></i></div>
+            <div class="geo-legend">
+              <span><i style="background:var(--accent)"></i>你的品牌 32%</span>
+              <span><i style="background:#c7c7cc"></i>竞品 A 41%</span>
+              <span><i style="background:#e3e3e8"></i>竞品 B 27%</span>
+            </div>
+          </div>
+          <p class="geo-report-foot">演示数据 · 仅示意报告结构，不代表任何真实品牌的表现。</p>
+        </div>
+      </div>
+      <div class="geo-honest reveal" role="note">
+        <b>先说实话</b>
+        <p>GEO 报告页、监测配置、文章草稿、月度报告与积分账本已经在控制台上线；真实监测数据的接口预留中，现阶段页面里的数字全部是<strong>演示数据</strong>，只用来预览报告结构。真实数据开通前不收费，我们也不承诺排名、引用量之类的效果数字。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ WHAT IS GEO ============ -->
+  <section class="section" id="what">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">什么是 GEO</p>
+        <h2>SEO 管搜索结果页，<br>GEO 管 AI 的回答。</h2>
+        <p class="section-sub">GEO 是生成式引擎优化（Generative Engine Optimization）：让品牌更容易出现在 AI 生成的回答里，并被当作可信来源引用。它和 SEO 是两件事，衡图两个都做。</p>
+      </div>
+      <div class="geo-compare">
+        <article class="card reveal">
+          <h3>SEO · 被搜得到</h3>
+          <p>客户在传统搜索里输入关键词，你的网站排在结果页的什么位置、能不能被点进来。</p>
+          <ul>
+            <li>衡图已内置 19 项站点审计与逐页检查</li>
+            <li>问题一键修复到草稿，确认后才发布</li>
+            <li>关键词配置与文章内容检查</li>
+          </ul>
+        </article>
+        <article class="card reveal">
+          <h3>GEO · 被 AI 提到</h3>
+          <p>客户直接问 AI「哪家比较好」，回答的名单里有没有你、引用的是不是你的内容、评价正不正。</p>
+          <ul>
+            <li>多平台提及、引用、可见度、情感监测</li>
+            <li>竞品份额与引用来源，看清差距在哪</li>
+            <li>文章草稿补内容，发布由你决定</li>
+          </ul>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ PLATFORMS ============ -->
+  <section class="section section-alt" id="platforms">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">监测平台</p>
+        <h2>客户常问的 AI，<br>都在监测范围里。</h2>
+        <p class="section-sub">在控制台勾选要监测的平台，保存品牌词、监测问题和竞品，下一次同步就按新配置监测。实际可监测平台以真实数据开通时为准。</p>
+      </div>
+      <div class="geo-platforms">
+        <div class="geo-platform reveal"><b>豆包</b><p>提及 · 引用 · 可见度</p></div>
+        <div class="geo-platform reveal"><b>Kimi</b><p>提及 · 引用 · 可见度</p></div>
+        <div class="geo-platform reveal"><b>DeepSeek</b><p>提及 · 引用 · 可见度</p></div>
+        <div class="geo-platform reveal"><b>文心一言</b><p>提及 · 引用 · 可见度</p></div>
+        <div class="geo-platform reveal"><b>千问</b><p>提及 · 引用 · 可见度</p></div>
+        <div class="geo-platform reveal"><b>元宝</b><p>提及 · 引用 · 可见度</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ METRICS ============ -->
+  <section class="section" id="metrics">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">核心指标</p>
+        <h2>四个数字，<br>看清品牌在 AI 里的位置。</h2>
+      </div>
+      <div class="geo-metrics">
+        <article class="geo-metric reveal">
+          <span class="cap-ico ico-host" aria-hidden="true"></span>
+          <h3>品牌提及</h3>
+          <p>AI 回答里出现你品牌名的次数。名单里有没有你，这是最直观的一关。</p>
+          <p class="geo-example"><b>怎么看：</b>按平台拆开，哪个 AI 还不认识你，一眼分明。</p>
+        </article>
+        <article class="geo-metric reveal">
+          <span class="cap-ico ico-cms" aria-hidden="true"></span>
+          <h3>引用次数</h3>
+          <p>你的官网或内容被 AI 当作来源引用的次数。被引用，等于被当作可信依据。</p>
+          <p class="geo-example"><b>怎么看：</b>引用来源列表会标出哪些是本站、哪些是外部站点。</p>
+        </article>
+        <article class="geo-metric reveal">
+          <span class="cap-ico ico-geo" aria-hidden="true"></span>
+          <h3>可见度</h3>
+          <p>提及覆盖与出现位置的综合分数，方便跨平台、跨月份比较走势。</p>
+          <p class="geo-example"><b>怎么看：</b>看趋势，不看单日抖动；和竞品份额对照着看。</p>
+        </article>
+        <article class="geo-metric reveal">
+          <span class="cap-ico ico-ai" aria-hidden="true"></span>
+          <h3>情感分</h3>
+          <p>AI 提到你时语气偏正面还是负面，附正 / 中 / 负分布与相关关键词。</p>
+          <p class="geo-example"><b>怎么看：</b>负面占比抬头时，先查是哪些问题触发的。</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ REPORT DETAIL ============ -->
+  <section class="section section-alt" id="report">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">报告包含什么</p>
+        <h2>不只给分数，<br>还告诉你差距在哪。</h2>
+        <p class="section-sub">下面三块和控制台报告页结构一致；数字为演示数据，只示意长什么样。</p>
+      </div>
+      <div class="geo-tri">
+        <article class="card reveal">
+          <h3>竞品提及份额</h3>
+          <p>你和竞品在 AI 回答里各占多少提及。谁的份额高、差距在哪个平台，报告里逐个列出。</p>
+          <div class="geo-stack" style="margin-top:20px" aria-hidden="true"><i class="s-you" style="width:32%"></i><i class="s-a" style="width:41%"></i><i class="s-b" style="width:27%"></i></div>
+          <div class="geo-legend">
+            <span><i style="background:var(--accent)"></i>你 32% 示意</span>
+            <span><i style="background:#c7c7cc"></i>竞品 A 41%</span>
+            <span><i style="background:#e3e3e8"></i>竞品 B 27%</span>
+          </div>
+        </article>
+        <article class="card reveal">
+          <h3>引用来源</h3>
+          <p>AI 回答引用了哪些站点、引用了几次，本站内容会单独标注。没被引用的页面，就是补内容的方向。</p>
+          <div class="geo-bars" style="padding:14px 0 0" aria-hidden="true">
+            <div class="geo-bar-row"><span>你的官网</span><span class="bar"><i style="width:64%"></i></span><b>示意</b></div>
+            <div class="geo-bar-row"><span>行业媒体</span><span class="bar"><i style="width:46%"></i></span><b>示意</b></div>
+            <div class="geo-bar-row"><span>百科词条</span><span class="bar"><i style="width:30%"></i></span><b>示意</b></div>
+          </div>
+        </article>
+        <article class="card reveal">
+          <h3>情感分析</h3>
+          <p>正面、中性、负面各占多少，附触发这些评价的关键词。口碑问题早发现、早处理。</p>
+          <div class="geo-sentiment" aria-hidden="true"><i class="pos" style="width:62%"></i><i class="neu" style="width:30%"></i><i class="neg" style="width:8%"></i></div>
+          <div class="geo-legend">
+            <span><i style="background:#30a14e"></i>正面 62% 示意</span>
+            <span><i style="background:#d8d8de"></i>中性 30%</span>
+            <span><i style="background:#ff9f0a"></i>负面 8%</span>
+          </div>
+        </article>
+      </div>
+      <p class="section-sub reveal" style="margin-top:28px">另外还有提及与引用趋势、各平台表现表（提及 / 引用 / 平均排名 / 可见度）和每个监测问题的表现，都在同一份报告里。</p>
+    </div>
+  </section>
+
+  <!-- ============ DRAFTS / REPORT / POINTS ============ -->
+  <section class="section" id="drafts">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">补内容与复盘</p>
+        <h2>发现问题之后，<br>有草稿、有月报、有账本。</h2>
+      </div>
+      <div class="geo-tri" style="margin-top:0">
+        <article class="card reveal">
+          <h3>5 个平台文章草稿</h3>
+          <p>输入一个选题，一次生成适配 5 个平台的文章草稿。<strong>我们只出草稿、不代发</strong>：你审核、改好，再自行发布到各平台，内容责任始终在你手里。</p>
+        </article>
+        <article class="card reveal">
+          <h3>月度报告</h3>
+          <p>按月生成一份汇总：提及与引用走势、平台与竞品变化、本月做了什么。演示模式下报告会明确标注「演示」。</p>
+        </article>
+        <article class="card reveal">
+          <h3>积分账本</h3>
+          <p>数据同步、生成草稿、生成月报会消耗积分，余额、已用额度和每一笔流水都在账本里可查。演示模式下为演示账目，不产生真实费用。</p>
+        </article>
+      </div>
+      <div class="geo-drafts" aria-label="文章草稿适配平台">
+        <div class="geo-draft-chip reveal"><b>豆包</b><span>适配草稿</span></div>
+        <div class="geo-draft-chip reveal"><b>Kimi</b><span>适配草稿</span></div>
+        <div class="geo-draft-chip reveal"><b>DeepSeek</b><span>适配草稿</span></div>
+        <div class="geo-draft-chip reveal"><b>文心一言</b><span>适配草稿</span></div>
+        <div class="geo-draft-chip reveal"><b>千问</b><span>适配草稿</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ HOW TO START ============ -->
+  <section class="section section-alt" id="start">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <p class="eyebrow">怎么开始</p>
+        <h2>四步，先把监测配起来。</h2>
+        <p class="section-sub">GEO 在控制台里和建站、后台、询盘是同一个入口，不用另开账号。</p>
+      </div>
+      <div class="geo-steps">
+        <article class="card geo-step reveal"><span class="process-num">1</span><h3>注册进控制台</h3><p>创建一个网站项目；还没有网站的话，先给材料让 AI 把站建起来。</p></article>
+        <article class="card geo-step reveal"><span class="process-num">2</span><h3>填监测配置</h3><p>品牌名、关键词、监测问题、竞品，再勾选要监测的 AI 平台。</p></article>
+        <article class="card geo-step reveal"><span class="process-num">3</span><h3>先看演示报告</h3><p>报告结构、草稿、月报、积分账本现在就能预览，数字明确标注演示数据。</p></article>
+        <article class="card geo-step reveal"><span class="process-num">4</span><h3>真实数据切换</h3><p>真实监测接口开通后，报告自动切换为真实数据；开通前不收费、不承诺效果。</p></article>
+      </div>
+      <div class="section-cta reveal">
+        <a class="btn btn-primary btn-lg" href="/console">注册进控制台</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ FAQ ============ -->
+  <section class="section" id="faq">
+    <div class="wrap wrap-narrow">
+      <div class="section-head reveal">
+        <p class="eyebrow">常见问题</p>
+        <h2>先把疑问说清。</h2>
+      </div>
+      <div class="faq-list">
+        <details class="faq-item reveal" open>
+          <summary>GEO 现在能用吗？数据是真的吗？</summary>
+          <p>报告页、监测配置、文章草稿、月度报告和积分账本已经在控制台上线，可以先配起来、先看结构。但真实监测数据的接口还在预留中，现阶段数字是演示数据，页面会明确标注，不会冒充真实监测。真实数据开通前不收费。</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>GEO 和 SEO 有什么区别，要二选一吗？</summary>
+          <p>不用二选一。SEO 管传统搜索结果页里排第几，GEO 管 AI 回答里提不提你、引不引用你。衡图生成网站时就带 SEO 基础，上线后控制台有审计和修复；GEO 报告在同一个控制台里看。</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>能保证 AI 一定提到我的品牌吗？</summary>
+          <p>不能，我们也不这样承诺。GEO 能做的是把提及、引用、竞品份额和引用来源看清楚，再用内容草稿去补短板；AI 回答由各平台决定，任何「保证排名、保证引用」的说法都不可信。</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>文章草稿会自动发布吗？</summary>
+          <p>不会。我们只生成适配 5 个平台的草稿，发布永远由你审核后自行完成。草稿里涉及你公司事实的部分，请发布前逐项核对——没有依据的内容不要发。</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>积分是什么，怎么收费？</summary>
+          <p>积分是控制台里计量 GEO 用量的账本：数据同步、生成草稿、生成月报会消耗积分，余额和流水都可查。现阶段是演示账目；真实数据与价格开通前会在控制台明确告诉你，你确认了再开通。</p>
+        </details>
+        <details class="faq-item reveal">
+          <summary>没有衡图网站，能单独用 GEO 吗？</summary>
+          <p>GEO 在控制台的网站项目里使用。已有网站的，可以把现有内容整理成材料在衡图重做或新建项目，再在项目里配置 GEO 监测；具体开通方式以控制台内显示为准。</p>
+        </details>
+      </div>
+    </div>
+  </section>
+
+  <section class="cta-band"><div class="wrap reveal">
+    <h2>先看清 AI 怎么介绍你，<br>再决定补什么。</h2>
+    <p>进控制台配好品牌词、监测问题和竞品，先预览报告结构；真实数据开通后自动切换。</p>
+    <a class="btn btn-primary btn-lg" href="/console">注册进控制台</a>
+  </div></section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-cols">
+    <div class="footer-brand">
+      <a class="logo" href="index.html"><span class="logo-mark" data-brand-mark>S</span><span class="logo-name" data-brand-name>SiteAtlas</span><span class="logo-en">SITEATLAS</span></a>
+      <p data-brand-slogan>全自动托管建站：给材料，AI 建站，你确认上线。</p>
+      <p style="margin-top:10px">为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。</p>
+    </div>
+    <nav class="footer-col" aria-label="产品"><h4>产品</h4>
+      <a href="index.html#capabilities">能力面板</a><a href="geo.html">GEO 可见度</a><a href="index.html#detail">功能详情</a><a href="index.html#styles">风格预设</a><a href="index.html#compare">为什么选衡图</a><a href="https://lanfeng.atcode.asia" target="_blank" rel="noopener">演示站</a></nav>
+    <nav class="footer-col" aria-label="开始使用"><h4>开始使用</h4>
+      <a href="/console">开始建站</a><a href="/console">登录控制台</a><a href="index.html#process">自助流程</a><a href="index.html#plans">服务包</a><a href="index.html#inquiry">咨询留言</a></nav>
+    <nav class="footer-col" aria-label="帮助"><h4>帮助</h4>
+      <a href="#faq">常见问题</a><a href="index.html#industries">适用行业</a><a href="index.html#principles">我们的规矩</a><a href="#top">回到顶部</a></nav>
+  </div>
+  <div class="wrap footer-legal">
+    <p>© <span id="year">2026</span> <span data-brand-name>SiteAtlas</span> SiteAtlas · 本页标注「演示数据 / 示意」的数字仅示意报告结构，真实 GEO 数据接口预留中，开通前不收费、不承诺效果。</p>
+  </div>
+</footer>
+
+<script src="brand.js?v=20261219-geo1"></script>
+<script src="app.js?v=20261219-geo1"></script>
+</body>
+</html>
