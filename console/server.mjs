@@ -12,10 +12,12 @@
 // QA gate fails a generation whose pages contain price/certification
 // words that are not present in the materials.
 //
-// Routing contract (no wildcard DNS):
+// Routing contract (wildcard DNS *.atcode.asia since 2026-12-19):
+//   <slug>.atcode.asia/...      published customer site (subdomain form)
 //   /console, /console/*        console SPA + authenticated preview
 //   /api/*                      console API (+ public inquiry endpoints)
-//   /sites/<slug>/...           published customer sites
+//   /sites/<slug>/...           published customer sites (path form,
+//                               kept for compatibility)
 //   /sites/<slug>/admin         per-site backend admin (shared
 //                               multi-tenant service, console login,
 //                               tenant-isolated; draft/published
@@ -81,7 +83,7 @@ async function emitModuleEvent(kind, project, extra = {}) {
           evidenceRefs: (project.delivery?.evidenceRefs || []).map(String),
           siteSlug: project.slug, locale: "zh-CN", ...extra }
       : { projectId: project.id, orgId: project.orgId,
-          siteUrl: `/sites/${project.slug}/`,
+          siteUrl: sitePublicUrl(project.slug),
           versionHash: project.publish?.versionHash || project.generatedVersion?.hash,
           pages: PAGES.map((p) => ({ path: PAGE_FILES[p] })),
           products: (project.materials?.products || []).map((p) => ({ name: p.name })).filter((p) => p.name),
@@ -491,6 +493,24 @@ function notify(orgId, type, title, body, projectId = null) {
   db.notifications.push({ id: id("ntf"), orgId, projectId, type, title, body, readAt: null, createdAt: nowIso() });
 }
 const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || "https://atcode.asia").replace(/\/+$/, "");
+// Wildcard subdomain form for published sites: <slug>.<SITE_DOMAIN>.
+// Set SITE_DOMAIN="" to disable (path form only). The admin stays on
+// the main domain so the console session cookie keeps working.
+const SITE_DOMAIN = (process.env.SITE_DOMAIN ?? "atcode.asia").trim().toLowerCase();
+const HOST_RESERVED_SLUGS = new Set([...RESERVED_SLUGS, "lanfeng", "mail", "ftp", "ns1", "ns2"]);
+const sitePublicUrl = (slug) => (SITE_DOMAIN ? `https://${slug}.${SITE_DOMAIN}/` : `/sites/${slug}/`);
+const siteBaseUrl = (slug) => (SITE_DOMAIN ? `https://${slug}.${SITE_DOMAIN}` : `${PUBLIC_BASE}/sites/${slug}`);
+// Slug from a Host header of the form <slug>.<SITE_DOMAIN>[:port],
+// or null for the main domain / reserved names / anything else.
+function hostSiteSlug(req) {
+  if (!SITE_DOMAIN) return null;
+  const host = String(req.headers.host || "").toLowerCase().split(":")[0];
+  const suffix = `.${SITE_DOMAIN}`;
+  if (!host.endsWith(suffix)) return null;
+  const slug = host.slice(0, -suffix.length);
+  if (!slug || slug.includes(".") || HOST_RESERVED_SLUGS.has(slug) || !isSlug(slug)) return null;
+  return slug;
+}
 
 // Apply customer-confirmed draft SEO meta (project.seo.pageMeta, from
 // the SEO tab's preview -> confirm flow) to one rendered page. Only
@@ -560,7 +580,7 @@ function applySeoMetaToHtml(html, meta, pageUrl) {
 }
 
 async function writeSeoArtifacts(dir, project, { applyDraftSeo = false } = {}) {
-  const base = `${PUBLIC_BASE}/sites/${project.slug}`;
+  const base = siteBaseUrl(project.slug);
   const paths = ["/", "/about.html", "/products.html", "/factory-quality.html", "/contact.html"];
   // Draft SEO (confirmed fixes) is applied only on the publish staging
   // copy. The lazy sitemap/robots backfill for an already-live site
@@ -770,7 +790,8 @@ const SECURITY_HEADERS = {
 };
 
 function applySecurityHeaders(req, res, pathname) {
-  const kind = pathname.startsWith("/console/preview/") ? "preview"
+  const kind = hostSiteSlug(req) && !pathname.startsWith("/api/") ? "site"
+    : pathname.startsWith("/console/preview/") ? "preview"
     : /^\/sites\/[^/]+\/admin\/?$/.test(pathname) ? "console"
     : pathname === "/console" || pathname.startsWith("/console/") ? "console"
     : pathname.startsWith("/sites/") ? "site"
@@ -1790,7 +1811,7 @@ function publicProject(project) {
     materialsChangedSinceGeneration: Boolean(project.generatedVersion)
       && project.generatedVersion.hash !== materialsHash(project),
     lastJobId: project.lastJobId,
-    siteUrl: project.publish ? `/sites/${project.slug}/` : null,
+    siteUrl: project.publish ? sitePublicUrl(project.slug) : null,
     siteAdminUrl: `/sites/${project.slug}/admin`,
     siteContent: siteContentSummary(project),
     rollbackAvailable: Boolean(project.publish?.previous)
@@ -2494,7 +2515,7 @@ function seoDraftForHash(project) {
   return Object.keys(draft).length ? draft : null;
 }
 
-const seoSiteUrl = (project) => `${PUBLIC_BASE}/sites/${project.slug}`;
+const seoSiteUrl = (project) => siteBaseUrl(project.slug);
 
 // Read the pages to audit: the published copy when the site is live,
 // otherwise the generated preview. Sitemap/robots come from the same
@@ -3340,7 +3361,7 @@ async function handleProjects(req, res, segments, url) {
     });
     project.publish = {
       publishedAt: snapshot.publishedAt,
-      url: `/sites/${project.slug}/`,
+      url: sitePublicUrl(project.slug),
       versionHash: project.generatedVersion.hash,
       snapshot,
       previous: previousPublish,
@@ -3437,7 +3458,7 @@ async function handleProjects(req, res, segments, url) {
     return sendJson(res, 200, {
       status: !project.publish ? "not_published" : allFilesOk ? "live" : "degraded",
       published: Boolean(project.publish),
-      url: project.publish ? `/sites/${project.slug}/` : null,
+      url: project.publish ? sitePublicUrl(project.slug) : null,
       files,
       assetsCount: project.assets.length,
       leadsCount: leads.length,
@@ -3995,7 +4016,7 @@ function siteAdminPayload(project, auth = null) {
       style: project.style,
       stylePreset: project.style,
       colors: project.colors,
-      siteUrl: project.publish ? `/sites/${project.slug}/` : null,
+      siteUrl: project.publish ? sitePublicUrl(project.slug) : null,
       adminUrl: `/sites/${project.slug}/admin`,
       review: project.review,
       publish: project.publish
@@ -5127,6 +5148,36 @@ async function route(req, res) {
   applySecurityHeaders(req, res, pathname);
 
   if (pathname === "/healthz") return sendJson(res, 200, { ok: true, service: "siteatlas-console" });
+
+  // Subdomain form: <slug>.<SITE_DOMAIN> serves the published site at
+  // the root. The inquiry form posts to /api/sites/<slug>/inquiry
+  // (absolute path in generated HTML), so that one API route is let
+  // through for the matching slug; admin/console live on the main
+  // domain (session cookie) and redirect there.
+  const hostSlug = hostSiteSlug(req);
+  if (hostSlug) {
+    if (segments[0] === "api") {
+      if (segments[1] === "sites" && segments[2] === hostSlug && segments[3] === "inquiry" && req.method === "POST") {
+        return handleSiteInquiry(req, res, hostSlug);
+      }
+      throw new HttpError(404, "接口不存在");
+    }
+    if (segments[0] === "admin") {
+      res.writeHead(302, { location: `${PUBLIC_BASE}/sites/${hostSlug}/admin` });
+      return res.end();
+    }
+    if (segments[0] === "console") {
+      res.writeHead(302, { location: `${PUBLIC_BASE}${pathname}` });
+      return res.end();
+    }
+    if (segments[0] === "sites" && segments[1] === hostSlug) {
+      const rest = segments.slice(2).join("/");
+      res.writeHead(302, { location: `/${rest}${url.search || ""}` });
+      return res.end();
+    }
+    return handlePublishedSite(req, res, [hostSlug, ...segments]);
+  }
+
   if (pathname === "/") {
     res.writeHead(302, { location: "/console" });
     return res.end();

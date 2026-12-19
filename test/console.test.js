@@ -712,7 +712,7 @@ test("gated publish: all gates pass, atomic publish, rollback swaps versions", a
   };
 
   const first = await generateConfirmPublish("MARKERONE");
-  assert.equal(first.siteUrl, "/sites/gated-demo/");
+  assert.equal(first.siteUrl, "https://gated-demo.atcode.asia/");
   assert.equal(first.publish.siteAdmin.username, "gated@example.com");
   assert.equal(first.rollbackAvailable, false);
   assert.equal(modelAuth, "Bearer test-model-key");

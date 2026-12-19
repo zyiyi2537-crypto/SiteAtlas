@@ -265,7 +265,7 @@ test("SEO published source: audits live copy incl. sitemap/robots", async (t) =>
 
   const publishedDir = path.join(first.dataDir, "published", "seo-pub-co");
   fs.mkdirSync(publishedDir, { recursive: true });
-  const siteUrl = "https://atcode.asia/sites/seo-pub-co";
+  const siteUrl = "https://seo-pub-co.atcode.asia";
   fs.writeFileSync(path.join(publishedDir, "index.html"), `<!DOCTYPE html>
     <html lang="zh-CN"><head><meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">

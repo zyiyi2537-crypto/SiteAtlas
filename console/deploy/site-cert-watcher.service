@@ -1,0 +1,7 @@
+[Unit]
+Description=Issue per-subdomain certs for published SiteAtlas sites
+After=network-online.target nginx.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/bin/site-cert-watcher.py

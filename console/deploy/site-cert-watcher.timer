@@ -1,0 +1,10 @@
+[Unit]
+Description=Check for published sites needing a subdomain cert
+
+[Timer]
+OnBootSec=3min
+OnUnitActiveSec=10min
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
