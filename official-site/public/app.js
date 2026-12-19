@@ -74,6 +74,15 @@
   }
 
   /* ---------- 行业标签 -> 滚到风格卡并高亮 ---------- */
+  /* cross-page: industries -> styles.html#style-X highlights the card on load */
+  if (grid && location.hash.indexOf("#style-") === 0) {
+    var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target) window.setTimeout(function () {
+      target.scrollIntoView({ block: "center" });
+      target.classList.add("is-highlight");
+    }, 350);
+  }
+
   document.querySelectorAll(".style-tag[data-style]").forEach(function (a) {
     a.addEventListener("click", function () {
       var card = document.getElementById("style-" + a.getAttribute("data-style"));

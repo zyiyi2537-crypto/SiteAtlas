@@ -17,7 +17,10 @@
 ```
 official-site/
   public/            静态文件（nginx 直接服务）
-    index.html       单页：hero（全自动托管）/ 产品 / 自助流程 / 服务包 / 规矩 / FAQ / 咨询表单
+    index.html       首页总览：hero + 各专页摘要入口（不重复全文）
+    capabilities.html 能力 / styles.html 风格 / industries.html 行业 / process.html 流程
+    compare.html     对比+演示站+规矩 / packages.html 服务包（价格待定）
+    faq.html         常见问题 + 咨询表单 / geo.html GEO 可见度（演示数据标注）
     styles.css       全部样式（地图/图册视觉：坐标网格 + 蓝图面板）
     app.js           表单提交与反馈
     favicon.svg robots.txt sitemap.xml
