@@ -101,14 +101,29 @@ function formatValue(value: unknown): string {
   return String(value);
 }
 
-function isPublicationFileCheck(check: Row): boolean {
+function previewFileNote(check: Row): string {
   const id = valueText(check.id).trim();
   const label = valueText(check.label).trim();
-  return (
-    /^\/?(?:sitemap(?:[._-]?xml)?|robots(?:[._-]?txt)?)$/i.test(id) ||
-    /\b(?:sitemap\.xml|robots\.txt)\b/i.test(label) ||
-    /^(?:sitemap|robots)$/i.test(label)
-  );
+
+  if (
+    /^\/?sitemap(?:[._-]?(?:xml|exists|coverage))?$/i.test(id) ||
+    /\bsitemap\.xml\b/i.test(label) ||
+    /^sitemap(?:\s*(?:存在|覆盖页面))?$/i.test(label)
+  ) {
+    return /覆盖页面/.test(label) || /coverage$/i.test(id)
+      ? "发布时自动生成 sitemap.xml，发布后可重新审计页面覆盖情况。"
+      : "发布时自动生成 sitemap.xml，无需手动部署。";
+  }
+
+  if (
+    /^\/?robots(?:[._-]?txt)?$/i.test(id) ||
+    /\brobots\.txt\b/i.test(label) ||
+    /^robots$/i.test(label)
+  ) {
+    return "发布时自动生成 robots.txt，发布后可重新审计。";
+  }
+
+  return "";
 }
 
 function readCheck(check: Row) {
@@ -147,18 +162,30 @@ function normalize(raw: unknown) {
   const lastFixes = data.lastFixes;
   const source = valueText(data.source, "none");
   const sourceLabel = valueText(data.sourceLabel, "尚未生成页面");
+  const isPublished =
+    /^(?:published|live|online)(?:$|[_-])/i.test(source.trim()) ||
+    /已发布|已上线/.test(sourceLabel);
   const isPreview =
-    !/^(?:published|live|online)(?:$|[_-])/i.test(source.trim()) &&
-    !/已发布|已上线/.test(sourceLabel) &&
-    (/^(?:preview|generated|draft|unpublished)(?:$|[_-])/i.test(source.trim()) ||
-      /未发布|预览|已生成/.test(sourceLabel));
+    /^(?:preview|generated|draft|unpublished)(?:$|[_-])/i.test(source.trim()) ||
+    /未发布|未上线|预览|已生成/.test(sourceLabel);
 
   const rawChecks = records(data.checks || audit.checks);
   const summary: Row = { ...asRecord(data.summary || audit.summary) };
   const checks = rawChecks
     .map((check) => {
       const result = readCheck(check);
-      if (!isPreview || !isPublicationFileCheck(check)) return result;
+      if (isPublished) return result;
+
+      const detail = previewFileNote(check);
+      if (!detail) return result;
+      if (
+        !isPreview &&
+        !/未发布|未上线|生成预览|预览阶段|发布后核验/.test(
+          `${result.label} ${result.detail} ${result.fix}`,
+        )
+      ) {
+        return result;
+      }
 
       // 仅扣除实际转为发布后核验的项目，保留其他检查的服务端汇总。
       const status = valueText(check.status);
@@ -172,7 +199,7 @@ function normalize(raw: unknown) {
       return {
         chip: STATUS.deferred,
         label: result.label,
-        detail: "",
+        detail,
         fix: "",
       };
     })
@@ -264,7 +291,7 @@ function ScoreRing({ score }: { score: number | null }) {
 
   return (
     <svg
-      className="h-36 w-36 max-w-full shrink-0"
+      className="h-32 w-32 max-w-full shrink-0 sm:h-36 sm:w-36"
       viewBox="0 0 140 140"
       role="img"
       aria-label={`SEO 健康分 ${score === null ? "暂无" : `${Math.round(value)} 分`}`}
@@ -316,60 +343,93 @@ function ScoreRing({ score }: { score: number | null }) {
 }
 
 function SeoKpis({ data }: { data: SeoData }) {
+  const deferredCount = data.checks.filter(
+    (check) => check.chip === STATUS.deferred,
+  ).length;
   const previewWithoutFailures =
-    numOrNull(data.summary.fail) === 0 &&
-    data.checks.some((check) => check.chip === STATUS.deferred);
+    deferredCount > 0 && (numOrNull(data.summary.fail) ?? 0) === 0;
   const metrics = [
     ["通过", valueText(data.summary.pass, "0"), "检查项达标", "text-emerald-700"],
     ["待优化", valueText(data.summary.warn, "0"), "建议改进", "text-amber-700"],
-    ["需修复", valueText(data.summary.fail, "0"), "优先处理", "text-red-600"],
     [
-      "核心关键词",
-      data.keywords[0] || "未配置",
-      data.keywords.length ? `共 ${data.keywords.length} 个目标词` : "在下方填写后审计标题",
-      "text-foreground",
+      "需修复",
+      valueText(data.summary.fail, "0"),
+      previewWithoutFailures ? "暂无需修复项" : "优先处理",
+      previewWithoutFailures ? "text-foreground" : "text-red-600",
     ],
   ] as const;
 
   return (
     <section
-      className={`${CARD} grid grid-cols-1 items-center gap-6 lg:grid-cols-2`}
+      className={`${CARD} grid grid-cols-1 items-center gap-3 max-sm:py-4 sm:gap-6 lg:grid-cols-2`}
       aria-label="SEO 核心指标"
     >
-      <article className="flex min-w-0 flex-col items-center gap-4 sm:flex-row">
+      <article className="flex min-w-0 items-center gap-3 sm:gap-4">
         <ScoreRing score={data.score} />
         <div className="min-w-0 space-y-2">
-          <h3 className="text-lg font-semibold">
-            {data.pages.length ? `已审计 ${data.pages.length} 页` : "尚未生成页面"}
-          </h3>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <h3 className="text-lg font-semibold">
+              {data.pages.length ? `已审计 ${data.pages.length} 页` : "尚未生成页面"}
+            </h3>
+            {deferredCount > 0 && (
+              <Badge variant="secondary">
+                <span className="whitespace-nowrap tabular-nums">
+                  发布后核验 {deferredCount} 项
+                </span>
+              </Badge>
+            )}
+          </div>
           <p className={MUTED}>
             {data.pages.length
-              ? previewWithoutFailures
-                ? "分数由下方检查项通过情况计算。"
+              ? deferredCount > 0
+                ? "健康分沿用原始审计结果。发布后核验项单独计数，分数未重算。"
                 : "分数由下方检查项通过情况计算，先处理「需修复」项。"
               : "先在「生成与预览」生成网站，再回来审计；当前分数为无页面时的审计结果。"}
           </p>
           <a
             href="#seo-keywords"
-            className="inline-flex min-h-8 items-center rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2"
+            className="hidden min-h-8 items-center rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 sm:inline-flex"
           >
             设置目标关键词
           </a>
         </div>
       </article>
-      <div className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+      <div className="grid min-w-0 grid-cols-3 gap-2 sm:grid-cols-2 sm:gap-3">
         {metrics.map(([label, value, hint, color]) => (
           <article
             key={label}
-            className="min-w-0 space-y-1 rounded-2xl border border-border bg-muted/40 p-4"
+            className="min-w-0 rounded-2xl border border-border bg-white px-1 py-2.5 text-center sm:space-y-1 sm:bg-muted/40 sm:p-4 sm:text-left"
           >
             <p className={MUTED}>{label}</p>
             <strong className={`block break-words text-xl font-semibold leading-7 tabular-nums ${color}`}>
               {value}
             </strong>
-            <p className={MUTED}>{hint}</p>
+            <p className={`${MUTED} hidden sm:block`}>{hint}</p>
           </article>
         ))}
+        <article className="col-span-full flex min-w-0 items-center gap-2 sm:col-span-1 sm:block sm:rounded-2xl sm:border sm:border-border sm:bg-muted/40 sm:p-4">
+          <p className={`${MUTED} shrink-0`}>核心关键词</p>
+          <strong
+            className="min-w-0 font-semibold text-foreground max-sm:truncate sm:mt-1 sm:block sm:break-words sm:text-xl sm:leading-7 sm:tabular-nums"
+            title={data.keywords[0]}
+          >
+            {data.keywords[0] || "未配置"}
+          </strong>
+          {data.keywords.length > 0 ? (
+            <p className={`${MUTED} shrink-0 sm:mt-1`}>
+              共 {data.keywords.length} 个<span className="hidden sm:inline">目标词</span>
+            </p>
+          ) : (
+            <p className={`${MUTED} hidden sm:mt-1 sm:block`}>在下方填写后审计标题</p>
+          )}
+          <a
+            href="#seo-keywords"
+            aria-label="设置目标关键词"
+            className="ml-auto inline-flex min-h-11 min-w-11 shrink-0 items-center justify-end rounded-md text-sm font-medium text-primary underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 sm:hidden"
+          >
+            设置
+          </a>
+        </article>
       </div>
     </section>
   );
@@ -986,8 +1046,9 @@ function SeoPanel({ projectId }: { projectId: string }) {
 
         <section className={`${CARD} space-y-5`}>
           <h3 className="text-lg font-semibold">一键修复</h3>
-          <p className={MUTED}>
-            根据您的真实资料拟定修复（不编造公司信息）。先预览差异，确认后只写入草稿；重新生成、预览确认并发布后生效，已发布站点不会被直接修改。
+          <p className={`${MUTED} whitespace-pre-wrap break-words`}>
+            根据您的真实资料拟定修复（不编造公司信息）。先预览差异，再确认应用。
+            {seo.draftNote.trim() || "修复仅写入草稿，重新生成、预览确认并发布后生效，不会直接修改已发布站点。"}
           </p>
           <div ref={previewTarget} className="min-w-0 scroll-mt-6 space-y-4">
             {feedbackFor("preview", "apply", "cancel")}
@@ -1062,9 +1123,6 @@ function SeoPanel({ projectId }: { projectId: string }) {
               上次应用：{seo.lastFixes.at}，共 {seo.lastFixes.count} 项已写入草稿
               {seo.lastFixes.skipped > 0 ? `，${seo.lastFixes.skipped} 项未应用` : ""}。
             </p>
-          )}
-          {seo.draftNote && (
-            <p className={`${MUTED} whitespace-pre-wrap break-words`}>{seo.draftNote}</p>
           )}
         </section>
       </div>

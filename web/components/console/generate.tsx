@@ -510,17 +510,32 @@ function JobDetails({
 
   return (
     <section className="min-w-0 space-y-5 rounded-2xl border border-border bg-background/60 p-4 sm:p-5">
-      {summary}
-
       {compact ? (
-        <details className="min-w-0 border-t border-border pt-4">
-          <summary className="cursor-pointer text-sm font-medium text-foreground">
-            展开生成详情
-          </summary>
-          <div className="mt-4 min-w-0 space-y-5">{detailContent}</div>
-        </details>
+        <>
+          <div className="hidden min-w-0 space-y-5 sm:block">
+            {summary}
+            <details className="min-w-0 border-t border-border pt-4">
+              <summary className="cursor-pointer text-sm font-medium text-foreground">
+                展开生成详情
+              </summary>
+              <div className="mt-4 min-w-0 space-y-5">{detailContent}</div>
+            </details>
+          </div>
+          <details className="min-w-0 border-t border-border pt-4 sm:hidden">
+            <summary className="cursor-pointer text-sm font-medium text-foreground">
+              生成摘要：{JOB_LABEL[status] || status} · {progress}%
+            </summary>
+            <div className="mt-4 min-w-0 space-y-5">
+              {summary}
+              {detailContent}
+            </div>
+          </details>
+        </>
       ) : (
-        detailContent
+        <>
+          {summary}
+          {detailContent}
+        </>
       )}
     </section>
   );
@@ -968,31 +983,28 @@ export function GenerateTab({
   );
 
   return (
-    <div className="min-w-0 space-y-6">
-      <section className="flex min-w-0 flex-wrap items-center justify-between gap-4 rounded-2xl border border-border bg-white px-5 py-4">
-        <div className="min-w-0">
-          <h2 className="text-sm font-semibold text-foreground">资料完整度</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {summary.percentage === null
-              ? "完整度未计算"
-              : `${summary.percentage}%`}
-            {" · "}
-            {summary.pendingCount === null
-              ? "待补数量未计算"
-              : `待补 ${summary.pendingCount} 项`}
-          </p>
-          {summary.suggestProductImage ? (
-            <p className="mt-1 text-sm text-muted-foreground">
-              产品图片缺失，建议补充。
-            </p>
-          ) : null}
-        </div>
-        <a
-          href={`/console?project=${encodeURIComponent(projectId)}&tab=materials`}
-          className="shrink-0 text-sm font-medium text-primary underline-offset-4 hover:underline"
-        >
-          前往材料中心
-        </a>
+    <div className="min-w-0 space-y-4 sm:space-y-6">
+      <section className="min-w-0 rounded-2xl border border-border bg-white px-4 py-3">
+        <p className="min-w-0 break-words text-sm leading-5 text-muted-foreground">
+          <strong className="font-semibold text-foreground">资料完整度</strong>{" "}
+          {summary.percentage === null
+            ? "完整度未计算"
+            : `${summary.percentage}%`}
+          {" · "}
+          {summary.pendingCount === null
+            ? "待补数量未计算"
+            : `待补 ${summary.pendingCount} 项`}
+          {summary.suggestProductImage
+            ? " · 产品图片缺失，建议补充。"
+            : ""}
+          {" "}
+          <a
+            href={`/console?project=${encodeURIComponent(projectId)}&tab=materials`}
+            className="font-medium text-primary underline-offset-4 hover:underline"
+          >
+            前往材料中心
+          </a>
+        </p>
       </section>
 
       {requestError ? (
@@ -1014,79 +1026,80 @@ export function GenerateTab({
       ) : null}
 
       {hasPreview ? (
-        <section className="min-w-0 space-y-6 rounded-3xl border border-border bg-white p-6 sm:p-8">
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-4">
+        <section className="min-w-0 space-y-4 rounded-3xl border border-border bg-white p-6 sm:space-y-6 sm:p-8">
+          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
             <div className="min-w-0 space-y-2">
               <h2 className="text-xl font-semibold tracking-tight text-foreground">
                 网站预览
               </h2>
-              <p className="break-words text-sm text-muted-foreground">
+              <p className="hidden break-words text-sm text-muted-foreground sm:block">
                 可切换页面与设备查看生成结果。
               </p>
             </div>
-            <a
-              href={previewUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30"
-            >
-              放大查看
-            </a>
-          </div>
 
-          <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
-            <div className="grid min-w-0 gap-2">
-              <label
-                htmlFor="preview-page"
-                className="text-sm font-medium text-foreground"
-              >
-                预览页面
-              </label>
-              <select
-                id="preview-page"
-                value={previewPage}
-                onChange={(event) =>
-                  setPreviewPage(event.target.value as PreviewPage)
-                }
-                className="min-w-0 rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 md:text-sm"
-              >
-                {Object.entries(PREVIEW_PAGES).map(([key, label]) => (
-                  <option key={key} value={key}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <div className="flex min-w-0 flex-wrap items-center gap-2 sm:items-end sm:gap-3">
+              <div className="grid min-w-0 gap-2">
+                <label
+                  htmlFor="preview-page"
+                  className="sr-only text-sm font-medium text-foreground sm:not-sr-only"
+                >
+                  预览页面
+                </label>
+                <select
+                  id="preview-page"
+                  value={previewPage}
+                  onChange={(event) =>
+                    setPreviewPage(event.target.value as PreviewPage)
+                  }
+                  className="min-w-0 rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 md:text-sm"
+                >
+                  {Object.entries(PREVIEW_PAGES).map(([key, label]) => (
+                    <option key={key} value={key}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div
-              className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border bg-background p-1"
-              role="group"
-              aria-label="预览设备"
-            >
-              <button
-                type="button"
-                aria-pressed={previewDevice === "desktop"}
-                onClick={() => setPreviewDevice("desktop")}
-                className={`rounded-lg px-4 py-2 text-sm transition-colors ${
-                  previewDevice === "desktop"
-                    ? "bg-white text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+              <div
+                className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border bg-background p-1"
+                role="group"
+                aria-label="预览设备"
               >
-                桌面
-              </button>
-              <button
-                type="button"
-                aria-pressed={previewDevice === "mobile"}
-                onClick={() => setPreviewDevice("mobile")}
-                className={`rounded-lg px-4 py-2 text-sm transition-colors ${
-                  previewDevice === "mobile"
-                    ? "bg-white text-foreground shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
+                <button
+                  type="button"
+                  aria-pressed={previewDevice === "desktop"}
+                  onClick={() => setPreviewDevice("desktop")}
+                  className={`rounded-lg px-4 py-2 text-sm transition-colors ${
+                    previewDevice === "desktop"
+                      ? "bg-white text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  桌面
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={previewDevice === "mobile"}
+                  onClick={() => setPreviewDevice("mobile")}
+                  className={`rounded-lg px-4 py-2 text-sm transition-colors ${
+                    previewDevice === "mobile"
+                      ? "bg-white text-foreground shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  移动
+                </button>
+              </div>
+
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30"
               >
-                移动
-              </button>
+                放大查看
+              </a>
             </div>
           </div>
 
@@ -1095,6 +1108,8 @@ export function GenerateTab({
               ref={mobilePreviewContainerRef}
               className="relative mx-auto w-full max-w-[375px] overflow-hidden rounded-2xl border border-border bg-white"
               style={{
+                width: "min(375px, calc(100% + 48px))",
+                marginInline: "max(-24px, calc((100% - 375px) / 2))",
                 height: `${MOBILE_PREVIEW_HEIGHT * mobilePreviewScale}px`,
               }}
             >
@@ -1116,6 +1131,8 @@ export function GenerateTab({
               ref={desktopPreviewContainerRef}
               className="relative mx-auto w-full max-w-[375px] overflow-hidden rounded-2xl border border-border bg-white"
               style={{
+                width: "min(375px, calc(100% + 48px))",
+                marginInline: "max(-24px, calc((100% - 375px) / 2))",
                 height: `${DESKTOP_PREVIEW_HEIGHT * previewScale}px`,
               }}
             >

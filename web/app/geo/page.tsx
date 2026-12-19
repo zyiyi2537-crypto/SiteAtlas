@@ -64,7 +64,11 @@ type ChartPart = {
   color: string;
 };
 
-const competitorShares: readonly ChartPart[] = [
+const competitorShares: readonly [
+  brand: ChartPart,
+  competitorA: ChartPart,
+  competitorB: ChartPart,
+] = [
   {
     label: "你",
     previewLabel: "你的品牌",
@@ -128,6 +132,12 @@ const comparisons = [
 
 const indicators = [
   {
+    icon: Eye,
+    title: "可见度",
+    description: "品牌提及覆盖与出现位置的综合分数。",
+    guidance: "跨平台、跨月份比较走势，不看单日抖动；和竞品份额对照着看。",
+  },
+  {
     icon: AtSign,
     title: "品牌提及",
     description: "AI 回答里出现你品牌名的次数。",
@@ -138,12 +148,6 @@ const indicators = [
     title: "引用次数",
     description: "AI 回答将你的网站或内容列为来源的次数。",
     guidance: "引用来源列表会标出哪些是本站、哪些是外部站点。",
-  },
-  {
-    icon: Eye,
-    title: "可见度",
-    description: "品牌提及覆盖与出现位置的综合分数。",
-    guidance: "跨平台、跨月份比较走势，不看单日抖动；和竞品份额对照着看。",
   },
   {
     icon: Smile,
@@ -542,6 +546,48 @@ function ReportPreview() {
   );
 }
 
+function MetricGuide() {
+  return (
+    <details className="group mt-4 overflow-hidden rounded-[24px] border border-black/[0.065] bg-white">
+      <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 px-5 py-4 text-[15px] font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3] sm:px-6 [&::-webkit-details-marker]:hidden">
+        <span>这四个指标怎么看？</span>
+        <ChevronDown
+          aria-hidden="true"
+          className="size-4 shrink-0 text-[#0071e3] transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+
+      <ul className="grid gap-3 border-t border-black/[0.06] p-4 sm:grid-cols-2 sm:gap-4 sm:p-5">
+        {indicators.map(
+          ({ icon: Icon, title, description, guidance }) => (
+            <li
+              key={title}
+              className="min-w-0 rounded-2xl bg-[#f5f5f7] p-4"
+            >
+              <div className="flex items-center gap-2.5">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-xl bg-[#0071e3]/[0.075] text-[#0071e3]">
+                  <Icon
+                    aria-hidden="true"
+                    className="size-4"
+                    strokeWidth={1.75}
+                  />
+                </span>
+                <h3 className="text-[15px] font-semibold">{title}</h3>
+              </div>
+              <p className="mt-3 text-sm leading-[1.7] text-[#6e6e73]">
+                {description}
+              </p>
+              <p className="mt-2 text-sm leading-[1.7] text-[#6e6e73]">
+                {guidance}
+              </p>
+            </li>
+          ),
+        )}
+      </ul>
+    </details>
+  );
+}
+
 export default function GeoPage() {
   return (
     <div className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] antialiased selection:bg-[#0071e3]/15">
@@ -563,14 +609,12 @@ export default function GeoPage() {
               </p>
 
               <h1 className="mt-5 text-[clamp(2.125rem,10.5vw,4.5rem)] font-semibold leading-[1.16] tracking-[-0.055em] lg:text-[clamp(3rem,5.2vw,4.1rem)]">
-                让品牌在
-                <span className="text-[#0071e3]">豆包</span>
-                <br />
-                的回答里被看见。
+                先预览 <span className="text-[#0071e3]">AI</span>{" "}
+                <span className="block">可见度报告</span>
               </h1>
 
               <p className="mt-6 max-w-xl text-[17px] leading-[1.85] text-[#6e6e73] sm:mt-7 sm:text-lg">
-                {metadata.description}
+                现在可保存监测配置、查看演示报告，真实监测接口待开通。
               </p>
 
               <ul className="mt-7 flex flex-wrap gap-2">
@@ -602,6 +646,7 @@ export default function GeoPage() {
 
             <Reveal order={1} className="min-w-0">
               <ReportPreview />
+              <MetricGuide />
             </Reveal>
           </div>
 
@@ -614,20 +659,44 @@ export default function GeoPage() {
                 <Info aria-hidden="true" className="size-5" />
               </div>
 
-              <div>
+              <div className="min-w-0 flex-1">
                 <h2
                   id="geo-status"
                   className="text-base font-semibold leading-9"
                 >
                   先说实话
                 </h2>
-                <p className="mt-1.5 max-w-5xl text-[15px] leading-[1.85] text-[#6e6e73] sm:text-base">
-                  GEO 报告页、监测配置、文章草稿、月度报告与积分账本已经在控制台上线；真实监测数据的接口预留中，现阶段页面里的数字全部是
-                  <strong className="font-semibold text-[#0071e3]">
-                    演示数据
-                  </strong>
-                  ，只用来预览报告结构。真实数据开通前不收费，我们也不承诺排名、引用量之类的效果数字。
-                </p>
+                <div className="mt-2 space-y-3 text-[15px] leading-[1.75] text-[#6e6e73] sm:text-base">
+                  <p>
+                    <strong className="block font-semibold text-[#1d1d1f]">
+                      现在可用
+                    </strong>
+                    <span className="mt-1 block">
+                      报告页、监测配置、文章草稿、月度报告与积分账本已上线。
+                    </span>
+                    <span className="block">
+                      当前 GEO 报告指标与图表数值均为{" "}
+                      <strong className="font-semibold text-[#0071e3]">
+                        演示数据
+                      </strong>
+                      ，仅用于预览报告结构。
+                    </span>
+                  </p>
+                  <p>
+                    <strong className="block font-semibold text-[#1d1d1f]">
+                      真实监测待开通
+                    </strong>
+                    <span className="mt-1 block">
+                      接口仍在预留中。真实数据开通前不收费；不承诺排名、引用量等效果数字。
+                    </span>
+                  </p>
+                </div>
+                <a
+                  href="#geo-setup"
+                  className="mt-2 inline-flex min-h-11 items-center gap-1.5 text-[15px] font-medium text-[#0071e3] transition-colors hover:text-[#005bb5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
+                >
+                  查看配置步骤 <span aria-hidden="true">↓</span>
+                </a>
               </div>
             </aside>
           </Reveal>
@@ -712,59 +781,6 @@ export default function GeoPage() {
             </div>
           </section>
 
-          <section aria-labelledby="geo-indicators">
-            <SectionIntro
-              id="geo-indicators"
-              eyebrow="核心指标"
-              title="四个数字，"
-              secondLine="看清品牌在 AI 里的位置。"
-            />
-
-            <div className="grid items-stretch gap-4 sm:gap-5 md:grid-cols-2">
-              {indicators.map(
-                ({ icon: Icon, title, description, guidance }, index) => (
-                  <Reveal
-                    key={title}
-                    order={index}
-                    className="h-full min-w-0 [&>*]:h-full"
-                  >
-                    <article className={`${panelClass} flex flex-col`}>
-                      <div className="flex items-center justify-between gap-4">
-                        <h3 className={cardTitleClass}>{title}</h3>
-                        <span className={iconClass}>
-                          <Icon
-                            aria-hidden="true"
-                            className="size-[22px]"
-                            strokeWidth={1.75}
-                          />
-                        </span>
-                      </div>
-
-                      <p className={`${bodyClass} mt-4 mb-2`}>
-                        {description}
-                      </p>
-
-                      <details className="group mt-auto">
-                        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 rounded-sm text-[15px] font-medium text-[#0071e3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3] [&::-webkit-details-marker]:hidden">
-                          <span>
-                            怎么看<span className="sr-only">：{title}</span>
-                          </span>
-                          <ChevronDown
-                            aria-hidden="true"
-                            className="size-4 transition-transform duration-200 group-open:rotate-180 motion-reduce:transition-none"
-                          />
-                        </summary>
-                        <p className="mt-1 rounded-2xl bg-[#f5f5f7] px-5 py-4 text-[15px] leading-[1.8] text-[#6e6e73]">
-                          {guidance}
-                        </p>
-                      </details>
-                    </article>
-                  </Reveal>
-                ),
-              )}
-            </div>
-          </section>
-
           <section
             id="report"
             aria-labelledby="geo-report"
@@ -805,7 +821,22 @@ export default function GeoPage() {
                     </p>
 
                     <div className="mt-auto border-t border-black/[0.07] pt-6">
-                      {parts ? (
+                      {parts === competitorShares ? (
+                        <div className="space-y-1.5 rounded-2xl bg-[#f5f5f7] p-4">
+                          <p className="text-xs font-medium text-[#6e6e73]">
+                            演示解读
+                          </p>
+                          <p className="text-[15px] leading-6">
+                            你的提及份额比{competitorShares[1].label} 低{" "}
+                            <strong className="font-semibold whitespace-nowrap text-[#0071e3] tabular-nums">
+                              {competitorShares[1].value -
+                                competitorShares[0].value}{" "}
+                              个百分点
+                            </strong>
+                            。
+                          </p>
+                        </div>
+                      ) : parts ? (
                         <Distribution parts={parts} />
                       ) : (
                         <ul className="space-y-3">
@@ -889,7 +920,11 @@ export default function GeoPage() {
             </Reveal>
           </section>
 
-          <section aria-labelledby="geo-start">
+          <section
+            id="geo-setup"
+            aria-labelledby="geo-start"
+            className="scroll-mt-28"
+          >
             <SectionIntro
               id="geo-start"
               eyebrow="怎么开始"
@@ -990,9 +1025,8 @@ export default function GeoPage() {
             />
 
             <h2 className="text-[clamp(1.8rem,7.4vw,3.75rem)] font-semibold leading-[1.2] tracking-[-0.05em]">
-              先看清 AI 怎么介绍你，
-              <br />
-              <span className="text-[#0071e3]">再决定补什么。</span>
+              配置监测，
+              <span className="text-[#0071e3]">预览报告</span>
             </h2>
 
             <p className="mx-auto mt-6 max-w-[560px] text-[17px] leading-[1.85] text-[#6e6e73] sm:text-lg">

@@ -144,10 +144,10 @@ function nextStepFor(project: Project): NextStep {
 
   if (status === "confirmed" || review.state === "confirmed") {
     return {
-      title: "发布网站并开启托管",
-      desc: "网站已确认，可以前往发布页面完成上线。",
+      title: "检查发布条件",
+      desc: "网站已确认，尚有发布条件待完成。",
       tab: "publish",
-      cta: "前往发布",
+      cta: "前往检查发布条件",
     };
   }
 
@@ -620,7 +620,7 @@ export function Dashboard({
               className="min-w-0 rounded-2xl border-border bg-white"
               key={String(label)}
             >
-              <CardContent className="flex min-h-[120px] flex-col justify-center space-y-1 p-3 sm:p-5">
+              <CardContent className="flex min-h-[120px] flex-col justify-center space-y-1 p-3 sm:min-h-[130px] sm:p-4">
                 <p className="text-sm text-muted-foreground">{label}</p>
                 <p className="text-3xl font-semibold tracking-tight">
                   {value}
@@ -797,7 +797,7 @@ export function Dashboard({
 
       {next && nextProject ? (
         <Card className="overflow-hidden rounded-3xl border-border bg-white">
-          <CardContent className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:p-5">
+          <CardContent className="flex min-w-0 flex-wrap items-center justify-between gap-3 p-4 sm:min-h-[120px]">
             <div className="min-w-0">
               <p className="mb-2 text-xs font-medium tracking-[0.16em] text-muted-foreground">
                 下一步 · {nextProject.name}
@@ -876,12 +876,25 @@ export function Dashboard({
                       <CardTitle className="min-w-0 truncate text-xl">
                         {project.name || "未命名项目"}
                       </CardTitle>
-                      <Badge
-                        className="shrink-0"
-                        variant={statusVariant(status)}
-                      >
-                        {statusLabel}
-                      </Badge>
+                      <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+                        <Badge
+                          className="shrink-0"
+                          variant={statusVariant(status)}
+                        >
+                          {statusLabel}
+                        </Badge>
+                        <Button
+                          type="button"
+                          size="sm"
+                          onClick={() => onOpenProject(project)}
+                        >
+                          进入项目
+                          <ArrowRight
+                            className="ml-2 size-4"
+                            aria-hidden="true"
+                          />
+                        </Button>
+                      </div>
                     </div>
                     <CardDescription className="min-w-0 break-words leading-6">
                       {addressLabel} · {valueText(projectRecord.language, "未设置语言")}
@@ -930,7 +943,13 @@ export function Dashboard({
 
                     <Steps project={project} />
 
-                    <div className="flex min-w-0 flex-wrap gap-3 border-t border-border pt-3">
+                    <div
+                      className={
+                        safeUrl && projectIsPublished(project)
+                          ? "flex min-w-0 flex-wrap gap-3 border-t border-border pt-3"
+                          : "hidden"
+                      }
+                    >
                       <Button
                         type="button"
                         size="sm"

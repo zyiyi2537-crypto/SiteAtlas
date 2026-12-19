@@ -14,7 +14,7 @@ export const metadata = {
 const phases = [
   { title: "准备材料", href: "#step-1" },
   { title: "生成与确认", href: "#step-4" },
-  { title: "发布托管", href: "#step-6" },
+  { title: "开通托管后发布", href: "#step-6" },
 ] as const
 
 const steps = [
@@ -188,7 +188,7 @@ function PhaseNavigation() {
 function ProcessSteps() {
   return (
     <section aria-label="自助流程" className={container}>
-      <ol className="grid auto-rows-fr items-stretch gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+      <ol className="grid auto-rows-auto items-stretch gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
         {steps.map((step, index) => {
           const isConfirmation = step.number === 5
 
@@ -196,17 +196,17 @@ function ProcessSteps() {
             <li
               key={step.number}
               id={`step-${step.number}`}
-              className="h-full min-w-0 scroll-mt-28"
+              className="h-auto min-h-0 min-w-0 scroll-mt-28 sm:h-full"
             >
               <Reveal index={index}>
                 <article
-                  className={`flex h-full flex-col rounded-[28px] border bg-white p-6 transition-shadow duration-300 sm:p-7 lg:p-8 ${
+                  className={`flex h-auto min-h-0 flex-col rounded-[28px] border bg-white p-6 transition-shadow duration-300 sm:h-full sm:p-7 lg:p-8 ${
                     isConfirmation
                       ? "border-[#0071e3]/30 shadow-[0_8px_32px_rgba(0,113,227,0.07)]"
                       : "border-black/[0.07] shadow-[0_2px_5px_rgba(0,0,0,0.015)] hover:shadow-[0_12px_36px_rgba(0,0,0,0.055)]"
                   }`}
                 >
-                  <div className="mb-8 flex items-center justify-between">
+                  <div className="mb-6 flex items-center justify-between sm:mb-8">
                     <span
                       aria-hidden="true"
                       className={`flex size-12 items-center justify-center rounded-full text-[22px] font-semibold tracking-tight tabular-nums ${

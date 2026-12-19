@@ -563,11 +563,11 @@ function Monitoring({ geo }: { geo: GeoData }) {
 
   return (
     <>
-      <section aria-label='GEO 核心指标' className='grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4'>
+      <section aria-label='GEO 核心指标' className='grid min-w-0 grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4'>
         {metrics.map((metric) => (
-          <article key={metric.label} className={`${CARD} flex flex-col gap-2`}>
+          <article key={metric.label} className={`${CARD} flex flex-col gap-1 max-sm:p-4 sm:gap-2`}>
             <span className={MUTED}>{metric.label}</span>
-            <strong className='break-words text-3xl font-semibold tracking-tight tabular-nums text-foreground'>
+            <strong className='break-words text-2xl font-semibold tracking-tight tabular-nums text-foreground sm:text-3xl'>
               {metric.value}
             </strong>
             <span className='text-xs leading-5 text-muted-foreground'>{metric.hint}</span>
@@ -685,19 +685,28 @@ function Monitoring({ geo }: { geo: GeoData }) {
       <section className={CARD}>
         <h3 className={HEADING}>监测问题表现</h3>
         <div className={TABLE_WRAP}>
-          <table className={TABLE} aria-label='监测问题表现'>
+          <table
+            className={`${TABLE} max-sm:block max-sm:[&_thead]:sr-only max-sm:[&_tbody_td]:border-b-0 max-sm:[&_tbody_td]:p-0`}
+            aria-label='监测问题表现'
+          >
             <TableHead columns={['监测问题', '提及次数', '是否被引用']} />
-            <tbody>
+            <tbody className='max-sm:block max-sm:divide-y max-sm:divide-border'>
               {geo.questions.length ? geo.questions.map((question, index) => {
                 const count = numOrNull(question.cited) ?? 0;
                 const cited = question.cited === true || count > 0;
                 return (
-                  <tr key={index}>
-                    <td className='whitespace-pre-wrap break-words [overflow-wrap:anywhere]'>
+                  <tr
+                    key={index}
+                    className='max-sm:grid max-sm:min-w-0 max-sm:grid-cols-2 max-sm:items-center max-sm:gap-x-3 max-sm:gap-y-1.5 max-sm:py-3 max-sm:first:pt-0 max-sm:last:pb-0'
+                  >
+                    <td className='whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-sm:col-span-full max-sm:min-w-0 max-sm:font-medium'>
                       {cellText(question.question || question.text)}
                     </td>
-                    <td className='whitespace-nowrap'>{fmt(question.mentions)}</td>
-                    <td className='whitespace-nowrap'>
+                    <td className='max-sm:min-w-0 max-sm:text-xs max-sm:leading-5 sm:whitespace-nowrap'>
+                      <span aria-hidden='true' className='mr-1.5 text-muted-foreground sm:hidden'>提及次数</span>
+                      {fmt(question.mentions)}
+                    </td>
+                    <td className='max-sm:min-w-0 max-sm:text-right max-sm:text-xs max-sm:leading-5 max-sm:[&>*]:max-w-full max-sm:[&>*]:whitespace-normal sm:whitespace-nowrap'>
                       {cited ? (
                         <Badge variant='success'>已引用{count > 0 ? ` ${fmt(question.cited)} 次` : ''}</Badge>
                       ) : <span className='text-muted-foreground'>未引用</span>}

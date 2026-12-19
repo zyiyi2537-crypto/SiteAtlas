@@ -201,16 +201,16 @@ function HealthDetails({ health }: { health: unknown }) {
         </span>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
+      <div className="grid grid-cols-3 max-sm:divide-x max-sm:divide-gray-200 max-sm:rounded-2xl max-sm:border max-sm:border-gray-200 max-sm:bg-white sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
+        <div className="min-w-0 px-2.5 py-3 sm:rounded-2xl sm:border sm:border-gray-200 sm:bg-white sm:p-4">
           <span className="text-sm text-muted-foreground">资源数量</span>
           <strong className="mt-1 block break-words text-lg">{countText(record.assetsCount)}</strong>
         </div>
-        <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
+        <div className="min-w-0 px-2.5 py-3 sm:rounded-2xl sm:border sm:border-gray-200 sm:bg-white sm:p-4">
           <span className="text-sm text-muted-foreground">询盘数量</span>
           <strong className="mt-1 block break-words text-lg">{countText(record.leadsCount)}</strong>
         </div>
-        <div className="min-w-0 rounded-2xl border border-gray-200 bg-white p-4">
+        <div className="min-w-0 px-2.5 py-3 sm:rounded-2xl sm:border sm:border-gray-200 sm:bg-white sm:p-4">
           <span className="text-sm text-muted-foreground">最近询盘</span>
           <strong className="mt-1 block break-words text-sm">{dateText(record.lastInquiryAt)}</strong>
         </div>

@@ -110,7 +110,7 @@ const features: Feature[] = [
   {
     title: 'GEO 可见度',
     icon: Globe,
-    description: '看你的公司在 AI 搜索里被提及、被引用的情况。报告页已上线，真实数据接口预留中，页面会明确标注演示数据。',
+    description: '现在可保存监测配置、预览演示报告。真实监测接口待开通，排名与引用量无保证。',
     points: [
       '品牌提及 / 引用 / 可见度 / 情感',
       '多平台表现与竞品份额',
@@ -354,7 +354,7 @@ export default function CapabilitiesPage() {
           ))}
         </section>
 
-        <div className='mt-20 space-y-20 sm:mt-32 sm:space-y-32 lg:mt-40 lg:space-y-40'>
+        <div className='mt-20 space-y-20 sm:mt-32 sm:space-y-32 lg:mt-28 lg:space-y-28'>
           <Story
             label='AI 建站'
             title={<>材料进来，网站出去。<br />中间不用你操心。</>}

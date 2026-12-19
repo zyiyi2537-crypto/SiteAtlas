@@ -11,7 +11,7 @@ import { SiteFooter } from "../../components/site-footer";
 export const metadata = {
   title: "常见问题 — 衡图 SiteAtlas：材料、价格、GEO、域名与数据导出",
   description:
-    "材料、价格、GEO、域名、数据导出——页面上写的，就是现在能用的；没上线的会明确标注。",
+    "查看建站材料、域名和数据导出等常见问题。服务包价格待定，GEO 目前可预览演示报告，真实监测接口待开通。",
 };
 
 const questions = [
@@ -97,7 +97,7 @@ const primaryButton =
   "group inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-[#0071e3] px-6 py-3 text-[15px] font-medium text-white transition-colors duration-200 hover:bg-[#0077ed] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#0071e3]";
 
 const fieldClass =
-  "mt-2 block w-full min-w-0 rounded-xl border border-[#8a8a8e] bg-[#f5f5f7]/70 px-4 text-base font-normal text-[#1d1d1f] shadow-none outline-none transition-[background-color,border-color,box-shadow] focus-visible:border-[#0071e3] focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-[#0071e3]/10 disabled:cursor-not-allowed disabled:opacity-60 md:text-base";
+  "mt-2 block w-full min-w-0 rounded-xl border border-[#86868b] bg-[#f5f5f7]/70 px-4 text-base font-normal text-[#1d1d1f] shadow-none outline-none transition-[background-color,border-color,box-shadow] focus-visible:border-[#0071e3] focus-visible:bg-white focus-visible:ring-4 focus-visible:ring-[#0071e3]/10 disabled:cursor-not-allowed disabled:border-[#35353e] disabled:opacity-60 md:text-base";
 
 function Reveal({
   children,
@@ -228,7 +228,7 @@ function ContactForm() {
               type="checkbox"
               name="consent"
               required
-              className="mt-1 size-4 shrink-0 cursor-pointer rounded border border-[#8a8a8e] accent-[#0071e3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3]"
+              className="mt-1 size-4 shrink-0 cursor-pointer rounded border border-[#86868b] accent-[#0071e3] not-checked:not-focus-visible:[outline:1px_solid_#86868b] not-checked:not-focus-visible:-outline-offset-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0071e3] forced-colors:not-checked:not-focus-visible:outline-none"
             />
             <span>
               我同意{" "}
@@ -292,14 +292,15 @@ export default function FAQPage() {
             </div>
           </header>
 
-          <section aria-label="常见问题" className="min-w-0 space-y-3">
-            {questions.map(({ question, answer }, index) => (
+          <section aria-label="常见问题" className="min-w-0">
+            <div className="overflow-hidden rounded-[22px] border border-black/[0.065] bg-white divide-y divide-black/[0.06] sm:rounded-[26px]">
+              {questions.map(({ question, answer }, index) => (
               <Reveal key={question} order={index % 5}>
                 <details
                   open={index === 0}
-                  className="group rounded-[22px] border border-black/[0.065] bg-white transition-[border-color,box-shadow] duration-300 hover:border-black/[0.12] open:shadow-[0_12px_36px_-20px_rgba(29,29,31,0.16)] sm:rounded-[26px]"
+                  className="group"
                 >
-                  <summary className="flex cursor-pointer list-none items-center justify-between gap-5 rounded-[inherit] px-5 py-5 text-[17px] font-semibold leading-[1.55] tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:px-7 sm:py-6 sm:text-[19px] md:min-h-16 md:py-0 [&::-webkit-details-marker]:hidden">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-5 px-5 py-3 text-[17px] font-semibold leading-[1.55] tracking-[-0.02em] outline-none focus-visible:ring-2 focus-visible:ring-[#0071e3] sm:px-7 sm:text-[19px] [&::-webkit-details-marker]:hidden">
                     <span>{question}</span>
 
                     <span
@@ -317,7 +318,8 @@ export default function FAQPage() {
                   </div>
                 </details>
               </Reveal>
-            ))}
+              ))}
+            </div>
           </section>
         </div>
 

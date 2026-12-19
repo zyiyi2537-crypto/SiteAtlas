@@ -774,6 +774,8 @@ function DashboardView({
   goto: (view: SiteAdminView, tab?: ContentTab) => void;
   onAction: (action: 'save-draft' | 'generate' | 'confirm' | 'publish' | 'rollback') => void;
 }) {
+  const [completedOpen, setCompletedOpen] = useState(false);
+  const [gateOpen, setGateOpen] = useState(false);
   const site = data.site;
   const published = Boolean(site.publish);
   const unpublished =
@@ -852,6 +854,9 @@ function DashboardView({
   };
   const reviewText = reviewLabels[reviewState] || reviewState || '未审核';
   const previewConfirmed = isPreviewConfirmed(data);
+  const draftButtonClass = previewConfirmed
+    ? `${LINK_BUTTON_CLASS} min-w-0 justify-center disabled:pointer-events-none disabled:opacity-50 max-sm:min-h-11`
+    : BUTTON_CLASS;
   const publishAvailability = getPublishAvailability(data);
   const currentGateText = publishGateText(publishAvailability.gate);
   const publishedFlowComplete = published && !unpublished;
@@ -865,7 +870,7 @@ function DashboardView({
   const publishDescription = publishedFlowComplete
     ? `已发布 · ${currentGateText}`
     : !publishAvailability.gate.hasResult
-      ? '尚未获取门禁结果，暂不可发布'
+      ? '尚未获取门禁结果'
       : publishAvailability.gate.canPublish === false
         ? publishAvailability.gate.blockers.length
           ? `阻断原因：${publishAvailability.gate.blockers.join('、')}`
@@ -927,20 +932,20 @@ function DashboardView({
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-6">
-      <header>
+    <div className="mx-auto flex w-full max-w-7xl min-w-0 flex-col gap-4 sm:gap-6">
+      <header className="sr-only sm:not-sr-only">
         <h1 className="text-3xl font-semibold tracking-tight">工作台</h1>
       </header>
 
       <section
         aria-label="站点统计"
-        className="grid min-w-0 grid-cols-2 gap-4 sm:grid-cols-2 xl:grid-cols-5"
+        className="grid min-w-0 grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-5"
       >
         {stats.map((stat, index) => (
           <article
-            className={`${
-              index === 0 ? 'col-span-2 sm:col-span-1 ' : ''
-            }${CARD_CLASS} flex min-w-0 flex-col`}
+            className={`${CARD_CLASS} min-w-0 flex-col max-sm:p-4 ${
+              index === 0 ? 'hidden sm:flex' : 'flex'
+            }`}
             key={`${stat.value}-${index}`}
           >
             <p className="break-words text-2xl font-semibold tracking-tight">
@@ -965,44 +970,93 @@ function DashboardView({
       </section>
 
       <section
-        className={`${CARD_CLASS} scroll-mt-24`}
+        className={`${CARD_CLASS} min-w-0 scroll-mt-24 max-sm:p-4`}
         id="publish-flow"
       >
-        <h2 className="text-xl font-semibold tracking-tight">发布流程</h2>
-        <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
-          草稿版本 {data.draftRevision ?? '—'} · 已发布版本{' '}
-          {data.publishedRevision || '暂无'}
-          {published
-            ? ` · 上次发布 ${dateText(site.publish?.publishedAt)}`
-            : ' · 尚未发布'}
-          {' · '}审核状态：{reviewText}
-          {site.materialsChangedSinceGeneration
-            ? ' · 草稿已在生成后变更，请重新生成预览'
-            : ''}
-        </p>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="text-xl font-semibold tracking-tight">发布流程</h2>
+          <p
+            className={`min-w-0 break-words text-sm leading-6 text-muted-foreground ${
+              published ? '' : 'hidden sm:block'
+            }`}
+          >
+            草稿版本 {data.draftRevision ?? '—'}
+            {published
+              ? ` · 已发布版本 ${data.publishedRevision || '—'} · 上次发布 ${dateText(site.publish?.publishedAt)}`
+              : ''}
+          </p>
+        </div>
+        {site.materialsChangedSinceGeneration ? (
+          <p className="mt-2 break-words text-sm leading-6 text-amber-700">
+            草稿已在生成后变更，请重新生成预览
+          </p>
+        ) : null}
 
-        <div className="mt-5 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        {previewConfirmed ? (
+          <button
+            aria-controls="publish-step-1 publish-step-2 publish-step-3"
+            aria-expanded={completedOpen}
+            className="mt-2 flex min-h-11 w-full min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-xl text-left text-sm text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 sm:hidden"
+            onClick={() => setCompletedOpen((open) => !open)}
+            type="button"
+          >
+            {completedOpen ? (
+              <span className="font-medium text-primary">收起已完成步骤</span>
+            ) : (
+              <>
+                {steps.slice(0, 2).map(([title]) => (
+                  <span
+                    className="inline-flex items-center gap-1 text-xs font-medium"
+                    key={title}
+                  >
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="shrink-0 text-primary"
+                      size={15}
+                    />
+                    {title}
+                  </span>
+                ))}
+                <span className="inline-flex shrink-0 items-center rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
+                  预览已确认
+                </span>
+              </>
+            )}
+            <ChevronDown
+              aria-hidden="true"
+              className={`shrink-0 transition-transform ${
+                completedOpen ? 'rotate-180' : ''
+              }`}
+              size={16}
+            />
+          </button>
+        ) : null}
+
+        <div
+          className={`grid min-w-0 grid-cols-1 gap-3 sm:mt-5 sm:grid-cols-2 xl:grid-cols-4 ${
+            previewConfirmed ? 'mt-2' : 'mt-5'
+          }`}
+        >
           {steps.map(([title, description], index) => {
             const number = index + 1;
             const complete = publishedFlowComplete || number < step;
             const current = !publishedFlowComplete && number === step;
-            const gateUnknown =
-              number === 4 && !publishAvailability.gate.hasResult;
+
 
             return (
               <div
                 aria-current={current ? 'step' : undefined}
-                className={`min-w-0 rounded-2xl border p-4 ${
-                  current
-                    ? 'border-primary bg-primary/5'
-                    : complete
-                      ? 'border-border bg-background'
-                      : 'border-border bg-white'
+                className={`min-w-0 scroll-mt-24 rounded-2xl border bg-white p-4 ${
+                  current ? 'border-primary' : 'border-border'
+                } ${
+                  previewConfirmed && number < 4 && !completedOpen
+                    ? 'hidden sm:block'
+                    : ''
                 }`}
-                id={number === 4 ? 'publish-gate' : undefined}
+                id={number === 4 ? 'publish-gate' : `publish-step-${number}`}
                 key={title}
               >
-                <div className="flex min-w-0 items-center gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <span
                     className={`flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-semibold ${
                       complete || current
@@ -1013,42 +1067,97 @@ function DashboardView({
                     {complete ? '✓' : number}
                   </span>
                   <h3 className="min-w-0 break-words font-semibold">{title}</h3>
+                  {number === 3 ? (
+                    <span
+                      className={`ml-auto inline-flex min-w-0 items-center rounded-full px-2 py-1 text-xs font-medium [overflow-wrap:anywhere] ${
+                        previewConfirmed
+                          ? 'bg-primary/10 text-primary'
+                          : 'bg-background text-muted-foreground'
+                      }`}
+                      role="status"
+                    >
+                      {previewConfirmed
+                        ? '已确认'
+                        : site.materialsChangedSinceGeneration
+                          ? '待重新生成'
+                          : reviewText}
+                    </span>
+                  ) : null}
+                  {number === 4 ? (
+                    <span
+                      className={`ml-auto inline-flex shrink-0 items-center rounded-full px-2 py-1 text-xs font-medium ${
+                        publishedFlowComplete || publishAvailability.allowed
+                          ? 'bg-primary/10 text-primary'
+                          : 'bg-amber-50 text-amber-800'
+                      }`}
+                      role="status"
+                    >
+                      {publishedFlowComplete
+                        ? '已发布'
+                        : publishAvailability.allowed
+                          ? '可发布'
+                          : '暂不可发布'}
+                    </span>
+                  ) : null}
                 </div>
-                {number === 3 ? (
-                  <p
-                    className={`mt-3 break-words text-sm font-semibold ${
-                      previewConfirmed ? 'text-primary' : 'text-muted-foreground'
-                    }`}
-                  >
-                    {previewConfirmed ? '预览已确认' : '预览尚未确认'}
-                  </p>
-                ) : null}
-                {number === 4 && !gateUnknown ? (
-                  <p
-                    className={`mt-3 break-words text-sm font-semibold ${
-                      publishAvailability.allowed
-                        ? 'text-primary'
-                        : 'text-amber-700'
-                    }`}
-                  >
-                    {publishedFlowComplete
-                      ? '已发布'
-                      : publishAvailability.allowed
-                        ? '可发布'
-                        : '暂不可发布'}
-                  </p>
-                ) : null}
-                <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
+                <p className="mt-2 break-words text-sm leading-6 text-muted-foreground [overflow-wrap:anywhere]">
                   {description}
                 </p>
+                {number === 4 && !publishAvailability.gate.hasResult ? (
+                  <>
+                    <button
+                      aria-controls="publish-gate-details"
+                      aria-expanded={gateOpen}
+                      className={`${
+                        current ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS
+                      } mt-3 w-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-2 max-sm:min-h-11`}
+                      onClick={() => setGateOpen((open) => !open)}
+                      type="button"
+                    >
+                      {gateOpen ? '收起门禁' : '查看门禁'}
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`shrink-0 transition-transform ${
+                          gateOpen ? 'rotate-180' : ''
+                        }`}
+                        size={16}
+                      />
+                    </button>
+                    <div
+                      className="mt-3 min-w-0 space-y-2 border-t border-border pt-3 text-sm leading-6"
+                      hidden={!gateOpen}
+                      id="publish-gate-details"
+                    >
+                      <dl className="space-y-1">
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                          <dt className="text-muted-foreground">预览确认</dt>
+                          <dd className="font-medium">
+                            {previewConfirmed ? '已确认' : '尚未确认'}
+                          </dd>
+                        </div>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-2">
+                          <dt className="text-muted-foreground">门禁检查</dt>
+                          <dd className="font-medium text-amber-700">结果未返回</dd>
+                        </div>
+                      </dl>
+                      <p className="break-words text-xs leading-5 text-muted-foreground">
+                        预览确认且门禁通过后才能发布。当前尚无门禁检查明细。
+                      </p>
+                    </div>
+                  </>
+                ) : null}
               </div>
             );
           })}
         </div>
 
-        <div className="mt-5 flex min-w-0 flex-wrap items-center gap-2">
+        <div
+          className={`mt-4 min-w-0 items-center gap-2 sm:mt-5 sm:flex sm:flex-wrap ${
+            previewConfirmed ? 'grid grid-cols-2' : 'flex flex-wrap'
+          }`}
+        >
           <button
-            className={step === 1 ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS}
+            className={step === 1 ? PRIMARY_BUTTON_CLASS : draftButtonClass}
             disabled={Boolean(busyAction)}
             onClick={() => onAction('save-draft')}
             type="button"
@@ -1056,30 +1165,22 @@ function DashboardView({
             保存草稿{draftDirty ? '（有未保存修改）' : ''}
           </button>
           <button
-            className={step === 2 ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS}
+            className={step === 2 ? PRIMARY_BUTTON_CLASS : draftButtonClass}
             disabled={Boolean(busyAction)}
             onClick={() => onAction('generate')}
             type="button"
           >
-            生成预览
+            {previewConfirmed ? '重新生成预览' : '生成预览'}
           </button>
           <a
-            className={BUTTON_CLASS}
+            className={`${BUTTON_CLASS} max-sm:min-h-11`}
             href={`/console/preview/${encodeURIComponent(site.projectId)}/home`}
             rel="noopener noreferrer"
             target="_blank"
           >
             打开预览
           </a>
-          {previewConfirmed ? (
-            <span
-              className="inline-flex min-h-10 items-center gap-2 rounded-full border border-primary/30 bg-primary/10 px-4 py-2 text-sm font-medium text-primary"
-              role="status"
-            >
-              <CheckCircle2 aria-hidden="true" size={16} />
-              已完成
-            </span>
-          ) : (
+          {!previewConfirmed ? (
             <button
               className={step === 2 ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS}
               disabled={step < 2 || Boolean(busyAction)}
@@ -1089,9 +1190,13 @@ function DashboardView({
             >
               确认预览
             </button>
-          )}
+          ) : null}
           <button
-            className={step === 4 ? PRIMARY_BUTTON_CLASS : BUTTON_CLASS}
+            className={`${
+              step === 4 && publishAvailability.allowed
+                ? PRIMARY_BUTTON_CLASS
+                : BUTTON_CLASS
+            } max-sm:min-h-11`}
             disabled={
               step < 4 ||
               !publishAvailability.allowed ||
@@ -1102,11 +1207,6 @@ function DashboardView({
           >
             发布到线上
           </button>
-          {!publishAvailability.gate.hasResult ? (
-            <a className={LINK_BUTTON_CLASS} href="#publish-gate">
-              查看门禁
-            </a>
-          ) : null}
           {site.rollbackAvailable ? (
             <button
               className={BUTTON_CLASS}
@@ -1121,7 +1221,7 @@ function DashboardView({
 
         <p
           aria-live="polite"
-          className="mt-4 min-h-6 break-words text-sm text-muted-foreground"
+          className="mt-4 min-h-6 break-words text-sm text-muted-foreground empty:mt-0 empty:min-h-0"
           role="status"
         >
           {flowMessage}
@@ -1962,14 +2062,16 @@ export function SiteAdminApp({ slug }: { slug: string }) {
                 ? unpublished
                   ? '已上线 · 有待发布修改'
                   : '已上线 · 与线上一致'
-                : '未发布'}
+                : `未发布 · 草稿 v${data.draftRevision ?? '—'}`}
             </span>
-            <span className="hidden break-words text-xs text-muted-foreground sm:inline">
-              草稿 v{data.draftRevision ?? '—'} ·{' '}
-              {data.publishedRevision
-                ? `已发布 v${data.publishedRevision}`
-                : '尚未发布'}
-            </span>
+            {published ? (
+              <span className="hidden break-words text-xs text-muted-foreground sm:inline">
+                草稿 v{data.draftRevision ?? '—'} ·{' '}
+                {data.publishedRevision
+                  ? `已发布 v${data.publishedRevision}`
+                  : '尚未发布'}
+              </span>
+            ) : null}
           </div>
 
           <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">

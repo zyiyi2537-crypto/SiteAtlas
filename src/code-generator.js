@@ -130,8 +130,8 @@ img { max-width: 100%; display: block; }
 .sp-hero-media img { width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; animation: sp-hero-drift 26s ease-in-out infinite alternate; }
 @keyframes sp-hero-drift { from { transform: scale(1.02) translateX(0); } to { transform: scale(1.09) translateX(-1.2%); } }
 .sp-hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(92deg, rgb(9 34 22 / 0.9) 0%, rgb(9 34 22 / 0.72) 36%, rgb(9 34 22 / 0.22) 60%, rgb(9 34 22 / 0.02) 100%), linear-gradient(0deg, rgb(9 34 22 / 0.55), transparent 42%); }
-.sp-hero-inner { max-width: var(--sp-wrap); margin: 0 auto; padding: clamp(72px, 11vw, 132px) clamp(20px, 5vw, 56px) clamp(56px, 8vw, 88px); }
-.sp-hero-compact .sp-hero-inner { padding-block: clamp(52px, 7vw, 84px); }
+.sp-hero-inner, .sp-hero-grid { max-width: var(--sp-wrap); margin: 0 auto; padding: clamp(72px, 11vw, 132px) clamp(20px, 5vw, 56px) clamp(56px, 8vw, 88px); }
+.sp-hero-compact .sp-hero-inner, .sp-hero-compact > .sp-hero-grid { padding-block: clamp(52px, 7vw, 84px); }
 .sp-hero .sp-eyebrow { color: rgb(247 242 231 / 0.92); letter-spacing: 0.24em; }
 .sp-hero-title { margin-top: 22px; font-size: clamp(2.5rem, 5.6vw, 4.25rem); line-height: 1.12; letter-spacing: -0.02em; max-width: 13em; text-wrap: balance; }
 .sp-hero-compact .sp-hero-title { font-size: clamp(2.1rem, 4.2vw, 3.25rem); }
@@ -319,7 +319,7 @@ html.sp-motion [data-reveal].sp-revealed { opacity: 1; transform: none; }
   .sp-form { grid-template-columns: 1fr; }
   .sp-hero-media img { object-position: 72% 50%; }
   .sp-hero-shade { background: linear-gradient(180deg, rgb(9 34 22 / 0.62) 0%, rgb(9 34 22 / 0.45) 42%, rgb(9 34 22 / 0.88) 100%); }
-  .sp-hero-inner { padding-top: 44px; padding-bottom: 48px; }
+  .sp-hero-inner, .sp-hero-grid { padding-top: 44px; padding-bottom: 48px; }
   .sp-hero-title { font-size: clamp(2.125rem, 9.5vw, 2.625rem); }
   .sp-hero-lede { margin-top: 16px; font-size: 1rem; line-height: 1.65; }
   .sp-hero-actions { margin-top: 26px; gap: 12px; }
@@ -344,11 +344,14 @@ html.sp-motion [data-reveal].sp-revealed { opacity: 1; transform: none; }
   .sp-faq details { padding: 20px 22px; }
 }
 @media (max-width: 480px) {
-  .sp-hero .sp-hero-inner { box-sizing: border-box; width: 100%; min-width: 0; padding: 32px 20px 48px; }
+  .sp-hero .sp-hero-inner, .sp-hero .sp-hero-grid, .sp-hero-compact > .sp-hero-grid { box-sizing: border-box; width: 100%; min-width: 0; padding: 32px 18px 48px; }
   .sp-hero-title, .sp-hero-lede { min-width: 0; max-width: 100%; margin-inline: 0; white-space: normal; word-break: normal; overflow-wrap: anywhere; }
   .sp-hero-title { margin-top: 14px; font-size: clamp(2rem, 9vw, 2.375rem); line-height: 1.15; }
   .sp-hero-lede { margin-top: 12px; line-height: 1.6; }
   .sp-hero-actions { margin-top: 20px; gap: 10px; }
+  .sp-hero-lines { box-sizing: border-box; margin-top: 28px; padding-inline: 0; }
+  .sp-hero-lines a, .sp-chip { padding-inline: 13px; }
+  .sp-chip-row { margin-top: 28px; }
   .sp-marquee { box-sizing: border-box; padding: 12px 20px; overflow: visible; }
   .sp-marquee-track { animation: none; transform: none; width: auto; min-width: 0; flex-wrap: wrap; justify-content: center; gap: 8px 16px; }
   .sp-marquee-item { display: block; min-width: 0; max-width: 100%; padding-right: 0; white-space: normal; overflow-wrap: anywhere; text-align: center; letter-spacing: 0.04em; line-height: 1.5; }

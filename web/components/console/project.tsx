@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check, LoaderCircle, RotateCcw } from "lucide-react";
+import { Check, ChevronDown, LoaderCircle, RotateCcw } from "lucide-react";
 
 import { GenerateTab } from "@/components/console/generate";
 import { GeoTab } from "@/components/console/geo";
@@ -311,8 +311,17 @@ export function ProjectWorkspace({
     currentStep = 2;
   }
 
-  const tabTitle =
-    PROJECT_TABS.find((item) => item.id === activeTab)?.label ?? "材料中心";
+  const activeTabIndex = PROJECT_TABS.findIndex((item) => item.id === activeTab);
+  const mobileTabStart = Math.min(
+    Math.max(activeTabIndex - 1, 0),
+    PROJECT_TABS.length - 3,
+  );
+  const projectTabs = PROJECT_TABS.map(({ id, label }, index) => ({
+    id,
+    label: id === "leads" && unread > 0 ? `${label} (${unread})` : label,
+    visibleOnMobile: index >= mobileTabStart && index < mobileTabStart + 3,
+  }));
+  const tabTitle = PROJECT_TABS[activeTabIndex]?.label ?? "材料中心";
 
   return (
     <div className="min-w-0 space-y-6">
@@ -401,25 +410,26 @@ export function ProjectWorkspace({
       </section>
 
       <nav
-        className="min-w-0 overflow-x-auto rounded-2xl border border-border bg-white px-3"
+        className="flex min-w-0 items-start gap-1 rounded-2xl border border-border bg-white px-2 sm:block sm:overflow-x-auto sm:px-3"
         aria-label="项目页面"
       >
-        <div className="flex min-w-max items-stretch gap-1">
-          <div role="tablist" aria-label={tabTitle} className="flex min-w-max gap-[inherit]">
-            {PROJECT_TABS.map((item) => {
-              const selected = activeTab === item.id;
-              const label =
-                item.id === "leads" && unread > 0
-                  ? `${item.label} (${unread})`
-                  : item.label;
+        <div className="flex min-w-0 items-stretch gap-1 max-sm:flex-1 sm:min-w-max">
+          <div
+            role="tablist"
+            aria-label={tabTitle}
+            className="flex min-w-0 gap-[inherit] max-sm:flex-1 max-sm:flex-wrap sm:min-w-max"
+          >
+            {projectTabs.map(({ id, label, visibleOnMobile }) => {
+              const selected = activeTab === id;
 
               return (
                 <button
-                  key={item.id}
+                  key={id}
                   ref={selected ? activeTabRef : undefined}
-                  id={`project-tab-${item.id}`}
+                  id={`project-tab-${id}`}
                   className={[
-                    "shrink-0 border-b-2 px-3 py-3 text-sm font-medium transition-colors sm:px-4",
+                    "shrink-0 border-b-2 px-1.5 py-3 text-sm font-medium transition-colors max-sm:max-w-full max-sm:grow max-sm:break-words sm:px-4",
+                    visibleOnMobile ? "" : "max-sm:hidden",
                     selected
                       ? "border-primary bg-primary/5 text-primary"
                       : "border-transparent text-muted-foreground hover:text-foreground",
@@ -428,13 +438,39 @@ export function ProjectWorkspace({
                   role="tab"
                   aria-controls="project-tabpanel"
                   aria-selected={selected}
-                  onClick={() => onTabChangeRef.current(item.id)}
+                  onClick={() => onTabChangeRef.current(id)}
                 >
                   {label}
                 </button>
               );
             })}
           </div>
+        </div>
+        <div className="relative shrink-0 sm:hidden">
+          <select
+            aria-label="更多项目页面"
+            className="block w-[4.25rem] cursor-pointer appearance-none rounded-xl border-b-2 border-transparent bg-transparent py-3 pl-2 pr-6 text-base leading-5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
+            value=""
+            onChange={(event) => {
+              const nextTab = event.currentTarget.value;
+              if (isProjectTab(nextTab)) onTabChangeRef.current(nextTab);
+            }}
+          >
+            <option value="" disabled>
+              更多
+            </option>
+            {projectTabs
+              .filter((item) => !item.visibleOnMobile)
+              .map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+          </select>
+          <ChevronDown
+            className="pointer-events-none absolute right-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
         </div>
       </nav>
 

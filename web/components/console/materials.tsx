@@ -21,7 +21,6 @@ import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
-  CardHeader,
   CardTitle,
 } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -316,84 +315,112 @@ export function GapsCard({ project }: { project: Project }) {
 
   return (
     <Card
-      className="min-h-[128px] min-w-0 rounded-2xl border border-border bg-white p-4 sm:p-5"
+      className="min-w-0 rounded-2xl border border-border bg-white px-6 py-2 sm:min-h-[100px] sm:p-4"
       id="materials-completeness"
     >
-      <CardHeader className="flex min-w-0 items-center gap-3 p-0">
-        <div className="flex min-w-0 flex-1 items-center gap-3">
-          <CardTitle className="shrink-0 text-base font-semibold text-foreground">
-            资料完整度
-          </CardTitle>
-          <div
-            className="h-2 min-w-0 flex-1 overflow-hidden rounded-full bg-background"
-            role="progressbar"
-            aria-label="资料完整度"
-            aria-valuenow={percent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
-            <div
-              className="h-full rounded-full bg-primary transition-[width]"
-              style={{ width: `${percent}%` }}
-            />
-          </div>
-        </div>
-        <strong className="shrink-0 text-base text-foreground">
-          {percent}%
-        </strong>
-      </CardHeader>
-
-      <CardContent className="mt-3 p-0">
-        <div className="flex min-w-0 items-center gap-2">
-          {highlightedGap ? (
-            <>
-              <Badge
-                className="shrink-0 text-xs"
-                variant={
-                  highlightedGap.severity === "required"
-                    ? "destructive"
-                    : "warning"
-                }
+      <CardContent className="p-0">
+        <div className="flex min-w-0 flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex min-w-0 items-center gap-2">
+              <CardTitle className="shrink-0 text-sm font-semibold text-foreground sm:text-base">
+                资料完整度
+              </CardTitle>
+              <strong className="shrink-0 text-sm text-foreground sm:text-base">
+                {percent}%
+              </strong>
+              <div
+                className="hidden h-1.5 w-16 shrink-0 overflow-hidden rounded-full bg-background sm:block"
+                role="progressbar"
+                aria-label="资料完整度"
+                aria-valuenow={percent}
+                aria-valuemin={0}
+                aria-valuemax={100}
               >
-                {highlightedGap.severity === "required" ? "必填" : "建议"}
-              </Badge>
-              <span
-                className="min-w-0 flex-1 truncate text-sm text-foreground"
-                title={gapSummary || undefined}
-              >
-                {gapSummary || "待补充"}
-              </span>
-              {isImageGap(highlightedGap.label) ? (
+                <div
+                  className="h-full rounded-full bg-primary transition-[width]"
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
+              {checklist.length > 0 ? (
                 <Button
-                  className="shrink-0 px-2.5"
-                  onClick={scrollToImageAssets}
+                  aria-controls="materials-checklist"
+                  aria-expanded={checklistExpanded}
+                  className="ml-auto shrink-0 px-2.5 sm:hidden"
+                  onClick={() => setChecklistExpanded((current) => !current)}
                   size="sm"
                   type="button"
                   variant="outline"
                 >
-                  去上传
+                  {checklistExpanded ? "收起清单" : "展开清单"}
                 </Button>
               ) : null}
-            </>
-          ) : (
-            <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
-              资料齐全，可以继续下一步。
-            </p>
-          )}
+            </div>
 
-          {checklist.length > 0 ? (
-            <Button
-              aria-controls="materials-checklist"
-              aria-expanded={checklistExpanded}
-              className="shrink-0 px-2.5"
-              onClick={() => setChecklistExpanded((current) => !current)}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {checklistExpanded ? "收起清单" : "展开清单"}
-            </Button>
-          ) : null}
+            <div className="flex min-w-0 items-center gap-2">
+              {highlightedGap ? (
+                <>
+                  <Badge
+                    className="shrink-0 text-xs"
+                    variant={
+                      highlightedGap.severity === "required"
+                        ? "destructive"
+                        : "warning"
+                    }
+                  >
+                    {highlightedGap.severity === "required" ? "必填" : "建议"}
+                  </Badge>
+                  <span
+                    className="min-w-0 flex-1 truncate text-sm text-foreground"
+                    title={gapSummary || undefined}
+                  >
+                    {gapSummary || "待补充"}
+                  </span>
+                  {isImageGap(highlightedGap.label) ? (
+                    <Button
+                      className="shrink-0 px-2.5 sm:hidden"
+                      onClick={scrollToImageAssets}
+                      size="sm"
+                      type="button"
+                      variant="outline"
+                    >
+                      去上传
+                    </Button>
+                  ) : null}
+                </>
+              ) : (
+                <p className="min-w-0 flex-1 truncate text-sm text-muted-foreground">
+                  资料齐全，可以继续下一步。
+                </p>
+              )}
+            </div>
+          </div>
+
+          <div className="hidden shrink-0 items-center gap-2 sm:flex">
+            {highlightedGap && isImageGap(highlightedGap.label) ? (
+              <Button
+                className="shrink-0 px-2.5"
+                onClick={scrollToImageAssets}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                去上传
+              </Button>
+            ) : null}
+            {checklist.length > 0 ? (
+              <Button
+                aria-controls="materials-checklist"
+                aria-expanded={checklistExpanded}
+                className="shrink-0 px-2.5"
+                onClick={() => setChecklistExpanded((current) => !current)}
+                size="sm"
+                type="button"
+                variant="outline"
+              >
+                {checklistExpanded ? "收起清单" : "展开清单"}
+              </Button>
+            ) : null}
+          </div>
         </div>
 
         {checklist.length > 0 && checklistExpanded ? (
@@ -517,10 +544,8 @@ export function MaterialsTab({
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [styleOptionsExpanded, setStyleOptionsExpanded] = useState(false);
-  const [completenessCardVisible, setCompletenessCardVisible] = useState(true);
 
   const assets = readAssets(project);
-  const percent = boundedPercent(asRecord(project.completeness).percent);
   const isBusy =
     saving ||
     generating ||
@@ -547,29 +572,6 @@ export function MaterialsTab({
     nextSpecKeyRef.current = 0;
   }, [project.id]);
 
-  useEffect(() => {
-    setCompletenessCardVisible(true);
-
-    const completenessCard = document.getElementById(
-      "materials-completeness",
-    );
-    if (
-      !completenessCard ||
-      typeof IntersectionObserver === "undefined"
-    ) {
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        setCompletenessCardVisible(entry?.isIntersecting ?? false);
-      },
-      { threshold: 0 },
-    );
-
-    observer.observe(completenessCard);
-    return () => observer.disconnect();
-  }, [project.id]);
 
   function setSectionOpen(
     section: MaterialsSection,
@@ -891,67 +893,27 @@ export function MaterialsTab({
   const assetAltId = `${formId}-asset-alt`;
 
   return (
-    <div className="min-w-0 space-y-6">
+    <div className="min-w-0 space-y-2">
       <GapsCard project={project} />
 
-      <form className="min-w-0 space-y-6" onSubmit={handleSubmit}>
-        <div className="sticky top-3 z-10 flex min-w-0 flex-wrap items-center gap-3 rounded-full border border-border bg-white/80 px-4 py-2.5 backdrop-blur">
-          {!completenessCardVisible ? (
-            <>
-              <span className="shrink-0 text-sm font-medium text-foreground">
-                资料完整度 {percent}%
-              </span>
-              <div
-                className="h-2 min-w-24 flex-1 overflow-hidden rounded-full bg-background"
-                role="progressbar"
-                aria-label="资料完整度进度"
-                aria-valuenow={percent}
-                aria-valuemin={0}
-                aria-valuemax={100}
-              >
-                <div
-                  className="h-full rounded-full bg-primary transition-[width]"
-                  style={{ width: `${percent}%` }}
-                />
-              </div>
-            </>
-          ) : null}
+      <form className="min-w-0 space-y-6 pb-20" onSubmit={handleSubmit}>
 
-          <div className="ml-auto flex shrink-0 flex-wrap items-center gap-2">
-            <Button disabled={isBusy} size="sm" type="submit">
-              {saving ? (
-                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-              ) : null}
-              保存资料
-            </Button>
-            <Button
-              disabled={isBusy}
-              onClick={() => void handleSaveAndGenerate()}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {generating ? (
-                <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
-              ) : null}
-              保存并生成
-            </Button>
-          </div>
-        </div>
 
         <details
-          className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
+          className="min-w-0 rounded-3xl border border-border bg-white px-6 py-2 sm:p-8"
           open={expandedSections.company}
           onToggle={(event) =>
             setSectionOpen("company", event.currentTarget.open)
           }
         >
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-4">
-            <h2 className="text-lg font-semibold text-foreground">公司信息</h2>
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2">
+            <h2 className="shrink-0 text-base font-semibold text-foreground sm:text-lg">
+              公司信息
+            </h2>
             <CollapseArrow expanded={expandedSections.company} />
           </summary>
 
-          <div className="mt-6 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+          <div className="mt-3 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
             <label className={fieldClassName} htmlFor={companyNameId}>
               <span className="text-sm font-medium text-foreground">公司名称</span>
               <Input
@@ -1558,6 +1520,47 @@ export function MaterialsTab({
             ) : null}
           </div>
         ) : null}
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white px-4 py-3 shadow-[0_-8px_24px_rgba(29,29,31,0.08)] md:left-64 md:px-8">
+          <div className="mx-auto flex w-full max-w-screen-2xl justify-end gap-2">
+            <Button
+              className="px-2"
+              disabled={isBusy}
+              onClick={() => void saveMaterials()}
+              size="sm"
+              type="button"
+            >
+              {saving ? (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-4 animate-spin"
+                />
+              ) : null}
+              保存资料
+            </Button>
+            <Button
+              className="px-2"
+              disabled={isBusy}
+              onClick={() => void handleSaveAndGenerate()}
+              size="sm"
+              type="button"
+              variant="outline"
+            >
+              {generating ? (
+                <LoaderCircle
+                  aria-hidden="true"
+                  className="size-4 animate-spin"
+                />
+              ) : null}
+              保存并生成
+            </Button>
+          </div>
+        </div>
+        <button
+          aria-hidden="true"
+          className="sr-only"
+          tabIndex={-1}
+          type="submit"
+        />
       </form>
 
       <details
