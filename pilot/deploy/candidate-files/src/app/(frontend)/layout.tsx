@@ -7,7 +7,7 @@ export default function SitePilotSiteLayout({ children }: { children: ReactNode 
     <html lang="zh-CN">
       <body>
         <header className="sp-header">
-          <a className="sp-wordmark" data-sitepilot-wordmark="true" href="/">{"LANFENG OUTDOORS"}</a>
+          <a className="sp-wordmark" data-sitepilot-wordmark="true" href="/" aria-label="LANFENG OUTDOORS 首页"><span className="sp-brand-mark" aria-hidden="true">岚</span><span>LANFENG<small>OUTDOORS</small></span></a>
           <div className="sp-header-actions">
             <nav className="sp-nav" aria-label="Primary">
             <a href="/">{"首页"}</a>
@@ -17,6 +17,17 @@ export default function SitePilotSiteLayout({ children }: { children: ReactNode 
             <a href="/contact">{"联系"}</a>
             </nav>
             <a className="sp-header-cta" href="/contact">发送询盘</a>
+            <details className="sp-menu">
+              <summary aria-label="打开菜单"><span aria-hidden="true"></span></summary>
+              <div className="sp-menu-panel">
+                <a href="/">首页</a>
+                <a href="/about-us">关于我们</a>
+                <a href="/products">产品</a>
+                <a href="/factory-quality">工厂与质量</a>
+                <a href="/contact">联系</a>
+                <a className="sp-menu-cta" href="/contact">发送询盘</a>
+              </div>
+            </details>
           </div>
         </header>
         {children}

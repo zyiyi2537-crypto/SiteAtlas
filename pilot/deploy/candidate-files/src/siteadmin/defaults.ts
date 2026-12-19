@@ -41,17 +41,17 @@ export const defaultSiteContent: SiteContent = {
   products: [
     {
       name: '折叠露营椅', slug: 'folding-camping-chairs',
-      description: '航空铝框架，150 kg 承重，收纳后体积小巧。',
+      description: '为营地休憩而设的折叠座椅。',
       specs: [
         { label: '框架', value: '航空铝' },
         { label: '承重', value: '150 kg' },
-        { label: '包装尺寸', value: '收纳后体积小巧' },
+        { label: '收纳', value: '收纳后体积小巧' },
       ],
       imageKind: 'virtual', imageUrl: '/virtual-chair.webp', imageAlt: '折叠露营椅（虚拟产品，仅供浏览）',
     },
     {
       name: '铝制卷顶露营桌', slug: 'aluminum-roll-top-tables',
-      description: '阳极氧化铝表面，无需工具即可组装。',
+      description: '营地用餐与备餐的桌面空间。',
       specs: [
         { label: '表面', value: '阳极氧化铝' },
         { label: '组装', value: '免工具组装' },
@@ -60,7 +60,7 @@ export const defaultSiteContent: SiteContent = {
     },
     {
       name: '露营灯', slug: 'camping-lanterns',
-      description: 'Type-C 快充、IPX5 防护等级和三档亮度。',
+      description: '营地照明，三档亮度可调。',
       specs: [
         { label: '充电', value: 'Type-C 快充' },
         { label: '防护等级', value: 'IPX5' },

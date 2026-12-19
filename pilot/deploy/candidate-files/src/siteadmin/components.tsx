@@ -7,6 +7,7 @@ export function ProductCard({ product, link = false }: { product: SiteProduct; l
         <img src={product.imageUrl} alt={product.imageAlt || product.name} loading="lazy" />
         {product.imageKind === 'virtual' ? <span className="sp-virtual-label">虚拟产品仅供浏览</span> : null}
       </figure>
+      <div className="sp-card-body">
       <h3>{product.name}</h3>
       <p>{product.description}</p>
       <table className="sp-spec-table">
@@ -17,6 +18,7 @@ export function ProductCard({ product, link = false }: { product: SiteProduct; l
         </tbody>
       </table>
       {link ? <a className="sp-card-link" href="/products">查看规格</a> : null}
+      </div>
     </article>
   )
 }
