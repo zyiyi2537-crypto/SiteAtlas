@@ -1,0 +1,943 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { GapsCard } from "@/components/console/materials";
+import { Button } from "@/components/ui/button";
+import { api } from "@/lib/api";
+import type { Project } from "@/lib/console";
+import { BorderBeam } from "border-beam";
+import { ThinkingOrb } from "thinking-orbs";
+
+const JOB_LABEL: Record<string, string> = {
+  queued: "排队中",
+  evidence: "整理资料证据",
+  planning: "规划结构",
+  components: "选择组件",
+  generating: "生成页面",
+  review: "交付评审",
+  qa: "质量门禁",
+  ready: "生成完成",
+  failed: "生成失败",
+  error: "生成失败",
+  cancelled: "已取消",
+};
+
+const JOB_PROGRESS: Record<string, number> = {
+  queued: 5,
+  evidence: 15,
+  planning: 30,
+  components: 45,
+  generating: 65,
+  review: 80,
+  qa: 90,
+  ready: 100,
+  failed: 100,
+  error: 100,
+  cancelled: 100,
+};
+
+const PREVIEW_PAGES = {
+  home: "首页",
+  about: "关于我们",
+  products: "产品中心",
+  "factory-quality": "工厂与品质",
+  contact: "联系我们",
+} as const;
+
+const ACTIVE_JOB_STATES = new Set([
+  "queued",
+  "evidence",
+  "planning",
+  "components",
+  "generating",
+  "review",
+  "qa",
+]);
+
+const SUCCESS_JOB_STATES = new Set(["ready"]);
+const FAILED_JOB_STATES = new Set(["failed", "error", "cancelled"]);
+
+const PIPELINE_STAGES = [
+  "evidence",
+  "planning",
+  "components",
+  "generating",
+  "review",
+  "qa",
+] as const;
+
+const ORB_STATES: Record<
+  string,
+  | "working"
+  | "searching"
+  | "solving"
+  | "listening"
+  | "connecting"
+  | "weaving"
+  | "composing"
+  | "breathing"
+  | "shaping"
+> = {
+  queued: "connecting",
+  evidence: "searching",
+  planning: "solving",
+  components: "shaping",
+  generating: "composing",
+  review: "working",
+  qa: "solving",
+};
+
+type PreviewPage = keyof typeof PREVIEW_PAGES;
+
+type GenerationJob = {
+  id?: unknown;
+  state?: unknown;
+  log?: unknown;
+  error?: unknown;
+  failure?: unknown;
+  report?: unknown;
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return isRecord(value) ? value : {};
+}
+
+function valueText(value: unknown): string {
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return "";
+}
+
+function errorMessage(error: unknown, fallback: string): string {
+  if (error instanceof Error && error.message.trim()) return error.message.trim();
+
+  const message = valueText(asRecord(error).message).trim();
+  return message || fallback;
+}
+
+function projectPath(id: string, suffix = ""): string {
+  return `/api/projects/${encodeURIComponent(id)}${suffix}`;
+}
+
+function readJobResponse(response: unknown): GenerationJob | null {
+  const record = asRecord(response);
+
+  if (!Object.prototype.hasOwnProperty.call(record, "job")) {
+    throw new Error("查询接口未返回任务");
+  }
+
+  if (record.job === null) return null;
+  if (!isRecord(record.job)) throw new Error("查询接口未返回任务");
+
+  return record.job as GenerationJob;
+}
+
+function jobIsActive(job: GenerationJob | null): boolean {
+  if (!job) return false;
+
+  const state = valueText(job.state);
+  return !SUCCESS_JOB_STATES.has(state) && !FAILED_JOB_STATES.has(state);
+}
+
+function projectFromResponse(response: unknown): Project {
+  const outer = asRecord(response);
+  const candidate = isRecord(outer.project) ? outer.project : outer;
+
+  if (!Object.prototype.hasOwnProperty.call(candidate, "id")) {
+    throw new Error("刷新项目失败，请重试");
+  }
+
+  return candidate as Project;
+}
+
+function gateText(value: unknown): string {
+  const state = valueText(asRecord(value).state);
+
+  if (state === "passed") return "已通过";
+  if (state === "not_configured") return "未配置，未执行";
+  if (state === "failed") return "未通过";
+  return state ? `状态：${state}` : "暂无数据";
+}
+
+function JobDetails({ job }: { job: GenerationJob }) {
+  const status = valueText(job.state) || "pending";
+  const configuredProgress = JOB_PROGRESS[status];
+  const progress = Number.isFinite(configuredProgress)
+    ? Math.min(100, Math.max(0, configuredProgress))
+    : SUCCESS_JOB_STATES.has(status)
+      ? 100
+      : 0;
+
+  const logs = Array.isArray(job.log) ? job.log.filter(isRecord) : [];
+  const report = asRecord(job.report);
+  const checks = Array.isArray(report.checks)
+    ? report.checks.filter(isRecord)
+    : [];
+  const delivery = isRecord(report.delivery) ? report.delivery : null;
+  const failure = asRecord(job.failure);
+
+  const deliveryStages = Array.isArray(delivery?.stages)
+    ? delivery.stages
+        .map((item) => (typeof item === "string" ? item : valueText(asRecord(item).stage)))
+        .filter(Boolean)
+    : [];
+  const reportedStages = new Set(deliveryStages);
+  const currentStage = PIPELINE_STAGES.indexOf(
+    status as (typeof PIPELINE_STAGES)[number],
+  );
+
+  const components = Array.isArray(delivery?.componentsUsed)
+    ? delivery.componentsUsed.map(valueText).filter(Boolean)
+    : [];
+  const reviewState = valueText(asRecord(delivery?.review).state);
+  const modelCopyState = valueText(asRecord(delivery?.modelCopy).state);
+  const errorValue = job.error;
+  const jobError = typeof errorValue === "string"
+    ? errorValue
+    : valueText(asRecord(errorValue).message) || (errorValue ? "生成失败" : "");
+
+  const checkStatusText = (statusValue: unknown) => {
+    const checkStatus = valueText(statusValue);
+    if (checkStatus === "pass") return "通过";
+    if (checkStatus === "fail") return "未通过";
+    if (checkStatus === "not_configured") return "未配置，未执行";
+    return checkStatus || "待检查";
+  };
+
+  return (
+    <section className="min-w-0 space-y-5 rounded-2xl border border-border bg-background/60 p-4 sm:p-5">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          {jobIsActive(job) ? (
+            <ThinkingOrb
+              state={ORB_STATES[status] ?? "working"}
+              size={64}
+              theme="light"
+              aria-label={`当前阶段：${JOB_LABEL[status] || status}`}
+            />
+          ) : null}
+          <strong role="status" className="min-w-0 break-words text-base font-semibold text-foreground">
+            {JOB_LABEL[status] || status}
+          </strong>
+        </div>
+        <span className="shrink-0 text-sm font-medium text-muted-foreground">
+          {progress}%
+        </span>
+      </div>
+
+      <progress
+        className="h-2 w-full overflow-hidden rounded-full accent-primary"
+        max={100}
+        value={progress}
+        aria-label="生成进度"
+      >
+        {progress}%
+      </progress>
+
+      {jobError ? (
+        <p className="break-words text-sm text-destructive" role="alert">
+          {jobError}
+        </p>
+      ) : null}
+
+      {valueText(failure.next) ? (
+        <p className="break-words text-sm text-muted-foreground">
+          下一步：{valueText(failure.next)}
+        </p>
+      ) : null}
+
+      <ol className="flex min-w-0 flex-wrap gap-2" aria-label="生成流水线">
+        {PIPELINE_STAGES.map((stage, index) => {
+          const done =
+            status === "ready" ||
+            reportedStages.has(stage) ||
+            currentStage > index;
+          const active = status === stage;
+
+          return (
+            <li
+              key={stage}
+              className={`flex min-w-0 items-center gap-2 rounded-full border px-3 py-1.5 text-xs sm:text-sm ${
+                active
+                  ? "border-primary/30 bg-primary/10 text-primary"
+                  : done
+                    ? "border-border bg-white text-foreground"
+                    : "border-border bg-background text-muted-foreground"
+              }`}
+            >
+              <span
+                className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs ${
+                  done
+                    ? "bg-primary text-white"
+                    : active
+                      ? "border-2 border-primary"
+                      : "border border-border"
+                }`}
+                aria-hidden="true"
+              >
+                {done ? "✓" : null}
+              </span>
+              <span className="min-w-0 break-words">
+                {JOB_LABEL[stage] || stage}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      {delivery ? (
+        <div className="min-w-0 space-y-3 border-t border-border pt-4">
+          <h4 className="font-semibold text-foreground">交付报告</h4>
+          <dl className="grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="min-w-0">
+              <dt className="text-sm text-muted-foreground">资料证据</dt>
+              <dd className="break-words text-sm text-foreground">
+                {valueText(delivery.evidenceCount ?? 0)} 条
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-sm text-muted-foreground">所用组件</dt>
+              <dd className="break-words text-sm text-foreground">
+                {components.length} 个
+                {valueText(delivery.libraryVersion)
+                  ? `（组件库 ${valueText(delivery.libraryVersion)}）`
+                  : ""}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-sm text-muted-foreground">交付评审</dt>
+              <dd className="break-words text-sm text-foreground">
+                {gateText(delivery.review)}
+              </dd>
+            </div>
+            <div className="min-w-0">
+              <dt className="text-sm text-muted-foreground">模型文案</dt>
+              <dd className="break-words text-sm text-foreground">
+                {gateText(delivery.modelCopy)}
+              </dd>
+            </div>
+          </dl>
+
+          {components.length > 0 ? (
+            <p className="break-words text-sm text-muted-foreground">
+              {components.slice(0, 12).join("、")}
+              {components.length > 12 ? ` 等 ${components.length} 个` : ""}
+            </p>
+          ) : null}
+
+          {reviewState !== "passed" || modelCopyState !== "passed" ? (
+            <p className="break-words text-sm text-muted-foreground">
+              评审或模型文案未实际通过时可以预览确认，但发布会被拦截，不会冒充通过。
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
+      <details className="min-w-0 border-t border-border pt-4">
+        <summary className="cursor-pointer text-sm font-medium text-foreground">
+          生成日志（{logs.length}）
+        </summary>
+        {logs.length > 0 ? (
+          <ol className="mt-3 min-w-0 space-y-2">
+            {logs.map((item, index) => (
+              <li
+                key={`${valueText(item.at)}-${index}`}
+                className="flex min-w-0 flex-col gap-1 text-sm sm:flex-row sm:gap-3"
+              >
+                <time className="shrink-0 text-muted-foreground">
+                  {valueText(item.at)}
+                </time>
+                <span className="min-w-0 break-words text-foreground">
+                  {valueText(item.message)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <p className="mt-3 text-sm text-muted-foreground">等待任务日志…</p>
+        )}
+      </details>
+
+      {checks.length > 0 ? (
+        <div className="min-w-0 border-t border-border pt-4">
+          <h4 className="font-semibold text-foreground">发布门禁检查</h4>
+          <ul className="mt-3 min-w-0 space-y-3">
+            {checks.map((check, index) => {
+              const checkStatus = valueText(check.status);
+              const specialVisualReview =
+                valueText(check.key) === "visual_review" &&
+                checkStatus === "not_configured";
+              const detail = specialVisualReview
+                ? "视觉评审服务未开通，本次未执行，不视为通过；不影响您预览确认，但发布会被拦截。"
+                : valueText(check.detail);
+
+              return (
+                <li
+                  key={`${valueText(check.key)}-${index}`}
+                  className="min-w-0 rounded-xl border border-border bg-white p-3"
+                >
+                  <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                    <strong className="min-w-0 break-words text-sm text-foreground">
+                      {valueText(check.label)}
+                    </strong>
+                    <span className="shrink-0 text-sm text-muted-foreground">
+                      {checkStatusText(check.status)}
+                    </span>
+                  </div>
+                  {detail ? (
+                    <p className="mt-1 break-words text-sm text-muted-foreground">
+                      {detail}
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+    </section>
+  );
+}
+
+export function GenerateTab({
+  project,
+  onProjectChange,
+}: {
+  project: Project;
+  onProjectChange: (project: Project) => void;
+}) {
+  const projectId = valueText(project.id);
+  const projectVersionRef = useRef(0);
+  const currentProjectIdRef = useRef(projectId);
+  const onProjectChangeRef = useRef(onProjectChange);
+  const rejectCommentRef = useRef<HTMLTextAreaElement>(null);
+
+  currentProjectIdRef.current = projectId;
+  onProjectChangeRef.current = onProjectChange;
+
+  const [job, setJob] = useState<GenerationJob | null>(null);
+  const [initialLoading, setInitialLoading] = useState(true);
+  const [generateBusy, setGenerateBusy] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [requestError, setRequestError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [previewPage, setPreviewPage] = useState<PreviewPage>("home");
+  const [previewDevice, setPreviewDevice] = useState<"desktop" | "mobile">(
+    "desktop",
+  );
+  const [rejectComment, setRejectComment] = useState("");
+
+  const review = asRecord(project.review);
+  const reviewState = valueText(review.state);
+  const reviewComment = valueText(review.comment);
+  const hasPreview = Boolean(project.generatedAt);
+  const activeJob = jobIsActive(job);
+  const generationBusy = generateBusy || activeJob;
+
+  useEffect(() => {
+    setRejectComment(reviewComment);
+  }, [projectId, reviewComment]);
+
+  useEffect(() => {
+    const version = ++projectVersionRef.current;
+    let cancelled = false;
+
+    const isCurrent = () =>
+      !cancelled &&
+      projectVersionRef.current === version &&
+      currentProjectIdRef.current === projectId;
+
+    setJob(null);
+    setInitialLoading(true);
+    setGenerateBusy(false);
+    setReviewBusy(false);
+    setRequestError("");
+    setNotice("");
+    setPreviewPage("home");
+    setPreviewDevice("desktop");
+
+    const loadJob = async () => {
+      try {
+        const response = await api<unknown>(
+          projectPath(projectId, "/generate"),
+          { method: "GET" },
+        );
+        if (!isCurrent()) return;
+
+        const nextJob = readJobResponse(response);
+        setJob(nextJob);
+        setRequestError("");
+
+        if (nextJob && !jobIsActive(nextJob)) {
+          try {
+            const projectResponse = await api<unknown>(projectPath(projectId), {
+              method: "GET",
+            });
+            if (!isCurrent()) return;
+            onProjectChangeRef.current(projectFromResponse(projectResponse));
+          } catch (error) {
+            if (isCurrent()) {
+              setRequestError(errorMessage(error, "刷新项目失败，请重试"));
+            }
+          }
+        }
+      } catch (error) {
+        if (isCurrent()) {
+          setRequestError(errorMessage(error, "查询生成进度失败，请重试"));
+        }
+      } finally {
+        if (isCurrent()) setInitialLoading(false);
+      }
+    };
+
+    void loadJob();
+
+    return () => {
+      cancelled = true;
+      if (projectVersionRef.current === version) {
+        projectVersionRef.current += 1;
+      }
+    };
+  }, [projectId]);
+
+  useEffect(() => {
+    if (!activeJob) return;
+
+    const version = projectVersionRef.current;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    let stopped = false;
+
+    const isCurrent = () =>
+      !stopped &&
+      projectVersionRef.current === version &&
+      currentProjectIdRef.current === projectId;
+
+    const schedule = () => {
+      timer = setTimeout(() => {
+        void poll();
+      }, 800);
+    };
+
+    const poll = async () => {
+      if (!isCurrent()) return;
+
+      let nextJob: GenerationJob | null;
+
+      try {
+        const response = await api<unknown>(
+          projectPath(projectId, "/generate"),
+          { method: "GET" },
+        );
+        if (!isCurrent()) return;
+
+        nextJob = readJobResponse(response);
+        if (!nextJob) throw new Error("查询接口未返回任务");
+      } catch (error) {
+        if (!isCurrent()) return;
+        setRequestError(errorMessage(error, "查询生成进度失败，请重试"));
+        schedule();
+        return;
+      }
+
+      if (!isCurrent()) return;
+      setRequestError("");
+
+      if (jobIsActive(nextJob)) {
+        setJob(nextJob);
+        schedule();
+        return;
+      }
+
+      setGenerateBusy(true);
+      try {
+        const projectResponse = await api<unknown>(projectPath(projectId), {
+          method: "GET",
+        });
+        if (!isCurrent()) return;
+        onProjectChangeRef.current(projectFromResponse(projectResponse));
+      } catch (error) {
+        if (isCurrent()) {
+          setRequestError(errorMessage(error, "刷新项目失败，请重试"));
+        }
+      } finally {
+        if (isCurrent()) {
+          setJob(nextJob);
+          setGenerateBusy(false);
+        }
+      }
+    };
+
+    schedule();
+
+    return () => {
+      stopped = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [activeJob, projectId]);
+
+  const refreshProject = async (id: string, version: number) => {
+    const response = await api<unknown>(projectPath(id), { method: "GET" });
+
+    if (
+      projectVersionRef.current !== version ||
+      currentProjectIdRef.current !== id
+    ) {
+      return;
+    }
+
+    onProjectChangeRef.current(projectFromResponse(response));
+  };
+
+  const startGenerate = async () => {
+    if (generateBusy || activeJob || reviewBusy || initialLoading) return;
+
+    const id = projectId;
+    const version = projectVersionRef.current;
+
+    setGenerateBusy(true);
+    setRequestError("");
+    setNotice("");
+
+    try {
+      const response = await api<unknown>(projectPath(id, "/generate"), {
+        method: "POST",
+        body: JSON.stringify({}),
+      });
+
+      if (
+        projectVersionRef.current !== version ||
+        currentProjectIdRef.current !== id
+      ) {
+        return;
+      }
+
+      const nextJob = readJobResponse(response);
+      if (!nextJob) throw new Error("生成接口未返回任务");
+
+      if (jobIsActive(nextJob)) {
+        await refreshProject(id, version).catch(() => undefined);
+        if (
+          projectVersionRef.current === version &&
+          currentProjectIdRef.current === id
+        ) {
+          setJob(nextJob);
+        }
+        return;
+      }
+
+      setJob(nextJob);
+      try {
+        await refreshProject(id, version);
+      } catch (error) {
+        if (
+          projectVersionRef.current === version &&
+          currentProjectIdRef.current === id
+        ) {
+          setRequestError(errorMessage(error, "刷新项目失败，请重试"));
+        }
+      }
+    } catch (error) {
+      if (
+        projectVersionRef.current === version &&
+        currentProjectIdRef.current === id
+      ) {
+        setRequestError(errorMessage(error, "启动生成失败"));
+      }
+    } finally {
+      if (
+        projectVersionRef.current === version &&
+        currentProjectIdRef.current === id
+      ) {
+        setGenerateBusy(false);
+      }
+    }
+  };
+
+  const submitReview = async (action: "confirm" | "reject") => {
+    if (generationBusy || reviewBusy || initialLoading) return;
+
+    if (action === "confirm" && project.materialsChangedSinceGeneration) {
+      setNotice("");
+      setRequestError("材料已在生成后变更，请重新生成并预览后再确认。");
+      return;
+    }
+
+    const comment = rejectComment.trim();
+    if (action === "reject" && !comment) {
+      setNotice("");
+      setRequestError("请填写退回原因");
+      rejectCommentRef.current?.focus();
+      return;
+    }
+
+    const id = projectId;
+    const version = projectVersionRef.current;
+
+    setReviewBusy(true);
+    setRequestError("");
+    setNotice("");
+
+    try {
+      await api<unknown>(projectPath(id, `/${action}`), {
+        method: "POST",
+        body: JSON.stringify(action === "reject" ? { comment } : {}),
+      });
+
+      if (
+        projectVersionRef.current !== version ||
+        currentProjectIdRef.current !== id
+      ) {
+        return;
+      }
+
+      await refreshProject(id, version);
+
+      if (
+        projectVersionRef.current !== version ||
+        currentProjectIdRef.current !== id
+      ) {
+        return;
+      }
+
+      setNotice(action === "confirm" ? "已确认网站" : "已退回修改");
+    } catch (error) {
+      if (
+        projectVersionRef.current === version &&
+        currentProjectIdRef.current === id
+      ) {
+        setRequestError(errorMessage(error, "提交审核失败"));
+      }
+    } finally {
+      if (
+        projectVersionRef.current === version &&
+        currentProjectIdRef.current === id
+      ) {
+        setReviewBusy(false);
+      }
+    }
+  };
+
+  const statusText = generationBusy
+    ? "正在生成网站，请稍候。"
+    : reviewState === "confirmed"
+      ? "网站已确认。"
+      : reviewState === "rejected"
+        ? "网站已退回，请完善资料后重新生成。"
+        : hasPreview
+          ? "网站已生成，请预览各页面并提交审核。"
+          : "完善项目资料后，即可生成网站预览。";
+
+  const generateLabel = generationBusy
+    ? "生成中…"
+    : job && FAILED_JOB_STATES.has(valueText(job.state))
+      ? "重新生成（重试）"
+      : hasPreview
+        ? "重新生成"
+        : "开始生成";
+
+  const generateDisabled =
+    generationBusy || reviewBusy || initialLoading;
+  const reviewDisabled =
+    generationBusy || reviewBusy || initialLoading;
+  const confirmDisabled =
+    reviewDisabled || Boolean(project.materialsChangedSinceGeneration);
+
+  const generationCard = (
+    <section className="min-w-0 space-y-5 rounded-3xl border border-border bg-white p-6 sm:p-8">
+      <div className="min-w-0 space-y-2">
+        <h2 className="text-xl font-semibold tracking-tight text-foreground">
+          生成网站
+        </h2>
+        <p className="break-words text-sm leading-6 text-muted-foreground">
+          根据当前项目资料生成五个页面，完成后可切换设备预览。
+        </p>
+      </div>
+
+      <Button
+        type="button"
+        onClick={startGenerate}
+        disabled={generateDisabled}
+      >
+        {generateLabel}
+      </Button>
+
+      <p className="break-words text-sm text-muted-foreground" role="status">
+        {statusText}
+      </p>
+
+      {reviewComment ? (
+        <p className="break-words text-sm text-muted-foreground">
+          审核意见：{reviewComment}
+        </p>
+      ) : null}
+
+      {project.materialsChangedSinceGeneration ? (
+        <p className="break-words rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          材料已在生成后变更，请重新生成并预览后再确认。
+        </p>
+      ) : null}
+
+      {job ? <JobDetails job={job} /> : null}
+    </section>
+  );
+
+  return (
+    <div className="min-w-0 space-y-6">
+      <GapsCard project={project} />
+
+      {requestError ? (
+        <p
+          className="break-words rounded-2xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive"
+          role="alert"
+        >
+          {requestError}
+        </p>
+      ) : null}
+
+      {notice ? (
+        <p
+          className="break-words rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3 text-sm text-foreground"
+          role="status"
+        >
+          {notice}
+        </p>
+      ) : null}
+
+      {activeJob ? (
+        <BorderBeam colorVariant="ice" size="line" theme="light">
+          {generationCard}
+        </BorderBeam>
+      ) : (
+        generationCard
+      )}
+
+      {hasPreview ? (
+        <section className="min-w-0 space-y-6 rounded-3xl border border-border bg-white p-6 sm:p-8">
+          <div className="min-w-0 space-y-2">
+            <h2 className="text-xl font-semibold tracking-tight text-foreground">
+              网站预览
+            </h2>
+          </div>
+
+          <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end">
+            <div className="grid min-w-0 gap-2">
+              <label
+                htmlFor="preview-page"
+                className="text-sm font-medium text-foreground"
+              >
+                预览页面
+              </label>
+              <select
+                id="preview-page"
+                value={previewPage}
+                onChange={(event) =>
+                  setPreviewPage(event.target.value as PreviewPage)
+                }
+                className="min-w-0 rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 md:text-sm"
+              >
+                {Object.entries(PREVIEW_PAGES).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div
+              className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border bg-background p-1"
+              role="group"
+              aria-label="预览设备"
+            >
+              <button
+                type="button"
+                aria-pressed={previewDevice === "desktop"}
+                onClick={() => setPreviewDevice("desktop")}
+                className={`rounded-lg px-4 py-2 text-sm transition-colors ${
+                  previewDevice === "desktop"
+                    ? "bg-white text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                桌面
+              </button>
+              <button
+                type="button"
+                aria-pressed={previewDevice === "mobile"}
+                onClick={() => setPreviewDevice("mobile")}
+                className={`rounded-lg px-4 py-2 text-sm transition-colors ${
+                  previewDevice === "mobile"
+                    ? "bg-white text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                移动
+              </button>
+            </div>
+          </div>
+
+          <div className="min-w-0 overflow-x-auto">
+            <iframe
+              key={`${previewPage}-${String(project.generatedAt ?? "")}`}
+              title="网站预览"
+              src={`/console/preview/${encodeURIComponent(projectId)}/${previewPage}`}
+              className={`${
+                previewDevice === "mobile"
+                  ? "mx-auto h-[667px] w-[375px] max-w-full"
+                  : "h-[720px] w-full"
+              } rounded-2xl border border-border bg-white`}
+            />
+          </div>
+
+          <div className="min-w-0 space-y-4 border-t border-border pt-6">
+            <Button
+              type="button"
+              onClick={() => void submitReview("confirm")}
+              disabled={confirmDisabled}
+            >
+              确认网站
+            </Button>
+
+            <div className="grid min-w-0 gap-2">
+              <label
+                htmlFor="reject-comment"
+                className="text-sm font-medium text-foreground"
+              >
+                退回原因（退回时必填）
+              </label>
+              <textarea
+                ref={rejectCommentRef}
+                id="reject-comment"
+                value={rejectComment}
+                onChange={(event) => setRejectComment(event.target.value)}
+                placeholder="请说明需要修改的内容"
+                rows={4}
+                className="min-w-0 resize-y rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 md:text-sm"
+              />
+            </div>
+
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => void submitReview("reject")}
+              disabled={reviewDisabled}
+            >
+              退回修改
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <section className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8">
+          <p className="break-words text-sm leading-6 text-muted-foreground">
+            暂无网站预览。请补充资料，点击“开始生成”。
+          </p>
+        </section>
+      )}
+    </div>
+  );
+}

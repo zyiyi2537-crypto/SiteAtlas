@@ -2,28 +2,20 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import { ArrowLeft, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 
 import { AuthScreen } from "@/components/console/auth";
 import { Dashboard } from "@/components/console/dashboard";
+import { ProjectWorkspace } from "@/components/console/project";
+import type { ProjectTab } from "@/components/console/project";
 import {
   MembersPanel,
   NotificationsPanel,
   SkuPanel,
 } from "@/components/console/panels";
 import { ConsoleShell } from "@/components/console/shell";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { api, setCsrfToken } from "@/lib/api";
 import {
-  STATUS_LABEL,
   errMsg,
   post,
   safeNextPath,
@@ -34,7 +26,6 @@ import type {
   Order,
   Project,
 } from "@/lib/console";
-
 
 type Phase = "checking" | "unauthenticated" | "authenticated";
 
@@ -53,25 +44,8 @@ type RouteState = {
   tab: string | null;
 };
 
-type BadgeVariant =
-  | "default"
-  | "secondary"
-  | "outline"
-  | "info"
-  | "success"
-  | "warning"
-  | "destructive";
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-function valueText(value: unknown, fallback = ""): string {
-  if (value === null || value === undefined || value === "") {
-    return fallback;
-  }
-
-  return String(value);
 }
 
 function isUnauthorized(error: unknown): boolean {
@@ -121,76 +95,6 @@ function routeFromLocation(): RouteState {
     projectId: null,
     tab: null,
   };
-}
-
-function statusVariant(status: string): BadgeVariant {
-  if (status === "published" || status === "confirmed") {
-    return "success";
-  }
-
-  if (status === "rejected") {
-    return "destructive";
-  }
-
-  if (status === "generating" || status === "ready") {
-    return "warning";
-  }
-
-  return "secondary";
-}
-
-function ProjectPlaceholder({
-  project,
-  tab,
-  onBack,
-}: {
-  project: Project | undefined;
-  tab: string | null;
-  onBack: () => void;
-}) {
-  const status = project?.status || "";
-  const statusLabel = status ? STATUS_LABEL[status] || status : "";
-
-  return (
-    <div className="min-w-0 space-y-6">
-      <section className="min-w-0">
-        <p className="mb-2 text-sm text-muted-foreground">项目</p>
-        <h1 className="truncate text-3xl font-semibold tracking-tight">
-          {project?.name || "项目"}
-        </h1>
-        <div className="mt-3 flex min-w-0 flex-wrap items-center gap-3">
-          {statusLabel ? (
-            <Badge variant={statusVariant(status)}>
-              {statusLabel}
-            </Badge>
-          ) : null}
-          {tab ? (
-            <span className="text-sm text-muted-foreground">
-              当前标签：{tab}
-            </span>
-          ) : null}
-        </div>
-      </section>
-
-      <Card className="rounded-3xl border-border bg-white">
-        <CardHeader>
-          <CardTitle className="text-2xl">项目建设</CardTitle>
-          <CardDescription className="leading-6">
-            当前项目页面正在按批次迁入。
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-6">
-          <p className="text-base leading-8 text-foreground">
-            材料、生成、发布、询盘、GEO、SEO 将在下一批迁入
-          </p>
-          <Button type="button" variant="outline" onClick={onBack}>
-            <ArrowLeft className="mr-2 size-4" aria-hidden="true" />
-            返回项目总览
-          </Button>
-        </CardContent>
-      </Card>
-    </div>
-  );
 }
 
 function LoadingScreen({ message }: { message: string }) {
@@ -504,12 +408,36 @@ export default function ConsolePage() {
       "项目总览",
       selectedProject?.name || "项目",
     ];
-    content = (
-      <ProjectPlaceholder
-        project={selectedProject}
+    content = projectId ? (
+      <ProjectWorkspace
+        projectId={projectId}
         tab={projectTab}
+        unread={unread}
+        onTabChange={(nextTab: ProjectTab) =>
+          updateRoute("project", projectId, nextTab)
+        }
         onBack={() => updateRoute("dashboard")}
+        onProjectChange={(project) =>
+          setProjects((current) =>
+            current.map((item) =>
+              item.id === project.id ? project : item,
+            ),
+          )
+        }
       />
+    ) : (
+      <section className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">
+          未选择项目
+        </h1>
+        <button
+          className="mt-6 inline-flex min-h-10 items-center justify-center rounded-xl border border-border bg-white px-4 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/20"
+          type="button"
+          onClick={() => updateRoute("dashboard")}
+        >
+          返回项目总览
+        </button>
+      </section>
     );
   } else {
     breadcrumb = ["项目总览"];
@@ -543,4 +471,3 @@ export default function ConsolePage() {
     </ConsoleShell>
   );
 }
-
