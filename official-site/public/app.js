@@ -74,6 +74,15 @@
   }
 
   /* ---------- 行业标签 -> 滚到风格卡并高亮 ---------- */
+  /* cross-page: industries -> styles.html#style-X highlights the card on load */
+  if (grid && location.hash.indexOf("#style-") === 0) {
+    var target = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+    if (target) window.setTimeout(function () {
+      target.scrollIntoView({ block: "center" });
+      target.classList.add("is-highlight");
+    }, 350);
+  }
+
   document.querySelectorAll(".style-tag[data-style]").forEach(function (a) {
     a.addEventListener("click", function () {
       var card = document.getElementById("style-" + a.getAttribute("data-style"));
@@ -180,5 +189,59 @@
         el.classList.remove('is-out');
       },330);
     },2400);
+  });
+})();
+
+/* motion1:给网格子项编号做错峰;FAQ 平滑展开 */
+(function(){
+  document.querySelectorAll('.summary-grid,.cap-grid,.style-grid,.industry-list,.process-list,.process-track,.geo-platforms,.plan-grid').forEach(function(g){
+    Array.prototype.forEach.call(g.children,function(el,i){ el.style.setProperty('--i',String(i%8)); });
+  });
+  document.querySelectorAll('.industry-row,.process-step,.geo-platform,.plan-card').forEach(function(el,i){
+    if(!el.style.getPropertyValue('--i')) el.style.setProperty('--i',String(i%8));
+  });
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  document.querySelectorAll('.faq-item').forEach(function(item){
+    var summary=item.querySelector('summary'), body=item.querySelector('p');
+    if(!summary||!body) return;
+    summary.addEventListener('click',function(ev){
+      if(item.open){ /* closing: animate then close */
+        ev.preventDefault();
+        body.animate([{opacity:1,transform:'none'},{opacity:0,transform:'translateY(-6px)'}],{duration:220,easing:'ease'}).onfinish=function(){ item.open=false; };
+      }
+    });
+  });
+})();
+
+/* Trae 启发浅色点阵:hero/page-hero 画布点波,鼠标轻斥;reduced-motion/shot 不跑 */
+(function(){
+  if(window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if(document.documentElement.classList.contains('shot')) return;
+  var hosts=document.querySelectorAll('.hero,.page-hero');
+  hosts.forEach(function(host){
+    var cv=document.createElement('canvas'); cv.className='dot-field'; cv.setAttribute('aria-hidden','true');
+    host.insertBefore(cv,host.firstChild);
+    var ctx=cv.getContext('2d'),W=0,H=0,mx=-999,my=-999,t=0,running=true;
+    function size(){var r=host.getBoundingClientRect();W=cv.width=Math.min(r.width,1600);H=cv.height=r.height;}
+    size(); window.addEventListener('resize',size);
+    host.addEventListener('pointermove',function(e){var r=host.getBoundingClientRect();mx=e.clientX-r.left;my=e.clientY-r.top;});
+    host.addEventListener('pointerleave',function(){mx=my=-999;});
+    new IntersectionObserver(function(en){running=en[0].isIntersecting;}).observe(host);
+    (function frame(){
+      requestAnimationFrame(frame);
+      if(!running||document.hidden) return;
+      t+=0.012; ctx.clearRect(0,0,W,H);
+      var gap=34;
+      for(var x=gap/2;x<W;x+=gap)for(var y=gap/2;y<H;y+=gap){
+        var wave=Math.sin(x*0.008+t*2)+Math.cos(y*0.01+t*1.4);
+        var dx=x-mx,dy=y-my,d=Math.sqrt(dx*dx+dy*dy);
+        var lift=d<150?(150-d)/150*10:0;
+        var r=1.1+Math.max(0,wave)*0.55+lift*0.12;
+        ctx.beginPath();
+        ctx.arc(x,y-wave*2.2-lift,r,0,6.283);
+        ctx.fillStyle=lift>1?'rgba(0,113,227,.5)':'rgba(0,113,227,'+(0.10+Math.max(0,wave)*0.07)+')';
+        ctx.fill();
+      }
+    })();
   });
 })();
