@@ -372,7 +372,8 @@ test("official site copy is honest about unshipped capabilities", () => {
     path.join(repoRoot, "official-site", "public", "index.html"), "utf8");
   assert.match(html, /AI 建站/);
   assert.match(html, /已上线/);
-  assert.match(html, /建设中/);
+  assert.match(html, /演示数据/);
+  assert.match(html, /接口预留/);
   assert.match(html, /价格待定/);
   // Former now-tense false claims must not return.
   for (const claim of [
