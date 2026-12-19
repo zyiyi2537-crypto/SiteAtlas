@@ -33,7 +33,7 @@ export const defaultSiteContent: SiteContent = {
   aboutTitle: '位于宁波的户外露营装备出口商',
   aboutIntro: '宁波岚峰户外用品有限公司展示供出口采购评估的折叠露营椅、铝制卷顶露营桌与露营灯。',
   contactTitle: '联系我们',
-  contactIntro: '请使用询价表单，咨询适用于您市场的 LANFENG OUTDOORS 露营装备。',
+  contactIntro: '请使用询盘表单，咨询适用于您市场的 LANFENG OUTDOORS 露营装备。',
   contactEmail: '',
   contactPhone: '',
   contactAddress: '',
@@ -53,6 +53,7 @@ export const defaultSiteContent: SiteContent = {
       name: '铝制卷顶露营桌', slug: 'aluminum-roll-top-tables',
       description: '营地用餐与备餐的桌面空间。',
       specs: [
+        { label: '结构', value: '卷顶桌面' },
         { label: '表面', value: '阳极氧化铝' },
         { label: '组装', value: '免工具组装' },
       ],
@@ -102,7 +103,10 @@ export function normalizeSiteContent(input: unknown): SiteContent {
           name: unifyTerms(text(raw?.name, fallback.name)),
           slug: text(raw?.slug, fallback.slug),
           description: unifyTerms(text(raw?.description, fallback.description)),
-          specs: Array.isArray(raw?.specs) && raw.specs.length
+          specs: (Array.isArray(raw?.specs) && raw.specs.length
+            && text(raw?.slug, fallback.slug) === 'aluminum-roll-top-tables'
+            && !raw.specs.some((spec: any) => text(spec?.label, '') === '结构')
+            ? [{ label: '结构', value: '卷顶桌面' }, ...raw.specs] : raw?.specs) && Array.isArray(raw?.specs) && raw.specs.length
             ? raw.specs.slice(0, 20).map((spec: any) => ({
                 // A descriptive value under a dimension label reads as a
               // fake spec (Gemini review: 包装尺寸：收纳后体积小巧).
@@ -126,7 +130,7 @@ export function normalizeSiteContent(input: unknown): SiteContent {
     aboutTitle: legacyTitle(text(src.aboutTitle, defaultSiteContent.aboutTitle), '一家位于宁波的户外露营用品制造商', defaultSiteContent.aboutTitle),
     aboutIntro: unifyTerms(text(src.aboutIntro, defaultSiteContent.aboutIntro)),
     contactTitle: legacyTitle(text(src.contactTitle, defaultSiteContent.contactTitle), '联系', defaultSiteContent.contactTitle),
-    contactIntro: text(src.contactIntro, defaultSiteContent.contactIntro),
+    contactIntro: text(src.contactIntro, defaultSiteContent.contactIntro).replaceAll('询价表单', '询盘表单'),
     contactEmail: typeof src.contactEmail === 'string' ? src.contactEmail.trim() : '',
     contactPhone: typeof src.contactPhone === 'string' ? src.contactPhone.trim() : '',
     contactAddress: typeof src.contactAddress === 'string' ? src.contactAddress.trim() : '',
