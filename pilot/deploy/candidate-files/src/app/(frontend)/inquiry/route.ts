@@ -101,7 +101,13 @@ async function readSubmission(request: NextRequest): Promise<Record<string, unkn
     return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   }
   const form = await request.formData();
-  return Object.fromEntries(form.entries());
+  // Multi-value fields (product-line pills) join into one stored value
+  // instead of Object.fromEntries keeping only the last selection.
+  const entries = {};
+  for (const [key, value] of form.entries()) {
+    entries[key] = key in entries ? entries[key] + "、" + value : value;
+  }
+  return entries;
 }
 
 function wantsJson(request: NextRequest): boolean {

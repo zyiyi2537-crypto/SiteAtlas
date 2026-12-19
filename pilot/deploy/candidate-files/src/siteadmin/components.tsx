@@ -2,7 +2,7 @@ import type { SiteContent, SiteProduct } from './defaults'
 
 export function ProductCard({ product, link = false }: { product: SiteProduct; link?: boolean }) {
   return (
-    <article className="sp-card" data-reveal="">
+    <article className="sp-card" id={product.slug} data-reveal="">
       <figure className="sp-media" data-media={product.imageKind}>
         <img src={product.imageUrl} alt={product.imageAlt || product.name} loading="lazy" />
         {product.imageKind === 'virtual' ? <span className="sp-virtual-label">虚拟产品仅供浏览</span> : null}
@@ -17,7 +17,7 @@ export function ProductCard({ product, link = false }: { product: SiteProduct; l
           ))}
         </tbody>
       </table>
-      {link ? <a className="sp-card-link" href="/products">查看规格</a> : null}
+      {link ? <a className="sp-card-link" href="/products">查看规格</a> : <a className="sp-card-link" href="#compare">查看参数总览</a>}
       </div>
     </article>
   )

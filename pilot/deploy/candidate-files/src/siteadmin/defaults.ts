@@ -30,9 +30,9 @@ export const defaultSiteContent: SiteContent = {
   brandName: 'LANFENG OUTDOORS',
   heroTitle: '面向出口采购商的户外露营装备',
   heroIntro: '宁波岚峰户外用品有限公司面向北美和欧洲市场的进口商及连锁零售采购商，展示三大户外露营装备产品系列。',
-  aboutTitle: '一家位于宁波的户外露营用品制造商',
-  aboutIntro: '宁波岚峰户外用品有限公司展示供出口采购评估的折叠露营椅、铝合金卷桌与露营灯。',
-  contactTitle: '联系',
+  aboutTitle: '位于宁波的户外露营装备出口商',
+  aboutIntro: '宁波岚峰户外用品有限公司展示供出口采购评估的折叠露营椅、铝制卷顶露营桌与露营灯。',
+  contactTitle: '联系我们',
   contactIntro: '请使用询价表单，咨询适用于您市场的 LANFENG OUTDOORS 露营装备。',
   contactEmail: '',
   contactPhone: '',
@@ -56,7 +56,7 @@ export const defaultSiteContent: SiteContent = {
         { label: '表面', value: '阳极氧化铝' },
         { label: '组装', value: '免工具组装' },
       ],
-      imageKind: 'virtual', imageUrl: '/virtual-table.webp', imageAlt: '铝合金卷桌（虚拟产品，仅供浏览）',
+      imageKind: 'virtual', imageUrl: '/virtual-table.webp', imageAlt: '铝制卷顶露营桌（虚拟产品，仅供浏览）',
     },
     {
       name: '露营灯', slug: 'camping-lanterns',
@@ -70,6 +70,14 @@ export const defaultSiteContent: SiteContent = {
     },
   ],
 }
+
+
+const unifyTerms = (value: string) => value
+  .replaceAll('铝合金卷帘式露营桌', '铝制卷顶露营桌')
+  .replaceAll('铝合金卷桌', '铝制卷顶露营桌')
+
+const legacyTitle = (value: string, legacy: string, current: string) =>
+  value === legacy ? current : value
 
 const text = (value: unknown, fallback: string) =>
   typeof value === 'string' && value.trim() ? value.trim() : fallback
@@ -91,18 +99,21 @@ export function normalizeSiteContent(input: unknown): SiteContent {
         const imageId = typeof raw?.image === 'string' ? raw.image : raw?.image?.id
         const imageKind = raw?.imageKind === 'real' && (uploaded || raw?.imageUrl || imageId) ? 'real' : 'virtual'
         return {
-          name: text(raw?.name, fallback.name),
+          name: unifyTerms(text(raw?.name, fallback.name)),
           slug: text(raw?.slug, fallback.slug),
-          description: text(raw?.description, fallback.description),
+          description: unifyTerms(text(raw?.description, fallback.description)),
           specs: Array.isArray(raw?.specs) && raw.specs.length
             ? raw.specs.slice(0, 20).map((spec: any) => ({
-                label: text(spec?.label, '规格'),
+                // A descriptive value under a dimension label reads as a
+              // fake spec (Gemini review: 包装尺寸：收纳后体积小巧).
+              label: text(spec?.label, '规格') === '包装尺寸' && !/[0-9]/.test(String(spec?.value ?? ''))
+                ? '收纳' : text(spec?.label, '规格'),
                 value: text(spec?.value, '待补充'),
               }))
             : fallback.specs,
           imageKind,
           imageUrl: uploaded || (typeof raw?.imageUrl === 'string' && raw.imageUrl ? raw.imageUrl : imageId ? '' : fallback.imageUrl),
-          imageAlt: text(raw?.imageAlt, fallback.imageAlt),
+          imageAlt: unifyTerms(text(raw?.imageAlt, fallback.imageAlt)),
           image: imageId || undefined,
         } satisfies SiteProduct
       })
@@ -111,10 +122,10 @@ export function normalizeSiteContent(input: unknown): SiteContent {
     companyName: text(src.companyName, defaultSiteContent.companyName),
     brandName: text(src.brandName, defaultSiteContent.brandName),
     heroTitle: text(src.heroTitle, defaultSiteContent.heroTitle),
-    heroIntro: text(src.heroIntro, defaultSiteContent.heroIntro),
-    aboutTitle: text(src.aboutTitle, defaultSiteContent.aboutTitle),
-    aboutIntro: text(src.aboutIntro, defaultSiteContent.aboutIntro),
-    contactTitle: text(src.contactTitle, defaultSiteContent.contactTitle),
+    heroIntro: unifyTerms(text(src.heroIntro, defaultSiteContent.heroIntro)),
+    aboutTitle: legacyTitle(text(src.aboutTitle, defaultSiteContent.aboutTitle), '一家位于宁波的户外露营用品制造商', defaultSiteContent.aboutTitle),
+    aboutIntro: unifyTerms(text(src.aboutIntro, defaultSiteContent.aboutIntro)),
+    contactTitle: legacyTitle(text(src.contactTitle, defaultSiteContent.contactTitle), '联系', defaultSiteContent.contactTitle),
     contactIntro: text(src.contactIntro, defaultSiteContent.contactIntro),
     contactEmail: typeof src.contactEmail === 'string' ? src.contactEmail.trim() : '',
     contactPhone: typeof src.contactPhone === 'string' ? src.contactPhone.trim() : '',

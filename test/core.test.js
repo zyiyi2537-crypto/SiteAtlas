@@ -720,7 +720,7 @@ test("inquiry form field set is one spec across scaffold, submit route and execu
   const inner = inquiryFormInnerMarkup();
   for (const name of decidedNames) assert.match(inner, new RegExp(`name="${name}"`), `${name} rendered`);
   assert.equal((inner.match(/<label/g) || []).length, decidedNames.length);
-  assert.match(inner, /<input id="sitepilot-consent" name="consent" type="checkbox" value="yes" required \/> I agree that my details may be used to respond to my inquiry\./);
+  assert.match(inner, /<label className="sp-consent" htmlFor="sitepilot-consent"><input id="sitepilot-consent" name="consent" type="checkbox" value="yes" required \/><span>I agree that my details may be used to respond to my inquiry\.<\/span><span className="sp-required-tag">Required<\/span><\/label>/);
   assert.match(inner, /<p data-sitepilot-privacy-note>We use the details you submit only to respond to your inquiry\.<\/p>/);
   assert.match(inner, /<div data-sitepilot-inquiry-status hidden role="status"><\/div>/);
   assert.match(inner, /Thank you\. Your inquiry has been received\./);
