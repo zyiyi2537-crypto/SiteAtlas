@@ -4,4 +4,4 @@ After=network-online.target nginx.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/bin/python3 /usr/local/bin/site-cert-watcher.py
+ExecStart=/bin/sh -c "/usr/bin/python3 /usr/local/bin/site-cert-watcher.py >>/var/log/site-cert-watcher.log 2>&1"

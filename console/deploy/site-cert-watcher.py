@@ -50,7 +50,8 @@ def main():
             ["certbot", "certonly", "--webroot", "-w", WEBROOT,
              "-d", host, "--non-interactive", "--agree-tos",
              "--cert-name", host],
-            capture_output=True, text=True)
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            universal_newlines=True)
         if result.returncode != 0:
             print("FAILED %s\n%s\n%s" % (host, result.stdout[-2000:],
                                          result.stderr[-2000:]),
