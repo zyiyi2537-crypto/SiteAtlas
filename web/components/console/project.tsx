@@ -4,8 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Check, LoaderCircle, RotateCcw } from "lucide-react";
 
 import { GenerateTab } from "@/components/console/generate";
+import { GeoTab } from "@/components/console/geo";
+import { LeadsTab } from "@/components/console/leads";
 import { MaterialsTab } from "@/components/console/materials";
 import { SkuPanel } from "@/components/console/panels";
+import { PublishTab } from "@/components/console/publish";
+import { SeoTab } from "@/components/console/seo";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
@@ -90,33 +94,6 @@ function statusVariant(status: string): BadgeVariant {
   }
 
   return "secondary";
-}
-
-function PlaceholderTab({
-  title,
-  onBack,
-}: {
-  title: string;
-  onBack: () => void;
-}) {
-  return (
-    <section className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8">
-      <h2 className="text-2xl font-semibold tracking-tight text-foreground">
-        {title}
-      </h2>
-      <p className="mt-4 break-words text-base leading-8 text-muted-foreground">
-        该功能将在下一批迁入。本批先完成材料中心与生成预览，发布、询盘、GEO、SEO 尚未迁入，不提供假数据。
-      </p>
-      <Button
-        className="mt-6"
-        type="button"
-        variant="outline"
-        onClick={onBack}
-      >
-        返回材料中心
-      </Button>
-    </section>
-  );
 }
 
 export function ProjectWorkspace({
@@ -456,14 +433,21 @@ export function ProjectWorkspace({
             project={project}
             onProjectChange={handleProjectChange}
           />
+        ) : activeTab === "publish" ? (
+          <PublishTab
+            project={project}
+            onProjectChange={handleProjectChange}
+            onGotoGenerate={() => onTabChangeRef.current("generate")}
+          />
+        ) : activeTab === "leads" ? (
+          <LeadsTab project={project} />
+        ) : activeTab === "geo" ? (
+          <GeoTab project={project} />
+        ) : activeTab === "seo" ? (
+          <SeoTab project={project} />
         ) : activeTab === "sku" ? (
           <SkuPanel />
-        ) : (
-          <PlaceholderTab
-            title={tabTitle}
-            onBack={() => onTabChangeRef.current("materials")}
-          />
-        )}
+        ) : null}
       </div>
     </div>
   );
