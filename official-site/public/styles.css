@@ -331,3 +331,58 @@ li.is-done .step-ico::after{content:"";position:absolute;inset:0;
 .nowrap{white-space:nowrap}
 .style-card:last-child .mini{aspect-ratio:2.95/1}
 @media (max-width:620px){.style-card:last-child .mini{aspect-ratio:4/3}}
+
+/* ===== HERO V2 2026-12-19: 全幅动态 banner (KGU/AUX 模式, 6.3 规格) ===== */
+.site-header{position:fixed;left:0;right:0;background:transparent;border-bottom:1px solid rgba(255,255,255,.14);backdrop-filter:none;-webkit-backdrop-filter:none;transition:background .35s ease,border-color .35s ease}
+.site-header.is-scrolled{background:rgba(6,21,38,.78);backdrop-filter:blur(18px) saturate(1.6);-webkit-backdrop-filter:blur(18px) saturate(1.6)}
+.header-inner{height:76px;max-width:1320px}
+.wrap{max-width:1240px}
+.logo{color:#fff}.logo-en{font-size:11px;letter-spacing:.28em;opacity:.65;font-weight:600;margin-left:2px}
+.main-nav{margin-left:auto;gap:34px;font-size:15.5px;color:#fff}
+.main-nav a{opacity:.88;position:relative;padding:6px 0}
+.main-nav a::after{content:"";position:absolute;left:0;bottom:0;height:2px;width:0;background:#35e0d0;transition:width .25s cubic-bezier(.22,1,.36,1)}
+.main-nav a:hover{color:#fff;opacity:1}.main-nav a:hover::after{width:100%}
+.header-actions .btn-ghost{color:#fff}.header-actions .btn-ghost:hover{color:#35e0d0}
+.hero{min-height:100svh;display:flex;flex-direction:column;justify-content:center;padding:128px 0 0;background:#061526;color:#fff}
+.hero-media{position:absolute;inset:0;overflow:hidden}
+.hero-video,.hero-canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.hero-video{opacity:0;transition:opacity .8s ease}.hero-video.is-on{opacity:1}
+.hero-canvas{opacity:.95}
+.hero-shade{position:absolute;inset:0;background:linear-gradient(90deg,rgba(6,21,38,.88) 0%,rgba(6,21,38,.62) 46%,rgba(6,21,38,.28) 78%,rgba(6,21,38,.45) 100%),linear-gradient(180deg,rgba(6,21,38,.55),transparent 26%,transparent 68%,rgba(6,21,38,.72))}
+.hero-glow{position:absolute;border-radius:50%;filter:blur(110px);pointer-events:none}
+.glow-a{width:640px;height:640px;right:-160px;top:-220px;background:radial-gradient(circle,rgba(40,120,255,.5),transparent 70%)}
+.glow-b{width:520px;height:520px;left:32%;bottom:-280px;background:radial-gradient(circle,rgba(53,224,208,.32),transparent 70%)}
+.hero-inner{width:100%;grid-template-columns:1.02fr .98fr;gap:64px;padding-bottom:88px}
+.hero-eyebrow{color:#35e0d0}
+.hero-copy h1{font-size:clamp(48px,5.6vw,76px);line-height:1.14;color:#fff}
+.hero-copy h1 .hl{background:linear-gradient(92deg,#35e0d0,#4da3ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.hero-slogan{display:none}
+.hero-sub{color:rgba(255,255,255,.82);font-size:18px;line-height:1.75}
+.hero-cta .btn-glass{background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.35)}
+.hero-cta .btn-glass:hover{background:rgba(255,255,255,.2)}
+.hero-points{color:rgba(255,255,255,.78)}
+.console-mock{background:rgba(10,28,50,.62);border:1px solid rgba(255,255,255,.18);color:#fff;backdrop-filter:blur(22px) saturate(1.5);-webkit-backdrop-filter:blur(22px) saturate(1.5);box-shadow:0 40px 100px rgba(0,0,0,.5),0 0 0 1px rgba(53,224,208,.08);transform:perspective(1400px) rotateY(-4deg);transition:transform .6s cubic-bezier(.22,1,.36,1)}
+.console-mock:hover{transform:perspective(1400px) rotateY(0)}
+.mock-bar{border-bottom-color:rgba(255,255,255,.12)}.mock-badge{color:rgba(255,255,255,.7);border-color:rgba(255,255,255,.25)}
+.mock-side{background:rgba(255,255,255,.04);border-right-color:rgba(255,255,255,.1)}
+.side-item{color:rgba(255,255,255,.65)}.side-item.is-active{background:rgba(53,224,208,.14);color:#35e0d0}
+.mock-status{color:rgba(255,255,255,.65)}.mock-progress{background:rgba(255,255,255,.14)}
+.mock-steps li{color:rgba(255,255,255,.62)}.mock-steps li.is-active{background:rgba(77,163,255,.16);color:#fff}.mock-steps li.is-done{color:rgba(255,255,255,.92)}
+.mock-preview{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.12)}
+.pv-nav{background:rgba(255,255,255,.35)}.pv-line{background:rgba(255,255,255,.18)}
+.pv-cards i{background:rgba(255,255,255,.08);border-color:rgba(255,255,255,.14)}
+.scroll-cue{position:relative;z-index:2;align-self:center;display:flex;flex-direction:column;align-items:center;gap:8px;color:rgba(255,255,255,.75);font-size:13px;letter-spacing:.2em;padding:10px 18px 22px}
+.scroll-cue span{width:22px;height:36px;border:2px solid rgba(255,255,255,.45);border-radius:12px;position:relative}
+.scroll-cue span::after{content:"";position:absolute;left:50%;top:7px;width:4px;height:8px;margin-left:-2px;border-radius:4px;background:#35e0d0;animation:cue 2.2s ease-in-out infinite}
+@keyframes cue{0%,100%{transform:translateY(0);opacity:1}50%{transform:translateY(10px);opacity:.3}}
+.marquee{background:rgba(6,21,38,.86);border-top-color:rgba(255,255,255,.12);border-bottom:none;backdrop-filter:blur(14px)}
+.marquee-track span{color:rgba(255,255,255,.8)}
+@media(max-width:900px){.main-nav{display:none}.header-inner{height:64px}.hero{padding-top:104px;min-height:auto}.hero-inner{grid-template-columns:1fr;gap:44px;padding-bottom:56px}.console-mock{transform:none}.mock-body{grid-template-columns:1fr}.mock-side{display:none}}
+@media(prefers-reduced-motion:reduce){.scroll-cue span::after,.marquee-track{animation:none}.console-mock{transition:none}}
+.hero .reveal{opacity:1;transform:none}
+@media(max-width:900px){.hero-copy h1{font-size:clamp(38px,11vw,48px)}.hero-copy h1 .nowrap{white-space:normal}.header-actions .btn-ghost{display:none}.logo-en{display:none}.hero-cta .btn{flex:1;padding:14px 10px}}
+/* 简约约束: 克制动效, 非灯光秀 */
+.hero-video.is-on{opacity:.38}.hero-canvas{opacity:.35}.hero-glow{display:none}
+.hero-shade{background:linear-gradient(90deg,rgba(6,21,38,.92),rgba(6,21,38,.78) 52%,rgba(6,21,38,.62)),linear-gradient(180deg,rgba(6,21,38,.5),transparent 30%,transparent 72%,rgba(6,21,38,.8))}
+.console-mock{transform:none}.console-mock:hover{transform:none}
+.scroll-cue span::after{animation:none;opacity:.8}
