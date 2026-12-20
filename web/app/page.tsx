@@ -40,13 +40,13 @@ const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-primary";
 
 const heroDescription =
-  "上传公司材料，AI 生成完整网站。你预览确认后，一键发布。";
+  "上传材料，AI 生成可预览的网站；预览不等于上线，首次公开发布前需开通托管服务。";
 
 const heroDescriptionClass =
-  "mx-auto mt-5 max-w-[16em] text-[17px] leading-[1.7] tracking-[-0.01em] text-[#515154] sm:mt-6 sm:max-w-none sm:text-xl lg:text-[22px]";
+  "mx-auto mt-5 max-w-[20em] text-[17px] leading-[1.7] tracking-[-0.01em] text-[#6e6e73] sm:mt-6 sm:max-w-none sm:text-xl lg:text-[22px]";
 
 const heroPoints = [
-  "确认后发布",
+  "开通托管后发布",
   "不编造事实",
   "自带后台 + AI 助手",
 ] as const;
@@ -70,7 +70,7 @@ const capabilities = [
     icon: Globe2,
     title: "托管与询盘",
     description:
-      "网站确认后托管上线。访客提交的询盘，可以直接在后台查看和跟进。",
+      "首次公开发布前需开通托管服务；发布后，访客提交的询盘可以直接在后台查看和跟进。",
     status: "已上线",
   },
   {
@@ -120,9 +120,9 @@ const steps = [
   },
   {
     number: "03",
-    title: "你确认上线",
+    title: "开通托管后发布",
     description:
-      "逐页检查内容和图片，需要调整的地方先修改。确认满意后，再一键发布。",
+      "逐页检查并修改内容和图片。生成和预览不等于上线；首次公开发布前需开通托管服务，再正式发布。",
   },
 ] as const;
 
@@ -272,7 +272,7 @@ function Hero({ animated }: { animated: boolean }) {
         >
           <span className="block lg:inline">给材料，AI 建站，</span>
           <span className="block lg:inline">
-            你确认<span className="text-primary">上线</span>。
+            预览后再<span className="text-primary">发布</span>。
           </span>
         </h1>
 
@@ -288,6 +288,13 @@ function Hero({ animated }: { animated: boolean }) {
         ) : (
           <p className={heroDescriptionClass}>{heroDescription}</p>
         )}
+
+        <MoreLink
+          href="/packages/"
+          className="mt-1 min-h-8 text-[13px] text-[#0071e3] sm:hidden"
+        >
+          查看服务包
+        </MoreLink>
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 sm:mt-9 sm:gap-x-7 [&>a]:inline-flex [&>a]:min-h-11 [&>a]:items-center [&>a]:whitespace-nowrap">
           <HaloButton
@@ -428,7 +435,7 @@ function WorkbenchPreview({ animated }: { animated: boolean }) {
           alt="衡图控制台工作台截图，展示演示站的项目和内容管理界面"
           loading="eager"
           decoding="async"
-          className="block h-auto w-full sm:[aspect-ratio:auto_16/10]"
+          className="mx-auto block h-auto w-full max-w-[960px] sm:[aspect-ratio:auto_16/10]"
         />
 
         <span
@@ -509,7 +516,7 @@ function Capabilities({ animated }: { animated: boolean }) {
                 )}
               </div>
 
-              <h3 className="mt-10 text-[21px] font-semibold leading-snug tracking-[-0.025em] sm:text-[23px]">
+              <h3 className="mt-5 text-[21px] font-semibold leading-snug tracking-[-0.025em] sm:mt-10 sm:text-[23px]">
                 {capability.title}
               </h3>
 

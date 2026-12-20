@@ -962,9 +962,11 @@ export function GenerateTab({
         </Button>
       </div>
 
-      <p className="break-words text-sm text-muted-foreground" role="status">
-        {statusText}
-      </p>
+      {!isConfirmed ? (
+        <p className="break-words text-sm text-muted-foreground" role="status">
+          {statusText}
+        </p>
+      ) : null}
 
       {reviewComment ? (
         <p className="break-words text-sm text-muted-foreground">
@@ -983,9 +985,9 @@ export function GenerateTab({
   );
 
   return (
-    <div className="min-w-0 space-y-4 sm:space-y-6">
-      <section className="min-w-0 rounded-2xl border border-border bg-white px-4 py-3">
-        <p className="min-w-0 break-words text-sm leading-5 text-muted-foreground">
+    <div className="min-w-0 space-y-2 sm:space-y-6">
+      <section className="min-w-0 rounded-2xl border border-border bg-white px-3 py-1 sm:px-4 sm:py-3">
+        <p className="min-w-0 break-words text-xs leading-4 text-muted-foreground sm:text-sm sm:leading-5">
           <strong className="font-semibold text-foreground">资料完整度</strong>{" "}
           {summary.percentage === null
             ? "完整度未计算"
@@ -994,13 +996,15 @@ export function GenerateTab({
           {summary.pendingCount === null
             ? "待补数量未计算"
             : `待补 ${summary.pendingCount} 项`}
-          {summary.suggestProductImage
-            ? " · 产品图片缺失，建议补充。"
-            : ""}
+          {summary.suggestProductImage ? (
+            <span className="hidden sm:inline">
+              {" · "}产品图片缺失，建议补充。
+            </span>
+          ) : null}
           {" "}
           <a
             href={`/console?project=${encodeURIComponent(projectId)}&tab=materials`}
-            className="font-medium text-primary underline-offset-4 hover:underline"
+            className="whitespace-nowrap font-medium text-primary underline-offset-4 hover:underline"
           >
             前往材料中心
           </a>
@@ -1026,19 +1030,27 @@ export function GenerateTab({
       ) : null}
 
       {hasPreview ? (
-        <section className="min-w-0 space-y-4 rounded-3xl border border-border bg-white p-6 sm:space-y-6 sm:p-8">
-          <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-3">
-            <div className="min-w-0 space-y-2">
+        <section className="min-w-0 space-y-3 rounded-3xl border border-border bg-white p-4 sm:space-y-6 sm:p-8">
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-4 sm:gap-y-3">
+            <div className="flex min-w-0 items-center justify-between gap-3 sm:block sm:space-y-2">
               <h2 className="text-xl font-semibold tracking-tight text-foreground">
                 网站预览
               </h2>
               <p className="hidden break-words text-sm text-muted-foreground sm:block">
                 可切换页面与设备查看生成结果。
               </p>
+              <a
+                href={previewUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex min-h-9 shrink-0 items-center justify-center rounded-xl bg-primary px-3 py-2 text-xs font-medium text-white transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30 sm:hidden"
+              >
+                放大查看
+              </a>
             </div>
 
-            <div className="flex min-w-0 flex-wrap items-center gap-2 sm:items-end sm:gap-3">
-              <div className="grid min-w-0 gap-2">
+            <div className="flex w-full min-w-0 flex-nowrap items-center gap-2 sm:w-auto sm:flex-wrap sm:items-end sm:gap-3">
+              <div className="grid min-w-0 flex-1 gap-2 sm:flex-none">
                 <label
                   htmlFor="preview-page"
                   className="sr-only text-sm font-medium text-foreground sm:not-sr-only"
@@ -1051,7 +1063,7 @@ export function GenerateTab({
                   onChange={(event) =>
                     setPreviewPage(event.target.value as PreviewPage)
                   }
-                  className="min-w-0 rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 md:text-sm"
+                  className="w-full min-w-0 rounded-xl border border-border bg-white px-3.5 py-2.5 text-base outline-none focus-visible:border-primary focus-visible:ring-[3px] focus-visible:ring-primary/20 sm:w-auto md:text-sm"
                 >
                   {Object.entries(PREVIEW_PAGES).map(([key, label]) => (
                     <option key={key} value={key}>
@@ -1062,7 +1074,7 @@ export function GenerateTab({
               </div>
 
               <div
-                className="flex min-w-0 flex-wrap gap-1 rounded-xl border border-border bg-background p-1"
+                className="flex min-w-0 shrink-0 flex-nowrap gap-1 rounded-xl border border-border bg-background p-1"
                 role="group"
                 aria-label="预览设备"
               >
@@ -1070,7 +1082,7 @@ export function GenerateTab({
                   type="button"
                   aria-pressed={previewDevice === "desktop"}
                   onClick={() => setPreviewDevice("desktop")}
-                  className={`rounded-lg px-4 py-2 text-sm transition-colors ${
+                  className={`rounded-lg px-3 py-2 text-sm transition-colors sm:px-4 ${
                     previewDevice === "desktop"
                       ? "bg-white text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
@@ -1082,7 +1094,7 @@ export function GenerateTab({
                   type="button"
                   aria-pressed={previewDevice === "mobile"}
                   onClick={() => setPreviewDevice("mobile")}
-                  className={`rounded-lg px-4 py-2 text-sm transition-colors ${
+                  className={`rounded-lg px-3 py-2 text-sm transition-colors sm:px-4 ${
                     previewDevice === "mobile"
                       ? "bg-white text-foreground shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
@@ -1096,7 +1108,7 @@ export function GenerateTab({
                 href={previewUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30"
+                className="hidden min-h-10 shrink-0 items-center justify-center rounded-xl bg-primary px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-primary/30 sm:inline-flex"
               >
                 放大查看
               </a>

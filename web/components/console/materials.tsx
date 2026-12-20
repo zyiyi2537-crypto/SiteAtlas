@@ -893,10 +893,10 @@ export function MaterialsTab({
   const assetAltId = `${formId}-asset-alt`;
 
   return (
-    <div className="min-w-0 space-y-2">
+    <div className="min-w-0 space-y-2 pb-[calc(5rem_+_env(safe-area-inset-bottom,_0px))]">
       <GapsCard project={project} />
 
-      <form className="min-w-0 space-y-6 pb-20" onSubmit={handleSubmit}>
+      <form className="min-w-0 space-y-6" onSubmit={handleSubmit}>
 
 
         <details
@@ -1520,7 +1520,7 @@ export function MaterialsTab({
             ) : null}
           </div>
         ) : null}
-        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white px-4 py-3 shadow-[0_-8px_24px_rgba(29,29,31,0.08)] md:left-64 md:px-8">
+        <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border bg-white px-4 pt-3 pb-[calc(0.75rem_+_env(safe-area-inset-bottom,_0px))] shadow-[0_-8px_24px_rgba(29,29,31,0.08)] md:left-64 md:px-8">
           <div className="mx-auto flex w-full max-w-screen-2xl justify-end gap-2">
             <Button
               className="px-2"
@@ -1564,7 +1564,7 @@ export function MaterialsTab({
       </form>
 
       <details
-        className="min-w-0 scroll-mt-24 rounded-3xl border border-border bg-white p-6 sm:p-8"
+        className="!mt-6 min-w-0 scroll-mt-24 rounded-3xl border border-border bg-white p-6 sm:p-8"
         id="image-assets"
         open={expandedSections.assets}
         onToggle={(event) =>

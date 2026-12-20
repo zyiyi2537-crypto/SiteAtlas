@@ -287,9 +287,12 @@ img { max-width: 100%; display: block; }
 .sp-sticky-cta .sp-sticky-primary { background: var(--sp-cream); color: var(--sp-pine); }
 body:has(main[data-sitepilot-page="contact"]) .sp-sticky-cta { display: none; }
 
-/* Reveal motion (JS-gated: no-JS renders complete) */
-html.sp-motion [data-reveal] { opacity: 0; transform: translateY(24px); transition: opacity 640ms var(--sp-ease), transform 640ms var(--sp-ease); transition-delay: calc(var(--sp-reveal-i, 0) * 90ms); }
-html.sp-motion [data-reveal].sp-revealed { opacity: 1; transform: none; }
+/* Reveal motion: never hide content while waiting for IntersectionObserver. */
+html.sp-motion [data-reveal] { opacity: 1; transform: none; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes sp-reveal-in { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: none; } }
+  html.sp-motion [data-reveal].sp-reveal-on-scroll.sp-revealed { animation: sp-reveal-in 640ms var(--sp-ease) calc(var(--sp-reveal-i, 0) * 90ms) backwards; }
+}
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1020px) {
@@ -377,7 +380,7 @@ html.sp-motion [data-reveal].sp-revealed { opacity: 1; transform: none; }
 // interpolates toward it. Exported as a string so static delivery
 // pages and the Payload layout share one implementation.
 export function dynamicMotionScript() {
-  return `(function(){var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;if(reduce||!("IntersectionObserver" in window))return;document.documentElement.classList.add("sp-motion");document.querySelectorAll("[data-reveal-group]").forEach(function(g){Array.prototype.forEach.call(g.querySelectorAll("[data-reveal]"),function(el,i){el.style.setProperty("--sp-reveal-i",Math.min(i,6));});});var io=new IntersectionObserver(function(entries){entries.forEach(function(e){if(!e.isIntersecting)return;e.target.classList.add("sp-revealed");io.unobserve(e.target);e.target.querySelectorAll("[data-counter]").forEach(runCounter);if(e.target.hasAttribute("data-counter"))runCounter(e.target);});},{threshold:0.18,rootMargin:"0px 0px -6% 0px"});document.querySelectorAll("[data-reveal],[data-counter]").forEach(function(el){io.observe(el);});function runCounter(el){if(el.dataset.counted)return;el.dataset.counted="1";if(el.animate)el.animate([{transform:"translateY(10px)",opacity:0.35},{transform:"none",opacity:1}],{duration:700,easing:"cubic-bezier(0.22,1,0.36,1)"});}})();`;
+  return `(function(){var reduce=window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches;if(reduce||typeof window.IntersectionObserver!=="function")return;document.documentElement.classList.add("sp-motion");document.querySelectorAll("[data-reveal-group]").forEach(function(g){Array.prototype.forEach.call(g.querySelectorAll("[data-reveal]"),function(el,i){el.style.setProperty("--sp-reveal-i",Math.min(i,6));});});var io=new IntersectionObserver(function(entries){entries.forEach(function(e){if(!e.isIntersecting){var r=e.boundingClientRect;if(r.top>=window.innerHeight||r.bottom<=0)e.target.classList.add("sp-reveal-on-scroll");return;}e.target.classList.add("sp-revealed");io.unobserve(e.target);e.target.querySelectorAll("[data-counter]").forEach(runCounter);if(e.target.hasAttribute("data-counter"))runCounter(e.target);});},{threshold:0});document.querySelectorAll("[data-reveal],[data-counter]").forEach(function(el){io.observe(el);});function runCounter(el){if(el.dataset.counted)return;el.dataset.counted="1";if(el.animate)el.animate([{transform:"translateY(10px)",opacity:0.35},{transform:"none",opacity:1}],{duration:700,easing:"cubic-bezier(0.22,1,0.36,1)"});}})();`;
 }
 
 // Evidenced counters only: derive display counters from supplied

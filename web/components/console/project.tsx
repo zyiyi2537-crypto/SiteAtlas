@@ -324,20 +324,25 @@ export function ProjectWorkspace({
   const tabTitle = PROJECT_TABS[activeTabIndex]?.label ?? "材料中心";
 
   return (
-    <div className="min-w-0 space-y-6">
-      <section className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8">
-        <div className="flex min-w-0 flex-wrap items-start justify-between gap-6">
+    <div className="min-w-0 space-y-4 sm:space-y-6">
+      <section className="min-w-0 rounded-3xl border border-border bg-white p-4 sm:p-8">
+        <div className="flex min-w-0 flex-wrap items-start justify-between gap-4 sm:gap-6">
           <div className="min-w-0 flex-1">
-            <p className="mb-2 text-sm text-muted-foreground">项目</p>
-            <div className="flex min-w-0 flex-wrap items-center gap-3">
-              <h1 className="min-w-0 max-w-full truncate text-3xl font-semibold tracking-tight text-foreground">
+            <p className="mb-2 hidden text-sm text-muted-foreground sm:block">
+              项目
+            </p>
+            <div className="flex min-w-0 flex-wrap items-center gap-2 sm:gap-3">
+              <span className="shrink-0 text-xs text-muted-foreground sm:hidden">
+                项目
+              </span>
+              <h1 className="min-w-0 max-w-full truncate text-2xl font-semibold tracking-tight text-foreground sm:text-3xl">
                 {projectName}
               </h1>
               <Badge className="shrink-0" variant={statusVariant(status)}>
                 {statusLabel}
               </Badge>
             </div>
-            <p className="mt-3 min-w-0 break-words text-sm leading-6 text-muted-foreground">
+            <p className="mt-2 min-w-0 break-words text-xs leading-5 text-muted-foreground sm:mt-3 sm:text-sm sm:leading-6">
               {siteUrl ? (
                 <>
                   <span>{siteUrl}</span>
@@ -371,10 +376,10 @@ export function ProjectWorkspace({
       </section>
 
       <section
-        className="relative min-w-0 overflow-hidden rounded-3xl border border-border bg-white p-4 sm:p-6"
+        className="relative min-w-0 overflow-hidden rounded-3xl border border-border bg-white p-3 sm:p-6"
         aria-label="网站建设进度"
       >
-        <div className="pointer-events-none absolute left-[10%] right-[10%] top-8 h-px bg-border" />
+        <div className="pointer-events-none absolute left-[10%] right-[10%] top-7 sm:top-8 h-px bg-border" />
         <ol className="relative grid min-w-0 grid-cols-5">
           {PROJECT_STEPS.map((label, index) => {
             const done = index < currentStep || (index === 4 && published);
@@ -383,7 +388,7 @@ export function ProjectWorkspace({
             return (
               <li
                 key={label}
-                className="flex min-w-0 flex-col items-center gap-2 text-center"
+                className="flex min-w-0 flex-col items-center gap-1 sm:gap-2 text-center"
                 aria-current={active ? "step" : undefined}
               >
                 <span
@@ -428,7 +433,7 @@ export function ProjectWorkspace({
                   ref={selected ? activeTabRef : undefined}
                   id={`project-tab-${id}`}
                   className={[
-                    "shrink-0 border-b-2 px-1.5 py-3 text-sm font-medium transition-colors max-sm:max-w-full max-sm:grow max-sm:break-words sm:px-4",
+                    "shrink-0 border-b-2 px-1.5 py-2.5 text-sm font-medium transition-colors max-sm:max-w-full max-sm:grow max-sm:break-words sm:px-4 sm:py-3",
                     visibleOnMobile ? "" : "max-sm:hidden",
                     selected
                       ? "border-primary bg-primary/5 text-primary"
@@ -449,7 +454,7 @@ export function ProjectWorkspace({
         <div className="relative shrink-0 sm:hidden">
           <select
             aria-label="更多项目页面"
-            className="block w-[4.25rem] cursor-pointer appearance-none rounded-xl border-b-2 border-transparent bg-transparent py-3 pl-2 pr-6 text-base leading-5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
+            className="block w-[4.25rem] cursor-pointer appearance-none rounded-xl border-b-2 border-transparent bg-transparent py-2.5 pl-2 pr-6 text-base leading-5 font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary/40"
             value=""
             onChange={(event) => {
               const nextTab = event.currentTarget.value;

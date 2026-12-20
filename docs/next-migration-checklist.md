@@ -86,5 +86,5 @@
 - [x] nginx 新配置 `official-site/deploy/nginx-atcode-next.conf` + 回滚配置 `nginx-atcode-legacy.conf`（现行生产逐字）；本地编译 nginx + 真实后端 51 项路由断言全过（9 页/.html 301/console/site-admin/preview/api/sites admin 302/404 不回退/缓存与安全头/gzip）
 - [x] 部署/回滚脚本 `ops/deploy-web.sh`、`ops/rollback-web.sh`：版本目录+current/active 软链、nginx -t+reload、健康检查、失败自动回滚；本地全周期实测通过（首轮抓到 bash 子串与 Location 绝对 URL 两 bug 已修）
 - [x] robots.txt/sitemap.xml 补齐（web/public/）；全站统一页脚组件；生成站移动导航/hero/marquee 修复
-- [ ] 截图评审门 ≥8.5：批次4A2 两轮必修修复+复评后 29/34 项达标（官网桌面 8/9、移动 8/9、控制台桌面 7/8、移动 6/8），剩余首页桌面/移动、materials 桌面/移动、generate 移动 5 项，必修见 stage4 文档 4A2 节；**4B 不得切生产**，须修完复评通过或用户明确豁免
+- [x] 截图评审门 ≥8.5：批次4A3 修复剩余 5 项（首页托管披露/预览图/能力卡间距、materials 留白与底栏避让、generate 移动预览 y=567px）并复评，首页桌面8.6/移动8.7、materials桌面8.8/移动8.6、generate移动8.6，抽查能力8.7/8.9、generate桌面8.6；**评审门通过 34/34**，4B 仍须 CI artifact 一致+用户确认切换窗口
 - [ ] 阶段 4B：生产切换（root 一次性 include 包装 + koda 一条命令部署）、回滚演练、旧前端下线
