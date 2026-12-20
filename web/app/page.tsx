@@ -122,7 +122,7 @@ const steps = [
     number: "03",
     title: "开通托管后发布",
     description:
-      "逐页检查并修改内容和图片。生成和预览不等于上线；首次公开发布前需开通托管服务，再正式发布。",
+      "逐页检查并修改内容和图片，由你确认后再发布。生成和预览不等于上线；首次公开发布前需开通托管服务，再正式发布。",
   },
 ] as const;
 
@@ -272,7 +272,7 @@ function Hero({ animated }: { animated: boolean }) {
         >
           <span className="block lg:inline">给材料，AI 建站，</span>
           <span className="block lg:inline">
-            预览后再<span className="text-primary">发布</span>。
+            你确认<span className="text-primary">上线</span>。
           </span>
         </h1>
 

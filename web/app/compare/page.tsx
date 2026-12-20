@@ -8,7 +8,7 @@ import { SiteFooter } from "../../components/site-footer";
 
 export const metadata = {
   title: '为什么选衡图 — 衡图 SiteAtlas：与外包、自助建站工具对比',
-  description: '不用等外包排期，也不用自己拖拽拼页面：给材料，AI 生成完整网站，你确认后上线。',
+  description: '不用等外包排期，也不用自己拖拽拼页面：给材料，AI 建站，你确认上线。首次公开发布前需开通托管服务。',
 };
 
 const demoUrl = 'https://lanfeng.atcode.asia/';
