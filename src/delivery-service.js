@@ -366,7 +366,7 @@ const LABELS = {
     contactPending: "联系方式待补充", contactDetails: "联系方式",
     productsPending: "产品资料待补充", sellingPending: "优势说明待补充",
     companyDetailsPending: "公司历史与团队资料待补充", factoryPending: "工厂与质量资料待补充",
-    inquiryTitle: "发送询盘", inquiryLede: "填写下表，留下您的联系方式与需求。",
+    inquiryTitle: "发送询盘", inquiryLede: "告诉我们您的需求与联系方式。",
     productsCtaLede: "对以上产品感兴趣？发送询盘告诉我们您的需求。", qualityCtaLede: "对品质与规格有疑问？请通过询盘说明您的问题。",
     viewProducts: "查看产品", sendInquiry: "发送询盘",
     form: {
@@ -481,7 +481,7 @@ function planPages(project, evidence, index) {
       // until factory/QC material exists in the materials model, the
       // gap leads as an explicit designed Pending state, never implied.
       pendingSection("factory-quality", "factoryPending"),
-      ...(hasAssets ? [section("factory-quality", "media", assetAltIds)] : []),
+      ...(project.assets.some((a) => a.kind !== "virtual") ? [section("factory-quality", "media", assetAltIds)] : []),
       section("factory-quality", "cta", []),
     ],
     contact: [
@@ -1010,7 +1010,8 @@ ${heroPanel()}
       }
       case "hero-inner": {
         const title = section.page === "about" ? companyName : L[section.page];
-        return `<section class="sp-hero sp-hero-compact"${attrs}><span class="sp-eyebrow">${esc(L[section.page])}</span><h1 class="sp-hero-title">${esc(title)}</h1></section>`;
+        const eyebrow = section.page === "about" ? L[section.page] : companyName;
+        return `<section class="sp-hero sp-hero-compact"${attrs}><div class="sp-hero-grid"><span class="sp-eyebrow">${esc(eyebrow)}</span><h1 class="sp-hero-title">${esc(title)}</h1></div></section>`;
       }
       case "feature":
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-grid" data-reveal-group>${m.sellingPoints.map((point) => `<article class="sp-card"><p>${esc(point)}</p></article>`).join("")}</div></section>`;

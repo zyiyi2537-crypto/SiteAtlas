@@ -172,6 +172,9 @@ img { max-width: 100%; display: block; }
 
 /* ---------- Product cards ---------- */
 .sp-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; }
+@media (min-width: 901px) { .sp-grid:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, 1fr); } }
+.sp-card:has(> p:only-child) > p { margin: 0; padding: 30px 28px; font-size: 1.0625rem; font-weight: 650; color: var(--sp-text); }
+.sp-contact-grid:has(> :only-child) { grid-template-columns: minmax(0, 42rem); }
 .sp-card { display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--sp-line); border-radius: 24px; background: var(--sp-card); box-shadow: var(--sp-shadow); transition: transform 0.28s var(--sp-ease), box-shadow 0.28s var(--sp-ease); }
 .sp-card:hover { transform: translateY(-5px); box-shadow: var(--sp-shadow-lift); }
 .sp-media, .sp-image-placeholder { position: relative; margin: 0; aspect-ratio: 4 / 3; overflow: hidden; background: var(--sp-cream-2); }
