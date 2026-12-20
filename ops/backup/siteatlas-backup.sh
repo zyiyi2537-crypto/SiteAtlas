@@ -68,6 +68,12 @@ while IFS= read -r f; do
   mkdir -p "$STAGE/env-files/$(dirname "$rel")"
   cp -a "$f" "$STAGE/env-files/$rel" || FAIL=1
 done < <(find /opt/siteatlas -maxdepth 4 \( -name '.env' -o -name '*.env' \) ! -name '*.example' 2>/dev/null)
+# Console/DNSPod secrets live in /etc/siteatlas/*.env (0600). Without
+# them a restore loses model + DNS credentials (found 2026-12-20 drill).
+mkdir -p "$STAGE/etc/siteatlas"
+for f in /etc/siteatlas/*.env; do
+  [ -f "$f" ] && { cp -a "$f" "$STAGE/etc/siteatlas/" || FAIL=1; }
+done
 
 # --- Lanfeng MongoDB via mongodump in container ---
 if docker inspect lanfeng-mongo >/dev/null 2>&1; then
