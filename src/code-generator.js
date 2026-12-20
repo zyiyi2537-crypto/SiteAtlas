@@ -126,12 +126,14 @@ img { max-width: 100%; display: block; }
 
 /* ---------- Hero: scene banner ---------- */
 .sp-hero { position: relative; isolation: isolate; overflow: hidden; margin-inline: calc(50% - 50vw); color: var(--sp-cream); background: var(--sp-pine); }
+.sp-hero-banner::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(115deg, var(--sp-pine) 20%, var(--sp-pine-2) 55%, var(--sp-primary) 130%); animation: sp-banner-drift 24s ease-in-out infinite alternate; }
+@keyframes sp-banner-drift { from { transform: scale(1) translateX(0); } to { transform: scale(1.06) translateX(-1%); } }
 .sp-hero-media { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
 .sp-hero-media img { width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; animation: sp-hero-drift 26s ease-in-out infinite alternate; }
 @keyframes sp-hero-drift { from { transform: scale(1.02) translateX(0); } to { transform: scale(1.09) translateX(-1.2%); } }
 .sp-hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(92deg, color-mix(in srgb, var(--sp-pine) 90%, transparent) 0%, color-mix(in srgb, var(--sp-pine) 72%, transparent) 36%, color-mix(in srgb, var(--sp-pine) 22%, transparent) 60%, color-mix(in srgb, var(--sp-pine) 2%, transparent) 100%), linear-gradient(0deg, color-mix(in srgb, var(--sp-pine) 55%, transparent), transparent 42%); }
-.sp-hero-inner { max-width: var(--sp-wrap); margin: 0 auto; padding: clamp(72px, 11vw, 132px) clamp(20px, 5vw, 56px) clamp(56px, 8vw, 88px); }
-.sp-hero-compact .sp-hero-inner { padding-block: clamp(52px, 7vw, 84px); }
+.sp-hero-inner, .sp-hero-grid { max-width: var(--sp-wrap); margin: 0 auto; padding: clamp(72px, 11vw, 132px) clamp(20px, 5vw, 56px) clamp(56px, 8vw, 88px); }
+.sp-hero-compact .sp-hero-inner, .sp-hero-compact > .sp-hero-grid { padding-block: clamp(52px, 7vw, 84px); }
 .sp-hero .sp-eyebrow { color: rgb(247 242 231 / 0.92); letter-spacing: 0.24em; }
 .sp-hero-title { margin-top: 22px; font-size: clamp(2.5rem, 5.6vw, 4.25rem); line-height: 1.12; letter-spacing: -0.02em; max-width: 13em; text-wrap: balance; }
 .sp-hero-compact .sp-hero-title { font-size: clamp(2.1rem, 4.2vw, 3.25rem); }
@@ -177,6 +179,12 @@ img { max-width: 100%; display: block; }
 .sp-card:hover .sp-media img { transform: scale(1.045); }
 .sp-media .sp-virtual-label { position: absolute; left: 14px; bottom: 14px; z-index: 2; }
 .sp-card-body { display: flex; flex-direction: column; flex: 1; padding: 26px 28px 28px; }
+.sp-card > h3 { padding: 26px 28px 0; }
+.sp-card > p, .sp-card > ul, .sp-card > table { margin-inline: 28px; }
+.sp-card > p { padding-bottom: 4px; }
+.sp-card > :last-child { margin-bottom: 28px; }
+.sp-card > .sp-media, .sp-card > .sp-image-placeholder { margin: 0; }
+.sp-image-placeholder { display: grid; place-items: center; color: var(--sp-muted); font-weight: 600; }
 .sp-card h3 { font-size: 1.3125rem; }
 .sp-card-body > p, .sp-card > p { margin-top: 8px; color: var(--sp-muted); font-size: 1rem; line-height: 1.65; }
 .sp-card-link { margin-top: auto; padding-top: 22px; font-weight: 700; color: var(--sp-primary); text-decoration: none; display: inline-flex; align-items: center; gap: 7px; }
@@ -310,7 +318,7 @@ html.sp-motion [data-reveal].sp-revealed { opacity: 1; transform: none; }
   .sp-form { grid-template-columns: 1fr; }
   .sp-hero-media img { object-position: 72% 50%; }
   .sp-hero-shade { background: linear-gradient(180deg, color-mix(in srgb, var(--sp-pine) 62%, transparent) 0%, color-mix(in srgb, var(--sp-pine) 45%, transparent) 42%, color-mix(in srgb, var(--sp-pine) 88%, transparent) 100%); }
-  .sp-hero-inner { padding-top: 44px; padding-bottom: 48px; }
+  .sp-hero-inner, .sp-hero-grid { padding-top: 44px; padding-bottom: 48px; }
   .sp-hero-title { font-size: clamp(2.125rem, 9.5vw, 2.625rem); }
   .sp-hero-lede { margin-top: 16px; font-size: 1rem; line-height: 1.65; }
   .sp-hero-actions { margin-top: 26px; gap: 12px; }
@@ -335,8 +343,8 @@ html.sp-motion [data-reveal].sp-revealed { opacity: 1; transform: none; }
   .sp-faq details { padding: 20px 22px; }
 }
 @media (prefers-reduced-motion: reduce) {
+  .sp-hero-banner::before, .sp-marquee-track { animation: none; }
   html { scroll-behavior: auto; }
-  .sp-hero-media img, .sp-marquee-track { animation: none; }
   html.sp-motion [data-reveal] { opacity: 1; transform: none; transition: none; }
   .sp-card, .sp-media img, .sp-button, .sp-form button, .sp-header-cta, .sp-faq summary::after, .sp-sticky-cta, .sp-card-link::after, .sp-hero-lines a { transition: none; }
 }
