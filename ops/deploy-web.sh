@@ -169,6 +169,8 @@ find "$STAGE_DIR/_next/static" -type f -print -quit >"$WORK_DIR/static-file"
 [[ -s "$WORK_DIR/static-file" ]] || fail "_next/static 目录中没有静态文件。"
 
 log "关键文件校验通过。"
+# tarball 可能带 0750/0640 权限，nginx worker 用户读不到会全站 404；统一放开只读。
+chmod -R a+rX "$STAGE_DIR"
 mv -- "$STAGE_DIR" "$RELEASE_DIR"
 STAGE_DIR=""
 log "版本已 staging：$RELEASE_DIR"
@@ -280,7 +282,7 @@ check_status_200() {
     log "健康检查通过：$label 200。"
 }
 
-check_new_health() {
+check_new_health_once() {
     local code headers location location_ok
 
     if ! code="$(curl -fsS --max-time 10 "${CURL_RESOLVE_ARGS[@]}" -o "$WORK_DIR/home.html" -w '%{http_code}' "$HEALTH_BASE/")"; then
@@ -298,6 +300,7 @@ check_new_health() {
     log "健康检查通过：首页 200 且包含指定标记。"
 
     check_status_200 "/console/" "/console/" || return 1
+    check_status_200 "/capabilities/" "/capabilities/（新版专有路由）" || return 1
     check_status_200 "/healthz" "/healthz" || return 1
 
     if ! code="$(curl -sS --max-time 10 "${CURL_RESOLVE_ARGS[@]}" -o /dev/null -w '%{http_code}' "$HEALTH_BASE/api/auth/me")"; then
@@ -339,10 +342,23 @@ check_new_health() {
     log "健康检查通过：/capabilities.html 301 到 /capabilities/。"
 }
 
-check_old_health() {
+check_old_health_once() {
     check_status_200 "/" "旧站首页" || return 1
     check_status_200 "/healthz" "旧站 /healthz" || return 1
 }
+
+# nginx reload 后旧 worker 短暂继续应答，健康检查须重试等待新 worker 接管。
+retry_health() {
+    local fn="$1" attempt
+    for attempt in $(seq 1 15); do
+        if "$fn"; then return 0; fi
+        log "健康检查第 $attempt 次未通过，1 秒后重试（等待 nginx reload 生效）。"
+        sleep 1
+    done
+    return 1
+}
+check_new_health() { retry_health check_new_health_once; }
+check_old_health() { retry_health check_old_health_once; }
 
 rollback_after_failure() {
     local reason="$1"

@@ -113,7 +113,7 @@ check_status_200() {
     log "健康检查通过：$label 200。"
 }
 
-check_new_health() {
+check_new_health_once() {
     local code headers location location_ok
 
     if ! code="$(curl -fsS --max-time 10 "${CURL_RESOLVE_ARGS[@]}" -o "$WORK_DIR/home.html" -w '%{http_code}' "$HEALTH_BASE/")"; then
@@ -131,6 +131,7 @@ check_new_health() {
     log "健康检查通过：首页 200 且包含指定标记。"
 
     check_status_200 "/console/" "/console/" || return 1
+    check_status_200 "/capabilities/" "/capabilities/（新版专有路由）" || return 1
     check_status_200 "/healthz" "/healthz" || return 1
 
     if ! code="$(curl -sS --max-time 10 "${CURL_RESOLVE_ARGS[@]}" -o /dev/null -w '%{http_code}' "$HEALTH_BASE/api/auth/me")"; then
@@ -172,7 +173,7 @@ check_new_health() {
     log "健康检查通过：/capabilities.html 301 到 /capabilities/。"
 }
 
-check_legacy_health() {
+check_legacy_health_once() {
     local code
     check_status_200 "/" "legacy 首页" || return 1
     check_status_200 "/healthz" "legacy /healthz" || return 1
@@ -191,6 +192,19 @@ check_legacy_health() {
             ;;
     esac
 }
+
+# nginx reload 后旧 worker 短暂继续应答，健康检查须重试等待新 worker 接管。
+retry_health() {
+    local fn="$1" attempt
+    for attempt in $(seq 1 15); do
+        if "$fn"; then return 0; fi
+        log "健康检查第 $attempt 次未通过，1 秒后重试（等待 nginx reload 生效）。"
+        sleep 1
+    done
+    return 1
+}
+check_new_health() { retry_health check_new_health_once; }
+check_legacy_health() { retry_health check_legacy_health_once; }
 
 active_is_legacy() {
     [[ "$1" == *nginx-atcode-legacy.conf* ]]

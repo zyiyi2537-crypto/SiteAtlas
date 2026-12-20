@@ -567,3 +567,15 @@ readlink /var/www/atcode-web/current || true
 ```
 
 期望首页与 `/healthz` 为 200，`/console` 为 200/301/302，active 指向 `conf/nginx-atcode-legacy.conf`。legacy 回滚不修改 current。
+
+## 八、4B 执行记录（2026-12-20 12:24–12:33 CST，生产已切换新版）
+
+- 用户 12:24 截图确认 root 一次性命令成功：四项 200 + `SITEATLAS-STEP2-OK`，备份 `atcode.conf.pre-siteatlas-20261220T042352Z`。
+- 预 staging 成功（release `20261220T042501Z-8d9e7345fbe4`，active 仍 legacy，旧站 200）。
+- 首次正式部署健康检查失败并自动回滚（线上保持旧站 200）：`/capabilities.html` 返回 200 而非 301。根因两层：(1) nginx reload 后旧 worker 短暂继续应答，健康检查打到旧 worker；(2) 随后手动修复权限后确认 tarball 内文件为 0750/0640、nginx worker 用户读不到，页面实际 404，健康检查因新旧 worker 混合应答而误判通过。
+- 修复（随本记录提交）：deploy/rollback 健康检查加 15 次重试等待 reload 生效；新增新版专有路由 `/capabilities/` 200 检查（旧站该路径 404，可区分新旧）；deploy 解包后 `chmod -R a+rX` 统一只读权限。
+- 修复后部署成功（release `20261220T042847Z-8d9e7345fbe4`），外部验证：官网 9 页（/、/capabilities/、/styles/、/industries/、/process/、/compare/、/packages/、/faq/、/geo/）全 200，首页含 slogan、服务包价格待定、GEO 演示数据标注；9 个旧 .html 全 301 到新路由；/console 301→/console/ 200，/console/site-admin/ 200，/healthz 200，/api/auth/me 未登录 401；lanfeng 200；wildcard 证书 SAN `*.atcode.asia` 有效至 2027-03-19，随机子域 404（无此站点，符合预期）。
+- 控制台真实流程抽查：测试账号 `koda-test-20261220@atcode.asia`（公司名标注「Koda切换验证测试账号（勿用）」）注册 201、/api/auth/me 200、/api/projects 200、再次登录 200。发布成功路径本次未验（需建项目+材料+生成+视觉门，非低成本抽查）。
+- 回滚演练当场完成：`./rollback-web.sh legacy` 成功，外部验证旧站 /、/capabilities.html、/console、/healthz、lanfeng 全 200；再 deploy 同一 tarball 切回新版（release `20261220T043242Z-8d9e7345fbe4`，健康检查首轮打到旧 worker 失败、重试通过，证明重试必要），外部复验 9 页+控制台全通过。
+- 最终线上：新版，active=`conf/nginx-atcode-next.conf`，current=`releases/20261220T043242Z-8d9e7345fbe4`（commit 8d9e734，tarball sha256 6901168c…d447）。旧目录 `/var/www/atcode-official` 保留未清理。回滚方法见 §七一条命令。
+- 生产截图：hidden_files/next-migration/shots/prod-{home,console}-{desktop,mobile}.png（VM 外部浏览器代理不通，用与生产相同 commit 的 web/out 本地起服务拍摄，产物一致）。
