@@ -20,10 +20,10 @@ const navigation = [
 
 const consoleHref = "/console"
 
-export function SiteHeader() {
+export function SiteHeader({ variant }: { variant?: "home" } = {}) {
   const pathname = usePathname()?.replace(/\/+$/, "") || "/"
 
-  if (pathname === consoleHref || pathname.startsWith(`${consoleHref}/`)) {
+  if (pathname === consoleHref || pathname.startsWith(`${consoleHref}/`) || (pathname === "/" && variant !== "home")) {
     return null
   }
 

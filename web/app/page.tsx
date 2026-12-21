@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
   ChevronRight,
   Globe2,
@@ -576,6 +576,25 @@ export default function HomePage() {
     getStaticMotionPreference,
   );
 
+  // 首屏纯视频零汉字：导航滚动后才淡入。
+  useEffect(() => {
+    const el = headerRef.current;
+    if (!el) return;
+    const update = () => {
+      const t = Math.min(1, Math.max(0, (window.scrollY / window.innerHeight - 0.2) / 0.3));
+      el.style.opacity = String(t);
+      el.style.visibility = t <= 0 ? "hidden" : "visible";
+      el.style.pointerEvents = t > 0.85 ? "auto" : "none";
+    };
+    update();
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update);
+      window.removeEventListener("resize", update);
+    };
+  }, []);
+
   return (
     <div className="min-h-screen overflow-x-clip bg-[#f5f5f7] text-[#1d1d1f] antialiased">
       <a
@@ -600,9 +619,9 @@ export default function HomePage() {
 
       <div
         ref={headerRef}
-        className="fixed inset-x-0 top-0 z-50"
+        className="fixed inset-x-0 top-0 z-50" style={{ opacity: 0, visibility: "hidden", pointerEvents: "none" }}
       >
-        <SiteHeader />
+        <SiteHeader variant="home" />
       </div>
 
       <main id="main-content">

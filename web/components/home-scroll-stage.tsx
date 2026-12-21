@@ -421,20 +421,20 @@ function HeroBackground({
 
   const backgroundOpacity = useTransform(progress, (value) => {
     if (!animated) return 1;
-    return 1 - linear(value, 0.03, 0.29);
+    return 1 - linear(value, 0.16, 0.38);
   });
 
   const backgroundTransform = useTransform(progress, (value) => {
     if (!animated) return "none";
 
-    const t = smoothstep(value, 0, 0.3);
+    const t = smoothstep(value, 0.05, 0.38);
     const scale = mix(1, mobile ? 1.035 : 1.055, t);
 
     return `translateY(${-1.8 * t}svh) scale(${scale})`;
   });
 
   const controlOpacity = useTransform(progress, (value) => {
-    return 1 - linear(value, 0.17, 0.25);
+    return 1 - linear(value, 0.24, 0.32);
   });
 
   const syncPlayback = useCallback(() => {
@@ -539,8 +539,8 @@ function HeroBackground({
               loop
               playsInline
               preload="metadata"
-              poster="/hero-poster.jpg"
-              src="/hero.mp4"
+              poster={mobile ? "/hero-poster-portrait.jpg" : "/hero-poster.jpg"}
+              src={mobile ? "/hero-portrait.mp4" : "/hero.mp4"}
               tabIndex={-1}
               onPlaying={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
@@ -607,7 +607,7 @@ function Hero({
   const transform = useTransform(progress, (value) => {
     if (!animated) return "none";
 
-    const t = smoothstep(value, 0, 0.16);
+    const t = smoothstep(value, 0.16, 0.3);
     const y = (mobile ? -23 : -28) * t;
     const scale = mix(1, mobile ? 0.98 : 0.965, t);
 
@@ -615,19 +615,19 @@ function Hero({
   });
 
   const eyebrowOpacity = useTransform(progress, (value) => {
-    return animated ? 1 - linear(value, 0.025, 0.125) : 1;
+    return animated ? smoothstep(value, 0.05, 0.115) * (1 - linear(value, 0.205, 0.27)) : 1;
   });
 
   const titleOpacity = useTransform(progress, (value) => {
-    return animated ? 1 - linear(value, 0.035, 0.145) : 1;
+    return animated ? smoothstep(value, 0.055, 0.125) * (1 - linear(value, 0.21, 0.28)) : 1;
   });
 
   const descriptionOpacity = useTransform(progress, (value) => {
-    return animated ? 1 - linear(value, 0.018, 0.13) : 1;
+    return animated ? smoothstep(value, 0.07, 0.14) * (1 - linear(value, 0.205, 0.27)) : 1;
   });
 
   const actionsOpacity = useTransform(progress, (value) => {
-    return animated ? 1 - linear(value, 0.012, 0.108) : 1;
+    return animated ? smoothstep(value, 0.085, 0.155) * (1 - linear(value, 0.2, 0.265)) : 1;
   });
 
   return (
@@ -1111,7 +1111,7 @@ function getCardPose(
   );
 
   if (id === "A") {
-    const risen = smoothstep(value, 0, 0.32);
+    const risen = smoothstep(value, 0.17, 0.44);
     const initialScale = mobile ? 0.94 : 0.92;
 
     const expandedScale = mix(initialScale, 1, risen);
@@ -1171,7 +1171,7 @@ function getCardOpacity(id: CardId, value: number): number {
 
   const enter =
     id === "A"
-      ? 1
+      ? smoothstep(value, 0.17, 0.27)
       : linear(value, timing.enter, timing.visible);
 
   const leave =
@@ -1593,11 +1593,11 @@ const STAGE_CSS = `
 }
 
 .sa-home[data-mode="desktop"] .sa-track {
-  height: 350svh;
+  height: 430svh;
 }
 
 .sa-home[data-mode="mobile"] .sa-track {
-  height: 250svh;
+  height: 330svh;
 }
 
 .sa-scroll-target {
@@ -1671,14 +1671,7 @@ const STAGE_CSS = `
   position: absolute;
   inset: 0;
   background:
-    radial-gradient(
-      ellipse 56% 42% at 50% 45%,
-      rgba(255, 255, 255, .14) 0%,
-      rgba(255, 255, 255, .12) 50%,
-      rgba(255, 255, 255, .05) 76%,
-      rgba(255, 255, 255, 0) 100%
-    ),
-    linear-gradient(
+linear-gradient(
       180deg,
       rgba(245, 245, 247, 0) 0%,
       rgba(245, 245, 247, 0) 77%,
@@ -1699,7 +1692,7 @@ const STAGE_CSS = `
 .sa-video-control {
   position: absolute;
   z-index: 30;
-  top: calc(var(--sa-nav) + 12px);
+  bottom: calc(20px + env(safe-area-inset-bottom));
   right: clamp(20px, 3.35vw, 64px);
   display: inline-flex;
   width: 44px;
@@ -2205,7 +2198,6 @@ const STAGE_CSS = `
   }
 
   .sa-video-control {
-    top: calc(var(--sa-nav) + 18px);
     right: 16px;
     inline-size: 44px;
     block-size: 44px;
