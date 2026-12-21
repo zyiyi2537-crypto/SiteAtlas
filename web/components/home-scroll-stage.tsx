@@ -704,7 +704,7 @@ function Hero({
               <li key={point}>
                 <Check
                   aria-hidden="true"
-                  className="size-4 shrink-0 text-[#0071e3]"
+                  className="size-4 shrink-0 text-[#5ea9ff]"
                   strokeWidth={2}
                 />
                 {point}
@@ -1653,13 +1653,13 @@ const STAGE_CSS = `
   overflow: hidden;
   overflow: clip;
   pointer-events: none;
-  background: var(--sa-surface);
+  background: #05080f;
 }
 
 .sa-film {
   position: absolute;
   inset: 0;
-  background-color: var(--sa-surface);
+  background-color: #05080f;
   background-image: url("/hero-poster.jpg");
   background-position: center;
   background-size: cover;
@@ -1699,15 +1699,17 @@ linear-gradient(
   height: 44px;
   align-items: center;
   justify-content: center;
-  border: 1px solid rgba(29, 29, 31, .09);
+  border: 1px solid rgba(255, 255, 255, .22);
   border-radius: 50%;
-  background: rgba(255, 255, 255, .94);
-  color: var(--sa-muted);
+  background: rgba(10, 16, 30, .42);
+  color: rgba(255, 255, 255, .85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
   cursor: pointer;
 }
 
 .sa-video-control:hover {
-  color: var(--sa-ink);
+  color: #fff;
 }
 
 .sa-video-control:disabled {
@@ -1730,7 +1732,7 @@ linear-gradient(
 
 .sa-eyebrow {
   margin: 0 0 16px;
-  color: var(--sa-muted);
+  color: rgba(235, 242, 255, .72);
   font-size: 16px;
   font-weight: 550;
   line-height: 1.5;
@@ -1739,7 +1741,7 @@ linear-gradient(
 
 .sa-hero-title {
   margin: 0;
-  color: var(--sa-ink);
+  color: #f5f7fc;
   font-size: clamp(56px, min(6.875vw, 11svh), 100px);
   font-weight: 680;
   line-height: 1.12;
@@ -1748,14 +1750,14 @@ linear-gradient(
 }
 
 .sa-hero-title span {
-  color: var(--sa-blue);
+  color: #5ea9ff;
   white-space: nowrap;
 }
 
 .sa-hero-description {
   max-width: 900px;
   margin: 24px auto 0;
-  color: var(--sa-muted);
+  color: rgba(226, 235, 250, .78);
   font-size: 19px;
   font-weight: 400;
   line-height: 1.55;
@@ -1815,7 +1817,7 @@ linear-gradient(
   gap: 3px;
   padding-inline: 8px;
   border-radius: 5px;
-  color: var(--sa-blue);
+  color: #7db8ff;
 }
 
 .sa-secondary:hover,
@@ -1832,7 +1834,7 @@ linear-gradient(
   gap: 8px 28px;
   margin: 20px 0 0;
   padding: 0;
-  color: #515154;
+  color: rgba(226, 235, 250, .72);
   font-size: 14px;
   line-height: 1.5;
   list-style: none;
@@ -2434,6 +2436,16 @@ linear-gradient(
   .sa-video-control,
   .sa-environment {
     display: none;
+  }
+
+  .sa-hero-title {
+    color: var(--sa-ink);
+  }
+
+  .sa-eyebrow,
+  .sa-hero-description,
+  .sa-points {
+    color: var(--sa-muted);
   }
 
   .sa-home .sa-reveal {
