@@ -1672,16 +1672,19 @@ const STAGE_CSS = `
   inset: 0;
   background:
     radial-gradient(
-      ellipse 56% 61% at 50% 42%,
-      rgba(245, 245, 247, .995) 0%,
-      rgba(245, 245, 247, .96) 43%,
-      rgba(245, 245, 247, .68) 70%,
-      rgba(245, 245, 247, .19) 100%
+      ellipse 56% 42% at 50% 45%,
+      rgba(255, 255, 255, .14) 0%,
+      rgba(255, 255, 255, .12) 50%,
+      rgba(255, 255, 255, .05) 76%,
+      rgba(255, 255, 255, 0) 100%
     ),
     linear-gradient(
-      to top,
-      rgba(245, 245, 247, .55) 0%,
-      rgba(245, 245, 247, 0) 42%
+      180deg,
+      rgba(245, 245, 247, 0) 0%,
+      rgba(245, 245, 247, 0) 77%,
+      rgba(245, 245, 247, .14) 86%,
+      rgba(245, 245, 247, .45) 95%,
+      rgba(245, 245, 247, 1) 100%
     );
 }
 
@@ -2202,23 +2205,28 @@ const STAGE_CSS = `
   }
 
   .sa-video-control {
-    top: calc(var(--sa-nav) + 8px);
+    top: calc(var(--sa-nav) + 18px);
     right: 16px;
+    inline-size: 44px;
+    block-size: 44px;
   }
 
   .sa-film-mask {
     background:
       radial-gradient(
-        ellipse 68% 54% at 50% 43%,
-        rgba(245, 245, 247, .995) 0%,
-        rgba(245, 245, 247, .96) 44%,
-        rgba(245, 245, 247, .68) 72%,
-        rgba(245, 245, 247, .2) 100%
+        ellipse 88% 39% at 50% 46%,
+        rgba(255, 255, 255, .16) 0%,
+        rgba(255, 255, 255, .13) 50%,
+        rgba(255, 255, 255, .05) 79%,
+        rgba(255, 255, 255, 0) 100%
       ),
       linear-gradient(
-        to top,
-        rgba(245, 245, 247, .55) 0%,
-        rgba(245, 245, 247, 0) 42%
+        180deg,
+        rgba(245, 245, 247, 0) 0%,
+        rgba(245, 245, 247, 0) 80%,
+        rgba(245, 245, 247, .12) 88%,
+        rgba(245, 245, 247, .38) 95%,
+        rgba(245, 245, 247, 1) 100%
       );
   }
 
