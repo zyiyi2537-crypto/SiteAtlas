@@ -653,7 +653,7 @@ function emptyDb() {
   // (SESSION_SECRET was removed 2026-12-17 audit fix; it was unused.)
   return {
     version: 1,
-    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [],
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [],
     users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [],
     componentFeedback: ensureFeedbackStore(null),
   };
@@ -663,7 +663,7 @@ let db;
 if (fs.existsSync(DB_FILE)) {
   db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
   delete db.secret; // legacy field: never persist key material in db.json
-  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency"]) {
+  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents"]) {
     if (!Array.isArray(db[key])) db[key] = [];
   }
   db.componentFeedback = ensureFeedbackStore(db.componentFeedback);
@@ -742,6 +742,59 @@ persist();
 
 const projectAssetsDir = (projectId) => path.join(DATA_DIR, "assets", projectId);
 const projectGeneratedDir = (projectId) => path.join(DATA_DIR, "generated", projectId);
+const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const projectFailedDir = (projectId) => path.join(DATA_DIR, "generated", `${projectId}.failed`);
+
+// Commercial metrics instrumentation (2026-12-20): real events only.
+// Cohort separates internal/test runs from customer runs so test data
+// never inflates 无人干预率. No PII in metric events.
+function cohortOf(project) {
+  const owner = db.users.find((u) => u.orgId === project?.orgId);
+  const hay = [project?.slug, project?.name, project?.materials?.company?.name,
+    project?.materials?.company?.contactEmail, owner?.email].filter(Boolean).join(" ");
+  return /test|e2e|demo|测试|虚拟|example\.invalid/i.test(hay) ? "test" : "customer";
+}
+function recordMetric(type, fields = {}) {
+  if (!Array.isArray(db.metricEvents)) db.metricEvents = [];
+  db.metricEvents.push({ id: id("met"), type, at: nowIso(), ...fields });
+  if (db.metricEvents.length > 5000) db.metricEvents = db.metricEvents.slice(-5000);
+}
+function commercialMetrics() {
+  const jobs = db.jobs.filter((j) => ["ready", "failed"].includes(j.state) && j.finishedAt);
+  const durations = jobs.filter((j) => j.state === "ready")
+    .map((j) => Date.parse(j.finishedAt) - Date.parse(j.startedAt || j.createdAt))
+    .filter((n) => Number.isFinite(n) && n >= 0).sort((a, b) => a - b);
+  const p95 = durations.length
+    ? durations[Math.min(durations.length - 1, Math.ceil(durations.length * 0.95) - 1)] : null;
+  const byProject = new Map();
+  for (const j of [...jobs].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))) {
+    if (!byProject.has(j.projectId)) byProject.set(j.projectId, j);
+  }
+  let custTotal = 0, custUnattended = 0, testTotal = 0;
+  for (const [projectId, firstJob] of byProject) {
+    const project = db.projects.find((pr) => pr.id === projectId);
+    if (!project) continue;
+    if (cohortOf(project) === "test") { testTotal += 1; continue; }
+    custTotal += 1;
+    const intervened = db.metricEvents.some((e) => e.type === "manual_intervention" && e.projectId === projectId);
+    if (firstJob.state === "ready" && project.publish && !intervened) custUnattended += 1;
+  }
+  return {
+    generatedAt: nowIso(),
+    sample: { finishedJobs: jobs.length, readyJobs: durations.length,
+      customerFirstGenerations: custTotal, testFirstGenerations: testTotal,
+      metricEvents: db.metricEvents.length },
+    unattendedRate: custTotal ? custUnattended / custTotal : null,
+    unattendedNote: custTotal ? "客户首次生成中 ready+已发布+无人工干预占比" : "无客户样本，null=未知不编造（测试运行单独计数）",
+    generationLatencyP95Ms: p95,
+    generationLatencyNote: durations.length ? `ready 任务 startedAt→finishedAt，n=${durations.length}` : "无 ready 样本，null",
+    costPerSite: null,
+    costNote: "模型账单/token 用量未落账，null=未知不编造；generation_finished 事件已记录待接账单",
+    humanMinutesPerSite: null,
+    humanNote: "人工计时未采集，null；manual_intervention 事件计数=" +
+      db.metricEvents.filter((e) => e.type === "manual_intervention").length,
+  };
+}
 const publishedDir = (slug) => path.join(DATA_DIR, "published", slug);
 const publishedPreviousDir = (slug) => path.join(DATA_DIR, "published", `${slug}.previous`);
 
@@ -1818,6 +1871,9 @@ function publicProject(project) {
       && fs.existsSync(publishedPreviousDir(project.slug)),
     completeness: completeness(project),
     deletedProducts: project.deletedProducts || [],
+    failedPreview: project.failedPreview || null,
+    lastJob: (() => { const j = db.jobs.filter((x) => x.projectId === project.id).at(-1);
+      return j ? { id: j.id, state: j.state, error: j.error || null, finishedAt: j.finishedAt || null } : null; })(),
     takedown: project.takedown || null,
     recovery: recoveryView(project),
     domain: publicDomain(project.domain || null),
@@ -2343,6 +2399,9 @@ async function handleAdmin(req, res, segments) {
     await persist();
     return sendJson(res, 200, result);
   }
+  if (segments[0] === "metrics" && segments.length === 1 && method === "GET") {
+    return sendJson(res, 200, { metrics: commercialMetrics() });
+  }
   throw new HttpError(404, "接口不存在");
 }
 
@@ -2847,7 +2906,19 @@ async function processJob(job) {
       && !["delivery_review", "model_copy"].includes(c.key));
     recordFeedbackForBuild(snapshot, job, result.report, visualReview, failed.length === 0);
     if (failed.length) {
-      await fsp.rm(stagingDir, { recursive: true, force: true });
+      // Keep the QA-failed build as a clearly-marked failed preview so
+      // the customer can see what failed; confirm/publish stay blocked
+      // because generatedVersion is untouched (qaPassed gate).
+      const failedDir = projectFailedDir(project.id);
+      await fsp.rm(failedDir, { recursive: true, force: true });
+      await fsp.rename(stagingDir, failedDir).catch(() => {});
+      project.failedPreview = { jobId: job.id, at: nowIso(), hash: versionHash,
+        note: failed.map((c) => c.label).join("；") };
+      recordMetric("generation_finished", { jobId: job.id, projectId: project.id,
+        orgId: project.orgId, cohort: cohortOf(project), state: "failed",
+        qaPassed: false, visualOverall: visualReview.overall ?? null,
+        durationMs: Date.now() - Date.parse(job.startedAt || job.createdAt) });
+      job.metricRecorded = true;
       throw new Error(`质量门禁未通过：${failed.map((c) => `${c.label}${c.detail ? `（${c.detail}）` : ""}`).join("；")}。请修正资料后重新生成。`);
     }
 
@@ -2876,6 +2947,13 @@ async function processJob(job) {
       ? `生成完成，等待客户确认（发布门禁未满足：${blockers.join("；")}）。`
       : "生成完成，等待客户确认（发布门禁已全部通过）。");
     job.finishedAt = nowIso();
+    project.failedPreview = null;
+    await fsp.rm(projectFailedDir(project.id), { recursive: true, force: true }).catch(() => {});
+    recordMetric("generation_finished", { jobId: job.id, projectId: project.id,
+      orgId: project.orgId, cohort: cohortOf(project), state: "ready",
+      qaPassed: true, visualOverall: visualReview.overall ?? null,
+      durationMs: Date.now() - Date.parse(job.startedAt || job.createdAt) });
+    job.metricRecorded = true;
     await persist();
   } catch (error) {
     // Failed builds feed the component loop too (desensitized).
@@ -2886,6 +2964,13 @@ async function processJob(job) {
     job.error = error.message;
     job.failure = classifyFailure(error);
     job.recovery = recoveryView(project);
+    if (!job.metricRecorded) {
+      recordMetric("generation_finished", { jobId: job.id, projectId: project.id,
+        orgId: project.orgId, cohort: cohortOf(project), state: "failed",
+        qaPassed: false, visualOverall: null,
+        durationMs: job.startedAt ? Date.now() - Date.parse(job.startedAt) : null });
+      job.metricRecorded = true;
+    }
     jobLog(job, "failed", `${error.message}（下一步：${job.failure.next}）`);
     job.finishedAt = nowIso();
     if (project.status === "generating") {
@@ -3381,6 +3466,7 @@ async function handleProjects(req, res, segments, url) {
     };
     project.status = "published";
     project.updatedAt = nowIso();
+    recordMetric("published", { projectId: project.id, orgId: project.orgId, cohort: cohortOf(project) });
     await emitModuleEvent("geo", project);
     await persist();
     return sendJson(res, 200, { project: publicProject(project) });
@@ -4993,6 +5079,7 @@ async function handlePlatformTakedown(req, res, slug, action) {
     project.takedown = { ...(project.takedown || {}), state: "restored", restoredAt: nowIso(), restoreReason: str(body.reason, 1000) };
     notify(project.orgId, "takedown", "站点下架已解除", "可重新生成、确认并发布", project.id);
   } else throw new HttpError(404, "接口不存在");
+  recordMetric("manual_intervention", { projectId: project.id, orgId: project.orgId, cohort: cohortOf(project), action });
   await persist();
   return sendJson(res, 200, { ok: true, slug, takedown: project.takedown });
 }
@@ -5112,7 +5199,16 @@ async function handlePreview(req, res, segments) {
   }
   const page = !segments[1] || segments[1] === "index" ? "home" : segments[1].replace(/\.html$/, "");
   if (!PAGES.includes(page)) throw new HttpError(404, "页面不存在");
+  const wantFailed = new URL(req.url, "http://localhost").searchParams.get("failed") === "1";
   const filePath = path.join(projectGeneratedDir(project.id), PAGE_FILES[page]);
+  const failedPath = path.join(projectFailedDir(project.id), PAGE_FILES[page]);
+  if (wantFailed || !fs.existsSync(filePath)) {
+    if (fs.existsSync(failedPath)) {
+      const html = await fsp.readFile(failedPath, "utf8");
+      const banner = `<div style="position:sticky;top:0;z-index:999;background:#7a2e0e;color:#fff;padding:12px 20px;font-family:system-ui;font-size:14px">质量门禁未通过的预览（不可确认/发布）：${escHtml(project.failedPreview?.note || "请查看生成报告")}。修正资料后重新生成。</div>`;
+      return sendHtml(res, 200, html.replace(/<body[^>]*>/i, (m) => m + banner));
+    }
+  }
   if (!fs.existsSync(filePath)) {
     return sendHtml(res, 404, "<!doctype html><meta charset=utf-8><title>尚未生成</title><p style=\"font-family:system-ui;padding:32px\">尚未生成站点，请先在材料中心补齐资料并点击生成。</p>");
   }
@@ -5225,6 +5321,12 @@ async function route(req, res) {
     }
     if (segments[1] === "sites" && segments[2] && segments[3] === "complaint" && req.method === "POST") {
       return handleComplaint(req, res, segments[2]);
+    }
+    if (segments[1] === "platform" && segments[2] === "metrics" && req.method === "GET") {
+      const token = process.env.PLATFORM_ADMIN_TOKEN;
+      if (!token) throw new HttpError(503, "平台管理员通道未配置（PLATFORM_ADMIN_TOKEN）");
+      if (!timingEq(req.headers["x-platform-token"] || "", token)) throw new HttpError(403, "平台令牌无效");
+      return sendJson(res, 200, { metrics: commercialMetrics() });
     }
     if (segments[1] === "platform" && segments[2] === "sites" && segments[3] && req.method === "POST") {
       return handlePlatformTakedown(req, res, segments[3], segments[4]);

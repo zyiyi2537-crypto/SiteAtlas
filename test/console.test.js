@@ -573,8 +573,11 @@ test("audit: visual review malformed response fails closed, explicit pass passes
   const job1 = await waitJob(user, (await user.post(`/api/projects/${projectId}/generate`)).json.job.id);
   assert.equal(job1.state, "failed", JSON.stringify(job1));
   assert.equal(job1.report.visualReview.state, "failed");
-  // Nothing was swapped into preview.
-  assert.equal((await user.get(`/console/preview/${projectId}/home`)).status, 404);
+  // QA-failed build is visible as a marked failed preview (2026-12-20),
+  // but confirm/publish stay blocked.
+  const failedPreview = await user.get(`/console/preview/${projectId}/home`);
+  assert.equal(failedPreview.status, 200);
+  assert.match(failedPreview.text, /质量门禁未通过的预览/);
   assert.equal((await user.post(`/api/projects/${projectId}/confirm`, {})).status, 409);
 
   mode = "pass";

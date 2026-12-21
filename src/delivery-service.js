@@ -371,7 +371,7 @@ const LABELS = {
     contactPending: "联系方式待补充", contactDetails: "联系方式",
     productsPending: "产品资料待补充", sellingPending: "优势说明待补充",
     companyDetailsPending: "公司历史与团队资料待补充", factoryPending: "工厂与质量资料待补充",
-    inquiryTitle: "发送询盘", inquiryLede: "填写下表，我们会通过您留下的邮箱回复。",
+    inquiryTitle: "发送询盘", inquiryLede: "告诉我们您的需求与联系方式。",
     productsCtaLede: "对以上产品感兴趣？发送询盘告诉我们您的需求。", qualityCtaLede: "对品质与规格有疑问？请通过询盘说明您的问题。",
     viewProducts: "查看产品", sendInquiry: "发送询盘",
     form: {
@@ -380,7 +380,7 @@ const LABELS = {
       consent: "我同意贵方使用我提交的信息回复本次询盘。",
       privacy: "您提交的信息仅用于回复本次询盘。", submit: "发送询盘",
     },
-    footerNote: "发送询盘后，我们会通过邮箱回复您。",
+    footerNote: "欢迎通过询盘与我们联系。",
     received: "已收到您的询盘，谢谢。", failed: "询盘发送失败，请检查表单后重试。",
     address: "地址", phone: "电话", emailLabel: "邮箱", articlesTitle: "最新动态", friendLinks: "友情链接",
   },
@@ -396,7 +396,7 @@ const LABELS = {
     contactPending: "Contact details to be supplied", contactDetails: "Contact details",
     productsPending: "Product information to be supplied", sellingPending: "Selling points to be supplied",
     companyDetailsPending: "Company history and team details to be supplied", factoryPending: "Factory and quality details to be supplied",
-    inquiryTitle: "Send an inquiry", inquiryLede: "Tell us what you need and we will reply by email.",
+    inquiryTitle: "Send an inquiry", inquiryLede: "Tell us what you need and how to reach you.",
     productsCtaLede: "Interested in the products above? Send an inquiry and tell us what you need.", qualityCtaLede: "Questions about quality or specifications? Use the inquiry form to tell us what you need to know.",
     viewProducts: "View products", sendInquiry: "Send an inquiry",
     form: {
@@ -405,7 +405,7 @@ const LABELS = {
       consent: "I agree that my details may be used to respond to my inquiry.",
       privacy: "We use the details you submit only to respond to your inquiry.", submit: "Send inquiry",
     },
-    footerNote: "Send an inquiry and we will reply by email.",
+    footerNote: "Contact us through the inquiry form.",
     received: "Thank you. Your inquiry has been received.", failed: "Your inquiry could not be sent. Please check the form and try again.",
     address: "Address", phone: "Phone", emailLabel: "Email", articlesTitle: "Latest updates", friendLinks: "Links",
   },
@@ -486,7 +486,7 @@ function planPages(project, evidence, index) {
       // until factory/QC material exists in the materials model, the
       // gap leads as an explicit designed Pending state, never implied.
       pendingSection("factory-quality", "factoryPending"),
-      ...(hasAssets ? [section("factory-quality", "media", assetAltIds)] : []),
+      ...(project.assets.some((a) => a.kind !== "virtual") ? [section("factory-quality", "media", assetAltIds)] : []),
       section("factory-quality", "cta", []),
     ],
     contact: [
@@ -868,7 +868,7 @@ function copyPrompt(project, plan, evidence, forbidden, problems) {
 function pendingPanel(label, L) {
   const body = /factory|quality|工厂|品质/i.test(label) ? (L.pendingBodyFactory || L.pendingBody)
     : /history|team|历程|团队/i.test(label) ? (L.pendingBodyAbout || L.pendingBody) : L.pendingBody;
-  return `<div class="sp-pending-panel"><span class="sp-pending-tag">Pending</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(body)}</p><p style="margin-top:16px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>`;
+  return `<div class="sp-pending-panel"><span class="sp-pending-tag">Pending</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(body)}</p></div>`;
 }
 
 function productMedia(project, product, L) {
@@ -1007,8 +1007,7 @@ function renderPages(project, plan, bound, copy) {
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "));
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
         const marqueeItems = m.products.map((prod) => prod.name).filter(Boolean);
-        const marquee = marqueeItems.length >= 2 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name, i) => `<span class="sp-marquee-item${i >= marqueeItems.length ? " sp-marquee-duplicate" : ""}">${esc(name)}</span>`).join("")}</div></div>` : "";
-        return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
+        const marquee = marqueeItems.length >= 5 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name) => `<span class="sp-marquee-item">${esc(name)}</span>`).join("")}</div></div>` : "";        return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
 <div data-reveal-group><span class="sp-eyebrow" data-reveal>${esc(L.home)}</span><h1 class="sp-hero-title" data-reveal>${esc(heroTitle)}</h1>
 ${lede}
 <div class="sp-hero-actions" data-reveal><a class="sp-button" href="./products">${esc(L.viewProducts)}</a><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></div>${counterRow}</div>
@@ -1017,7 +1016,8 @@ ${heroPanel()}
       }
       case "hero-inner": {
         const title = section.page === "about" ? companyName : L[section.page];
-        return `<section class="sp-hero sp-hero-compact"${attrs}><span class="sp-eyebrow">${esc(L[section.page])}</span><h1 class="sp-hero-title">${esc(title)}</h1></section>`;
+        const eyebrow = section.page === "about" ? L[section.page] : companyName;
+        return `<section class="sp-hero sp-hero-compact"${attrs}><div class="sp-hero-grid"><span class="sp-eyebrow">${esc(eyebrow)}</span><h1 class="sp-hero-title">${esc(title)}</h1></div></section>`;
       }
       case "feature":
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-grid" data-reveal-group>${m.sellingPoints.map((point) => `<article class="sp-card"><p>${esc(point)}</p></article>`).join("")}</div></section>`;
@@ -1076,8 +1076,7 @@ ${heroPanel()}
 <style>${css}${roleCss}</style>
 </head>
 <body class="sp-preset-${esc(project.style)}">
-<header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="./">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${nav}</nav></header>
-<main class="sp-main">${main}</main>
+<header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="./">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${nav}</nav><details class="sp-menu"><summary aria-label="Menu"><span></span></summary><div class="sp-menu-panel">${nav}<a class="sp-menu-cta" href="./contact">${esc(L.sendInquiry)}</a></div></details></header><main class="sp-main">${main}</main>
 <footer class="sp-footer" data-component-id="${esc(bound.footer.id)}" data-component-kind="${esc(bound.footer.kind)}" data-role="footer"${companyEvidenceAttr}><div class="sp-footer-inner">
 <div><span class="sp-footer-name">${esc(wordmark)}</span><p class="sp-footer-note">${esc(L.footerNote)}</p>
 <p style="margin-top:20px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>
@@ -1203,7 +1202,7 @@ function reviewPrompt(project, evidence, copy, pages, forbidden) {
     "TASK: REVIEW",
     "You are the independent reviewer for a generated customer website. Check the rendered text against the customer evidence ONLY.",
     "Report a finding for every customer fact, number, price, certification, customer/case claim or location that is not supported by the evidence, and for any forbidden content.",
-    "Do NOT report: navigation/form labels, inquiry invitations, sections marked Pending (missing material shown as Pending is correct), or platform chrome text: the inquiry privacy note and consent label (\"We use the details you submit only to respond to your inquiry\" / \"I agree that my details may be used to respond to my inquiry\" and Chinese equivalents) are SiteAtlas platform policy shown on every site, not customer facts.",
+    "Do NOT report: navigation/form labels, inquiry invitations, sections marked Pending (missing material shown as Pending is correct), or platform chrome text: the inquiry privacy note and consent label (\"We use the details you submit only to respond to your inquiry\" / \"I agree that my details may be used to respond to my inquiry\" and Chinese equivalents) are SiteAtlas platform policy shown on every site, not customer facts. Also do NOT report the footer note, inquiry-section lede, or Pending-panel inquiry invitation (template chrome inviting an inquiry, in Chinese or English) as unsupported promises.",
     ...(forbidden.length ? [`Forbidden content: ${forbidden.join("; ")}`] : []),
     "Evidence:",
     JSON.stringify(evidence.map(({ id, source, text }) => ({ id, source, text })), null, 2),

@@ -220,3 +220,39 @@ test("visual gate 3x reject gives self-service recovery, never lowers threshold"
   assert.equal(rec.json.recovery.visualRejects, 3);
   assert.ok(rec.json.recovery.actions.some((a) => a.code === "visual_gate_repeated_reject"));
 });
+
+test("commercial metrics endpoint: platform token auth, nulls not invented, failed preview visible (2026-12-20)", async (t) => {
+  const http = await import("node:http");
+  const stub = http.createServer((req, res) => {
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ pass: false, message: "视觉评审未通过", overall: 5, trust: 5, findings: ["层级不足"] }));
+  });
+  await new Promise((r) => stub.listen(0, "127.0.0.1", r));
+  t.after(() => stub.close());
+  const { base } = await boot(t, { VISUAL_REVIEW_URL: `http://127.0.0.1:${stub.address().port}/review` });
+  const c = client(base);
+  assert.equal((await c.get("/api/platform/metrics")).status, 403);
+  const m = await c.get("/api/platform/metrics", undefined, { "x-platform-token": "test-platform-token" });
+  // client.get ignores headers arg shape; fall back to fetch if needed
+  const metrics = m.json?.metrics || (await (await fetch(`${base}/api/platform/metrics`,
+    { headers: { "x-platform-token": "test-platform-token" } })).json()).metrics;
+  assert.equal(metrics.unattendedRate, null);
+  assert.equal(metrics.costPerSite, null);
+  assert.equal(metrics.humanMinutesPerSite, null);
+  await register(c, "metrics-test@example.invalid", "指标测试公司（虚拟测试）");
+  const pid = (await c.post("/api/projects", { name: "测试项目", slug: "metrics-test-site" })).json.project.id;
+  await c.put(`/api/projects/${pid}/materials`, materials());
+  const g = await c.post(`/api/projects/${pid}/generate`, {});
+  const job = await waitJob(c, g.json.job.id);
+  assert.equal(job.state, "failed");
+  const preview = await c.get(`/console/preview/${pid}`);
+  assert.equal(preview.status, 200);
+  assert.match(preview.text, /质量门禁未通过的预览/);
+  const proj = (await c.get(`/api/projects/${pid}`)).json.project;
+  assert.ok(proj.failedPreview);
+  assert.equal(proj.lastJob.state, "failed");
+  const after = await (await fetch(`${base}/api/platform/metrics`,
+    { headers: { "x-platform-token": "test-platform-token" } })).json();
+  assert.equal(after.metrics.sample.testFirstGenerations, 1);
+  assert.equal(after.metrics.unattendedRate, null);
+});

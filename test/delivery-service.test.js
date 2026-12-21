@@ -368,3 +368,15 @@ test("about/factory pages differentiate and mark unsupplied detail Pending", asy
   assert.ok(report.plan.pending.some((item) => item.page === "about" && item.labelKey === "companyDetailsPending"));
   assert.ok(report.plan.pending.some((item) => item.page === "factory-quality" && item.labelKey === "factoryPending"));
 });
+
+test("mobile header has hamburger menu, no marquee repetition under 5 products, pending has no duplicate CTA (2026-12-20 visual gate)", async () => {
+  const result = await runDeliveryPipeline({ project: fullProject(), library, chat: goodChat() });
+  const home = result.pages.home;
+  assert.match(home, /<details class="sp-menu">/);
+  assert.match(home, /\.sp-header > \.sp-nav \{ display: none; \}/);
+  assert.doesNotMatch(home, /class="sp-marquee"/);
+  assert.doesNotMatch(home, /rgb\(12 43 28/);
+  const factory = result.pages["factory-quality"] || "";
+  const pending = factory.match(/class="sp-pending-panel"[\s\S]*?<\/div>/)?.[0] || "";
+  assert.doesNotMatch(pending, /sp-button/);
+});
