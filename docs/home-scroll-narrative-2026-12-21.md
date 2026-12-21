@@ -1240,3 +1240,4 @@ HomePage
 - 验收：tsc + next build 全绿；桌面 1440×900 / 移动 390×844 各 12 帧程序化滚动截图 + 联系表，横向溢出 0px，无跳变帧。
 - 评审一轮：桌面 8.6 / 移动 7.8（移动岚峰卡裁切+偏低阻断）→ 修复 12 处补丁 → 复评桌面 **8.7** / 移动 **8.5**，达部署门槛。遗留低优先：移动聚拢后留白偏多、能力段标题贴近导航、桌面演示图边缘贴边。
 - 截图：hidden_files/next-migration/shots/scroll-{desktop,mobile}-*.png（含 contact-sheet）。
+- 部署：commit ea28ae9 已推分支；VM 构建 tarball sha256 2a39b2cd…e36d38 → 服务器 /home/koda/siteatlas-4b/ → deploy-web.sh 成功，release `20261221T100255Z-ea28ae990bd7`，健康检查全过。外部验证：官网 9 页 + /console/ + lanfeng 均 200，首页含新版标记（sa-home/从零散材料）。回滚：服务器 `cd /home/koda/siteatlas-4b && ./rollback-web.sh`（或 redeploy 上一版 tarball）。
