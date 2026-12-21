@@ -1,0 +1,60 @@
+{
+  "id": "tailark--footer",
+  "name": "TailarkFooter",
+  "kind": "footer",
+  "purpose": "营销页脚区块（Tailark mist）：多列链接+品牌区，适合企业站页脚。",
+  "styles": [
+    "business-steady",
+    "minimal"
+  ],
+  "source": {
+    "repository": "tailark/blocks",
+    "commit": "8139698115c1341bfd2e3e286c04bb4d8146f472",
+    "path": "registry/bases/radix/mist/blocks/footer/one.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "区块标题",
+      "range": "短文本"
+    },
+    {
+      "name": "items",
+      "type": "group",
+      "required": false,
+      "description": "区块条目（标题+说明）",
+      "range": "可空，来自客户材料"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/TailarkFooter/Component.tsx",
+      "upstreamPath": "registry/bases/radix/mist/blocks/footer/one.tsx",
+      "sha256": "f5233507c4c429734632a3eaaffb23d4d123486d3d2f0eb130b7291a12d775b8",
+      "bytes": 8240
+    }
+  ],
+  "integration": {
+    "target": "web (Next.js + Tailwind + shadcn) / payload-website",
+    "notes": "预设生产线 batch1 精选入库；web 侧同源组件已安装验证（见 web/SOURCES.md），生成站以静态实现绑定同角色。",
+    "dependencies": [
+      "react",
+      "tailwindcss"
+    ]
+  },
+  "adaptations": [
+    "上游源码原样保存于 files/，示例文案不进入生成站，渲染文案只来自客户材料。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "preset-pipeline-2026-12-21",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-21",
+    "evidence": "许可证以固定 commit 8139698 仓库 LICENSE 原文核实为 MIT；同源组件在 web Next 工程 tsc/build 验证（Tailark FAQ 已用于官网风格页，Kokonut AI Prompt 已装入 web 组件体系）。"
+  },
+  "preview": "preview.md"
+}

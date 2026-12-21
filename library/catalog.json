@@ -1,6 +1,6 @@
 {
   "version": "component-library-v1",
-  "updatedAt": "2026-12-07",
+  "updatedAt": "2026-12-21",
   "licenseAllowlist": [
     "MIT",
     "MIT-0",
@@ -412,6 +412,104 @@
       ],
       "license": "MIT",
       "source": "mertJF/tailblocks@34943e63da6a2d45a55a076ea18312a1c1098957"
+    },
+    {
+      "id": "tailark--faq",
+      "name": "TailarkFaq",
+      "kind": "faq",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "tailark/blocks@8139698115c1341bfd2e3e286c04bb4d8146f472"
+    },
+    {
+      "id": "tailark--footer",
+      "name": "TailarkFooter",
+      "kind": "footer",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "tailark/blocks@8139698115c1341bfd2e3e286c04bb4d8146f472"
+    },
+    {
+      "id": "tailark--cta",
+      "name": "TailarkCta",
+      "kind": "cta",
+      "styles": [
+        "business-steady",
+        "tech"
+      ],
+      "license": "MIT",
+      "source": "tailark/blocks@8139698115c1341bfd2e3e286c04bb4d8146f472"
+    },
+    {
+      "id": "tailark--features",
+      "name": "TailarkFeatures",
+      "kind": "feature-grid",
+      "styles": [
+        "tech",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "tailark/blocks@8139698115c1341bfd2e3e286c04bb4d8146f472"
+    },
+    {
+      "id": "launchui--hero",
+      "name": "LaunchuiHero",
+      "kind": "hero",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "launch-ui/launch-ui@9387bec9436335ef9a109a2efe7fbe7631976158"
+    },
+    {
+      "id": "launchui--faq",
+      "name": "LaunchuiFaq",
+      "kind": "faq",
+      "styles": [
+        "tech",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "launch-ui/launch-ui@9387bec9436335ef9a109a2efe7fbe7631976158"
+    },
+    {
+      "id": "launchui--pricing",
+      "name": "LaunchuiPricing",
+      "kind": "pricing",
+      "styles": [
+        "tech",
+        "business-steady"
+      ],
+      "license": "MIT",
+      "source": "launch-ui/launch-ui@9387bec9436335ef9a109a2efe7fbe7631976158"
+    },
+    {
+      "id": "kokonut--ai-prompt",
+      "name": "KokonutAiPrompt",
+      "kind": "ai-input",
+      "styles": [
+        "tech"
+      ],
+      "license": "MIT",
+      "source": "kokonut-labs/kokonutui@b1a466d34a48777e327280aa21954692776f3cfe"
+    },
+    {
+      "id": "kokonut--bento-grid",
+      "name": "KokonutBentoGrid",
+      "kind": "feature-grid",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "license": "MIT",
+      "source": "kokonut-labs/kokonutui@b1a466d34a48777e327280aa21954692776f3cfe"
     }
   ],
   "rejections": [

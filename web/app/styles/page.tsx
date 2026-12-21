@@ -3,9 +3,10 @@ import Link from 'next/link'
 import { SiteHeader } from '@/components/site-header'
 import { InView } from '@/components/motion-primitives/in-view'
 import { SiteFooter } from "../../components/site-footer";
+import { TailarkFaq } from '@/components/ui/tailark-faq'
 
 export const metadata = {
-  title: '风格预设 — 衡图 SiteAtlas：7 种风格，选一张顺眼的',
+  title: '风格预设 — 衡图 SiteAtlas：12 种风格，选一张顺眼的',
   description: '建站时从风格卡片里选，排版配色交给系统。生成后不满意，换一种风格重新生成。',
 }
 
@@ -338,6 +339,42 @@ const presets = [
   { name: '集团动态', paper: '#ffffff', ink: '#23394e', accent: '#b52638', Art: GroupPreview },
 ] as const
 
+// Preset pipeline batch 1 (2026-12-21): real-render previews from
+// generated test sites, same images as the console style gallery.
+const imagePresets = [
+  { name: '暖陶拱窗', preview: '/style-previews/clay.png', suits: '家居、陶瓷、木作与纺织，材质与工艺表达', industries: ['家居建材', '制造', '品牌展览'], paper: '#fbf6ee', ink: '#30261f', accent: '#91452e' },
+  { name: '黑白型录', preview: '/style-previews/catalog.png', suits: '品类丰富、型号清晰，采购快速找产品询价', industries: ['贸易', '制造', '品牌展览'], paper: '#ffffff', ink: '#202020', accent: '#171717' },
+  { name: '明黄铭牌', preview: '/style-previews/nameplate.png', suits: '机械设备与专业工具，整机外观与选型咨询', industries: ['设备', '制造', '贸易'], paper: '#ffeea6', ink: '#20231d', accent: '#2b3025' },
+  { name: '雾紫轻透', preview: '/style-previews/frost.png', suits: '数字化服务、软件产品与专业解决方案', industries: ['科技服务', '贸易', '品牌展览'], paper: '#f0ecff', ink: '#252239', accent: '#5845a8' },
+  { name: '空间画册', preview: '/style-previews/vista.png', suits: '空间实景、完工案例与设计细节展示', industries: ['品牌展览', '家居建材', '制造'], paper: '#f5f6f2', ink: '#242b25', accent: '#40543e' },
+] as const
+
+function ImageStyleCard({ preset }: { preset: (typeof imagePresets)[number] }) {
+  return (
+    <figure className={`${surface} group flex h-full flex-col p-3 sm:p-3.5`}>
+      <div className='aspect-[4/3] overflow-hidden rounded-[17px] border border-black/[0.07]'>
+        <img src={preset.preview} alt={`${preset.name}风格预览`} loading='lazy' className='h-full w-full object-cover object-top motion-safe:transition-transform motion-safe:duration-500 motion-safe:ease-out motion-safe:group-hover:scale-[1.025]' />
+      </div>
+      <figcaption className='flex flex-1 flex-col px-2 pt-5 pb-2.5'>
+        <div className='flex items-center justify-between gap-3'>
+          <h2 className='text-[19px] font-semibold tracking-[-0.035em] sm:text-xl'>{preset.name}</h2>
+          <div aria-hidden='true' className='flex items-center gap-1.5'>
+            {[preset.paper, preset.ink, preset.accent].map((color) => (
+              <span key={color} className='size-3.5 rounded-full border border-black/[0.1]' style={{ backgroundColor: color }} />
+            ))}
+          </div>
+        </div>
+        <div className='mt-2.5 flex flex-wrap gap-1.5'>
+          {preset.industries.map((industry) => (
+            <span key={industry} className='rounded-full border border-black/[0.08] px-2 py-0.5 text-[11px] leading-4 text-[#6e6e73]'>{industry}</span>
+          ))}
+        </div>
+        <p className='mt-2 text-[13px] leading-6 text-[#6e6e73]'>{preset.suits}</p>
+      </figcaption>
+    </figure>
+  )
+}
+
 function StyleCard({ preset }: { preset: (typeof presets)[number] }) {
   const { name, paper, ink, accent, Art } = preset
 
@@ -403,7 +440,7 @@ export default function StylesPage() {
         <section aria-label='风格预设'>
           <noscript>
             <p className='mx-auto mb-8 max-w-3xl text-center text-sm leading-7 text-[#6e6e73]'>
-              风格预设：现代商务 / 简约清爽 / 工业专业 / 经典稳重 / 活力零售 / 深色科技 / 集团动态。开启 JavaScript 可查看示意预览。
+              风格预设共 12 种：现代商务 / 简约清爽 / 工业专业 / 经典稳重 / 活力零售 / 深色科技 / 集团动态 / 暖陶拱窗 / 黑白型录 / 明黄铭牌 / 雾紫轻透 / 空间画册。开启 JavaScript 可查看示意预览。
             </p>
           </noscript>
           <div className='grid gap-5 sm:grid-cols-4 lg:grid-cols-12'>
@@ -418,6 +455,11 @@ export default function StylesPage() {
                     : 'sm:col-span-2 lg:col-span-3'}
               >
                 <StyleCard preset={preset} />
+              </Reveal>
+            ))}
+            {imagePresets.map((preset, index) => (
+              <Reveal key={preset.name} order={index} className='sm:col-span-2 lg:col-span-3'>
+                <ImageStyleCard preset={preset} />
               </Reveal>
             ))}
           </div>
@@ -452,6 +494,19 @@ export default function StylesPage() {
           <p className='mx-auto mt-7 max-w-3xl text-center text-[13px] leading-6 text-[#6e6e73] sm:text-sm'>
             卡片为风格示意预览，不代表任何真实企业网站；你的网站内容只来自你提供的材料。
           </p>
+        </section>
+
+        <section className='mt-24 sm:mt-32'>
+          <TailarkFaq
+            title='选风格，常见问题'
+            description='风格只决定版式与配色，网站内容始终只来自你提供的材料。'
+            items={[
+              { id: 'change', question: '生成后能换风格吗？', answer: '可以。在控制台材料中心切换风格预设后重新生成，材料不用重填，内容不会丢失。' },
+              { id: 'color', question: '需要自己配颜色吗？', answer: '不用。每种风格的配色都由系统设计好并通过对比度检查，你只需要选一张顺眼的卡片。' },
+              { id: 'industry', question: '不知道选哪种怎么办？', answer: '先按行业看：制造与设备多用工业专业、明黄铭牌或集团动态；家居建材适合暖陶拱窗、空间画册；科技服务适合雾紫轻透或深色科技。生成后不满意随时换。' },
+              { id: 'preview', question: '卡片预览就是我的网站样子吗？', answer: '卡片是该风格用示例企业真实生成的预览，版式与配色一致；你的网站内容只来自你提供的材料，不会编造客户、数字或价格。' },
+            ]}
+          />
         </section>
 
         <section className='mx-auto max-w-3xl py-24 text-center sm:py-32 lg:py-40'>

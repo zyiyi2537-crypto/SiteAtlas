@@ -34,8 +34,12 @@ export const STYLE_NAME_TO_PRESET = {
   "现代商务": "modern", "简约清爽": "minimal", "工业专业": "industrial",
   "经典稳重": "classic", "活力零售": "retail", "深色科技": "tech",
   "集团动态": "corporate", "企业官网": "corporate", "奥克斯": "corporate",
+  "暖陶拱窗": "clay", "黑白型录": "catalog", "明黄铭牌": "nameplate",
+  "雾紫轻透": "frost", "空间画册": "vista",
   modern: "modern", minimal: "minimal", industrial: "industrial",
   classic: "classic", retail: "retail", tech: "tech", corporate: "corporate",
+  clay: "clay", catalog: "catalog", nameplate: "nameplate",
+  frost: "frost", vista: "vista",
 };
 
 function sanitizeSpecs(value) {

@@ -65,6 +65,8 @@ type StylePreset = {
     surface: string;
     text: string;
   };
+  industries: string[];
+  preview?: string;
 };
 
 export const STYLE_PRESETS: StylePreset[] = [
@@ -78,6 +80,8 @@ export const STYLE_PRESETS: StylePreset[] = [
       surface: "#f4f7fb",
       text: "#172b4d",
     },
+    industries: ["科技服务", "贸易"],
+    preview: "/style-previews/modern.png",
   },
   {
     value: "minimal",
@@ -89,6 +93,8 @@ export const STYLE_PRESETS: StylePreset[] = [
       surface: "#f5f8f6",
       text: "#18332f",
     },
+    industries: ["家居建材", "品牌展览"],
+    preview: "/style-previews/minimal.png",
   },
   {
     value: "industrial",
@@ -100,6 +106,8 @@ export const STYLE_PRESETS: StylePreset[] = [
       surface: "#f5f1eb",
       text: "#2e2924",
     },
+    industries: ["制造", "设备"],
+    preview: "/style-previews/industrial.png",
   },
   {
     value: "classic",
@@ -111,6 +119,8 @@ export const STYLE_PRESETS: StylePreset[] = [
       surface: "#f6f4ef",
       text: "#23272e",
     },
+    industries: ["贸易", "制造"],
+    preview: "/style-previews/classic.png",
   },
   {
     value: "retail",
@@ -122,6 +132,8 @@ export const STYLE_PRESETS: StylePreset[] = [
       surface: "#fff5f1",
       text: "#3b2025",
     },
+    industries: ["品牌展览", "贸易"],
+    preview: "/style-previews/retail.png",
   },
   {
     value: "tech",
@@ -133,6 +145,8 @@ export const STYLE_PRESETS: StylePreset[] = [
       surface: "#15212b",
       text: "#f3f7fa",
     },
+    industries: ["科技服务"],
+    preview: "/style-previews/tech.png",
   },
   {
     value: "corporate",
@@ -144,6 +158,73 @@ export const STYLE_PRESETS: StylePreset[] = [
       surface: "#f4f7fa",
       text: "#14212e",
     },
+    industries: ["制造", "设备", "贸易"],
+    preview: "/style-previews/corporate.png",
+  },
+  {
+    value: "clay",
+    title: "暖陶拱窗",
+    suits: "适合用材质细节与制作工艺打动客户的家居、陶瓷、木作和纺织企业。",
+    radius: 16,
+    colors: {
+      primary: "#91452E",
+      surface: "#FBF6EE",
+      text: "#30261F",
+    },
+    industries: ["家居建材", "制造", "品牌展览"],
+    preview: "/style-previews/clay.png",
+  },
+  {
+    value: "catalog",
+    title: "黑白型录",
+    suits: "适合品类丰富、型号清晰，希望采购客户快速找到产品与询价入口的企业。",
+    radius: 0,
+    colors: {
+      primary: "#171717",
+      surface: "#FFFFFF",
+      text: "#202020",
+    },
+    industries: ["贸易", "制造", "品牌展览"],
+    preview: "/style-previews/catalog.png",
+  },
+  {
+    value: "nameplate",
+    title: "明黄铭牌",
+    suits: "适合需要突出整机外观、产品型号和选型咨询的机械设备与专业工具企业。",
+    radius: 6,
+    colors: {
+      primary: "#2B3025",
+      surface: "#FFEEA6",
+      text: "#20231D",
+    },
+    industries: ["设备", "制造", "贸易"],
+    preview: "/style-previews/nameplate.png",
+  },
+  {
+    value: "frost",
+    title: "雾紫轻透",
+    suits: "适合需要清楚介绍数字化服务、软件产品和专业解决方案的科技企业。",
+    radius: 24,
+    colors: {
+      primary: "#5845A8",
+      surface: "#F0ECFF",
+      text: "#252239",
+    },
+    industries: ["科技服务", "贸易", "品牌展览"],
+    preview: "/style-previews/frost.png",
+  },
+  {
+    value: "vista",
+    title: "空间画册",
+    suits: "适合通过空间实景、完工案例和设计细节展示品牌实力的企业。",
+    radius: 0,
+    colors: {
+      primary: "#40543E",
+      surface: "#F5F6F2",
+      text: "#242B25",
+    },
+    industries: ["品牌展览", "家居建材", "制造"],
+    preview: "/style-previews/vista.png",
   },
 ];
 

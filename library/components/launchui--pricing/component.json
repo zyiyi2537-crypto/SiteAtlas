@@ -1,0 +1,60 @@
+{
+  "id": "launchui--pricing",
+  "name": "LaunchuiPricing",
+  "kind": "pricing",
+  "purpose": "定价区块（Launch UI）：分档卡片，价格须客户材料提供才渲染。",
+  "styles": [
+    "tech",
+    "business-steady"
+  ],
+  "source": {
+    "repository": "launch-ui/launch-ui",
+    "commit": "9387bec9436335ef9a109a2efe7fbe7631976158",
+    "path": "components/sections/pricing/default.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "区块标题",
+      "range": "短文本"
+    },
+    {
+      "name": "items",
+      "type": "group",
+      "required": false,
+      "description": "区块条目（标题+说明）",
+      "range": "可空，来自客户材料"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/LaunchuiPricing/Component.tsx",
+      "upstreamPath": "components/sections/pricing/default.tsx",
+      "sha256": "1472dac34a4b05d1b485d506ab39cba162e75ed582f4aa7dfe4ad3468335cf2f",
+      "bytes": 3724
+    }
+  ],
+  "integration": {
+    "target": "web (Next.js + Tailwind + shadcn) / payload-website",
+    "notes": "预设生产线 batch1 精选入库；web 侧同源组件已安装验证（见 web/SOURCES.md），生成站以静态实现绑定同角色。",
+    "dependencies": [
+      "react",
+      "tailwindcss"
+    ]
+  },
+  "adaptations": [
+    "上游源码原样保存于 files/，示例文案不进入生成站，渲染文案只来自客户材料。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "preset-pipeline-2026-12-21",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-21",
+    "evidence": "许可证以固定 commit 9387bec 仓库 LICENSE 原文核实为 MIT；同源组件在 web Next 工程 tsc/build 验证（Tailark FAQ 已用于官网风格页，Kokonut AI Prompt 已装入 web 组件体系）。"
+  },
+  "preview": "preview.md"
+}

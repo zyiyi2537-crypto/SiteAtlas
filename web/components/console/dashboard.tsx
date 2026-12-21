@@ -31,6 +31,18 @@ import {
 } from "@/lib/console";
 import type { Me, Order, Project } from "@/lib/console";
 
+const STYLE_INDUSTRY_FILTERS = [
+  "全部",
+  "制造",
+  "贸易",
+  "设备",
+  "家居建材",
+  "品牌展览",
+  "科技服务",
+] as const;
+
+type StyleIndustryFilter = (typeof STYLE_INDUSTRY_FILTERS)[number];
+
 type DashboardProps = {
   me: Me;
   projects: Project[];
@@ -472,6 +484,28 @@ export function Dashboard({
     );
   }
   const [selectedStyle, setSelectedStyle] = useState("modern");
+const [styleIndustryFilter, setStyleIndustryFilter] =
+  useState<StyleIndustryFilter>("全部");
+
+const visibleStylePresets = STYLE_PRESETS.filter(
+  (preset) =>
+    styleIndustryFilter === "全部" ||
+    preset.industries.includes(styleIndustryFilter),
+);
+
+const selectedPreset = STYLE_PRESETS.find(
+  (preset) => preset.value === selectedStyle,
+);
+
+const selectedPresetIsFiltered =
+  Boolean(selectedPreset) &&
+  !visibleStylePresets.some((preset) => preset.value === selectedStyle);
+
+const getIndustryCount = (industry: StyleIndustryFilter) =>
+  industry === "全部"
+    ? STYLE_PRESETS.length
+    : STYLE_PRESETS.filter((preset) => preset.industries.includes(industry))
+        .length;
   const [creating, setCreating] = useState(false);
   const [createError, setCreateError] = useState("");
 
@@ -716,25 +750,66 @@ export function Dashboard({
             </div>
 
             <fieldset className="space-y-4">
-              <legend className="text-base font-semibold">
-                选择网站风格
-              </legend>
+              <legend className="text-base font-semibold">选择网站风格</legend>
               <p className="text-sm leading-6 text-muted-foreground">
                 不用自己配色，选一个看起来顺眼的例子，网站会按这个样子生成。
               </p>
+
+              <div
+                className="-mx-1 flex min-w-0 gap-2 overflow-x-auto px-1 pb-1"
+                aria-label="按行业筛选网站风格"
+              >
+                {STYLE_INDUSTRY_FILTERS.map((industry) => {
+                  const selected = styleIndustryFilter === industry;
+
+                  return (
+                    <button
+                      key={industry}
+                      type="button"
+                      aria-pressed={selected}
+                      onClick={() => setStyleIndustryFilter(industry)}
+                      className={[
+                        "inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-2 text-sm transition",
+                        selected
+                          ? "border-primary bg-primary/[0.06] font-medium text-primary"
+                          : "border-border bg-white text-muted-foreground hover:border-primary/40 hover:text-foreground",
+                      ].join(" ")}
+                    >
+                      <span>{industry}</span>
+                      <span className="text-xs tabular-nums opacity-75">
+                        {getIndustryCount(industry)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {selectedPresetIsFiltered && selectedPreset ? (
+                <>
+                  <p
+                    className="rounded-xl border border-primary/20 bg-primary/[0.04] px-3 py-2 text-sm text-foreground"
+                    role="status"
+                    aria-live="polite"
+                  >
+                    当前已选择「{selectedPreset.title}」。它不在「{styleIndustryFilter}」
+                    筛选结果中，选择仍会保留。
+                  </p>
+                  <input type="hidden" name="style" value={selectedStyle} />
+                </>
+              ) : null}
 
               <div
                 className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3"
                 role="radiogroup"
                 aria-label="网站风格"
               >
-                {STYLE_PRESETS.map((preset) => {
+                {visibleStylePresets.map((preset) => {
                   const inputId = `style-preset-${preset.value}`;
                   const selected = selectedStyle === preset.value;
 
                   return (
                     <label
-                      className="group min-w-0 cursor-pointer rounded-2xl border border-border bg-white p-2 transition hover:border-primary/50 has-[:checked]:border-primary has-[:checked]:bg-primary/[0.03]"
+                      className="group min-w-0 cursor-pointer rounded-2xl border border-border bg-white p-2 transition hover:border-primary/50 has-[:checked]:border-primary has-[:checked]:bg-primary/[0.03] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-primary/30"
                       htmlFor={inputId}
                       key={preset.value}
                     >
@@ -747,19 +822,38 @@ export function Dashboard({
                         checked={selected}
                         onChange={() => setSelectedStyle(preset.value)}
                       />
-                      <StylePreview preset={preset} />
+
+                      <div className="aspect-[4/3] overflow-hidden rounded-xl border border-border bg-muted">
+                        <img
+                          src={preset.preview}
+                          alt={`${preset.title}风格预览`}
+                          className="h-full w-full object-cover object-top"
+                          loading="lazy"
+                        />
+                      </div>
+
                       <div className="px-2 pb-2 pt-3">
                         <div className="flex min-w-0 flex-wrap items-center gap-2">
-                          <strong className="truncate text-sm">
-                            {preset.title}
-                          </strong>
+                          <strong className="min-w-0 text-sm">{preset.title}</strong>
                           {selected ? (
                             <span className="shrink-0 text-xs font-medium text-primary">
                               已选择
                             </span>
                           ) : null}
                         </div>
-                        <p className="mt-1 text-xs leading-5 text-muted-foreground">
+
+                        <div className="mt-2 flex flex-wrap gap-1.5">
+                          {preset.industries.map((industry) => (
+                            <span
+                              className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-[11px] leading-4 text-muted-foreground"
+                              key={industry}
+                            >
+                              {industry}
+                            </span>
+                          ))}
+                        </div>
+
+                        <p className="mt-2 text-xs leading-5 text-muted-foreground">
                           {preset.suits}
                         </p>
                       </div>

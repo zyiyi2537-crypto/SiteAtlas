@@ -63,6 +63,11 @@ const TAXONOMY_BY_STYLE = new Map([
   ["classic", "business-steady"],
   ["business-steady", "business-steady"],
   ["minimal", "minimal"],
+  ["clay", "traditional"],
+  ["catalog", "minimal"],
+  ["nameplate", "traditional"],
+  ["frost", "tech"],
+  ["vista", "business-steady"],
   ["industrial", "traditional"],
   ["traditional", "traditional"],
   ["retail", "retail-lively"],
@@ -932,9 +937,11 @@ function renderPages(project, plan, bound, copy) {
     spacing: { unit: 4, section: /紧凑|compact/i.test(project.style) ? 64 : 96 },
     typography: {
       body: "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
-      heading: "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
+      heading: project.style === "clay"
+        ? "'Songti SC', 'STSong', 'SimSun', 'Songti TC', serif"
+        : "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
     },
-  });
+  }, project.style);
   // Small component-role treatments on top of the shared theme so the
   // bound component kind is visible in the static rendering, not only
   // in data attributes.
@@ -1068,7 +1075,7 @@ ${heroPanel()}
 <meta name="description" content="${esc(description)}">
 <style>${css}${roleCss}</style>
 </head>
-<body>
+<body class="sp-preset-${esc(project.style)}">
 <header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="./">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${nav}</nav></header>
 <main class="sp-main">${main}</main>
 <footer class="sp-footer" data-component-id="${esc(bound.footer.id)}" data-component-kind="${esc(bound.footer.kind)}" data-role="footer"${companyEvidenceAttr}><div class="sp-footer-inner">

@@ -89,7 +89,7 @@ const capabilities = [
   },
   {
     icon: Palette,
-    title: "7 种风格预设",
+    title: "12 种风格预设",
     description:
       "从不同的配色与版式中选择适合品牌的风格，用自己的材料生成页面。",
     status: null,
@@ -648,7 +648,7 @@ function Discovery() {
 
               <div className="min-w-0 flex-1">
                 <h3 className="text-[17px] font-semibold tracking-[-0.02em] group-hover:text-[#0066cc]">
-                  浏览 7 种风格预设
+                  浏览 12 种风格预设
                 </h3>
                 <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
                   看看不同的配色、布局和视觉气质。

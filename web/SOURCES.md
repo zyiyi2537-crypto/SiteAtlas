@@ -214,3 +214,15 @@ CLI 复制的组件不会完整体现为 npm 依赖，必须另行追踪。
 任一必需项未通过，不得将相关组件纳入客户站发布产物。
 
 本台账用于来源管理，不替代上游许可证原文。
+
+## 9. 预设生产线 batch1（2026-12-21）
+
+提示词库（规格来源，非代码）：superdesigndev/superdesign-prompts @ 6c60906945208df5aa2187f19f8ddfe9b2948aa0（提示词内容 CC0 1.0、代码 MIT）、DexZane/awesome-web-prompts @ d928f491c4c378470b093f3904168e61998596f8（MIT）。索引镜像与台账见 `library/prompt-sources/manifest.json`；规格经中文化/行业化改写后成为自有 DESIGN 规格（docs/preset-pipeline.md），不复制上游代码、图片与文案。liyupi/awesome-vibe-coding-websites（CC BY-NC 非商用）、ohmiler/awesome-frontend-prompts（无许可证）、Origin UI、Meraki UI（无可核 LICENSE）拒绝，未进管线。
+
+组件源（MIT，精选入库 library/，台账 library/SOURCES.md）：
+
+| 源 | commit | 本地路径 | 说明 |
+|---|---|---|---|
+| tailark/blocks | 8139698115c1341bfd2e3e286c04bb4d8146f472 | `web/components/ui/tailark-faq.tsx`（适配版，已用于官网风格页）；library tailark--faq/footer/cta/features | FAQ 手风琴改原生 details/summary 去依赖，文案 props 化 |
+| launch-ui/launch-ui | 9387bec9436335ef9a109a2efe7fbe7631976158 | library launchui--hero/faq/pricing | 精选入库，web 侧按需启用 |
+| kokonut-labs/kokonutui | b1a466d34a48777e327280aa21954692776f3cfe | `web/components/ui/kokonut-ai-prompt.tsx`、`kokonut-bento-grid.tsx`、`textarea.tsx`、`web/hooks/use-auto-resize-textarea.ts`；library kokonut--ai-prompt/bento-grid | 上游源码原样复制（文件头保留作者/许可证声明），依赖 @base-ui/react、motion、lucide-react 均为既有依赖 |
