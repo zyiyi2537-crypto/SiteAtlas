@@ -12,3 +12,5 @@ db.json
 *.jsonl
 *.pem
 *.key
+library/prompt-sources/superdesign/
+library/prompt-sources/awesome-web-prompts/

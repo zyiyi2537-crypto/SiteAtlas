@@ -63,6 +63,11 @@ const TAXONOMY_BY_STYLE = new Map([
   ["classic", "business-steady"],
   ["business-steady", "business-steady"],
   ["minimal", "minimal"],
+  ["clay", "traditional"],
+  ["catalog", "minimal"],
+  ["nameplate", "traditional"],
+  ["frost", "tech"],
+  ["vista", "business-steady"],
   ["industrial", "traditional"],
   ["traditional", "traditional"],
   ["retail", "retail-lively"],
@@ -932,9 +937,11 @@ function renderPages(project, plan, bound, copy) {
     spacing: { unit: 4, section: /紧凑|compact/i.test(project.style) ? 64 : 96 },
     typography: {
       body: "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
-      heading: "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
+      heading: project.style === "clay"
+        ? "'Songti SC', 'STSong', 'SimSun', 'Songti TC', serif"
+        : "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
     },
-  });
+  }, project.style);
   // Small component-role treatments on top of the shared theme so the
   // bound component kind is visible in the static rendering, not only
   // in data attributes.
@@ -1000,8 +1007,7 @@ function renderPages(project, plan, bound, copy) {
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "));
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
         const marqueeItems = m.products.map((prod) => prod.name).filter(Boolean);
-        const marquee = marqueeItems.length >= 5 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name) => `<span class="sp-marquee-item">${esc(name)}</span>`).join("")}</div></div>` : "";
-        return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
+        const marquee = marqueeItems.length >= 5 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name) => `<span class="sp-marquee-item">${esc(name)}</span>`).join("")}</div></div>` : "";        return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
 <div data-reveal-group><span class="sp-eyebrow" data-reveal>${esc(L.home)}</span><h1 class="sp-hero-title" data-reveal>${esc(heroTitle)}</h1>
 ${lede}
 <div class="sp-hero-actions" data-reveal><a class="sp-button" href="./products">${esc(L.viewProducts)}</a><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></div>${counterRow}</div>
@@ -1069,9 +1075,8 @@ ${heroPanel()}
 <meta name="description" content="${esc(description)}">
 <style>${css}${roleCss}</style>
 </head>
-<body>
-<header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="./">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${nav}</nav><details class="sp-menu"><summary aria-label="Menu"><span></span></summary><div class="sp-menu-panel">${nav}<a class="sp-menu-cta" href="./contact">${esc(L.sendInquiry)}</a></div></details></header>
-<main class="sp-main">${main}</main>
+<body class="sp-preset-${esc(project.style)}">
+<header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="./">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${nav}</nav><details class="sp-menu"><summary aria-label="Menu"><span></span></summary><div class="sp-menu-panel">${nav}<a class="sp-menu-cta" href="./contact">${esc(L.sendInquiry)}</a></div></details></header><main class="sp-main">${main}</main>
 <footer class="sp-footer" data-component-id="${esc(bound.footer.id)}" data-component-kind="${esc(bound.footer.kind)}" data-role="footer"${companyEvidenceAttr}><div class="sp-footer-inner">
 <div><span class="sp-footer-name">${esc(wordmark)}</span><p class="sp-footer-note">${esc(L.footerNote)}</p>
 <p style="margin-top:20px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>

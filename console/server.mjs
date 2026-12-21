@@ -1653,7 +1653,7 @@ async function buildAgentProposal(project, instruction) {
           '{"type":"cms.update","collection":"banners","id":"...","fields":{"title":""}}',
           '{"type":"cms.delete","collection":"articles","id":"..."}',
           '{"type":"cms.settings","fields":{"seoTitle":"","seoDescription":""}}',
-          '{"type":"style.set","preset":"modern|minimal|industrial|classic|retail|tech|corporate"}',
+          '{"type":"style.set","preset":"modern|minimal|industrial|classic|retail|tech|corporate|clay|catalog|nameplate|frost|vista"}',
         ].join("\n"),
         json: true,
       });
@@ -1906,6 +1906,14 @@ const STYLE_PRESETS = {
   // AUX-learned dynamic corporate: full-bleed banner hero + motion
   // system in the generator; palette is a generic deep corporate blue.
   corporate:  { primary: "#0b4f8a", surface: "#f4f7fa", text: "#14212e" },
+  // Preset pipeline batch 1 (2026-12-21): specs rewritten from
+  // superdesign-prompts (CC0) / awesome-web-prompts (MIT); see
+  // library/prompt-sources/manifest.json and docs/preset-pipeline.md.
+  clay:       { primary: "#91452e", surface: "#fbf6ee", text: "#30261f" },
+  catalog:    { primary: "#171717", surface: "#ffffff", text: "#202020" },
+  nameplate:  { primary: "#2b3025", surface: "#ffeea6", text: "#20231d" },
+  frost:      { primary: "#5845a8", surface: "#f0ecff", text: "#252239" },
+  vista:      { primary: "#40543e", surface: "#f5f6f2", text: "#242b25" },
 };
 
 function validateProjectFields(input, { partial = false } = {}) {

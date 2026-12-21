@@ -1,0 +1,26 @@
+{
+ "syncedAt": "2026-12-21",
+ "policy": "C-6 license gate: CC0/MIT only. liyupi (CC BY-NC), ohmiler (no license), Origin UI, Meraki UI rejected - never enter pipeline.",
+ "sources": [
+  {
+   "id": "superdesign-prompts",
+   "repo": "superdesigndev/superdesign-prompts",
+   "commit": "6c60906945208df5aa2187f19f8ddfe9b2948aa0",
+   "license": "prompt content CC0 1.0, code MIT",
+   "index": "superdesign-index.json",
+   "entries": 140,
+   "fullMirror": "local only (library/prompt-sources/superdesign/, gitignored)",
+   "tarballSha256": "98230178dce7245cceb063bd7cd42d7746b17099e6e52d8e5bebe4948bb25fbf"
+  },
+  {
+   "id": "awesome-web-prompts",
+   "repo": "DexZane/awesome-web-prompts",
+   "commit": "d928f491c4c378470b093f3904168e61998596f8",
+   "license": "MIT",
+   "index": "awesome-web-prompts-index.json",
+   "entries": 91,
+   "fullMirror": "local only (library/prompt-sources/awesome-web-prompts/, gitignored)",
+   "tarballSha256": "467a49834a5e74908b02b7f10179c3e2e13125758b5e66862ecace2ade17538b"
+  }
+ ]
+}
