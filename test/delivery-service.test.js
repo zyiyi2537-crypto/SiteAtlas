@@ -380,3 +380,42 @@ test("mobile header has hamburger menu, no marquee repetition under 5 products, 
   const pending = factory.match(/class="sp-pending-panel"[\s\S]*?<\/div>/)?.[0] || "";
   assert.doesNotMatch(pending, /sp-button/);
 });
+
+// Gallery collage preset （画廊拼贴， 2026-12-21): original scroll-collage
+// hero bound to the siteatlas--gallery-collage-hero library entry.
+function galleryProject(assetCount) {
+  const project = fullProject({
+    style: "gallery",
+    colors: { primary: "#705a48", surface: "#f5f2ec", text: "#252420" },
+    assets: Array.from({ length: assetCount }, (_, i) => ({
+      id: `asset_g${i + 1}`, fileName: `gallery-${i + 1}.jpg`,
+      alt: `Gallery test image ${i + 1}`, kind: i === 1 ? "virtual" : "image",
+    })),
+  });
+  return project;
+}
+
+test("gallery preset renders the scroll-collage hero bound to the original library entry", async () => {
+  const { pages, report } = await runDeliveryPipeline({ project: galleryProject(5), chat: null });
+  assert.match(pages.home, /data-sp-gallery-stage/);
+  assert.match(pages.home, /sp-gallery-board/);
+  assert.match(pages.home, /data-component-id="siteatlas--gallery-collage-hero"/);
+  assert.match(pages.home, /sp-preset-gallery/);
+  assert.match(pages.home, /prefers-reduced-motion/);
+  assert.match(pages.home, /assets\/gallery-1\.jpg/);
+  assert.ok(report.componentsUsed.some((c) => c.id === "siteatlas--gallery-collage-hero"));
+  // Collage script is home-only; inner pages keep the light gallery theme.
+  assert.doesNotMatch(pages.about, /data-sp-gallery-stage=""/);
+  assert.match(pages.about, /sp-preset-gallery/);
+});
+
+test("gallery preset with fewer than 3 images degrades to the static layout", async () => {
+  const { pages } = await runDeliveryPipeline({ project: galleryProject(2), chat: null });
+  assert.match(pages.home, /sp-gallery-static/);
+  assert.doesNotMatch(pages.home, /data-sp-gallery-stage=""/);
+});
+
+test("non-gallery presets render no gallery markup", async () => {
+  const { pages } = await runDeliveryPipeline({ project: fullProject(), chat: null });
+  assert.doesNotMatch(pages.home, /sp-gallery-/);
+});

@@ -78,7 +78,7 @@ const capabilities = [
   },
   {
     icon: Palette,
-    title: "12 种风格预设",
+    title: "13 种风格预设",
     description:
       "从不同的配色与版式中选择适合品牌的风格，用自己的材料生成页面。",
     status: null,
@@ -119,7 +119,7 @@ const discoveryLinks = [
   {
     href: "/styles",
     icon: Layers,
-    title: "浏览 12 种风格预设",
+    title: "浏览 13 种风格预设",
     description: "看看不同的配色、布局和视觉气质。",
     iconClassName: "bg-[#edf4fc] text-[#326da9]",
   },

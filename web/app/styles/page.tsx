@@ -6,7 +6,7 @@ import { SiteFooter } from "../../components/site-footer";
 import { TailarkFaq } from '@/components/ui/tailark-faq'
 
 export const metadata = {
-  title: '风格预设 — 衡图 SiteAtlas：12 种风格，选一张顺眼的',
+  title: '风格预设 — 衡图 SiteAtlas：13 种风格，选一张顺眼的',
   description: '建站时从风格卡片里选，排版配色交给系统。生成后不满意，换一种风格重新生成。',
 }
 
@@ -347,6 +347,7 @@ const imagePresets = [
   { name: '明黄铭牌', preview: '/style-previews/nameplate.png', suits: '机械设备与专业工具，整机外观与选型咨询', industries: ['设备', '制造', '贸易'], paper: '#ffeea6', ink: '#20231d', accent: '#2b3025' },
   { name: '雾紫轻透', preview: '/style-previews/frost.png', suits: '数字化服务、软件产品与专业解决方案', industries: ['科技服务', '贸易', '品牌展览'], paper: '#f0ecff', ink: '#252239', accent: '#5845a8' },
   { name: '空间画册', preview: '/style-previews/vista.png', suits: '空间实景、完工案例与设计细节展示', industries: ['品牌展览', '家居建材', '制造'], paper: '#f5f6f2', ink: '#242b25', accent: '#40543e' },
+  { name: '画廊拼贴', preview: '/style-previews/gallery.png', suits: '展览、品牌与家居文创，散图随滚动聚拢', industries: ['品牌展览', '家居建材'], paper: '#f5f2ec', ink: '#252420', accent: '#705a48' },
 ] as const
 
 function ImageStyleCard({ preset }: { preset: (typeof imagePresets)[number] }) {
@@ -440,7 +441,7 @@ export default function StylesPage() {
         <section aria-label='风格预设'>
           <noscript>
             <p className='mx-auto mb-8 max-w-3xl text-center text-sm leading-7 text-[#6e6e73]'>
-              风格预设共 12 种：现代商务 / 简约清爽 / 工业专业 / 经典稳重 / 活力零售 / 深色科技 / 集团动态 / 暖陶拱窗 / 黑白型录 / 明黄铭牌 / 雾紫轻透 / 空间画册。开启 JavaScript 可查看示意预览。
+              风格预设共 13 种：现代商务 / 简约清爽 / 工业专业 / 经典稳重 / 活力零售 / 深色科技 / 集团动态 / 暖陶拱窗 / 黑白型录 / 明黄铭牌 / 雾紫轻透 / 空间画册 / 画廊拼贴。开启 JavaScript 可查看示意预览。
             </p>
           </noscript>
           <div className='grid gap-5 sm:grid-cols-4 lg:grid-cols-12'>

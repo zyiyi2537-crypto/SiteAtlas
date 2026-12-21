@@ -1653,7 +1653,7 @@ async function buildAgentProposal(project, instruction) {
           '{"type":"cms.update","collection":"banners","id":"...","fields":{"title":""}}',
           '{"type":"cms.delete","collection":"articles","id":"..."}',
           '{"type":"cms.settings","fields":{"seoTitle":"","seoDescription":""}}',
-          '{"type":"style.set","preset":"modern|minimal|industrial|classic|retail|tech|corporate|clay|catalog|nameplate|frost|vista"}',
+          '{"type":"style.set","preset":"modern|minimal|industrial|classic|retail|tech|corporate|clay|catalog|nameplate|frost|vista|gallery"}',
         ].join("\n"),
         json: true,
       });
@@ -1914,6 +1914,8 @@ const STYLE_PRESETS = {
   nameplate:  { primary: "#2b3025", surface: "#ffeea6", text: "#20231d" },
   frost:      { primary: "#5845a8", surface: "#f0ecff", text: "#252239" },
   vista:      { primary: "#40543e", surface: "#f5f6f2", text: "#242b25" },
+  // 画廊拼贴 (2026-12-21): original scroll-collage hero, light gallery palette.
+  gallery:    { primary: "#705a48", surface: "#f5f2ec", text: "#252420" },
 };
 
 function validateProjectFields(input, { partial = false } = {}) {

@@ -226,6 +226,19 @@ export const STYLE_PRESETS: StylePreset[] = [
     industries: ["品牌展览", "家居建材", "制造"],
     preview: "/style-previews/vista.png",
   },
+  {
+    value: "gallery",
+    title: "画廊拼贴",
+    suits: "展览、品牌与家居文创，图片拼贴滚动聚拢",
+    radius: 18,
+    colors: {
+      primary: "#705A48",
+      surface: "#F5F2EC",
+      text: "#252420",
+    },
+    industries: ["品牌展览", "家居建材"],
+    preview: "/style-previews/gallery.png",
+  },
 ];
 
 export function presetByValue(v?: string): StylePreset {
