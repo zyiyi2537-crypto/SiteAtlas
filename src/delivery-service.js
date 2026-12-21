@@ -47,7 +47,7 @@ import {
 } from "./component-library.js";
 import { planComponents } from "./component-planner.js";
 import { BlockRegistry } from "./registry.js";
-import { dynamicMotionScript, evidencedCounters, findScaffoldText, themeCss } from "./code-generator.js";
+import { dynamicMotionScript, evidencedCounters, findScaffoldText, galleryCollageScript, themeCss } from "./code-generator.js";
 
 export const DELIVERY_PAGES = Object.freeze([
   "home", "about", "products", "factory-quality", "contact",
@@ -68,6 +68,7 @@ const TAXONOMY_BY_STYLE = new Map([
   ["nameplate", "traditional"],
   ["frost", "tech"],
   ["vista", "business-steady"],
+  ["gallery", "gallery"],
   ["industrial", "traditional"],
   ["traditional", "traditional"],
   ["retail", "retail-lively"],
@@ -83,6 +84,7 @@ function taxonomyForStyle(style) {
   if (/极简|minimal|简约/.test(raw)) return "minimal";
   if (/零售|retail|活泼|餐饮|消费/.test(raw)) return "retail-lively";
   if (/集团|corporate|dynamic|动态/.test(raw)) return "business-steady";
+  if (/画廊|gallery|展览|文创/.test(raw)) return "gallery";
   if (/工业|制造|industrial|传统|工程/.test(raw)) return "traditional";
   return "business-steady";
 }
@@ -537,6 +539,7 @@ const ROLE_COMPONENTS = {
       "payload-website--hero-medium-impact", "payload-website--hero-high-impact",
       "landwind--hero", "hyperui--hero", "tailblocks--hero",
       "payload-website--hero-low-impact", "hyperui--code-hero", "magicui--meteors-hero",
+      "siteatlas--gallery-collage-hero",
     ],
   },
   "hero-inner": {
@@ -926,6 +929,80 @@ ${field("productLine", f.productLine)}
 <script>(function(){var p=new URLSearchParams(location.search);var s=p.get("inquiry");if(s!=="received"&&s!=="error")return;document.querySelectorAll("[data-siteatlas-inquiry-status]").forEach(function(el){el.textContent=s==="received"?${JSON.stringify(L.received)}:${JSON.stringify(L.failed)};el.hidden=false;el.scrollIntoView({block:"center"});});var u=new URL(location.href);u.searchParams.delete("inquiry");history.replaceState(null,"",u.toString());})();</script>`;
 }
 
+// Gallery collage hero (画廊拼贴): customer assets only; fewer than
+// 3 images degrade to a static gallery layout, none to copy-only.
+function galleryHero({ project, heroTitle, companyName, heroText, attrs, L }) {
+  const assets = (Array.isArray(project.assets) ? project.assets : [])
+    .filter((asset) => asset && typeof asset.fileName === "string" && asset.fileName.trim())
+    .slice(0, 5);
+
+  const title = heroTitle || companyName || "";
+  const description = heroText || "";
+  const scatter = [
+    { gx: "-108px", gy: "68px", gr: "-9deg", gs: "0.58" },
+    { gx: "112px", gy: "72px", gr: "12deg", gs: "0.76" },
+    { gx: "88px", gy: "-96px", gr: "-11deg", gs: "0.74" },
+    { gx: "-98px", gy: "-80px", gr: "9deg", gs: "0.77" },
+    { gx: "106px", gy: "-54px", gr: "-8deg", gs: "0.75" },
+  ];
+
+  const renderTile = (asset, index, animated) => {
+    const tileClass = index === 0
+      ? "sp-gallery-card--lead"
+      : `sp-gallery-card--tile-${index + 1}`;
+    const vars = scatter[index] || scatter[0];
+    const virtualLabel = asset.kind === "virtual"
+      ? `<span class="sp-gallery-virtual-label">${esc(L.virtualLabel)}</span>`
+      : "";
+    const style = animated
+      ? ` style="--gx:${vars.gx};--gy:${vars.gy};--gr:${vars.gr};--gs:${vars.gs}"`
+      : "";
+
+    return `<figure class="sp-gallery-card ${tileClass}"${animated ? ' data-sp-gallery-tile=""' : ""}${style}>
+      <img src="assets/${esc(asset.fileName)}" alt="${esc(asset.alt || "")}" loading="${index === 0 ? "eager" : "lazy"}" decoding="async"${index === 0 ? ' fetchpriority="high"' : ""}>
+      ${virtualLabel}
+    </figure>`;
+  };
+
+  const copy = `<div class="sp-gallery-copy">
+    <p class="sp-gallery-eyebrow">GALLERY</p>
+    <h1 class="sp-gallery-title">${esc(title)}</h1>
+    ${description
+      ? `<p class="sp-gallery-description">${esc(description)}</p>`
+      : `<p class="sp-gallery-description"><span class="sp-pending-tag">Pending</span> ${esc(L.introPending)}</p>`}
+    <div class="sp-gallery-actions">
+      <a class="sp-gallery-button" href="./products">${esc(L.viewProducts)}</a>
+      <a class="sp-gallery-button sp-gallery-button--secondary" href="./contact">${esc(L.sendInquiry)}</a>
+    </div>
+  </div>`;
+
+  if (assets.length >= 3) {
+    return `<section class="sp-gallery-hero"${attrs}>
+      <div class="sp-gallery-stage" data-sp-gallery-stage="">
+        <div class="sp-gallery-sticky">
+          ${copy}
+          <div class="sp-gallery-board">
+            ${assets.map((asset, index) => renderTile(asset, index, true)).join("")}
+          </div>
+        </div>
+      </div>
+    </section>`;
+  }
+
+  if (assets.length) {
+    return `<section class="sp-gallery-hero sp-gallery-hero--static"${attrs}>
+      ${copy}
+      <div class="sp-gallery-static sp-gallery-static--${assets.length}">
+        ${assets.map((asset, index) => renderTile(asset, index, false)).join("")}
+      </div>
+    </section>`;
+  }
+
+  return `<section class="sp-gallery-hero sp-gallery-hero--static sp-gallery-hero--empty"${attrs}>
+    ${copy}
+  </section>`;
+}
+
 function renderPages(project, plan, bound, copy) {
   const m = project.materials;
   const L = LABELS[project.language];
@@ -1006,6 +1083,9 @@ function renderPages(project, plan, bound, copy) {
         const heroTitle = m.pages?.homeHeroTitle || companyName;
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "));
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
+        if (project.style === "gallery") {
+          return galleryHero({ project, heroTitle, companyName, heroText, attrs, L });
+        }
         const marqueeItems = m.products.map((prod) => prod.name).filter(Boolean);
         const marquee = marqueeItems.length >= 5 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name) => `<span class="sp-marquee-item">${esc(name)}</span>`).join("")}</div></div>` : "";        return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
 <div data-reveal-group><span class="sp-eyebrow" data-reveal>${esc(L.home)}</span><h1 class="sp-hero-title" data-reveal>${esc(heroTitle)}</h1>
@@ -1083,7 +1163,7 @@ ${heroPanel()}
 <nav class="sp-nav" aria-label="Footer">${nav}</nav>
 ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLinks)}</span><nav class="sp-nav" aria-label="${esc(L.friendLinks)}">${project.cms.links.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)}</a>`).join("")}</nav></div>`:""}
 </div><div class="sp-footer-legal"><span>© ${esc(companyName)}</span>${project.cms?.settings?.footerText?`<span>${esc(project.cms.settings.footerText)}</span>`:""}${project.cms?.settings?.icp?`<span>${esc(project.cms.settings.icp)}</span>`:""}</div></footer>
-<script>${dynamicMotionScript()}</script>
+<script>${dynamicMotionScript()}</script>${project.style === "gallery" && page === "home" ? `<script>${galleryCollageScript()}</script>` : ""}
 </body>
 </html>`;
   }

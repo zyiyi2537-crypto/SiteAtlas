@@ -35,7 +35,7 @@ test("component library loads with full C-1 metadata and a C-6 clean ledger", ()
 
 test("every style group in the taxonomy is addressable and seeds cover the steady core", () => {
   const ids = library.taxonomy.map((style) => style.id);
-  assert.deepEqual(ids, ["business-steady", "tech", "minimal", "retail-lively", "traditional"]);
+  assert.deepEqual(ids, ["business-steady", "tech", "minimal", "retail-lively", "traditional", "gallery"]);
   for (const style of ids) assert.ok(Array.isArray(entriesByStyle(library, style)), style);
   assert.ok(entriesByStyle(library, "business-steady").length >= 8);
   assert.ok(entriesByStyle(library, "retail-lively").length >= 2);

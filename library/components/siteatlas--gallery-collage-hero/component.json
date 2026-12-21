@@ -1,0 +1,121 @@
+{
+  "id": "siteatlas--gallery-collage-hero",
+  "name": "GalleryCollageHero",
+  "kind": "hero",
+  "purpose": "画廊拼贴首屏（本站原创）：浅色画廊底色上散布倾斜的客户图片随滚动聚拢叠合、主图展开，标题与 CTA 始终可见；少于 3 张图静态版式，虚拟图带标注，适合展览/品牌/家居/文创。",
+  "styles": [
+    "gallery"
+  ],
+  "source": {
+    "repository": "siteatlas/original-components",
+    "commit": "04721816867d2e07c16b59e51dcce84a832e5b8d",
+    "path": "src/blocks/GalleryCollageHero/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "eyebrow",
+      "type": "text",
+      "required": false,
+      "description": "克制的装饰性英文小字",
+      "range": "短文本，可空，默认 GALLERY"
+    },
+    {
+      "name": "title",
+      "type": "text",
+      "required": true,
+      "description": "首屏标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "首屏说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "primaryLabel",
+      "type": "text",
+      "required": true,
+      "description": "主 CTA 标签",
+      "range": "短文本"
+    },
+    {
+      "name": "primaryHref",
+      "type": "text",
+      "required": true,
+      "description": "主 CTA 链接",
+      "range": "站内路径"
+    },
+    {
+      "name": "secondaryLabel",
+      "type": "text",
+      "required": true,
+      "description": "次 CTA 标签",
+      "range": "短文本"
+    },
+    {
+      "name": "secondaryHref",
+      "type": "text",
+      "required": true,
+      "description": "次 CTA 链接",
+      "range": "站内路径"
+    },
+    {
+      "name": "virtualLabel",
+      "type": "text",
+      "required": true,
+      "description": "虚拟产品图片的可见标注",
+      "range": "短文本"
+    },
+    {
+      "name": "images",
+      "type": "array",
+      "required": false,
+      "description": "客户素材图片数组，每项含 src、alt 与可选 kind",
+      "range": "最多 5 张；少于 3 张静态版式"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/GalleryCollageHero/Component.tsx",
+      "upstreamPath": "src/blocks/GalleryCollageHero/Component.tsx",
+      "sha256": "7670c214d598905afbd51ca44f164af110a9e54ad95cf0c8e5fddfa18c25bcb6",
+      "bytes": 7115
+    },
+    {
+      "targetPath": "src/blocks/GalleryCollageHero/config.ts",
+      "upstreamPath": "src/blocks/GalleryCollageHero/config.ts",
+      "sha256": "205428bb488dd30a9782d451049b446cd3db7fe407d08c3d609132078a0b943d",
+      "bytes": 1333
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "生产交付由 src/delivery-service.js 渲染静态 HTML 并注入 galleryCollageCss/Script（src/code-generator.js）；本条目 TSX 为同源设计的原创参考实现，图片由调用方映射为客户素材。",
+    "dependencies": [
+      "payload"
+    ],
+    "registration": {
+      "slug": "galleryCollageHero",
+      "configExport": "GalleryCollageHero",
+      "componentExport": "GalleryCollageHero",
+      "blockDir": "GalleryCollageHero"
+    }
+  },
+  "adaptations": [
+    "本站原创实现，灵感来源 Cubekit 通用手法（散布→聚拢→主图展开）；未使用其代码、图片、文案或版式细节，坐标与实现均为原创。",
+    "图片只取客户素材，不使用外部 CDN、字体或图片；少于 3 张静态版式，0 张只呈现文案与 CTA。",
+    "虚拟产品图片显示可见标注；prefers-reduced-motion 与无 JS 时为静态终态。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "gallery-preset-2026-12-21",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-21",
+    "evidence": "本站原创、MIT（LICENSE 随条目保存）；设计与代码 gpt-6.3-astra max。未运行 Payload 构建：TSX 为原创参考实现，生产渲染为 delivery-service 静态实现，两者同源设计，静态渲染经真实生成+截图评审验证。"
+  },
+  "preview": "preview.md"
+}

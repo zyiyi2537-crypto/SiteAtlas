@@ -35,6 +35,11 @@
       "id": "traditional",
       "label": "传统行业",
       "description": "稳重保守、信息直白、联系方式突出，适合制造、工程、本地服务等传统行业。"
+    },
+    {
+      "id": "gallery",
+      "label": "画廊拼贴",
+      "description": "为展览、品牌、家居与文创等图片驱动型企业设计的浅色画廊拼贴首屏：散布图片随滚动聚拢、主图展开。"
     }
   ],
   "entries": [
@@ -510,6 +515,16 @@
       ],
       "license": "MIT",
       "source": "kokonut-labs/kokonutui@b1a466d34a48777e327280aa21954692776f3cfe"
+    },
+    {
+      "id": "siteatlas--gallery-collage-hero",
+      "name": "GalleryCollageHero",
+      "kind": "hero",
+      "styles": [
+        "gallery"
+      ],
+      "license": "MIT",
+      "source": "siteatlas/original-components@04721816867d2e07c16b59e51dcce84a832e5b8d"
     }
   ],
   "rejections": [
