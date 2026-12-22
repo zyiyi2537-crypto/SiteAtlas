@@ -1183,7 +1183,7 @@ export function MaterialsTab({
   const formId = useId().replace(/:/g, "");
   // Server-resolved cap; 12 is only a display fallback for old APIs.
   const maxProducts = Number(project.limits?.maxProducts) > 0
-    ? Number(project.limits.maxProducts) : 12;
+    ? Number(project.limits?.maxProducts) : 12;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const operationLockRef = useRef(false);
   const nextProductKeyRef = useRef(0);

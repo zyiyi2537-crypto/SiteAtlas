@@ -432,8 +432,8 @@ function HeroBackground({
 
     if (!video) return;
 
-    // 鱼群悠然慢游（用户反馈流速太快）。
-    video.playbackRate = 0.55;
+    // 俄罗斯方块拼装节奏按原速播放。
+    video.playbackRate = 1;
 
     const shouldPlay =
       mounted && withinVideoRange.current && !document.hidden;
@@ -509,7 +509,8 @@ function HeroBackground({
               src={mobile ? "/hero-portrait.mp4" : "/hero.mp4"}
               tabIndex={-1}
               onError={() => setFailed(true)}
-              className="absolute inset-0 h-full w-full object-cover object-center"
+              className="absolute inset-0 h-full w-full object-center"
+              style={{ objectFit: mobile ? "contain" : "cover" }}
             />
           )}
         </motion.div>
@@ -546,24 +547,20 @@ function Hero({
     return `translateY(${y}svh) scale(${scale})`;
   });
 
-  const firstTitleOpacity = useTransform(progress, (value) => {
-    return animated ? 1 - linear(value, 0.05, 0.2) : 0;
-  });
-
   const eyebrowOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.08, 0.2) * (1 - linear(value, 0.36, 0.5)) : 1;
+    return animated ? 1 - linear(value, 0.36, 0.5) : 1;
   });
 
   const titleOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.1, 0.23) * (1 - linear(value, 0.38, 0.52)) : 1;
+    return animated ? 1 - linear(value, 0.38, 0.52) : 1;
   });
 
   const descriptionOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.13, 0.26) * (1 - linear(value, 0.35, 0.49)) : 1;
+    return animated ? 1 - linear(value, 0.35, 0.49) : 1;
   });
 
   const actionsOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.16, 0.3) * (1 - linear(value, 0.34, 0.48)) : 1;
+    return animated ? 1 - linear(value, 0.34, 0.48) : 1;
   });
 
   return (
@@ -573,20 +570,6 @@ function Hero({
         progress={progress}
         phase={phase}
       />
-
-      <motion.div
-        aria-hidden="true"
-        className="sa-first-title"
-        style={{ opacity: firstTitleOpacity }}
-      >
-        <span className="sa-inscription">
-          <span className="sa-inscription-main">衡图观星</span>
-          <span className="sa-inscription-sub">
-            <span className="sa-inscription-ai">AI</span>建站
-          </span>
-          <span className="sa-inscription-seal">衡</span>
-        </span>
-      </motion.div>
 
       <motion.div
         className="sa-copy"
@@ -654,7 +637,7 @@ function Hero({
               <li key={point}>
                 <Check
                   aria-hidden="true"
-                  className="size-4 shrink-0 text-[#8a6f3c]"
+                  className="size-4 shrink-0 text-[#0071e3]"
                   strokeWidth={2}
                 />
                 {point}
@@ -1279,9 +1262,9 @@ const STAGE_CSS = `
   position: relative;
   display: flex;
   min-height: var(--sa-peek);
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: calc(var(--sa-nav) + 28px) 64px 28px;
+  padding: calc(var(--sa-nav) + 6svh) 64px 28px;
   text-align: center;
 }
 
@@ -1293,14 +1276,14 @@ const STAGE_CSS = `
   overflow: hidden;
   overflow: clip;
   pointer-events: none;
-  background: #05080f;
+  background: #f5f5f7;
 }
 
 .sa-film {
   position: absolute;
   inset: 0;
   will-change: transform, opacity;
-  background-color: #05080f;
+  background-color: #f5f5f7;
   background-image: url("/hero-poster.jpg");
   background-position: center;
   background-size: cover;
@@ -1324,11 +1307,10 @@ const STAGE_CSS = `
   background:
     linear-gradient(
       180deg,
-      rgba(11, 13, 16, 0) 0%,
-      rgba(11, 13, 16, 0) 58%,
-      rgba(38, 44, 48, .38) 78%,
-      rgba(246, 246, 244, .72) 92%,
-      rgba(246, 246, 244, 1) 100%
+      rgba(245, 245, 247, 0) 0%,
+      rgba(245, 245, 247, 0) 82%,
+      rgba(245, 245, 247, .75) 94%,
+      rgba(245, 245, 247, 1) 100%
     );
 }
 
@@ -1338,91 +1320,6 @@ const STAGE_CSS = `
   inset: auto 0 0;
   height: 24%;
   background: linear-gradient(to bottom, transparent, #f6f6f4);
-}
-
-.sa-first-title {
-  position: absolute;
-  z-index: 20;
-  top: 29svh;
-  left: 3.2vw;
-  pointer-events: none;
-}
-
-.sa-inscription {
-  display: flex;
-  flex-direction: row-reverse;
-  align-items: flex-start;
-  gap: 14px;
-  color: #2b2926;
-  font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
-  animation: sa-inscription-in 800ms cubic-bezier(.22, 1, .36, 1) 600ms both;
-  text-shadow: 0 0 22px rgba(246, 241, 230, .95), 0 0 6px rgba(246, 241, 230, .9);
-}
-
-@keyframes sa-inscription-in {
-  from { opacity: 0; transform: translateY(14px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-.sa-inscription-main {
-  writing-mode: vertical-rl;
-  font-size: clamp(34px, 2.9vw, 52px);
-  font-weight: 500;
-  line-height: 1.15;
-  letter-spacing: .22em;
-  opacity: .88;
-}
-
-.sa-inscription-sub {
-  writing-mode: vertical-rl;
-  margin-top: .35em;
-  font-size: clamp(30px, 2.55vw, 46px);
-  font-weight: 600;
-  font-weight: 400;
-  line-height: 1.15;
-  letter-spacing: .16em;
-  color: rgba(43, 41, 38, .92);
-}
-
-.sa-inscription-ai {
-  font-size: .92em;
-  font-weight: 650;
-  letter-spacing: .08em;
-}
-
-.sa-inscription-seal {
-  display: grid;
-  place-items: center;
-  width: 19px;
-  height: 19px;
-  align-self: flex-end;
-  margin-bottom: 4px;
-  border-radius: 3px;
-  background: rgba(158, 53, 43, .82);
-  color: #f6f1e6;
-  font-size: 12px;
-  line-height: 1;
-  writing-mode: horizontal-tb;
-}
-
-@media (max-width: 767px) {
-  .sa-first-title {
-    top: 11svh;
-    left: 7vw;
-  }
-  .sa-inscription {
-    gap: 10px;
-    color: #2b2926;
-  }
-  .sa-inscription-main {
-    font-size: clamp(24px, 6.4vw, 32px);
-  }
-  .sa-inscription-sub {
-    color: rgba(43, 41, 38, .68);
-    font-size: clamp(21px, 5.6vw, 28px);
-    font-weight: 600;
-    color: rgba(43, 41, 38, .92);
-  }
 }
 
 .sa-copy {
@@ -1437,7 +1334,7 @@ const STAGE_CSS = `
 
 .sa-eyebrow {
   margin: 0 0 16px;
-  color: rgba(43, 41, 38, .62);
+  color: #0071e3;
   font-size: 16px;
   font-weight: 550;
   line-height: 1.5;
@@ -1447,7 +1344,6 @@ const STAGE_CSS = `
 .sa-hero-title {
   margin: 0;
   color: #1d1d1f;
-  text-shadow: 0 1px 24px rgba(246, 241, 230, .65);
   font-size: clamp(56px, min(6.875vw, 11svh), 100px);
   font-weight: 680;
   line-height: 1.12;
@@ -1456,14 +1352,14 @@ const STAGE_CSS = `
 }
 
 .sa-hero-title span {
-  color: #8a6f3c;
+  color: #0071e3;
   white-space: nowrap;
 }
 
 .sa-hero-description {
   max-width: 900px;
   margin: 24px auto 0;
-  color: rgba(43, 41, 38, .78);
+  color: #6e6e73;
   font-size: 19px;
   font-weight: 400;
   line-height: 1.55;
