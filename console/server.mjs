@@ -49,7 +49,7 @@ import {
   computeCommercialMetrics, cohortOfProject, validateMetricEventInput,
   flushModelUsageOutbox, isModelUsageOrigin, dedupeLedgerHas, dedupeLedgerAdd,
 } from "../src/commercial-metrics.js";
-import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
+import { sitemapXml, robotsTxt, seoMetaTags, applySeoMetaToHtml } from "../src/seo-artifacts.js";
 import { buildArticleRoutes, isSafeExtraPageFile, publicPathForFile } from "../src/article-routes.js";
 import { buildFrontCollections } from "../src/payload-collections.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
@@ -63,7 +63,7 @@ import {
 import { VISUAL_RUBRIC_VERSION } from "../src/visual-review.js";
 import {
   auditSite, contentSeoCheck, suggestFixes, createKeywordProvider,
-  normalizeKeywords, seoReportSection,
+  normalizeKeywords, normalizeAlternateLocales, seoReportSection,
 } from "../src/seo-console.js";
 import {
   createModuleEventBus, createJsonlOutbox,
@@ -156,7 +156,7 @@ const SEO_PAGE_META_CAPS = {
 };
 const SEO_FIX_FIELDS = new Set([
   ...Object.keys(SEO_PAGE_META_CAPS),
-  "structuredData", "imageAlt", "sitemap", "robots",
+  "structuredData", "imageAlt", "sitemap", "robots", "hreflang", "internalLink",
 ]);
 
 // ---------------------------------------------------------------- utils
@@ -893,73 +893,6 @@ function slugTakenByOther(slug, selfId = null) {
     && r.projectId !== selfId)) return true;
   return db.projects.some((pr) => pr.id !== selfId
     && (pr.slug === slug || slugHistoryOf(pr).some((h) => h.slug === slug)));
-}
-
-// Apply customer-confirmed draft SEO meta (project.seo.pageMeta, from
-// the SEO tab's preview -> confirm flow) to one rendered page. Only
-// ever called on the publish staging copy, after every publish gate
-// has passed — never on the live directory or the generated preview.
-function applySeoMetaToHtml(html, meta, pageUrl) {
-  if (!meta || typeof meta !== "object") return html;
-  let out = html;
-  const insertHead = (tag) => {
-    out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${tag}\n</head>`) : `${tag}\n${out}`;
-  };
-  const setMeta = (attr, name, value) => {
-    if (!value) return;
-    const tag = `<meta ${attr}="${name}" content="${esc(value)}">`;
-    const re = new RegExp(`<meta\\b[^>]*\\b${attr}\\s*=\\s*["']${name.replace(/[:]/g, "\\:")}["'][^>]*>`, "i");
-    if (re.test(out)) out = out.replace(re, tag);
-    else insertHead(tag);
-  };
-  if (meta.title) {
-    const tag = `<title>${esc(meta.title)}</title>`;
-    if (/<title\b[^>]*>[\s\S]*?<\/title\s*>/i.test(out)) {
-      out = out.replace(/<title\b[^>]*>[\s\S]*?<\/title\s*>/i, tag);
-    } else insertHead(tag);
-  }
-  setMeta("name", "description", meta.metaDescription);
-  setMeta("name", "viewport", meta.viewport);
-  setMeta("property", "og:title", meta.ogTitle);
-  setMeta("property", "og:description", meta.ogDescription);
-  // Canonical / og:url are structural: always recomputed from the
-  // current publish base so a slug change can never publish stale URLs.
-  if (meta.canonical || meta.ogUrl) {
-    const tag = `<link rel="canonical" href="${esc(pageUrl)}">`;
-    const re = /<link\b[^>]*\brel\s*=\s*["'][^"']*\bcanonical\b[^"']*["'][^>]*>/i;
-    if (re.test(out)) out = out.replace(re, tag);
-    else insertHead(tag);
-    setMeta("property", "og:url", pageUrl);
-  }
-  setMeta("property", "og:type", meta.ogType);
-  if (meta.structuredData && !/application\/ld\+json/i.test(out)) {
-    const json = JSON.stringify(meta.structuredData).replace(/<\//g, "<\\/");
-    insertHead(`<script type="application/ld+json">${json}</script>`);
-  }
-  if (meta.lang) {
-    out = out.replace(/<html\b([^>]*)>/i, (m, attrs) => (/\blang\s*=/i.test(attrs)
-      ? `<html${attrs.replace(/\blang\s*=\s*(["'])[^"']*\1/i, `lang="${esc(meta.lang)}"`)}>`
-      : `<html lang="${esc(meta.lang)}"${attrs}>`));
-  }
-  if (meta.h1 && !/<h1\b/i.test(out)) {
-    out = /<body\b[^>]*>/i.test(out)
-      ? out.replace(/<body\b[^>]*>/i, (m) => `${m}\n<h1>${esc(meta.h1)}</h1>`)
-      : `<h1>${esc(meta.h1)}</h1>\n${out}`;
-  }
-  for (const entry of Array.isArray(meta.imageAlts) ? meta.imageAlts : []) {
-    const baseName = String(entry.src || "").split(/[?#]/)[0].split("/").pop();
-    if (!baseName || !entry.alt) continue;
-    out = out.replace(/<img\b[^>]*>/gi, (tag) => {
-      const src = (tag.match(/\bsrc\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
-      if (src.split(/[?#]/)[0].split("/").pop() !== baseName) return tag;
-      if (/\balt\s*=\s*["'][^"']+["']/i.test(tag)) return tag; // keep real alt
-      if (/\balt\s*=/i.test(tag)) {
-        return tag.replace(/\balt\s*=\s*(["'])[^"']*\1/i, `alt="${esc(entry.alt)}"`);
-      }
-      return tag.replace(/<img\b/i, `<img alt="${esc(entry.alt)}"`);
-    });
-  }
-  return out;
 }
 
 // Every HTML file actually present in a site directory (core pages
@@ -3366,6 +3299,81 @@ async function handleAdmin(req, res, segments) {
 // Keyword rankings are never faked: the Search Console provider
 // reports not_connected with null ranking fields until really wired.
 
+// Whitelist-clean one JSON-LD draft node. Only known types/fields
+// survive, dates must parse, URL fields must be absolute http(s),
+// author/publisher keep { @type, name, url } only. Legacy
+// Organization drafts (the original five keys) pass unchanged.
+const SEO_LD_TYPES = new Set(["Organization", "LocalBusiness", "Corporation",
+  "Article", "NewsArticle", "BlogPosting", "TechArticle", "ScholarlyArticle",
+  "WebSite", "WebPage", "AboutPage", "ContactPage", "CollectionPage",
+  "BreadcrumbList", "FAQPage", "Product", "Person", "Service", "Event",
+  "ItemList", "Offer", "Review", "HowTo", "JobPosting", "Course"]);
+function cleanLdNode(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const type = str(value["@type"], 60);
+  if (!SEO_LD_TYPES.has(type)) return null;
+  const out = { "@context": "https://schema.org", "@type": type };
+  for (const key of ["name", "description", "headline", "inLanguage"]) {
+    const v = str(value[key], key === "description" ? 500 : 300);
+    if (v) out[key] = v;
+  }
+  for (const key of ["url", "image", "mainEntityOfPage"]) {
+    const v = str(value[key], 1000);
+    if (/^https?:\/\/[^\s]+$/i.test(v)) out[key] = v;
+  }
+  for (const key of ["datePublished", "dateModified"]) {
+    // Full date/datetime only; "2024" must not gain a fake day/time.
+    const v = str(value[key], 60);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(v) && Number.isFinite(Date.parse(v))) {
+      out[key] = v;
+    } else if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}/.test(v)
+      && Number.isFinite(Date.parse(v))) {
+      out[key] = new Date(v).toISOString();
+    }
+  }
+  for (const key of ["author", "publisher"]) {
+    const entity = value[key];
+    if (typeof entity === "string" && str(entity, 200)) {
+      out[key] = str(entity, 200);
+    } else if (entity && typeof entity === "object" && str(entity.name, 200)) {
+      const clean = { "@type": SEO_LD_TYPES.has(str(entity["@type"], 60))
+        ? str(entity["@type"], 60) : "Organization", name: str(entity.name, 200) };
+      if (/^https?:\/\/[^\s]+$/i.test(str(entity.url, 1000))) {
+        clean.url = str(entity.url, 1000);
+      }
+      out[key] = clean;
+    }
+  }
+  return out;
+}
+const cleanLdNodes = (value) => (Array.isArray(value) ? value : [value])
+  .map(cleanLdNode).filter(Boolean).slice(0, 5);
+function cleanHreflang(value) {
+  if (!Array.isArray(value)) return null;
+  const out = [];
+  const seen = new Set();
+  for (const item of value.slice(0, 8)) {
+    const hreflang = str(item?.hreflang, 35);
+    const href = str(item?.href, 1000);
+    if (!/^(x-default|[a-z]{2,3}(-[a-z0-9]{2,8})*)$/i.test(hreflang)) continue;
+    if (!/^https?:\/\/[^\s]+$/i.test(href)) continue;
+    const key = hreflang.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ hreflang, href });
+  }
+  return out.length ? out : null;
+}
+function cleanInternalLink(value) {
+  if (!value || typeof value !== "object") return null;
+  const from = str(value.from, 200);
+  const to = str(value.to, 200);
+  const anchor = str(value.anchor, 200);
+  const pathOk = (x) => /^\/[A-Za-z0-9._\-/]*$/.test(x);
+  if (!pathOk(from) || !pathOk(to) || from === to || !anchor) return null;
+  return { from, to, anchor };
+}
+
 function sanitizeSeoFix(op) {
   const src = op && typeof op === "object" ? op : {};
   const field = str(src.field, 60);
@@ -3373,16 +3381,15 @@ function sanitizeSeoFix(op) {
   const page = src.page === null || src.page === undefined
     ? null : str(src.page, 200) || null;
   const cleanValue = (value) => {
+    if (field === "structuredData") {
+      const nodes = cleanLdNodes(value);
+      return nodes.length === 1 ? nodes[0] : nodes.length ? nodes : null;
+    }
+    if (field === "hreflang") return cleanHreflang(value);
+    if (field === "internalLink") return cleanInternalLink(value);
     if (typeof value === "string") return value.slice(0, 4000);
     if (Array.isArray(value)) {
       return value.map((v) => str(v, 1000)).filter(Boolean).slice(0, 100);
-    }
-    if (value && typeof value === "object") {
-      const out = {};
-      for (const key of ["@context", "@type", "name", "url", "description"]) {
-        if (typeof value[key] === "string") out[key] = value[key].slice(0, 500);
-      }
-      return Object.keys(out).length ? out : null;
     }
     return null;
   };
@@ -3418,15 +3425,14 @@ function sanitizeSeo(input, project) {
       const value = str(entry[field], cap);
       if (value) clean[field] = value;
     }
-    if (entry.structuredData && typeof entry.structuredData === "object") {
-      const ld = {};
-      for (const key of ["@context", "@type", "name", "url", "description"]) {
-        if (typeof entry.structuredData[key] === "string") {
-          ld[key] = entry.structuredData[key].slice(0, 500);
-        }
-      }
-      if (ld["@type"]) clean.structuredData = ld;
+    const ldNodes = cleanLdNodes(entry.structuredData);
+    if (ldNodes.length) {
+      // Single node stays a plain object (legacy draft shape);
+      // multiple nodes (Organization + Article) store as an array.
+      clean.structuredData = ldNodes.length === 1 ? ldNodes[0] : ldNodes;
     }
+    const hreflang = cleanHreflang(entry.hreflang);
+    if (hreflang) clean.hreflang = hreflang;
     if (Array.isArray(entry.imageAlts)) {
       const alts = entry.imageAlts.slice(0, 50).map((item) => ({
         src: str(item?.src, 1000), alt: str(item?.alt, 200),
@@ -3484,8 +3490,17 @@ function sanitizeSeo(input, project) {
           })),
       }
     : null;
+  const linkSuggestions = (Array.isArray(src.linkSuggestions)
+    ? src.linkSuggestions : [])
+    .map((item) => {
+      const clean = cleanInternalLink(item);
+      return clean ? { ...clean, reason: str(item.reason, 500),
+        at: str(item.at, 40) || null } : null;
+    }).filter(Boolean).slice(0, 50);
   return {
     keywords,
+    alternateLocales: normalizeAlternateLocales(src.alternateLocales),
+    linkSuggestions,
     pageMeta,
     sitemapUrls: Array.isArray(src.sitemapUrls)
       ? src.sitemapUrls.map((u) => str(u, 1000)).filter(Boolean).slice(0, 100)
@@ -3571,6 +3586,7 @@ function runSeoAudit(project) {
     robots: files.robots,
     siteUrl,
     keywords: seo.keywords,
+    alternateLocales: seo.alternateLocales,
   });
   return { seo, siteUrl, source: files.source, audit };
 }
@@ -3589,7 +3605,7 @@ function seoSuggestProjectView(project, seo, siteUrl) {
       description: materials.company?.intro || materials.pages?.aboutIntro || "",
       keywords: seo.keywords,
     },
-    seo: { keywords: seo.keywords },
+    seo: { keywords: seo.keywords, alternateLocales: seo.alternateLocales },
   };
 }
 
@@ -3620,6 +3636,9 @@ async function seoOverview(project, precomputed = null) {
       rankings: rankings.rankings,
     },
     pageMeta: seo.pageMeta,
+    alternateLocales: seo.alternateLocales,
+    linkSuggestions: seo.linkSuggestions,
+    internalLinking: audit.internalLinking,
     draft: {
       pageMeta: seo.pageMeta,
       sitemapUrls: seo.sitemapUrls,
@@ -3658,7 +3677,24 @@ function seoFixAlreadyApplied(project, seo, op) {
       (a) => src && seoBaseName(a.fileName) === seoBaseName(src));
     return Boolean(asset && asset.alt === op.after);
   }
+  if (op.field === "internalLink") {
+    return (seo.linkSuggestions || []).some((item) =>
+      item.from === op.after?.from && item.to === op.after?.to);
+  }
   if (!meta) return false;
+  if (op.field === "structuredData") {
+    const nodes = Array.isArray(meta.structuredData)
+      ? meta.structuredData : meta.structuredData ? [meta.structuredData] : [];
+    // Key order differs between the sanitizer and suggestFixes;
+    // compare canonicalized JSON, not raw stringify.
+    const canonical = (value) => Array.isArray(value)
+      ? `[${value.map(canonical).join(",")}]`
+      : value && typeof value === "object"
+        ? `{${Object.keys(value).sort()
+          .map((k) => `${JSON.stringify(k)}:${canonical(value[k])}`).join(",")}}`
+        : JSON.stringify(value);
+    return nodes.some((node) => canonical(node) === canonical(op.after));
+  }
   return JSON.stringify(meta[op.field] ?? null) === JSON.stringify(op.after);
 }
 
@@ -3709,6 +3745,26 @@ function applySeoFixes(project, seo, ops, actor) {
           }
         }
       }
+    } else if (op.field === "internalLink") {
+      // Draft-only: recorded in the to-edit list, never inserted
+      // into page content or published HTML automatically, and not
+      // part of materialsHash (confirming it must not block publish
+      // or pretend the audit issue is fixed).
+      seo.linkSuggestions = Array.isArray(seo.linkSuggestions)
+        ? seo.linkSuggestions : [];
+      if (!seo.linkSuggestions.some((item) =>
+        item.from === op.after.from && item.to === op.after.to)) {
+        seo.linkSuggestions.push({ ...op.after, reason: op.reason, at: nowIso() });
+      }
+      appliedTo.push("待编辑内链建议清单（草稿，未自动插入正文，发布不会自动生效）");
+    } else if (op.field === "structuredData" && op.page) {
+      const meta = seo.pageMeta[op.page] || (seo.pageMeta[op.page] = {});
+      const nodes = (Array.isArray(meta.structuredData)
+        ? meta.structuredData : meta.structuredData ? [meta.structuredData] : [])
+        .filter((node) => node["@type"] !== op.after["@type"]);
+      nodes.push(structuredClone(op.after));
+      meta.structuredData = nodes.length === 1 ? nodes[0] : nodes;
+      appliedTo.push(`草稿页面结构化数据（${op.page}）`);
     } else if (op.page) {
       const meta = seo.pageMeta[op.page] || (seo.pageMeta[op.page] = {});
       meta[op.field] = structuredClone(op.after);
@@ -5002,14 +5058,27 @@ async function handleProjects(req, res, segments, url) {
       requireCsrf(req, auth);
       const body = await readBody(req);
       const raw = body?.keywords !== undefined ? body.keywords : body?.config?.keywords;
-      if (!Array.isArray(raw) && typeof raw !== "string") {
+      if (raw !== undefined && !Array.isArray(raw) && typeof raw !== "string") {
         throw new HttpError(400, "请提供 keywords 数组（可为空数组清空）");
       }
-      seo.keywords = normalizeKeywords(raw);
+      if (raw !== undefined) seo.keywords = normalizeKeywords(raw);
+      // Optional real bilingual addresses for hreflang:
+      // [{lang:"zh-CN",baseUrl:"https://example.com"},{lang:"en",...}]
+      // Invalid entries are dropped by the normalizer, never guessed.
+      const rawLocales = body?.alternateLocales ?? body?.config?.alternateLocales;
+      if (rawLocales !== undefined) {
+        if (!Array.isArray(rawLocales)) {
+          throw new HttpError(400, "alternateLocales 须为数组（可为空数组清空）");
+        }
+        seo.alternateLocales = normalizeAlternateLocales(rawLocales);
+      }
+      if (raw === undefined && rawLocales === undefined) {
+        throw new HttpError(400, "请提供 keywords 或 alternateLocales");
+      }
       project.updatedAt = nowIso();
       auditSiteContent(project, {
         actor: auth.user.email, action: "seo.config",
-        fields: ["seo.keywords"], source: "console",
+        fields: ["seo.keywords", "seo.alternateLocales"], source: "console",
       });
       await persist();
       return sendJson(res, 200, await seoOverview(project));

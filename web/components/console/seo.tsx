@@ -47,6 +47,8 @@ const FIELD_LABEL = new Map<string, string>([
   ["viewport", "移动端 Viewport"],
   ["sitemap", "Sitemap 清单"],
   ["robots", "Robots.txt"],
+  ["hreflang", "多语言 hreflang"],
+  ["internalLink", "内链建议（草稿）"],
 ]);
 
 function isRecord(value: unknown): value is Row {
@@ -96,7 +98,10 @@ function cellText(value: unknown): string {
 
 function formatValue(value: unknown): string {
   if (value == null || value === "") return "（无）";
-  if (Array.isArray(value)) return value.join("\n");
+  if (Array.isArray(value)) {
+    return value.map((item) => (isRecord(item)
+      ? JSON.stringify(item) : String(item))).join("\n");
+  }
   if (isRecord(value)) return JSON.stringify(value, null, 2) ?? "（无）";
   return String(value);
 }
@@ -255,6 +260,15 @@ function normalize(raw: unknown) {
         }
       : null,
     draftNote: valueText(asRecord(data.draft).note),
+    alternateLocales: records(data.alternateLocales).map((item) => ({
+      lang: valueText(item.lang),
+      baseUrl: valueText(item.baseUrl),
+    })).filter((item) => item.lang && item.baseUrl),
+    linkSuggestions: records(data.linkSuggestions).map((item) => ({
+      from: valueText(item.from),
+      to: valueText(item.to),
+      anchor: valueText(item.anchor),
+    })).filter((item) => item.from && item.to),
   };
 }
 
@@ -700,6 +714,7 @@ function SeoPanel({ projectId }: { projectId: string }) {
   const [notice, setNotice] = useState<Notice | null>(null);
   const [fixNote, setFixNote] = useState("");
   const [keywordsText, setKeywordsText] = useState("");
+  const [localesText, setLocalesText] = useState("");
   const [defaultKeyword, setDefaultKeyword] = useState("");
   const [customKeyword, setCustomKeyword] = useState<string | null>(null);
   const [title, setTitle] = useState("");
@@ -726,6 +741,8 @@ function SeoPanel({ projectId }: { projectId: string }) {
         const data = normalize(raw);
         setSeo(data);
         setKeywordsText(data.keywords.join("\n"));
+        setLocalesText(data.alternateLocales
+          .map((item) => `${item.lang} ${item.baseUrl}`).join("\n"));
         setDefaultKeyword(data.keywords[0] ?? "");
       } catch (error: unknown) {
         if (active(version)) setLoadError(errMsg(error));
@@ -777,9 +794,14 @@ function SeoPanel({ projectId }: { projectId: string }) {
           .split(/[\n,，;；]+/)
           .map((item) => item.trim())
           .filter(Boolean);
+        const alternateLocales = localesText
+          .split(/\n+/)
+          .map((line) => line.trim().split(/\s+/))
+          .filter((parts) => parts.length >= 2)
+          .map(([lang, baseUrl]) => ({ lang, baseUrl }));
         raw = await api<unknown>(`${base}/config`, {
           method: "PUT",
-          body: JSON.stringify({ keywords }),
+          body: JSON.stringify({ keywords, alternateLocales }),
         });
       } else if (action === "audit") {
         raw = await post<unknown>(`${base}/audit`, {});
@@ -802,7 +824,7 @@ function SeoPanel({ projectId }: { projectId: string }) {
           current === keywordsText ? next.keywords.join("\n") : current,
         );
         setDefaultKeyword(next.keywords[0] ?? "");
-        setNotice({ action, kind: "success", text: "目标关键词已保存" });
+        setNotice({ action, kind: "success", text: "目标关键词与双语地址已保存" });
       } else if (action === "audit") {
         setNotice({ action, kind: "success", text: "SEO 审计已更新" });
       } else {
@@ -1020,10 +1042,24 @@ function SeoPanel({ projectId }: { projectId: string }) {
                 placeholder={"例如：精密零部件加工\n自动化设备制造"}
               />
             </label>
+            <label className="block min-w-0 space-y-2">
+              <span className="block font-medium">双语站地址（hreflang，可选）</span>
+              <textarea
+                id="seo-alternate-locales"
+                rows={2}
+                className={TEXTAREA}
+                value={localesText}
+                onChange={(event) => setLocalesText(event.currentTarget.value)}
+                placeholder={"每行一个真实译文站地址，例如：\nzh-CN https://example.com\nen https://example.com/en"}
+              />
+              <span className={`block ${MUTED}`}>
+                单语言站留空即可，无需 hreflang；只有译文站真实存在时才填写，系统不会编造英文版地址。
+              </span>
+            </label>
             <div className="flex flex-wrap items-center gap-3">
               <Button type="submit" disabled={disabled}>
                 {busy === "save" && <Spinner />}
-                保存关键词
+                保存关键词与双语地址
               </Button>
             </div>
             {feedbackFor("save")}
@@ -1050,6 +1086,21 @@ function SeoPanel({ projectId }: { projectId: string }) {
             根据您的真实资料拟定修复（不编造公司信息）。先预览差异，再确认应用。
             {seo.draftNote.trim() || "修复仅写入草稿，重新生成、预览确认并发布后生效，不会直接修改已发布站点。"}
           </p>
+          {seo.linkSuggestions.length > 0 && (
+            <div className="min-w-0 space-y-2 rounded-2xl border border-dashed border-border bg-muted/40 p-4">
+              <p className="font-medium">待编辑内链建议 {seo.linkSuggestions.length} 条</p>
+              <p className={MUTED}>
+                以下建议已确认记入清单，但尚未自动插入正文，发布也不会自动生效；请在正文编辑时按锚文本手动添加链接。
+              </p>
+              <ul className="min-w-0 space-y-1 text-sm leading-6">
+                {seo.linkSuggestions.map((item, index) => (
+                  <li key={`${item.from}-${item.to}-${index}`} className="break-words">
+                    {item.from} → {item.to}（锚文本「{item.anchor}」）
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div ref={previewTarget} className="min-w-0 scroll-mt-6 space-y-4">
             {feedbackFor("preview", "apply", "cancel")}
             {fixNote && (

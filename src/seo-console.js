@@ -108,17 +108,196 @@ function stripPrefix(path, base) {
   return path;
 }
 
-function classifyHref(href, base) {
+function classifyHref(href, base, pagePath = "/") {
   const raw = str(href, 1000);
-  if (!raw || raw.startsWith("#") || /^(mailto|tel|sms|javascript|data):/i.test(raw)) return null;
+  if (!raw || /^(mailto|tel|sms|javascript|data):/i.test(raw)) return null;
+  const fragmentOf = (u) => {
+    const frag = (u.hash || "").replace(/^#/, "");
+    try { return decodeURIComponent(frag) || null; } catch { return frag || null; }
+  };
   if (/^https?:\/\//i.test(raw) || raw.startsWith("//")) {
     try {
       const u = new URL(raw.startsWith("//") ? `https:${raw}` : raw);
       if (!base || u.host !== base.host) return { kind: "external", href: raw };
-      return { kind: "internal", href: raw, path: stripPrefix(normalizePath(u.pathname), base) };
+      return { kind: "internal", href: raw,
+        path: stripPrefix(normalizePath(u.pathname), base), fragment: fragmentOf(u) };
     } catch { return null; }
   }
-  return { kind: "internal", href: raw, path: normalizePath(raw) };
+  // Relative hrefs resolve against the page's own path (browser
+  // semantics): "about" on /articles/x is /articles/about, "../" is /.
+  try {
+    const u = new URL(raw, `https://placeholder.invalid${pagePath}`);
+    return { kind: "internal", href: raw,
+      path: stripPrefix(normalizePath(u.pathname), base), fragment: fragmentOf(u) };
+  } catch { return null; }
+}
+
+// ------------------------------------------------- depth helpers (burn7)
+export const ARTICLE_LD_TYPES = Object.freeze(
+  ["Article", "NewsArticle", "BlogPosting", "TechArticle", "ScholarlyArticle"]);
+const ORG_LD_TYPES = ["Organization", "LocalBusiness", "Corporation", "NGO",
+  "EducationalOrganization", "GovernmentOrganization", "MedicalOrganization",
+  "SportsOrganization", "PerformingGroup", "Project", "Consortium"];
+export const isArticlePagePath = (path) => /^\/articles\/[^/]+$/.test(path || "");
+const ldTypesOf = (node) => {
+  const t = node && typeof node === "object" ? node["@type"] : null;
+  return (Array.isArray(t) ? t : [t]).filter((x) => typeof x === "string" && x.trim());
+};
+const isAbsoluteHttp = (v) => /^https?:\/\/[^\s]+$/i.test(str(v, 1000));
+// Full date or datetime only: "2024" / "2024-03" must not be
+// silently expanded into a precise publish timestamp.
+export const isFullDate = (v) =>
+  /^\d{4}-\d{2}-\d{2}([T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/
+    .test(str(v, 60)) && Number.isFinite(Date.parse(str(v, 60)));
+export const normalizeLdDate = (v) => {
+  const raw = str(v, 60);
+  if (!isFullDate(raw)) return null;
+  return /^\d{4}-\d{2}-\d{2}$/.test(raw) ? raw : new Date(raw).toISOString();
+};
+const nameOfEntity = (v) => (typeof v === "string" ? str(v, 200)
+  : v && typeof v === "object" ? str(v.name, 200) : "");
+
+// Flatten JSON-LD roots (object / array / @graph, recursively) into
+// nodes and validate the fields search engines actually consume.
+// Issues are quality problems on parseable data — never a guess about
+// facts: a missing headline/name is reported, not filled in here.
+function analyzeStructuredData(ldBlocks) {
+  const types = [];
+  const nodes = [];
+  const issues = [];
+  let valid = ldBlocks.length > 0;
+  const walk = (node, contextOk, depth) => {
+    if (!node || typeof node !== "object" || depth > 4) return;
+    if (Array.isArray(node)) { node.forEach((n) => walk(n, contextOk, depth)); return; }
+    const ctx = node["@context"];
+    const ownCtx = ctx === undefined ? contextOk
+      : JSON.stringify(ctx).includes("schema.org");
+    if (ctx !== undefined && !ownCtx) {
+      issues.push({ code: "context-not-schema", type: ldTypesOf(node)[0] || null,
+        message: "@context 不是 schema.org" });
+    }
+    if (Array.isArray(node["@graph"])) {
+      node["@graph"].forEach((g) => walk(g, ownCtx, depth + 1));
+      if (!ldTypesOf(node).length) return;
+    }
+    const nodeTypes = ldTypesOf(node);
+    if (!nodeTypes.length) {
+      if (Object.keys(node).some((k) => !k.startsWith("@"))) {
+        issues.push({ code: "missing-type", type: null, message: "JSON-LD 节点缺少 @type" });
+      }
+      return;
+    }
+    types.push(...nodeTypes);
+    nodes.push({ types: nodeTypes,
+      name: str(node.name, 200) || null,
+      headline: str(node.headline, 300) || null });
+    for (const type of nodeTypes) {
+      if (ORG_LD_TYPES.includes(type)) {
+        if (!str(node.name, 200)) issues.push({ code: "org-missing-name", type,
+          message: `${type} 缺少 name` });
+        if (node.url !== undefined && !isAbsoluteHttp(node.url)) {
+          issues.push({ code: "org-url-not-absolute", type,
+            message: `${type}.url 不是绝对 http(s) 地址` });
+        }
+      }
+      if (ARTICLE_LD_TYPES.includes(type)) {
+        if (!str(node.headline, 300)) issues.push({ code: "article-missing-headline",
+          type, message: `${type} 缺少 headline` });
+        for (const field of ["datePublished", "dateModified"]) {
+          if (node[field] !== undefined && !isFullDate(String(node[field]))) {
+            issues.push({ code: "article-bad-date", type,
+              message: `${type}.${field} 不是可解析日期` });
+          }
+        }
+        for (const field of ["author", "publisher"]) {
+          const v = node[field];
+          const list = Array.isArray(v) ? v : v === undefined ? [] : [v];
+          if (list.some((item) => !nameOfEntity(item))) {
+            issues.push({ code: "article-entity-missing-name", type,
+              message: `${type}.${field} 缺少 name` });
+          }
+        }
+        const img = Array.isArray(node.image) ? node.image[0] : node.image;
+        const imgUrl = typeof img === "string" ? img : img?.url;
+        if (imgUrl !== undefined && !isAbsoluteHttp(imgUrl)) {
+          issues.push({ code: "article-image-not-absolute", type,
+            message: `${type}.image 不是绝对 http(s) 地址` });
+        }
+      }
+    }
+  };
+  for (const block of ldBlocks) {
+    try {
+      const parsed = JSON.parse(block);
+      const roots = Array.isArray(parsed) ? parsed : [parsed];
+      for (const root of roots) {
+        if (root && typeof root === "object" && root["@context"] === undefined
+          && !Array.isArray(root["@graph"])) {
+          issues.push({ code: "missing-context", type: ldTypesOf(root)[0] || null,
+            message: "JSON-LD 缺少 @context" });
+        }
+        walk(root, false, 0);
+      }
+    } catch { valid = false; }
+  }
+  return { types: [...new Set(types)], nodes, issues, valid };
+}
+
+const GENERIC_ALT = new Set(["图片", "照片", "图像", "图", "未命名", "无标题",
+  "image", "photo", "picture", "pic", "img", "untitled", "screenshot", "截图"]);
+function imageAltIssues(src, alt) {
+  // alt === null: attribute absent. alt === "": explicitly empty —
+  // correct for decorative images, so it is reported separately and
+  // never counted as missing (astra review 2026-12-22).
+  if (alt === null) return ["missing-attr"];
+  if (!alt) return ["empty-alt"];
+  const issues = [];
+  const lower = alt.toLowerCase();
+  if (GENERIC_ALT.has(lower)) issues.push("generic");
+  const file = str(src, 1000).split(/[?#]/)[0].split("/").pop() || "";
+  const stem = file.replace(/\.[a-z0-9]+$/i, "");
+  if (/\.(jpe?g|png|gif|webp|svg|avif|bmp)$/i.test(alt)
+    || (stem && lower === stem.toLowerCase())
+    || (stem && lower === stem.replace(/[-_+]+/g, " ").toLowerCase())) {
+    issues.push("filename-like");
+  }
+  if (alt.length > 125) issues.push("too-long");
+  const tokens = lower.split(/[^a-z0-9\u3400-\u9fff]+/).filter((t) => t.length >= 2);
+  const counts = new Map();
+  for (const t of tokens) counts.set(t, (counts.get(t) || 0) + 1);
+  if ([...counts.values()].some((c) => c >= 3)) issues.push("keyword-stuffing");
+  return issues;
+}
+
+const WEAK_ANCHORS = new Set(["点击这里", "点这里", "点击查看", "详情",
+  "查看详情", "更多", "了解更多", "click here", "here", "link", "more"]);
+export function isValidHreflang(code) {
+  const c = str(code, 35);
+  if (c.toLowerCase() === "x-default") return true;
+  if (!/^[a-z]{2,3}(-[a-z0-9]{2,8})*$/i.test(c)) return false;
+  try { return Boolean(new Intl.Locale(c).language); } catch { return false; }
+}
+const langFamily = (code) => str(code, 35).toLowerCase().split("-")[0] || null;
+
+// Normalize customer-configured alternate locales:
+// [{lang:"zh-CN", baseUrl:"https://example.com"}, {lang:"en", ...}]
+// Only real, explicitly configured addresses survive — hreflang
+// drafts are never built from a guessed translation URL.
+export function normalizeAlternateLocales(input) {
+  const out = [];
+  const seen = new Set();
+  for (const item of Array.isArray(input) ? input.slice(0, 8) : []) {
+    const lang = str(item?.lang ?? item?.hreflang, 35);
+    const baseUrl = str(item?.baseUrl ?? item?.url, 500).replace(/\/+$/, "");
+    if (!isValidHreflang(lang) || lang.toLowerCase() === "x-default") continue;
+    if (!isAbsoluteHttp(baseUrl)) continue;
+    const key = lang.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ lang, baseUrl });
+    if (out.length >= 4) break;
+  }
+  return out;
 }
 
 // Extract every SEO signal from one rendered page. Exported for callers
@@ -146,9 +325,21 @@ export function parsePageSeo(page = {}, siteUrl = null) {
   };
   const viewport = metaBy("name", "viewport");
 
-  const canonicalTag = tagsOf(html, "link")
+  const linkTags = tagsOf(html, "link");
+  const canonicalTag = linkTags
     .find((a) => (a.rel || "").toLowerCase().split(/\s+/).includes("canonical"));
   const canonical = canonicalTag ? str(canonicalTag.href, 1000) || null : null;
+  const hreflangAlternates = linkTags
+    .filter((a) => (a.rel || "").toLowerCase().split(/\s+/).includes("alternate")
+      && str(a.hreflang, 35))
+    .map((a) => ({ hreflang: str(a.hreflang, 35), href: str(a.href, 1000) || null }));
+  const articlePublishedTime = metaBy("property", "article:published_time");
+  const articleModifiedTime = metaBy("property", "article:modified_time");
+  const timeMatch = /<time\b[^>]*\bdatetime\s*=\s*["']([^"']+)["']/i.exec(html);
+  const timeDatetime = timeMatch && Number.isFinite(Date.parse(timeMatch[1]))
+    ? timeMatch[1] : null;
+  const elementIds = [...html.matchAll(/\bid\s*=\s*["']([^"']+)["']/gi)]
+    .map((m) => decodeEntities(m[1])).slice(0, 500);
 
   const htmlTag = /<html\b[^>]*>/i.exec(html);
   const lang = htmlTag ? str(parseAttrs(htmlTag[0]).lang, 35) || null : null;
@@ -157,32 +348,50 @@ export function parsePageSeo(page = {}, siteUrl = null) {
     .map((m) => ({ level: Number(m[1]), text: stripToText(m[2]) }));
   const h1Texts = headings.filter((h) => h.level === 1).map((h) => h.text);
 
-  const images = tagsOf(html, "img");
-  const missingAlt = images.filter((a) => !str(a.alt, 500));
-  const imagesMissingAltSrcs = missingAlt.map((a) => str(a.src, 1000) || null);
+  const imageDetails = tagsOf(html, "img").map((a) => {
+    const src = str(a.src, 1000) || null;
+    const alt = "alt" in a ? str(a.alt, 500) : null;
+    return { src, alt, issues: imageAltIssues(src, alt) };
+  });
+  // Same non-empty alt on different images (per page): likely copied
+  // placeholder text. Same src repeated (logo) is not flagged.
+  const altSrcs = new Map();
+  for (const img of imageDetails) {
+    if (!img.alt) continue;
+    if (!altSrcs.has(img.alt)) altSrcs.set(img.alt, new Set());
+    altSrcs.get(img.alt).add(img.src);
+  }
+  for (const img of imageDetails) {
+    if (img.alt && altSrcs.get(img.alt)?.size > 1) img.issues.push("duplicate-alt");
+  }
+  const missingAlt = imageDetails.filter((i) => i.issues.includes("missing-attr"));
+  const emptyAlt = imageDetails.filter((i) => i.issues.includes("empty-alt"));
+  const weakAlt = imageDetails.filter((i) => i.issues.some(
+    (x) => !["missing-attr", "empty-alt"].includes(x)));
+  const imagesMissingAltSrcs = missingAlt.map((i) => i.src);
 
-  const links = tagsOf(html, "a").map((a) => classifyHref(a.href, base)).filter(Boolean);
-  const internalLinks = [...new Set(links.filter((l) => l.kind === "internal").map((l) => l.path))];
-  const externalLinkCount = links.filter((l) => l.kind === "external").length;
+  const anchorDetails = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a\s*>/gi)]
+    .map((m) => {
+      const attrs = parseAttrs(`<a${m[1]}>`);
+      const classified = classifyHref(attrs.href, base, path);
+      if (!classified) return null;
+      const anchor = stripToText(m[2]);
+      const imgAlt = (/<img\b[^>]*\balt\s*=\s*["']([^"']*)["']/i.exec(m[2]) || [])[1] || "";
+      const label = anchor || str(attrs["aria-label"], 200) || str(imgAlt, 200);
+      return { ...classified, anchor: anchor || null,
+        weakAnchor: !label || WEAK_ANCHORS.has(label.toLowerCase()) };
+    }).filter(Boolean);
+  // Pure same-page anchors stay in linkDetails (fragment validation)
+  // but are not internal navigation links.
+  const internalLinks = [...new Set(anchorDetails
+    .filter((l) => l.kind === "internal" && !l.href.startsWith("#"))
+    .map((l) => l.path))];
+  const externalLinkCount = anchorDetails.filter((l) => l.kind === "external").length;
 
   const ldBlocks = [...html.matchAll(
     /<script\b[^>]*type\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi,
   )].map((m) => m[1].trim());
-  const ldTypes = [];
-  let ldValid = ldBlocks.length > 0;
-  for (const block of ldBlocks) {
-    try {
-      const parsed = JSON.parse(block);
-      for (const node of Array.isArray(parsed) ? parsed : [parsed]) {
-        const t = node && typeof node === "object" ? node["@type"] : null;
-        if (typeof t === "string") ldTypes.push(t);
-        else if (Array.isArray(t)) ldTypes.push(...t.filter((x) => typeof x === "string"));
-        if (Array.isArray(node?.["@graph"])) {
-          for (const g of node["@graph"]) if (typeof g?.["@type"] === "string") ldTypes.push(g["@type"]);
-        }
-      }
-    } catch { ldValid = false; }
-  }
+  const ld = analyzeStructuredData(ldBlocks);
 
   const text = stripToText(html.replace(/<head\b[\s\S]*?<\/head\s*>/i, " "));
   return {
@@ -192,17 +401,30 @@ export function parsePageSeo(page = {}, siteUrl = null) {
     h1Count: h1Texts.length,
     h1Texts,
     headings,
-    imagesTotal: images.length,
+    imagesTotal: imageDetails.length,
     imagesMissingAlt: missingAlt.length,
     imagesMissingAltSrcs,
+    imagesEmptyAlt: emptyAlt.length,
+    imagesWeakAlt: weakAlt.length,
+    images: imageDetails.slice(0, 50),
     canonical,
     og,
     structuredData: {
       present: ldBlocks.length > 0,
       count: ldBlocks.length,
-      types: [...new Set(ldTypes)],
-      valid: ldBlocks.length > 0 && ldValid,
+      types: ld.types,
+      valid: ldBlocks.length > 0 && ld.valid,
+      nodes: ld.nodes.slice(0, 20),
+      issues: ld.issues.slice(0, 20),
+      quality: !ldBlocks.length ? "absent"
+        : !ld.valid ? "invalid" : ld.issues.length ? "issues" : "ok",
     },
+    hreflangAlternates,
+    articlePublishedTime,
+    articleModifiedTime,
+    timeDatetime,
+    elementIds,
+    linkDetails: anchorDetails.slice(0, 200),
     wordCount: countWords(text),
     textLength: text.length,
     internalLinks,
@@ -257,15 +479,17 @@ function pageStatuses(p, { keyword, base }) {
     "meta-description": !p.metaDescription ? "fail"
       : descLen < SEO_LIMITS.descriptionMin || descLen > SEO_LIMITS.descriptionMax ? "warn" : "pass",
     "h1-single": p.h1Count === 0 ? "fail" : p.h1Count > 1 ? "warn" : "pass",
-    "image-alt": p.imagesMissingAlt === 0 ? "pass"
-      : p.imagesTotal && p.imagesMissingAlt * 2 >= p.imagesTotal ? "fail" : "warn",
+    "image-alt": p.imagesTotal && p.imagesMissingAlt * 2 >= p.imagesTotal
+        && p.imagesMissingAlt > 0 ? "fail"
+      : p.imagesMissingAlt > 0 || p.imagesWeakAlt > 0 ? "warn" : "pass",
     canonical: !p.canonical ? "warn"
       : !/^https?:\/\//i.test(p.canonical) ? "warn"
       : canonicalPath !== p.path ? "warn" : "pass",
     "og-tags": p.og.title && p.og.description ? "pass"
       : p.og.title || p.og.description ? "warn" : "fail",
     "structured-data": !p.structuredData.present ? "warn"
-      : !p.structuredData.valid ? "fail" : "pass",
+      : !p.structuredData.valid ? "fail"
+      : p.structuredData.issues.length ? "warn" : "pass",
     "internal-links": p.internalLinkCount === 0 ? "warn" : "pass",
     "heading-order": headingOrderStatus(p.headings),
     "html-lang": p.lang ? "pass" : "warn",
@@ -315,6 +539,195 @@ function parseRobots(robots) {
   return { present: true, blocksAll, sitemapUrl };
 }
 
+const ASSET_PATH = /\.(jpe?g|png|gif|webp|svg|avif|ico|css|js|mjs|xml|txt|pdf|zip|mp4|webm|woff2?)$/i;
+// Link graph over audited pages. Suggestions are DRAFT-ONLY: they name
+// a source page, target page and anchor text copied from the target's
+// own H1/title; nothing here edits page content.
+export function analyzeInternalLinking(parsed) {
+  const paths = parsed.map((p) => p.path);
+  const known = new Set(paths);
+  const byPath = new Map(parsed.map((p) => [p.path, p]));
+  const indegree = new Map(paths.map((path) => [path, 0]));
+  const broken = [];
+  const brokenFragments = [];
+  const weakAnchors = [];
+  const seenBroken = new Set();
+  for (const page of parsed) {
+    for (const link of page.linkDetails || []) {
+      if (link.kind !== "internal") continue;
+      if (link.weakAnchor && link.path !== page.path) {
+        weakAnchors.push({ from: page.path, to: link.path, anchor: link.anchor });
+      }
+      if (!known.has(link.path)) {
+        if (ASSET_PATH.test(link.path) || link.path.startsWith("/assets/")) continue;
+        const key = `${page.path}->${link.path}`;
+        if (!seenBroken.has(key)) { seenBroken.add(key);
+          broken.push({ from: page.path, to: link.path }); }
+        continue;
+      }
+      if (link.path !== page.path) indegree.set(link.path, indegree.get(link.path) + 1);
+      if (link.fragment) {
+        const target = byPath.get(link.path);
+        if (target && !(target.elementIds || []).includes(link.fragment)) {
+          brokenFragments.push({ from: page.path, to: link.path, fragment: link.fragment });
+        }
+      }
+    }
+  }
+  const orphans = paths.filter((path) => path !== "/" && indegree.get(path) === 0);
+  // BFS click depth from home over known pages.
+  const depth = {};
+  if (known.has("/")) {
+    depth["/"] = 0;
+    const queue = ["/"];
+    while (queue.length) {
+      const current = queue.shift();
+      for (const target of byPath.get(current)?.internalLinks || []) {
+        if (known.has(target) && depth[target] === undefined) {
+          depth[target] = depth[current] + 1;
+          queue.push(target);
+        }
+      }
+    }
+  }
+  const unreachable = paths.filter((path) => path !== "/" && depth[path] === undefined);
+  const deepPages = paths.filter((path) => (depth[path] ?? 0) >= 4);
+  // Draft suggestions for orphan / unreachable / deep pages: prefer a
+  // same-section source (article -> /articles or its column), then
+  // home, then any page sharing title tokens. One per target.
+  const suggestions = [];
+  const perSource = new Map();
+  const targets = [...new Set([...orphans, ...unreachable, ...deepPages])];
+  for (const targetPath of targets) {
+    const target = byPath.get(targetPath);
+    const anchor = str(target.h1Texts?.[0] || target.title, 120);
+    if (!anchor) continue;
+    const section = targetPath.startsWith("/articles/")
+      ? ["/articles", ...paths.filter((x) => x.startsWith("/columns/"))]
+      : targetPath.startsWith("/columns/") ? ["/articles"] : [];
+    const candidates = [...section, "/", ...paths]
+      .filter((src, i, arr) => src !== targetPath && known.has(src)
+        && arr.indexOf(src) === i
+        && !(byPath.get(src)?.internalLinks || []).includes(targetPath)
+        && (perSource.get(src) || 0) < 3);
+    const from = candidates[0];
+    if (!from) continue;
+    perSource.set(from, (perSource.get(from) || 0) + 1);
+    suggestions.push({ from, to: targetPath, anchor,
+      reason: orphans.includes(targetPath)
+        ? `「${targetPath}」是孤儿页，建议在「${from}」正文中以其标题为锚文本链入（草稿建议，未自动插入）。`
+        : `「${targetPath}」距首页较深，建议在「${from}」增加直达链接（草稿建议，未自动插入）。` });
+    if (suggestions.length >= 20) break;
+  }
+  return { orphans, unreachable, deepPages, depth,
+    indegree: Object.fromEntries(indegree),
+    broken: broken.slice(0, 50), brokenFragments: brokenFragments.slice(0, 50),
+    weakAnchors: weakAnchors.slice(0, 50), suggestions };
+}
+
+export function analyzeHreflang(parsed, { base = null, alternateLocales = [] } = {}) {
+  const withAlternates = parsed.filter((p) => p.hreflangAlternates?.length);
+  const configured = alternateLocales.length >= 2;
+  if (!withAlternates.length && !configured) {
+    const langs = [...new Set(parsed.map((p) => p.lang).filter(Boolean))];
+    return { status: "pass", issues: [],
+      detail: `单语言站点${langs.length ? `（lang="${langs[0]}"）` : ""}，无需 hreflang；如有真实译文站，请先在 SEO 设置中配置双语地址再声明 alternates。` };
+  }
+  const issues = [];
+  let hard = false;
+  const byPath = new Map(parsed.map((p) => [p.path, p]));
+  if (configured && withAlternates.length < parsed.length) {
+    issues.push(`已配置双语地址（${alternateLocales.map((l) => l.lang).join("/")}），但 ${parsed.length - withAlternates.length}/${parsed.length} 页未声明 hreflang alternates`);
+  }
+  if (!configured && withAlternates.length && withAlternates.length < parsed.length) {
+    issues.push(`${parsed.length - withAlternates.length}/${parsed.length} 页未声明 hreflang，与已声明页面不一致`);
+  }
+  for (const page of withAlternates) {
+    const seen = new Set();
+    const families = new Set();
+    for (const alt of page.hreflangAlternates) {
+      const code = alt.hreflang.toLowerCase();
+      if (!isValidHreflang(alt.hreflang)) {
+        hard = true;
+        issues.push(`${page.path} hreflang 代码「${alt.hreflang}」不合法`);
+      }
+      if (seen.has(code)) {
+        hard = true;
+        issues.push(`${page.path} hreflang「${alt.hreflang}」重复声明`);
+      }
+      seen.add(code);
+      if (code !== "x-default") families.add(langFamily(code));
+      if (!alt.href || !isAbsoluteHttp(alt.href)) {
+        hard = true;
+        issues.push(`${page.path} hreflang「${alt.hreflang}」href 不是绝对地址`);
+      }
+    }
+    // Self-reference: an alternate in the page's own language family
+    // pointing at this page. Without it Google may ignore the set.
+    if (page.lang) {
+      const configuredHosts = new Set(alternateLocales.map((locale) => {
+        try { return new URL(locale.baseUrl).host; } catch { return null; }
+      }).filter(Boolean));
+      const selfOk = page.hreflangAlternates.some((alt) => {
+        if (langFamily(alt.hreflang) !== langFamily(page.lang) || !alt.href) return false;
+        try {
+          const u = new URL(alt.href);
+          // Same path on a wrong host is not a self-reference.
+          if (base && u.host !== base.host && !configuredHosts.has(u.host)) return false;
+          return stripPrefix(normalizePath(u.pathname), base) === page.path;
+        } catch { return false; }
+      });
+      if (!selfOk) {
+        hard = true;
+        issues.push(`${page.path} 缺少指向自身的 hreflang 自引用（lang="${page.lang}"）`);
+      }
+    }
+    if (families.size === 1 && !configured) {
+      issues.push(`${page.path} 只声明了单一语言 hreflang，未形成 zh/en 互指`);
+    }
+    if (configured) {
+      for (const locale of alternateLocales) {
+        if (!families.has(langFamily(locale.lang))) {
+          issues.push(`${page.path} 缺少 ${locale.lang} 的 hreflang alternate`);
+        }
+      }
+    }
+    // Reciprocity where the target page is in the audited set.
+    for (const alt of page.hreflangAlternates) {
+      if (!alt.href || !isAbsoluteHttp(alt.href)) continue;
+      let targetPath;
+      try {
+        const u = new URL(alt.href);
+        if (base && u.host !== base.host) continue; // other host: unverifiable here
+        targetPath = stripPrefix(normalizePath(u.pathname), base);
+      } catch { continue; }
+      const target = byPath.get(targetPath);
+      if (!target || target === page) continue;
+      const back = (target.hreflangAlternates || []).some((backAlt) => {
+        if (page.lang && langFamily(backAlt.hreflang) !== langFamily(page.lang)) {
+          return false;
+        }
+        try {
+          const u = new URL(backAlt.href);
+          if (base && u.host !== base.host
+            && !alternateLocales.some((locale) => {
+              try { return new URL(locale.baseUrl).host === u.host; }
+              catch { return false; }
+            })) return false;
+          return stripPrefix(normalizePath(u.pathname), base) === page.path;
+        } catch { return false; }
+      });
+      if (!back) issues.push(`${page.path} 的 hreflang 指向 ${targetPath}，但对方未回指（reciprocal 缺失）`);
+    }
+  }
+  const unique = [...new Set(issues)];
+  return { status: hard ? "fail" : unique.length ? "warn" : "pass",
+    issues: unique.slice(0, 20),
+    detail: unique.length
+      ? `${unique.slice(0, 3).join("；")}${unique.length > 3 ? ` 等 ${unique.length} 处` : ""}。`
+      : `全部 ${withAlternates.length} 页 hreflang alternates 合法、含自引用且互指（x-default 为可选，未声明不扣分）。` };
+}
+
 // auditSite({ pages:[{path,html}], sitemap, robots, siteUrl, keyword?,
 //             keywords? }) -> { score, checks, pages, siteUrl, keyword,
 //             summary:{pass,warn,fail,total} }
@@ -328,6 +741,8 @@ export function auditSite(input = {}) {
   const base = siteBase(siteUrl);
   const keywords = normalizeKeywords(input.keywords ?? input.keyword ?? []);
   const keyword = keywords[0] || null;
+  const alternateLocales = normalizeAlternateLocales(
+    input.alternateLocales ?? input.locales ?? []);
 
   const parsed = rawPages.map((p) => parsePageSeo(p, siteUrl));
   const statuses = parsed.map((p) => pageStatuses(p, { keyword, base }));
@@ -346,6 +761,14 @@ export function auditSite(input = {}) {
       imagesMissingAlt: p.imagesMissingAlt,
       imagesTotal: p.imagesTotal,
       imagesMissingAltSrcs: p.imagesMissingAltSrcs,
+      imagesEmptyAlt: p.imagesEmptyAlt,
+      imagesWeakAlt: p.imagesWeakAlt,
+      images: p.images,
+      h1Texts: p.h1Texts,
+      hreflangAlternates: p.hreflangAlternates,
+      articlePublishedTime: p.articlePublishedTime,
+      articleModifiedTime: p.articleModifiedTime,
+      timeDatetime: p.timeDatetime,
       canonical: p.canonical,
       og: p.og,
       structuredData: p.structuredData,
@@ -421,11 +844,22 @@ export function auditSite(input = {}) {
 
   const totalImages = parsed.reduce((a, p) => a + p.imagesTotal, 0);
   const missingAlt = parsed.reduce((a, p) => a + p.imagesMissingAlt, 0);
+  const emptyAlt = parsed.reduce((a, p) => a + p.imagesEmptyAlt, 0);
+  const weakAlt = parsed.reduce((a, p) => a + p.imagesWeakAlt, 0);
+  const weakKinds = [...new Set(parsed.flatMap((p) => p.images
+    .flatMap((i) => i.issues)))].filter((x) => !["missing-attr", "empty-alt"].includes(x));
+  const ALT_ISSUE_LABEL = { generic: "通用词 alt（如「图片」）",
+    "filename-like": "文件名式 alt", "too-long": "alt 过长（>125 字）",
+    "duplicate-alt": "不同图片共用同一 alt", "keyword-stuffing": "alt 关键词堆砌" };
   add("image-alt", "图片 Alt 文本", n ? agg("image-alt") : "fail",
     !totalImages ? "页面中没有图片，无需 alt。"
-      : missingAlt ? `${missingAlt}/${totalImages} 张图片缺少 alt 文本。`
-      : `全部 ${totalImages} 张图片都有 alt 文本。`,
-    "为内容图片补写描述性 alt；纯装饰图片可保留空 alt 并确认。");
+      : missingAlt || weakAlt
+        ? [missingAlt ? `${missingAlt}/${totalImages} 张图片没有 alt 属性` : "",
+          weakAlt ? `${weakAlt} 张 alt 质量弱（${weakKinds.map((k) => ALT_ISSUE_LABEL[k] || k).join("、")}）` : "",
+          emptyAlt ? `${emptyAlt} 张为空 alt（装饰图可保留，内容图请补写）` : ""]
+          .filter(Boolean).join("；") + "。"
+      : `全部 ${totalImages} 张图片 alt 合格${emptyAlt ? `（含 ${emptyAlt} 张空 alt，按装饰图处理）` : ""}。`,
+    "为内容图片补写描述性 alt；纯装饰图片可保留空 alt 并确认；不要用文件名或通用词充数。");
 
   const badCanonical = parsed.filter((_, i) => statuses[i].canonical !== "pass").map((p) => p.path);
   add("canonical", "Canonical 规范链接", n ? agg("canonical") : "fail",
@@ -446,12 +880,43 @@ export function auditSite(input = {}) {
   const badLd = byStatus("structured-data", "fail");
   const noLd = byStatus("structured-data", "warn");
   const ldTypes = [...new Set(parsed.flatMap((p) => p.structuredData.types))];
+  const ldIssuePages = parsed.filter((p) => p.structuredData.issues.length);
+  const ldIssueMsgs = [...new Set(ldIssuePages.flatMap(
+    (p) => p.structuredData.issues.map((i) => i.message)))];
   add("structured-data", "结构化数据 (JSON-LD)", n ? agg("structured-data") : "fail",
     !n ? "无页面可检查。"
       : badLd.length ? `${badLd.length}/${n} 页 JSON-LD 无法解析${examples(badLd)}。`
       : noLd.length ? `${noLd.length}/${n} 页没有 JSON-LD 结构化数据${examples(noLd)}。`
-      : `全部 ${n} 页 JSON-LD 可解析${ldTypes.length ? `（类型：${ldTypes.join("、")}）` : ""}。`,
-    "至少在首页添加 Organization 类型的 JSON-LD，字段只填真实资料。");
+      : ldIssuePages.length
+        ? `${ldIssuePages.length}/${n} 页 JSON-LD 字段不完整：${ldIssueMsgs.slice(0, 3).join("；")}${examples(ldIssuePages.map((p) => p.path))}。`
+      : `全部 ${n} 页 JSON-LD 可解析且关键字段完整${ldTypes.length ? `（类型：${ldTypes.join("、")}）` : ""}。`,
+    "首页添加 Organization JSON-LD（name 必填）；字段只填真实资料，缺失就省略不要猜。");
+
+  // Article structured data: only article pages are expected to carry
+  // an Article node; a site with no articles passes as not-applicable
+  // rather than being pushed to invent one.
+  const articlePages = parsed.filter((p) => isArticlePagePath(p.path)
+    || (p.og.type || "").toLowerCase() === "article");
+  const articleNoLd = articlePages.filter((p) => !p.structuredData.types
+    .some((t) => ARTICLE_LD_TYPES.includes(t)));
+  const articleBadLd = articlePages.filter((p) => !p.structuredData.valid
+    && p.structuredData.present);
+  const articleIssuePages = articlePages.filter((p) => p.structuredData.issues
+    .some((i) => i.code.startsWith("article-")));
+  add("structured-data-article", "文章结构化数据 (Article JSON-LD)",
+    !n ? "fail"
+      : articleBadLd.length ? "fail"
+      : articleNoLd.length || articleIssuePages.length ? "warn" : "pass",
+    !n ? "无页面可检查。"
+      : !articlePages.length ? "本站暂无文章页，无需 Article JSON-LD。"
+      : articleBadLd.length
+        ? `${articleBadLd.length}/${articlePages.length} 篇文章 JSON-LD 无法解析${examples(articleBadLd.map((p) => p.path))}。`
+      : articleNoLd.length
+        ? `${articleNoLd.length}/${articlePages.length} 篇文章缺少 Article JSON-LD${examples(articleNoLd.map((p) => p.path))}，搜索引擎难以识别标题/发布者。`
+      : articleIssuePages.length
+        ? `${articleIssuePages.length} 篇文章 Article 字段不完整：${[...new Set(articleIssuePages.flatMap((p) => p.structuredData.issues.filter((i) => i.code.startsWith("article-")).map((i) => i.message)))].slice(0, 3).join("；")}。`
+      : `全部 ${articlePages.length} 篇文章都有字段完整的 Article JSON-LD。`,
+    "为文章页添加 Article JSON-LD：headline 用文章标题，publisher 用公司名，日期只填真实发布日期。");
 
   // sitemap
   const sitemap = parseSitemap(input.sitemap);
@@ -481,20 +946,30 @@ export function auditSite(input = {}) {
       : `robots.txt 允许抓取并声明了 Sitemap：${robots.sitemapUrl}。`,
     "部署允许抓取的 robots.txt，并在其中声明 Sitemap 完整地址。");
 
-  // internal links + orphans
-  const linkedTargets = new Set(parsed.flatMap((p) => p.internalLinks));
-  const orphans = parsed.map((p) => p.path)
-    .filter((path) => path !== "/" && !linkedTargets.has(path));
+  // internal linking graph: orphans, depth, broken targets, weak
+  // anchors, and draft-only link suggestions (never auto-inserted).
+  const internalLinking = analyzeInternalLinking(parsed);
   const noOutLinks = byStatus("internal-links", "warn");
+  const linkProblems = [
+    internalLinking.orphans.length
+      ? `${internalLinking.orphans.length} 个页面没有任何站内链接指向（孤儿页）${examples(internalLinking.orphans)}` : "",
+    internalLinking.broken.length
+      ? `${internalLinking.broken.length} 个站内链接目标不在审计页集中（可能已下线或未纳入审计，如 ${internalLinking.broken.slice(0, 3).map((b) => `${b.from}→${b.to}`).join("、")}）` : "",
+    internalLinking.brokenFragments.length
+      ? `${internalLinking.brokenFragments.length} 个锚点链接指向不存在的页面内 id（如 ${internalLinking.brokenFragments.slice(0, 3).map((b) => `${b.from}→${b.to}#${b.fragment}`).join("、")}）` : "",
+    internalLinking.weakAnchors.length
+      ? `${internalLinking.weakAnchors.length} 个站内链接锚文本无描述性（如「点击这里」/空锚）` : "",
+    internalLinking.deepPages.length
+      ? `${internalLinking.deepPages.length} 个页面距首页点击深度 ≥4${examples(internalLinking.deepPages)}` : "",
+    !internalLinking.orphans.length && noOutLinks.length
+      ? `${noOutLinks.length}/${n} 页没有指向其他页面的站内链接${examples(noOutLinks)}` : "",
+  ].filter(Boolean);
   add("internal-links", "站内链接",
-    !n ? "fail" : orphans.length || noOutLinks.length ? "warn" : "pass",
+    !n ? "fail" : linkProblems.length ? "warn" : "pass",
     !n ? "无页面可检查。"
-      : orphans.length
-        ? `${orphans.length} 个页面没有任何站内链接指向（孤儿页）${examples(orphans)}。`
-      : noOutLinks.length
-        ? `${noOutLinks.length}/${n} 页没有指向其他页面的站内链接${examples(noOutLinks)}。`
-      : "各页之间有站内链接互通，无孤儿页。",
-    "在导航/页脚/正文中链接到重要页面，避免孤儿页。");
+      : linkProblems.length ? `${linkProblems.join("；")}。`
+      : "各页之间有站内链接互通，无孤儿页、断链与弱锚文本。",
+    "在导航/页脚/正文中链接到重要页面（锚文本用目标页标题）；内链建议仅为草稿，确认后仍需人工插入正文。");
 
   const badHeadingOrder = byStatus("heading-order", "warn");
   add("heading-order", "标题层级顺序", n ? agg("heading-order") : "fail",
@@ -513,6 +988,16 @@ export function auditSite(input = {}) {
       : langs.length > 1 ? `各页 lang 不一致：${langs.join("、")}。`
       : `全部页面 lang="${langs[0]}"。`,
     "在 <html> 上声明与内容一致的 lang（如 zh-CN）。");
+
+  // hreflang zh/en: a single-language site honestly needs none —
+  // pass as not-applicable instead of inventing a translation URL.
+  // Once alternates exist (or alternate locales are configured) the
+  // set is validated: codes, absolute hrefs, self-reference,
+  // duplicates, and reciprocity within the audited page set.
+  const hreflang = analyzeHreflang(parsed, { base, alternateLocales });
+  add("hreflang", "多语言 hreflang (zh/en)", !n ? "fail" : hreflang.status,
+    !n ? "无页面可检查。" : hreflang.detail,
+    "双语站每页声明 zh/en alternates 并互指（含自引用）；单语言站无需添加，不要编造译文地址。");
 
   const noViewport = byStatus("viewport", "warn");
   add("viewport", "移动端 Viewport", n ? agg("viewport") : "fail",
@@ -567,7 +1052,8 @@ export function auditSite(input = {}) {
     ? clampScore((checks.reduce((a, c) => a + STATUS_SCORE[c.status], 0) / checks.length) * 100)
     : 0;
 
-  return { score, checks, pages, siteUrl, keyword, keywords, summary };
+  return { score, checks, pages, siteUrl, keyword, keywords, summary,
+    internalLinking, alternateLocales };
 }
 
 // ---------------------------------------------------------- content check
@@ -596,8 +1082,9 @@ export function contentSeoCheck(input = {}) {
   const paragraphCount = rawBody.split(/\n\s*\n/).filter((p) => p.trim()).length;
   const imageCount = isHtml ? (rawBody.match(/<img\b/gi) || []).length
     : (rawBody.match(/!\[[^\]]*\]\([^)]*\)/g) || []).length;
+  // Explicit empty alt (decorative) is not missing, same as audit.
   const imagesMissingAlt = isHtml
-    ? tagsOf(rawBody, "img").filter((a) => !str(a.alt, 500)).length
+    ? tagsOf(rawBody, "img").filter((a) => !("alt" in a)).length
     : (rawBody.match(/!\[\s*\]\([^)]*\)/g) || []).length;
   const linkCount = isHtml ? (rawBody.match(/<a\b[^>]*href\s*=/gi) || []).length
     : (rawBody.match(/(?<!!)\[[^\]]+\]\([^)]*\)/g) || []).length;
@@ -705,7 +1192,10 @@ function materialsOf(project) {
   const siteUrl = str(p.siteUrl ?? p.url ?? p.publish?.url
     ?? (p.domain?.domain ? `https://${p.domain.domain}` : ""), 500) || null;
   const locale = str(p.locale ?? m.locale ?? m.language ?? seo.locale, 35) || null;
-  return { companyName, description, keywords, keyword: keywords[0] || null, siteUrl, locale };
+  const alternateLocales = normalizeAlternateLocales(
+    seo.alternateLocales ?? m.alternateLocales ?? p.alternateLocales ?? []);
+  return { companyName, description, keywords, keyword: keywords[0] || null,
+    siteUrl, locale, alternateLocales };
 }
 
 // Alt text mechanically derived from an image filename, only when the
@@ -807,25 +1297,90 @@ export function suggestFixes(audit, project) {
         "缺少 og:url，拟指向本页正式地址。");
     }
     if (!page.og?.type) {
-      push("ogType", path, null, "website", "缺少 og:type，拟设为 website。");
+      const ogType = isArticlePagePath(path) ? "article" : "website";
+      push("ogType", path, null, ogType, `缺少 og:type，拟设为 ${ogType}。`);
     }
 
-    // JSON-LD Organization from materials only (name/url/description)
-    if (!page.structuredData?.present && mat.companyName) {
+    // JSON-LD Organization: home page only (repeating it on every
+    // page adds no signal), from materials only.
+    const ldTypes = page.structuredData?.types || [];
+    if (path === "/" && mat.companyName
+      && !ldTypes.some((t) => ORG_LD_TYPES.includes(t))) {
       const after = { "@context": "https://schema.org", "@type": "Organization",
         name: mat.companyName };
       if (siteUrl) after.url = siteUrl;
       if (mat.description) after.description = truncateAt(mat.description, SEO_LIMITS.descriptionMax);
       push("structuredData", path, null, after,
-        "缺少结构化数据，拟用客户资料中的公司名称等字段生成 Organization JSON-LD，请确认。");
+        "首页缺少 Organization 结构化数据，拟用客户资料中的公司名称等字段生成，请确认。");
     }
 
-    // image alt from meaningful filenames only
+    // Article JSON-LD for article pages: headline from the page's own
+    // H1/title, publisher from materials, dates only from explicit
+    // article meta / <time datetime> already on the page — a generic
+    // updatedAt is never relabelled as the publish date, and an
+    // unknown author is omitted rather than invented.
+    if ((isArticlePagePath(path) || (page.og?.type || "").toLowerCase() === "article")
+      && !ldTypes.some((t) => ARTICLE_LD_TYPES.includes(t))) {
+      const headline = str(page.h1Texts?.[0] || page.title, 300);
+      if (headline) {
+        const after = { "@context": "https://schema.org", "@type": "Article",
+          headline };
+        if (page.metaDescription) {
+          after.description = truncateAt(page.metaDescription, SEO_LIMITS.descriptionMax);
+        }
+        const published = normalizeLdDate(
+          page.articlePublishedTime || page.timeDatetime);
+        if (published) after.datePublished = published;
+        const modified = normalizeLdDate(page.articleModifiedTime);
+        if (modified) after.dateModified = modified;
+        if (mat.companyName) {
+          after.publisher = { "@type": "Organization", name: mat.companyName };
+          if (siteUrl) after.publisher.url = siteUrl;
+        }
+        if (page.og?.image && isAbsoluteHttp(page.og.image)) after.image = page.og.image;
+        const mainEntity = page.canonical && isAbsoluteHttp(page.canonical)
+          ? page.canonical : pageUrl;
+        if (mainEntity) after.mainEntityOfPage = mainEntity;
+        if (page.lang) after.inLanguage = page.lang;
+        push("structuredData", path, null, after,
+          "文章页缺少 Article JSON-LD，拟用本页标题/描述与客户资料中的公司名称生成（无真实发布日期则不填日期），请确认。");
+      }
+    }
+
+    // hreflang alternates: only from explicitly configured alternate
+    // locales with real base URLs. The current page's own locale maps
+    // to its canonical/page URL; other locales map baseUrl + path.
+    if (mat.alternateLocales.length >= 2 && base) {
+      const desired = mat.alternateLocales.map((locale) => ({
+        hreflang: locale.lang,
+        href: `${locale.baseUrl}${path === "/" ? "/" : path}`,
+      }));
+      const current = (page.hreflangAlternates || [])
+        .map((a) => ({ hreflang: a.hreflang, href: a.href }));
+      if (JSON.stringify(current) !== JSON.stringify(desired)) {
+        push("hreflang", path, current.length ? current : null, desired,
+          "拟按已配置的双语站地址声明 zh/en hreflang alternates（含自引用），请确认译文地址真实可达。");
+      }
+    }
+
+    // image alt from meaningful filenames only: missing attr, plus
+    // generic/filename-like alt that a filename draft can improve.
+    // Explicit empty alt is left alone (decorative judgment is the
+    // customer's), and a real descriptive alt is never overwritten.
+    const altDraftSrcs = new Map();
     for (const src of page.imagesMissingAltSrcs || []) {
+      if (src) altDraftSrcs.set(src, "缺少 alt");
+    }
+    for (const img of page.images || []) {
+      if (img.src && img.issues?.some((x) => ["generic", "filename-like"].includes(x))) {
+        altDraftSrcs.set(img.src, `alt「${img.alt}」无描述性`);
+      }
+    }
+    for (const [src, why] of altDraftSrcs) {
       const alt = altFromSrc(src);
-      if (alt) {
+      if (alt && alt !== (page.images || []).find((i) => i.src === src)?.alt) {
         push("imageAlt", path, null, alt,
-          `图片 ${src} 缺少 alt，拟根据文件名生成草稿，请确认是否准确。`);
+          `图片 ${src} ${why}，拟根据文件名生成 alt 草稿，请确认是否准确。`);
       }
     }
 
@@ -840,6 +1395,15 @@ export function suggestFixes(audit, project) {
       push("viewport", path, null, "width=device-width, initial-scale=1",
         "缺少移动端 viewport，拟添加标准声明。");
     }
+  }
+
+  // Internal-linking suggestions are DRAFT-ONLY ops: confirming one
+  // records it in the to-edit list; it never inserts a link into
+  // page content or the published HTML automatically.
+  for (const suggestion of audit.internalLinking?.suggestions || []) {
+    push("internalLink", suggestion.from, null,
+      { from: suggestion.from, to: suggestion.to, anchor: suggestion.anchor },
+      `${suggestion.reason}确认后仅记入待编辑清单，不会自动插入正文。`);
   }
 
   // site-level: sitemap / robots from the audited page list

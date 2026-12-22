@@ -191,7 +191,10 @@ test("parsePageSeo: attribute order/quotes/entities, relative + anchor links", (
   assert.equal(p.metaDescription, 'Desc "quoted"');
   assert.equal(p.lang, "en");
   assert.deepEqual(p.internalLinks, ["/team"]);
-  assert.equal(p.imagesMissingAlt, 1); // empty alt counts as missing
+  // burn7: explicit empty alt is the decorative-image form, reported
+  // separately instead of counted as missing.
+  assert.equal(p.imagesMissingAlt, 0);
+  assert.equal(p.imagesEmptyAlt, 1);
 });
 
 test("countWords: CJK chars + latin words", () => {

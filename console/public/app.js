@@ -2417,11 +2417,13 @@ function renderSeo(body) {
     canonical: "Canonical 规范链接", ogTitle: "og:title", ogDescription: "og:description",
     ogUrl: "og:url", ogType: "og:type", structuredData: "结构化数据 (JSON-LD)",
     imageAlt: "图片 Alt 文本", lang: "页面语言", viewport: "移动端 Viewport",
-    sitemap: "Sitemap 清单", robots: "Robots.txt"
+    sitemap: "Sitemap 清单", robots: "Robots.txt",
+    hreflang: "多语言 hreflang", internalLink: "内链建议（草稿）"
   };
   const formatValue = value => {
     if (value === null || value === undefined || value === "") return "（无）";
-    if (Array.isArray(value)) return value.join("\n");
+    if (Array.isArray(value)) return value.map(item =>
+      (item && typeof item === "object" ? JSON.stringify(item) : String(item))).join("\n");
     if (typeof value === "object") return JSON.stringify(value, null, 2);
     return String(value);
   };

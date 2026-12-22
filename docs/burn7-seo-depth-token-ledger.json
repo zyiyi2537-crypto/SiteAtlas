@@ -1,0 +1,47 @@
+{
+  "note": "Jojocode gpt-6.3-astra streaming reasoning_effort=max calls for burn7 seo-depth; usage verbatim from relay.",
+  "model": "gpt-6.3-astra",
+  "reasoningEffort": "max",
+  "streaming": true,
+  "calls": [
+    {
+      "purpose": "design-review",
+      "at": "2026-12-22T10:22:23+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 1526,
+        "completion_tokens": 3460,
+        "total_tokens": 4986,
+        "completion_tokens_details": {
+          "reasoning_tokens": 2588
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 876,
+      "latencySeconds": 72.6
+    },
+    {
+      "purpose": "diff-review",
+      "at": "2026-12-22T10:38:29+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 17986,
+        "completion_tokens": 13529,
+        "total_tokens": 31515,
+        "completion_tokens_details": {
+          "reasoning_tokens": 13152
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 442,
+      "latencySeconds": 253.3
+    }
+  ],
+  "totals": {
+    "calls": 2,
+    "promptTokens": 19512,
+    "completionTokens": 16989,
+    "reasoningTokens": 15740,
+    "totalTokens": 36501
+  }
+}
