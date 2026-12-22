@@ -77,6 +77,7 @@ export function visualReviewPrompt({ routes = [], motion = null, shots = [] } = 
     "Reply with ONLY a JSON object, no markdown fences:",
     `{"scores":{${VISUAL_RUBRIC.map(({ id }) => `"${id}":0`).join(",")}},"overall":0,"deliverable":false,"findings":[{"severity":"high|medium|low","route":"/","message":"specific visible defect, max 500 chars"}]}`,
     "deliverable=true only if this could ship to a paying SMB customer as their basic official site. At most 12 findings, each naming the route where the defect is visible. If there are no findings, return an empty findings array.",
+    "If you cannot actually see the screenshot images (they are missing, blank placeholders, or not inspectable), do not invent scores from the labels: return every score as 5, overall 5, deliverable=false, and exactly one finding whose message starts with \"IMAGE_NOT_VISIBLE:\". That signature marks a review-infrastructure failure, not a quality verdict.",
   );
   return lines.join("\n");
 }
@@ -116,6 +117,42 @@ export function parseVisualVerdict(text, { routes = null } = {}) {
     });
   }
   return { scores, overall: parsed.overall, deliverable: parsed.deliverable, findings };
+}
+
+// Review-infrastructure sanity check (2026-12-23, external blind
+// round 5): the model returned all-5 scores with a single finding
+// saying the screenshot images "were not available to inspect" —
+// the tall full-page PNG payload had evidently been dropped or
+// downscaled to nothing on the model side, and the default 5s were
+// about to be reported as a quality conclusion. A verdict that
+// admits it could not see the images, or an all-equal scorecard
+// with no screenshot-specific finding, is NOT a quality verdict:
+// callers must retry once with a reduced payload and otherwise
+// fail closed as an infrastructure failure. A uniform scorecard
+// WITH specific visible-defect findings is a legitimate (mediocre)
+// verdict and is not flagged.
+// Anchored to the images themselves: a finding that a company
+// identity "cannot be verified" is a quality finding, not an
+// admission the screenshots were unseen.
+const IMAGE_UNSEEN_PATTERN = /IMAGE_NOT_VISIBLE|(?:screenshots?|images?)[^.]{0,60}(?:not available|not visible|not provided|not inspectable|cannot be (?:inspected|seen|viewed|verified))|not available to inspect|(?:can(?:not|\'t)|unable to) (?:see|view|inspect) (?:the )?(?:screenshots?|images?)|no (?:visible )?(?:screenshots?|images?) (?:were |was )?(?:provided|available|visible|attached)|图片不可见|截图不可见|无法(?:查看|看到)(?:截图|图片)/i;
+
+export function visualTextImagesUnseen(text) {
+  return IMAGE_UNSEEN_PATTERN.test(String(text || ""));
+}
+
+export function visualVerdictImagesUnseen(verdict) {
+  if (!verdict || !verdict.scores) return false;
+  const findings = Array.isArray(verdict.findings) ? verdict.findings : [];
+  if (findings.some((finding) => visualTextImagesUnseen(finding?.message))) {
+    return true;
+  }
+  const values = VISUAL_RUBRIC.map(({ id }) => verdict.scores[id]);
+  const allEqual = values.every((value) => value === values[0]);
+  // Default-score signature only: a uniform high scorecard with no
+  // findings (all 8s/10s) is a legitimate clean verdict, while a
+  // uniform mediocre one with nothing specific to say is the model
+  // shrugging at images it could not see.
+  return allEqual && values[0] <= 6 && findings.length === 0;
 }
 
 export function visualVerdictPassed(verdict) {
