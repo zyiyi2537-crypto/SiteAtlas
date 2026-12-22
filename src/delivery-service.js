@@ -48,6 +48,7 @@ import {
 import { planComponents } from "./component-planner.js";
 import { BlockRegistry } from "./registry.js";
 import { dynamicMotionScript, evidencedCounters, findScaffoldText, galleryCollageScript, themeCss } from "./code-generator.js";
+import { innerPageStructure } from "./page-composer.js";
 
 export const DELIVERY_PAGES = Object.freeze([
   "home", "about", "products", "factory-quality", "contact",
@@ -176,6 +177,57 @@ function normalizeProject(project) {
     .filter((a) => a.fileName && !/[\\/]/.test(a.fileName) && !a.fileName.includes(".."))
     .filter((a) => a.visibility !== "internal");
   const colors = project.colors && typeof project.colors === "object" ? project.colors : {};
+  // Factory / history intake (2026-12-22): these fields did not exist,
+  // so the factory page and the about history/team section were
+  // permanently Pending with no way for a customer to fill them.
+  // Shape (all customer-supplied, all optional, string-or-object
+  // entries accepted so console forms and API callers stay simple):
+  //   materials.factory = { intro, location,
+  //     processes: [{name, description}], equipment: [{name, description}],
+  //     qualityChecks: [{name, description}],
+  //     certifications: [{name, description}] }  // as supplied only
+  //   materials.history = { intro, founded,
+  //     milestones: [{period, title, description}],
+  //     team: [{name, role, description}] }
+  // Nothing here is defaulted or inferred: an absent field renders
+  // Pending, a supplied field renders verbatim with evidence tracing.
+  const namedList = (value, cap) => (Array.isArray(value) ? value : []).slice(0, cap)
+    .map((item) => (typeof item === "string"
+      ? { name: str(item, 200), description: "" }
+      : { name: str(item?.name ?? item?.title, 200), description: str(item?.description, 1000) }))
+    .filter((item) => item.name || item.description);
+  const factoryIn = m.factory && typeof m.factory === "object" ? m.factory : {};
+  const factory = {
+    intro: str(factoryIn.intro, 4000),
+    location: str(factoryIn.location, 300),
+    processes: namedList(factoryIn.processes, 12),
+    equipment: namedList(factoryIn.equipment, 12),
+    qualityChecks: namedList(factoryIn.qualityChecks, 12),
+    certifications: namedList(factoryIn.certifications, 8),
+  };
+  const historyIn = m.history && typeof m.history === "object" ? m.history : {};
+  const history = {
+    intro: str(historyIn.intro, 4000),
+    founded: str(historyIn.founded, 60),
+    milestones: (Array.isArray(historyIn.milestones) ? historyIn.milestones : []).slice(0, 20)
+      .map((item) => (typeof item === "string"
+        ? { period: "", title: str(item, 200), description: "" }
+        : {
+          period: str(item?.period ?? item?.year, 60),
+          title: str(item?.title ?? item?.name, 200),
+          description: str(item?.description, 1000),
+        }))
+      .filter((item) => item.period || item.title || item.description),
+    // Team members publish only as supplied for the website; any
+    // visibility other than absent/"public" is withheld entirely
+    // (fail closed, never evidence, never rendered).
+    team: (Array.isArray(historyIn.team) ? historyIn.team : []).slice(0, 20)
+      .filter((item) => item?.visibility === undefined || item?.visibility === "public")
+      .map((item) => (typeof item === "string"
+        ? { name: str(item, 120), role: "", description: "" }
+        : { name: str(item?.name, 120), role: str(item?.role, 120), description: str(item?.description, 600) }))
+      .filter((item) => item.name || item.role || item.description),
+  };
   const pagesInput = m.pages && typeof m.pages === "object" ? m.pages : {};
   const pages = {
     homeHeroTitle: str(pagesInput.homeHeroTitle, 200),
@@ -219,6 +271,8 @@ function normalizeProject(project) {
       sellingPoints: (Array.isArray(m.sellingPoints) ? m.sellingPoints : [])
         .map((point) => str(point, 300)).filter(Boolean).slice(0, 10),
       forbiddenContent: str(m.forbiddenContent, 2000),
+      factory,
+      history,
       pages,
     },
     assets,
@@ -263,6 +317,29 @@ function evidenceFields(project) {
     });
     add(`materials.products[${i}].imageAlt`, "assetAlt", product.imageAlt);
   });
+  // Factory/history evidence: one record per supplied field/entry so
+  // every rendered fact, ledger row and disclosure traces to its exact
+  // intake field (materials.factory.* / materials.history.*).
+  const f = m.factory || {};
+  add("materials.factory.intro", "factoryIntro", f.intro);
+  add("materials.factory.location", "factoryLocation", f.location);
+  for (const [key, role] of [["processes", "factoryProcess"], ["equipment", "factoryEquipment"], ["qualityChecks", "qualityCheck"], ["certifications", "certification"]]) {
+    (f[key] || []).forEach((item, i) => add(
+      `materials.factory.${key}[${i}]`, role,
+      [item.name, item.description].filter(Boolean).join(" · "),
+    ));
+  }
+  const h = m.history || {};
+  add("materials.history.intro", "historyIntro", h.intro);
+  add("materials.history.founded", "founded", h.founded);
+  (h.milestones || []).forEach((item, i) => add(
+    `materials.history.milestones[${i}]`, "milestone",
+    [item.period, item.title, item.description].filter(Boolean).join(" · "),
+  ));
+  (h.team || []).forEach((item, i) => add(
+    `materials.history.team[${i}]`, "teamMember",
+    [item.name, item.role, item.description].filter(Boolean).join(" · "),
+  ));
   project.assets.forEach((asset, i) => add(`assets[${i}].alt`, "assetAlt", asset.alt));
   (project.cms?.articles||[]).forEach((a,i)=>{add(`cms.articles[${i}].title`,"articleTitle",a.title);add(`cms.articles[${i}].summary`,"articleSummary",a.summary);});
   (project.cms?.banners||[]).forEach((b,i)=>add(`cms.banners[${i}].title`,"bannerTitle",b.title));
@@ -384,6 +461,10 @@ const LABELS = {
     footerNote: "欢迎通过询盘与我们联系。",
     received: "已收到您的询盘，谢谢。", failed: "询盘发送失败，请检查表单后重试。",
     address: "地址", phone: "电话", emailLabel: "邮箱", articlesTitle: "最新动态", friendLinks: "友情链接",
+    historyTitle: "公司历程", milestonesTitle: "发展历程", teamTitle: "团队", foundedLabel: "创立",
+    factoryTitle: "工厂介绍", factoryLocationLabel: "工厂位置", processesTitle: "生产工艺",
+    equipmentTitle: "生产设备", qualityTitle: "质量检验", certificationsTitle: "体系与文件",
+    anchorNavLabel: "本页导航", periodLabel: "时间", detailLabel: "说明", nameLabel: "项目",
   },
   en: {
     home: "Home", about: "About", products: "Products",
@@ -419,6 +500,10 @@ const LABELS = {
     footerNote: "Contact us through the inquiry form.",
     received: "Thank you. Your inquiry has been received.", failed: "Your inquiry could not be sent. Please check the form and try again.",
     address: "Address", phone: "Phone", emailLabel: "Email", articlesTitle: "Latest updates", friendLinks: "Links",
+    historyTitle: "Company history", milestonesTitle: "Milestones", teamTitle: "Team", foundedLabel: "Founded",
+    factoryTitle: "Our factory", factoryLocationLabel: "Factory location", processesTitle: "Production processes",
+    equipmentTitle: "Equipment", qualityTitle: "Quality checks", certificationsTitle: "Quality documents",
+    anchorNavLabel: "On this page", periodLabel: "Period", detailLabel: "Details", nameLabel: "Item",
   },
 };
 
@@ -449,6 +534,20 @@ function planPages(project, evidence, index) {
   const hasSpecs = specIds.length > 0;
   const hasContact = contactIds.length > 0;
   const hasAssets = project.assets.length > 0;
+  // Factory/history intake (2026-12-22): sections unlock per supplied
+  // field group; the whole-gap Pending remains only when nothing in
+  // the group was supplied at all.
+  const historyIds = ids(evidence.filter((r) => ["historyIntro", "founded", "milestone"].includes(r.role)));
+  const teamIds = ids(byRole("teamMember"));
+  const fac = m.factory || {};
+  const his = m.history || {};
+  const hasFactoryIntro = Boolean(fac.intro || fac.equipment?.length); // location alone renders as pagehead fact, no empty section
+  const hasFactoryLedger = Boolean(fac.processes?.length || fac.qualityChecks?.length);
+  const hasCertifications = Boolean(fac.certifications?.length);
+  const hasFactory = hasFactoryIntro || hasFactoryLedger || hasCertifications;
+  const hasHistorySection = Boolean(his.intro || his.milestones?.length); // founded alone renders as pagehead fact
+  const hasHistory = hasHistorySection || Boolean(his.founded);
+  const hasTeam = Boolean(his.team?.length);
 
   const section = (page, role, evidenceIds, extra = {}) => ({
     page, role, evidenceIds, pending: false, ...extra,
@@ -471,7 +570,7 @@ function planPages(project, evidence, index) {
       section("home", "cta", []),
     ],
     about: [
-      section("about", "hero-inner", companyIds),
+      section("about", "pagehead", [...companyIds, ...ids(byRole("founded"))]),
       hasIntro
         ? section("about", "content-intro", introIds, { slot: "aboutIntro" })
         : pendingSection("about", "introPending"),
@@ -479,33 +578,38 @@ function planPages(project, evidence, index) {
         ? [section("about", "content-audience", audienceIds, { slot: "audienceText" })]
         : []),
       // Selling points already anchor the home page; repeating them
-      // here was a visual-review repetition finding. About instead
-      // honestly marks the company detail customers rarely supply in
-      // round one (history/team) as Pending.
-      pendingSection("about", "companyDetailsPending"),
+      // here was a visual-review repetition finding. History/team
+      // render from their intake fields when supplied (ledger +
+      // fact blocks); only a wholly unsupplied group stays Pending.
+      ...(hasHistorySection ? [section("about", "content-history", historyIds)] : []),
+      ...(hasTeam ? [section("about", "content-team", teamIds)] : []),
+      ...(!hasHistory && !hasTeam ? [pendingSection("about", "companyDetailsPending")] : []),
     ],
     products: [
-      section("products", "hero-inner", companyIds),
+      section("products", "pagehead", companyIds),
       hasProducts
         ? section("products", "product-grid", [...productIds, ...specIds, ...assetAltIds])
         : pendingSection("products", "productsPending"),
       section("products", "cta", []),
     ],
     "factory-quality": [
-      section("factory-quality", "hero-inner", companyIds),
-      // Specs alone do not substantiate a Factory & Quality page:
-      // until factory/QC material exists in the materials model, the
-      // gap leads as an explicit designed Pending state, never implied.
-      pendingSection("factory-quality", "factoryPending"),
+      section("factory-quality", "pagehead", [...companyIds, ...ids(byRole("factoryLocation"))]),
+      // Factory sections come only from materials.factory intake;
+      // product specs/photos never substantiate this page. Partial
+      // supply renders the supplied groups (fact / ledger /
+      // disclosure); wholly unsupplied stays explicit Pending.
+      ...(hasFactoryIntro ? [section("factory-quality", "content-factory", ids(evidence.filter((r) => ["factoryIntro", "factoryLocation", "factoryEquipment"].includes(r.role))))] : []),
+      ...(hasFactoryLedger ? [section("factory-quality", "factory-ledger", ids(evidence.filter((r) => ["factoryProcess", "qualityCheck"].includes(r.role))))] : []),
+      ...(hasCertifications ? [section("factory-quality", "factory-disclosure", ids(byRole("certification")))] : []),
+      ...(!hasFactory ? [pendingSection("factory-quality", "factoryPending")] : []),
       // No media section here: assets carry no factory-purpose tag,
       // so product/company photos on this page would imply factory
       // or QC proof the materials do not supply (and repeat images
-      // already shown on home/products). Until a factory-evidence
-      // intake exists, Pending + CTA is the honest page.
+      // already shown on home/products).
       section("factory-quality", "cta", []),
     ],
     contact: [
-      section("contact", "hero-inner", companyIds),
+      section("contact", "pagehead", companyIds),
       hasContact
         ? section("contact", "content-contact", contactIds)
         : pendingSection("contact", "contactPending"),
@@ -555,7 +659,12 @@ const ROLE_COMPONENTS = {
       "siteatlas--gallery-collage-hero",
     ],
   },
-  "hero-inner": {
+  // Inner pages open with a typographic pagehead band, not a hero
+  // (2026-12-22). The reviewed library has no pagehead kind yet, so
+  // the binding stays the low-impact title-band hero entry and the
+  // static realization is the pagehead structure; data-role says
+  // "pagehead" honestly instead of claiming a hero rendered.
+  pagehead: {
     kinds: ["hero"],
     preferred: [
       "payload-website--hero-low-impact", "hyperui--hero", "tailblocks--hero",
@@ -582,6 +691,11 @@ const ROLE_COMPONENTS = {
   "content-intro": { kinds: ["content"], preferred: ["payload-website--content"] },
   "content-audience": { kinds: ["content"], preferred: ["payload-website--content"] },
   "content-contact": { kinds: ["content"], preferred: ["payload-website--content"] },
+  "content-history": { kinds: ["content", "archive"], preferred: ["payload-website--content", "payload-website--archive-block"] },
+  "content-team": { kinds: ["content", "feature-grid"], preferred: ["payload-website--content", "tailblocks--feature-cards"] },
+  "content-factory": { kinds: ["content"], preferred: ["payload-website--content"] },
+  "factory-ledger": { kinds: ["archive", "content"], preferred: ["payload-website--archive-block", "payload-website--content"] },
+  "factory-disclosure": { kinds: ["faq", "content"], preferred: ["hyperui--faq", "ducksss--faq-grid", "payload-website--content"] },
   specs: { kinds: ["archive", "content"], preferred: ["payload-website--archive-block", "payload-website--content"] },
   media: { kinds: ["media"], preferred: ["payload-website--media-block"] },
   "cms-articles": { kinds: ["archive", "content"], preferred: ["payload-website--archive-block", "payload-website--content"] },
@@ -644,7 +758,7 @@ function bindComponents(project, plan, taxonomy, overlay = null) {
     "product-grid": m.products.length >= 3 ? { "payload-ecommerce--three-item-grid": 6 } : { "hyperui--product-collection": 6 },
   };
 
-  const usedByRolePage = new Map(); // `${page}:${role}` -> entry (hero-inner/cta repeat)
+  const usedByRolePage = new Map(); // `${page}:${role}` -> entry (pagehead/cta repeat)
   const chosenByRole = new Map();
   const usesByRole = new Map(); // role -> Map(componentId -> count)
   const occurrenceByRole = new Map(); // role -> sections bound so far
@@ -661,7 +775,7 @@ function bindComponents(project, plan, taxonomy, overlay = null) {
         // offers an alternative (home hero vs inner heroes, home vs
         // about feature, preview vs full product grid, the two CTAs).
         const excludeIds = new Set();
-        if (planned.role === "hero-inner" && chosenByRole.has("hero-home")) excludeIds.add(chosenByRole.get("hero-home").id);
+        if (planned.role === "pagehead" && chosenByRole.has("hero-home")) excludeIds.add(chosenByRole.get("hero-home").id);
         if (planned.role === "feature-alt" && chosenByRole.has("feature")) excludeIds.add(chosenByRole.get("feature").id);
         if (planned.role === "product-grid" && chosenByRole.has("product-preview")) excludeIds.add(chosenByRole.get("product-preview").id);
         if (planned.role === "cta" && page !== "home" && chosenByRole.has("cta")) excludeIds.add(chosenByRole.get("cta").id);
@@ -1084,10 +1198,15 @@ function renderPages(project, plan, bound, copy) {
   // bound component kind is visible in the static rendering, not only
   // in data attributes.
   const roleCss = `
-.sp-hero.sp-hero-compact.sp-hero-variant-1 .sp-hero-grid { text-align: center; }
-.sp-hero.sp-hero-compact.sp-hero-variant-2 .sp-hero-grid { border-inline-start: 4px solid var(--sp-primary, currentColor); }
-.sp-hero.sp-hero-compact.sp-hero-variant-3 .sp-hero-grid { text-align: end; }
-.sp-hero-kicker { margin-top: 10px; opacity: 0.75; }
+.sp-pagehead-variant-1 .sp-pagehead-inner { text-align: center; }
+.sp-pagehead-variant-1 .sp-pagehead-title, .sp-pagehead-variant-1 .sp-pagehead-lede { margin-inline: auto; }
+.sp-pagehead-variant-1 .sp-crumb { justify-content: center; }
+.sp-pagehead-variant-1 .sp-pagehead-rule { margin-inline: auto; }
+.sp-pagehead-variant-2 .sp-pagehead-rule { width: 144px; }
+.sp-pagehead-variant-3 .sp-pagehead-inner { text-align: end; }
+.sp-pagehead-variant-3 .sp-crumb { justify-content: flex-end; }
+.sp-pagehead-variant-3 .sp-pagehead-title, .sp-pagehead-variant-3 .sp-pagehead-lede { margin-inline-start: auto; }
+.sp-pagehead-variant-3 .sp-pagehead-rule { margin-inline-start: auto; }
 .sp-section.sp-cta-variant-1 .sp-cta { text-align: center; justify-content: center; }
 .sp-section.sp-cta-variant-2 .sp-cta { border-inline-start: 6px solid var(--sp-primary, currentColor); }
 .sp-card-compact h3 { margin-bottom: 8px; }
@@ -1130,8 +1249,52 @@ function renderPages(project, plan, bound, copy) {
     return lines;
   };
 
+  // Inner-page structure from the composer: pagehead + anchor bar
+  // over the page's own sections (2026-12-22). Anchor labels are the
+  // sections' localized titles; Pending sections anchor to their
+  // Pending label so the bar never promises content that is absent.
+  const anchorLabel = (section) => (section.pending
+    ? (L[section.labelKey] || L.introPending)
+    : ({
+      "content-intro": L.companyIntroTitle, "content-audience": L.audience,
+      "content-history": L.historyTitle, "content-team": L.teamTitle,
+      "product-grid": L.productsCatalogTitle, "content-factory": L.factoryTitle,
+      "factory-ledger": m.factory?.processes?.length ? L.processesTitle : L.qualityTitle, "factory-disclosure": L.certificationsTitle,
+      "content-contact": L.contactDetails, "contact-form": L.inquiryTitle,
+      cta: L.ctaTitles?.[section.page] || L.inquiryTitle,
+    }[section.role] || L[section.page]));
+  const structures = {};
+  const anchorIdBySection = new Map();
+  for (const page of DELIVERY_PAGES) {
+    const pageSections = bound.sections.filter((section) => section.page === page);
+    const structure = innerPageStructure({
+      page, displayName: L[page], homeLabel: L.home,
+      // CTA and Pending sections are not anchor targets: the bar
+      // must not promise absent content or duplicate the inquiry ask.
+      items: pageSections.filter((section) => !["hero-home", "cta"].includes(section.role) && !section.pending)
+        .map((section) => ({ key: section.pending ? `pending-${section.labelKey}` : section.role, label: anchorLabel(section) })),
+    });
+    structures[page] = structure;
+    const anchorable = pageSections.filter((section) => !["hero-home", "pagehead", "cta"].includes(section.role) && !section.pending);
+    structure.anchors.forEach((anchor, i) => {
+      if (anchorable[i]) anchorIdBySection.set(anchorable[i], anchor.id);
+    });
+  }
+  const anchorBar = (page) => {
+    const structure = structures[page];
+    if (!structure?.anchorBar) return "";
+    return `<nav class="sp-anchorbar" data-role="anchorbar" data-siteatlas-chrome="true" aria-label="${esc(L.anchorNavLabel)}"><div class="sp-anchorbar-inner">${structure.anchors.map((anchor) => `<a href="#${esc(anchor.id)}">${esc(anchor.label)}</a>`).join("")}</div></nav>`;
+  };
+  const factGrid = (facts) => (facts.length
+    ? `<div class="sp-fact-grid">${facts.map((fact) => `<div class="sp-fact"><span class="sp-fact-label">${esc(fact.label)}</span><span class="sp-fact-value">${esc(fact.value)}</span>${fact.note ? `<span class="sp-fact-note">${esc(fact.note)}</span>` : ""}</div>`).join("")}</div>`
+    : "");
+  const ledgerTable = (caption, rows, headLabel = L.nameLabel) => (rows.length
+    ? `<div class="sp-ledger-wrap"><table class="sp-ledger"><caption>${esc(caption)}</caption><thead><tr><th scope="col">${esc(headLabel)}</th><th scope="col">${esc(L.detailLabel)}</th></tr></thead><tbody>${rows.map((row) => `<tr><th scope="row">${esc(row.head)}</th><td>${row.title ? `<strong>${esc(row.title)}</strong>` : ""}${esc(row.body || "")}</td></tr>`).join("")}</tbody></table></div>`
+    : "");
+
   const renderSection = (section) => {
-    const attrs = sectionAttrs(section);
+    const anchorId = anchorIdBySection.get(section);
+    const attrs = sectionAttrs(section) + (anchorId ? ` id="${esc(anchorId)}"` : "");
     if (section.pending) {
       return `<section class="sp-section sp-pending-section"${attrs}>${pendingPanel(L[section.labelKey] || L.introPending, L, section.labelKey)}</section>`;
     }
@@ -1172,15 +1335,49 @@ ${lede}
 ${heroPanel()}
 </div></section>${marquee}`;
       }
-      case "hero-inner": {
+      case "pagehead": {
+        // Typographic pagehead band (crumb / kicker / title / rule /
+        // lede / supplied facts), NOT a compact hero. Title and
+        // kicker are page chrome; the only customer facts allowed
+        // here are the supplied founded/location facts, cited in
+        // this section's evidenceIds.
         const title = L[section.page];
-        const eyebrow = companyName;
-        // Page-role kicker (neutral section label, not a customer
-        // fact) + layout variant per occurrence: the four inner
-        // heroes no longer render as one template with swapped titles.
         const kicker = L.heroKickers?.[section.page];
-        return `<section class="sp-hero sp-hero-compact sp-hero-variant-${section.variant % 4}"${attrs}><div class="sp-hero-grid"><span class="sp-eyebrow">${esc(eyebrow)}</span><h1 class="sp-hero-title">${esc(title)}</h1>${kicker ? `<p class="sp-hero-kicker">${esc(kicker)}</p>` : ""}</div></section>`;
+        const facts = [];
+        if (section.page === "about" && m.history?.founded) {
+          facts.push({ label: L.foundedLabel, value: m.history.founded });
+        }
+        if (section.page === "factory-quality" && m.factory?.location) {
+          facts.push({ label: L.factoryLocationLabel, value: m.factory.location });
+        }
+        return `<section class="sp-pagehead sp-pagehead-variant-${section.variant % 4}"${attrs}><div class="sp-pagehead-inner"><nav class="sp-crumb" data-siteatlas-chrome="true" aria-label="Breadcrumb"><a href="./">${esc(L.home)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><span aria-current="page">${esc(title)}</span></nav><span class="sp-eyebrow">${esc(companyName)}</span><h1 class="sp-pagehead-title">${esc(title)}</h1><div class="sp-pagehead-rule" aria-hidden="true"></div>${kicker ? `<p class="sp-pagehead-lede">${esc(kicker)}</p>` : ""}${facts.length ? `<div class="sp-pagehead-facts">${factGrid(facts)}</div>` : ""}</div></section>${anchorBar(section.page)}`;
       }
+      case "content-history": {
+        const his = m.history;
+        const ledger = his.milestones.length
+          ? `<div style="margin-top:28px">${ledgerTable(L.milestonesTitle, his.milestones.map((item) => ({ head: item.period || item.title, title: item.period ? item.title : "", body: item.description })), L.periodLabel)}</div>`
+          : "";
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.historyTitle)}</h2></div>${his.intro ? `<p style="max-width:46rem;font-size:1.125rem">${esc(his.intro)}</p>` : ""}${ledger}</section>`;
+      }
+      case "content-team":
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.teamTitle)}</h2></div>${factGrid(m.history.team.map((member) => ({ label: member.role || L.teamTitle, value: member.name || member.role, note: member.description })))}</section>`;
+      case "content-factory": {
+        const fac = m.factory;
+        const equipment = fac.equipment.length
+          ? `<div style="margin-top:28px"><div class="sp-section-head" data-reveal><h2>${esc(L.equipmentTitle)}</h2></div>${factGrid(fac.equipment.map((item) => ({ label: L.equipmentTitle, value: item.name || item.description, note: item.name ? item.description : "" })))}</div>`
+          : "";
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.factoryTitle)}</h2></div>${fac.intro ? `<p style="max-width:46rem;font-size:1.125rem">${esc(fac.intro)}</p>` : ""}${equipment}</section>`;
+      }
+      case "factory-ledger": {
+        const fac = m.factory;
+        const processes = ledgerTable(L.processesTitle, fac.processes.map((item) => ({ head: item.name || item.description, body: item.name ? item.description : "" })));
+        const quality = ledgerTable(L.qualityTitle, fac.qualityChecks.map((item) => ({ head: item.name || item.description, body: item.name ? item.description : "" })));
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(fac.processes.length ? L.processesTitle : L.qualityTitle)}</h2></div><div style="display:grid;gap:28px">${processes}${quality}</div></section>`;
+      }
+      case "factory-disclosure":
+        // Certifications render exactly as supplied, behind disclosure
+        // rows; the system adds no certifying language of its own.
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.certificationsTitle)}</h2></div><div class="sp-disclosure">${m.factory.certifications.map((item) => `<details><summary>${esc(item.name || L.certificationsTitle)}</summary><p>${esc(item.description || item.name)}</p></details>`).join("")}</div></section>`;
       case "feature":
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-grid" data-reveal-group>${m.sellingPoints.map((point) => `<article class="sp-card"><p>${esc(point)}</p></article>`).join("")}</div></section>`;
       case "feature-alt":
@@ -1195,12 +1392,18 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.audience)}</h2><p>${esc(copy.audienceText?.text || m.audience)}</p></div></section>`;
       case "specs": {
         const rows = m.products.flatMap((p) => p.specs.map((s) => ({ product: p.name, ...s })));
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.specsTitle)}</h2></div><div class="sp-card"><table class="sp-spec-table"><tbody>${rows.map((s) => `<tr><th>${esc(s.product)} · ${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table></div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.specsTitle)}</h2></div>${ledgerTable(L.specsTitle, rows.map((row) => ({ head: `${row.product} · ${row.label}`, body: row.value })))}</section>`;
       }
       case "media":
         return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy">${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
-      case "content-contact":
-        return `<section class="sp-section"${attrs}><div class="sp-contact-grid"><aside class="sp-contact-aside"><h2>${esc(L.contactDetails)}</h2><p>${esc(companyName)}</p><ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></aside></div></section>`;
+      case "content-contact": {
+        const facts = [
+          ...(m.company.contactEmail ? [{ label: L.emailLabel, value: m.company.contactEmail }] : []),
+          ...(m.company.phone ? [{ label: L.phone, value: m.company.phone }] : []),
+          ...(m.company.address ? [{ label: L.address, value: m.company.address }] : []),
+        ];
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.contactDetails)}</h2><p>${esc(companyName)}</p></div>${factGrid(facts)}<ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></section>`;
+      }
       case "contact-form":
         return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L)}</div></section>`;
       case "cms-banners": {
@@ -1234,7 +1437,7 @@ ${heroPanel()}
       // Specs do not substantiate a Factory & Quality page (see
       // planPages), so its meta stays a neutral label + company name
       // rather than borrowing product specifications as proof.
-      "factory-quality": `${companyName} · ${L.heroKickers["factory-quality"]}`,
+      "factory-quality": m.factory?.intro || `${companyName} · ${L.heroKickers["factory-quality"]}`,
       contact: (m.company.contactEmail || m.company.phone)
         ? [companyName, m.company.contactEmail, m.company.phone].filter(Boolean).join(" · ")
         : `${L.contact} | ${companyName}`,
@@ -1291,7 +1494,7 @@ function deterministicReview(project, pages, bound, evidence, plan, copy, forbid
       for (const id of cited) {
         if (!evidenceIds.has(id)) findings.push(`${page}: section ${role} cites unknown evidence ${id}`);
       }
-      if (!pending && !["cta", "contact-form"].includes(role) && cited.length === 0 && evidence.length > 0) {
+      if (!pending && !["cta", "contact-form", "pagehead"].includes(role) && cited.length === 0 && evidence.length > 0) { // pagehead title/crumb/kicker are page chrome; supplied facts inside it still cite via section evidenceIds
         findings.push(`${page}: factual section ${role} cites no evidence`);
       }
     }
@@ -1523,7 +1726,7 @@ export function analyzeRepetition(pages, bound = null, plan = null) {
         const homeHeroId = bound.sections.find((section) => section.role === "hero-home")?.componentId;
         const matched = bound.library.entries.filter((entry) => spec.kinds.includes(entry.kind)
           && (!bound.taxonomy || entry.styles.includes(bound.taxonomy))
-          && !(role === "hero-inner" && entry.id === homeHeroId)
+          && !(role === "pagehead" && entry.id === homeHeroId)
           && !(role !== "hero-home" && entry.id === "siteatlas--gallery-collage-hero"));
         return matched.length > 1 && sameRole.length <= matched.length;
       });
@@ -1645,14 +1848,14 @@ const PENDING_GUIDANCE = {
     en: { happened: "No contact details have been supplied, so the Contact page keeps only the inquiry form.", action: "Add at least one public contact email or phone under Company details." },
   },
   companyDetailsPending: {
-    fieldPath: null, page: "about", available: false,
-    zh: { happened: "公司历程与团队资料尚无录入字段，该区以 Pending 呈现；这不是您填错了。", action: "当前版本暂无此录入入口，无需操作；该区会保持 Pending，不影响其他页面发布。" },
-    en: { happened: "There is no intake field yet for company history/team, so this section shows Pending; this is not something you filled in wrong.", action: "No action available in this version; the section stays Pending and does not block publishing the rest." },
+    fieldPath: "materials.history", page: "about",
+    zh: { happened: "还没有公司历程与团队资料，该区以 Pending 呈现，系统没有替您编写历程。", action: "在「公司历程」填写创立时间与重要节点（时间＋事项）；团队成员只填同意公开展示的姓名与岗位。" },
+    en: { happened: "No company history or team material has been supplied, so this section shows Pending; the system did not write a history for you.", action: "Add the founding date and milestones (period + event) under Company history; list only team members who agree to be shown publicly (name and role)." },
   },
   factoryPending: {
-    fieldPath: null, page: "factory-quality", available: false,
-    zh: { happened: "工厂与质检资料尚无录入字段，该页以 Pending 呈现；产品规格和产品图不会被当作工厂证明。", action: "当前版本暂无此录入入口，无需操作；不要把认证或产能写进产品规格来填充此页。" },
-    en: { happened: "There is no intake field yet for factory/quality material, so this page shows Pending; product specs and photos are not treated as factory proof.", action: "No action available in this version; do not put certifications or capacity claims into product specs to fill this page." },
+    fieldPath: "materials.factory", page: "factory-quality",
+    zh: { happened: "还没有工厂与质检资料，该页以 Pending 呈现；产品规格和产品图不会被当作工厂证明。", action: "在「工厂与品质」填写工厂介绍、生产工艺与质检方式（每项一句）；认证只填已取得的，不要把产能写进产品规格来填充此页。" },
+    en: { happened: "No factory or quality material has been supplied, so this page shows Pending; product specs and photos are not treated as factory proof.", action: "Add the factory introduction, production processes and quality checks (one line each) under Factory & quality; list only certifications actually held, and do not put capacity claims into product specs." },
   },
 };
 

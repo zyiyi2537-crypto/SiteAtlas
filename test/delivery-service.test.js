@@ -329,7 +329,7 @@ test("style changes component selection through the library taxonomy", async () 
     componentOf(modern, "home", "feature"), componentOf(tech, "home", "feature"),
   );
   assert.notEqual(
-    componentOf(modern, "about", "hero-inner"), componentOf(tech, "about", "hero-inner"),
+    componentOf(modern, "about", "pagehead"), componentOf(tech, "about", "pagehead"),
   );
   assert.notDeepEqual(
     modern.report.componentsUsed.map((c) => c.id),

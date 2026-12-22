@@ -68,7 +68,7 @@ async function materializeLanfengShape() {
 test("scaffold renders the new pattern blocks with numbered section rhythm", async () => {
   const { writes } = await materializeLanfengShape();
   const home = writes["src/app/(frontend)/page.tsx"];
-  for (const hook of ["sp-mechanism", "sp-context-strip", "sp-context-item", "sp-guide-card", "sp-compare", "sp-steps", "sp-expect-list", "data-component=\"CompanyContext\"", "data-component=\"BuyerGuide\"", "data-component=\"ProductCompare\"", "data-component=\"ProcessSteps\""]) {
+  for (const hook of ["sp-mechanism", "sp-context-strip", "sp-fact", "sp-guide-card", "sp-compare", "sp-steps", "sp-expect-list", "data-component=\"CompanyContext\"", "data-component=\"BuyerGuide\"", "data-component=\"ProductCompare\"", "data-component=\"ProcessSteps\""]) {
     assert.ok(home.includes(hook), `home scaffold includes ${hook}`);
   }
   // Section indices are the real funnel sequence, starting after hero.

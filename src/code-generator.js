@@ -70,6 +70,7 @@ export function themeCss(tokens, style) {
   --sp-shadow-lift: 0 2px 4px color-mix(in srgb, var(--sp-pine) 6%, transparent), 0 28px 56px -24px color-mix(in srgb, var(--sp-pine) 35%, transparent);
   --sp-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --sp-wrap: 75rem;
+  --sp-header-h: 72px;
 }
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -313,6 +314,84 @@ html.sp-motion [data-reveal] { opacity: 1; transform: none; }
   html.sp-motion [data-reveal].sp-reveal-on-scroll.sp-revealed { animation: sp-reveal-in 640ms var(--sp-ease) calc(var(--sp-reveal-i, 0) * 90ms) backwards; }
 }
 
+
+/* ---------- Inner-page system (pagehead / crumb / anchorbar /
+   fact / ledger / disclosure) ----------
+   Ported generic from the Lanfeng pilot inner pages (2026-12-22):
+   structure only — every color below derives from the preset CSS
+   variables above (color-mix of --sp-primary/--sp-surface/
+   --sp-text), never a pilot hex or pilot fact. Inner pages open
+   with a typographic band on the light surface, deliberately NOT
+   the dark hero scene: crumb, kicker, large title, rule, lede,
+   then a sticky anchor bar over the page's own sections. */
+.sp-pagehead { margin-inline: calc(50% - 50vw); color: var(--sp-text); background: linear-gradient(180deg, var(--sp-cream-2), var(--sp-cream)); border-bottom: 1px solid var(--sp-line); }
+.sp-pagehead-inner { max-width: var(--sp-wrap); margin: 0 auto; padding: clamp(36px, 6vw, 64px) clamp(20px, 5vw, 56px) clamp(32px, 5vw, 52px); }
+.sp-crumb { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 0.8125rem; font-weight: 600; letter-spacing: 0.06em; color: var(--sp-muted); }
+.sp-crumb a { color: var(--sp-muted); text-decoration: none; }
+.sp-crumb a:hover { color: var(--sp-primary); }
+.sp-crumb [aria-current="page"] { color: var(--sp-pine-2); font-weight: 750; min-width: 0; max-width: min(55vw, 30rem); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sp-crumb-sep { color: color-mix(in srgb, var(--sp-primary) 45%, var(--sp-surface)); }
+.sp-pagehead .sp-eyebrow { margin-top: 26px; }
+.sp-pagehead-title { margin-top: 14px; font-size: clamp(2.25rem, 5vw, 3.625rem); line-height: 1.12; letter-spacing: -0.02em; color: var(--sp-pine-2); max-width: 16em; text-wrap: balance; overflow-wrap: anywhere; }
+.sp-pagehead-rule { margin-top: 26px; height: 3px; width: 72px; border-radius: 3px; background: var(--sp-amber); }
+.sp-pagehead-lede { margin-top: 20px; max-width: 40rem; font-size: 1.0625rem; line-height: 1.75; color: var(--sp-muted); }
+.sp-pagehead-facts { margin-top: 34px; }
+.sp-pagehead-facts .sp-fact-grid { max-width: 36rem; }
+/* Anchor bar: floating functional layer, so glass is allowed here
+   (content below stays solid). Sticks under the sticky header;
+   sections carry scroll-margin so fragments land clear of both. */
+.sp-anchorbar { position: sticky; top: var(--sp-header-h); z-index: 40; margin-inline: calc(50% - 50vw); padding-inline: clamp(20px, 5vw, 56px); background: color-mix(in srgb, var(--sp-surface) 86%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4); border-bottom: 1px solid var(--sp-line); }
+.sp-anchorbar-inner { max-width: calc(var(--sp-wrap) - 112px); margin: 0 auto; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-block: 10px; }
+.sp-anchorbar-inner::-webkit-scrollbar { display: none; }
+.sp-anchorbar a { flex: 0 0 auto; padding: 8px 16px; border-radius: 999px; font-size: 0.9375rem; font-weight: 650; color: var(--sp-muted); text-decoration: none; transition: background 0.2s ease, color 0.2s ease; }
+.sp-anchorbar a:hover, .sp-anchorbar a:focus-visible { background: color-mix(in srgb, var(--sp-primary) 10%, transparent); color: var(--sp-pine-2); }
+.sp-anchorbar a:focus-visible, .sp-crumb a:focus-visible, .sp-disclosure summary:focus-visible { outline: 2px solid var(--sp-text); outline-offset: 3px; }
+.sp-main section[id] { scroll-margin-top: calc(var(--sp-header-h) + 72px); }
+/* Fact blocks: supplied facts only (who/where/process/team), one
+   hairline panel, label + value + optional note. Never counts or
+   credentials the customer did not supply. */
+.sp-fact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); background: var(--sp-card); border: 1px solid var(--sp-line); border-radius: 24px; box-shadow: var(--sp-shadow); overflow: hidden; }
+.sp-fact { padding: 28px 30px; }
+.sp-fact + .sp-fact { border-left: 1px solid var(--sp-line); }
+.sp-fact-label { display: block; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.14em; color: var(--sp-amber); margin-bottom: 10px; }
+.sp-fact-value { display: block; font-weight: 750; font-size: 1.125rem; line-height: 1.45; color: var(--sp-pine-2); overflow-wrap: anywhere; }
+.sp-fact-note { display: block; margin-top: 8px; color: var(--sp-muted); font-size: 0.96875rem; line-height: 1.65; }
+/* Ledger: line-by-line supplied record (milestones, process steps,
+   quality checks, specs). First column is the period/label. */
+.sp-ledger-wrap { overflow-x: auto; border: 1px solid var(--sp-line); border-radius: 24px; background: var(--sp-card); box-shadow: var(--sp-shadow); }
+.sp-ledger { width: 100%; border-collapse: collapse; font-size: 0.96875rem; }
+.sp-ledger caption { text-align: left; padding: 22px 28px 6px; font-weight: 750; color: var(--sp-pine-2); }
+.sp-ledger th, .sp-ledger td { text-align: left; padding: 16px 28px; border-bottom: 1px solid var(--sp-line); vertical-align: top; }
+.sp-ledger thead th { font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.12em; color: var(--sp-muted); background: color-mix(in srgb, var(--sp-primary) 4%, transparent); }
+.sp-ledger tbody th { width: 22%; font-weight: 800; color: var(--sp-pine-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sp-ledger tbody td { color: var(--sp-muted); line-height: 1.65; }
+.sp-ledger tbody td strong { display: block; color: var(--sp-text); font-size: 1rem; margin-bottom: 2px; }
+.sp-ledger tbody tr:last-child th, .sp-ledger tbody tr:last-child td { border-bottom: 0; }
+/* Disclosure rows: supplied detail behind a summary line (quality
+   arrangements, certifications as supplied, FAQ). Flat ledger
+   rhythm, distinct from the FAQ card panel. */
+.sp-disclosure { border: 1px solid var(--sp-line); border-radius: 24px; background: var(--sp-card); box-shadow: var(--sp-shadow); overflow: hidden; }
+.sp-disclosure details { padding: 22px 28px; }
+.sp-disclosure details + details { border-top: 1px solid var(--sp-line); }
+.sp-disclosure summary { cursor: pointer; font-weight: 700; font-size: 1.0625rem; color: var(--sp-pine-2); list-style: none; display: flex; justify-content: space-between; align-items: center; gap: 20px; min-height: 32px; }
+.sp-disclosure summary::-webkit-details-marker { display: none; }
+.sp-disclosure summary::after { content: "+"; flex: 0 0 auto; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--sp-line); font-size: 1.25rem; font-weight: 500; color: var(--sp-primary); transition: transform 0.25s var(--sp-ease), background 0.2s ease; }
+.sp-disclosure details[open] summary::after { transform: rotate(45deg); background: color-mix(in srgb, var(--sp-primary) 8%, transparent); }
+.sp-disclosure details p { margin-top: 12px; color: var(--sp-muted); max-width: 46rem; line-height: 1.7; }
+@media (max-width: 900px) {
+  :root { --sp-header-h: 68px; }
+  .sp-pagehead-inner { padding-top: 28px; }
+  .sp-fact + .sp-fact { border-left: 0; border-top: 1px solid var(--sp-line); }
+  .sp-fact-grid { grid-template-columns: 1fr; }
+  .sp-ledger th, .sp-ledger td { padding: 14px 18px; }
+  .sp-ledger tbody th { width: 30%; }
+  .sp-disclosure details { padding: 20px 22px; }
+}
+@media print {
+  .sp-anchorbar { display: none; }
+  .sp-pagehead { background: var(--sp-surface); }
+}
+
 /* ---------- Responsive ---------- */
 @media (max-width: 1020px) {
   .sp-context-grid { grid-template-columns: repeat(2, 1fr); }
@@ -374,7 +453,7 @@ html.sp-motion [data-reveal] { opacity: 1; transform: none; }
   .sp-hero-banner::before, .sp-marquee-track { animation: none; }
   html { scroll-behavior: auto; }
   html.sp-motion [data-reveal] { opacity: 1; transform: none; transition: none; }
-  .sp-card, .sp-media img, .sp-button, .sp-form button, .sp-header-cta, .sp-faq summary::after, .sp-sticky-cta, .sp-card-link::after, .sp-hero-lines a { transition: none; }
+  .sp-card, .sp-media img, .sp-button, .sp-form button, .sp-header-cta, .sp-faq summary::after, .sp-disclosure summary::after, .sp-anchorbar a, .sp-sticky-cta, .sp-card-link::after, .sp-hero-lines a { transition: none; }
 }
 `;
   return `${baseCss}\n${presetVariantCss(style)}`;
@@ -2601,7 +2680,24 @@ export function applyPageMetadata(source, content) {
 }
 
 function pageSource(route, plan, content) {
+  // Inner-page structure (page-composer): non-home routes open with
+  // a typographic pagehead + anchor bar, not a hero. Older plans
+  // without structure fall back to deriving anchors from blocks.
+  const structure = route.structure || null;
+  const isInner = route.page !== "home";
+  const anchors = structure?.anchors || [];
+  const anchorBar = isInner && structure?.anchorBar
+    ? `<nav className="sp-anchorbar" aria-label="On this page"><div className="sp-anchorbar-inner">${anchors.map((anchor) => `<a href="#${anchor.key === "ContactForm" ? "contact" : anchor.id}">${jsxText(anchor.label)}</a>`).join("")}</div></nav>`
+    : "";
+  const anchorQueues = new Map();
+  for (const anchor of anchors) {
+    if (!anchorQueues.has(anchor.key)) anchorQueues.set(anchor.key, []);
+    anchorQueues.get(anchor.key).push(anchor);
+  }
   const components = route.components.map((component, componentIndex) => {
+    // Match by block key + occurrence: CTA has no anchor and must
+    // not consume the next section's id.
+    const anchor = anchorQueues.get(component.name)?.shift() || null;
     const source = `${component.source.repository}:${component.source.path}@${component.source.commit}`;
     const marker = `data-component="${component.name}" data-source="${source}"`;
     // Staging copy is an honest business-facing empty state ("To be
@@ -2629,13 +2725,13 @@ function pageSource(route, plan, content) {
       // other pages get a page-specific panel heading. The mechanism
       // chain under the grid (KGU pattern B1) states how sourcing
       // works here in three steps the customer actually offers.
-      Hero: route.page === "contact"
-        ? `<section className="sp-hero sp-hero-compact" ${marker} aria-labelledby="sitepilot-hero-title"><span className="sp-eyebrow" data-copy="eyebrow">To be supplied</span><h1 className="sp-hero-title" id="sitepilot-hero-title">${route.displayName || route.page}</h1><p className="sp-hero-lede" data-copy="hero">To be supplied.</p></section>`
-        : `<section className="sp-hero" ${marker} aria-labelledby="sitepilot-hero-title"><div className="sp-hero-grid"><div><span className="sp-eyebrow" data-copy="eyebrow">To be supplied</span><h1 className="sp-hero-title" id="sitepilot-hero-title">${route.displayName || route.page}</h1><p className="sp-hero-lede" data-copy="hero">To be supplied.</p><div className="sp-hero-actions"><a className="sp-button" href="${inquiryHref}">Send an inquiry</a><a className="sp-button sp-button-ghost" href="/products">View products</a></div></div><aside className="sp-hero-panel" data-copy="hero-panel"><h2>${route.page === "home" ? "Product lines" : route.page === "products" ? "How to compare" : "On this page"}</h2><ul><li>To be supplied</li></ul></aside></div>${route.page === "home" ? `<ol className="sp-mechanism" data-copy="mechanism"><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li></ol>` : ""}</section>`,
+      Hero: isInner
+        ? `<section className="sp-pagehead" ${marker} aria-labelledby="sitepilot-hero-title"><div className="sp-pagehead-inner"><nav className="sp-crumb" aria-label="Breadcrumb"><a href="/">Home</a><span className="sp-crumb-sep" aria-hidden="true">/</span><span aria-current="page">${jsxText(route.displayName || route.page)}</span></nav><span className="sp-eyebrow" data-copy="eyebrow">To be supplied</span><h1 className="sp-pagehead-title" id="sitepilot-hero-title">${jsxText(route.displayName || route.page)}</h1><div className="sp-pagehead-rule" aria-hidden="true"></div><p className="sp-pagehead-lede" data-copy="hero">To be supplied.</p>${route.page === "contact" ? "" : `<div className="sp-hero-actions"><a className="sp-button" href="${inquiryHref}">Send an inquiry</a></div>`}</div></section>${anchorBar}`
+        : `<section className="sp-hero" ${marker} aria-labelledby="sitepilot-hero-title"><div className="sp-hero-grid"><div><span className="sp-eyebrow" data-copy="eyebrow">To be supplied</span><h1 className="sp-hero-title" id="sitepilot-hero-title">${jsxText(route.displayName || route.page)}</h1><p className="sp-hero-lede" data-copy="hero">To be supplied.</p><div className="sp-hero-actions"><a className="sp-button" href="${inquiryHref}">Send an inquiry</a><a className="sp-button sp-button-ghost" href="/products">View products</a></div></div><aside className="sp-hero-panel" data-copy="hero-panel"><h2>Product lines</h2><ul><li>To be supplied</li></ul></aside></div><ol className="sp-mechanism" data-copy="mechanism"><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li></ol></section>`,
       // Company context: who / where / lines / who it serves, as four
       // supplied facts. First-class styled block (the Lanfeng copy
       // pass previously invented this section with no CSS behind it).
-      CompanyContext: `<section className="sp-section sp-context-strip" ${marker} aria-labelledby="sitepilot-context-title">${head("Company context", "sitepilot-context-title", "Company context", ["context-intro", "To be supplied."])}<div className="sp-context-grid" data-grid="company-context"><div className="sp-context-item"><h3>To be supplied</h3><p>To be supplied.</p></div><div className="sp-context-item"><h3>To be supplied</h3><p>To be supplied.</p></div><div className="sp-context-item"><h3>To be supplied</h3><p>To be supplied.</p></div><div className="sp-context-item"><h3>To be supplied</h3><p>To be supplied.</p></div></div></section>`,
+      CompanyContext: `<section className="sp-section sp-context-strip" ${marker} aria-labelledby="sitepilot-context-title">${head("Company context", "sitepilot-context-title", "Company context", ["context-intro", "To be supplied."])}<div className="sp-fact-grid" data-grid="company-context"><div className="sp-fact"><span className="sp-fact-label">To be supplied</span><span className="sp-fact-value">To be supplied</span></div><div className="sp-fact"><span className="sp-fact-label">To be supplied</span><span className="sp-fact-value">To be supplied</span></div><div className="sp-fact"><span className="sp-fact-label">To be supplied</span><span className="sp-fact-value">To be supplied</span></div><div className="sp-fact"><span className="sp-fact-label">To be supplied</span><span className="sp-fact-value">To be supplied</span></div></div></section>`,
       // Buyer-stage guidance: buyers self-identify by sourcing stage
       // (KGU pattern A1/B1); each card ends in that stage's action.
       BuyerGuide: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-guide-title">${head("Buyer guide", "sitepilot-guide-title", "Start where you are", ["guide-intro", "To be supplied."])}<div className="sp-guide-grid" data-grid="buyer-guide"><article className="sp-guide-card"><p className="sp-guide-stage">To be supplied</p><h3>To be supplied</h3><p>To be supplied.</p><a className="sp-card-link" href="/products">View products</a></article><article className="sp-guide-card"><p className="sp-guide-stage">To be supplied</p><h3>To be supplied</h3><p>To be supplied.</p><a className="sp-card-link" href="/products">Compare product lines</a></article><article className="sp-guide-card"><p className="sp-guide-stage">To be supplied</p><h3>To be supplied</h3><p>To be supplied.</p><a className="sp-card-link" href="${inquiryHref}">Send an inquiry</a></article></div></section>`,
@@ -2647,7 +2743,7 @@ function pageSource(route, plan, content) {
         : `<section className="sp-section" ${marker} aria-labelledby="sitepilot-products-title">${head("Products", "sitepilot-products-title", "Products", ["products-intro", "To be supplied."])}<div className="sp-grid" data-grid="products"><article className="sp-card"><figure className="sp-media" data-media="pending">Product photo to be supplied</figure><h3>Product lines</h3><p>Product information to be supplied.</p><table className="sp-spec-table"><tbody><tr><th scope="row">Specification</th><td>Pending</td></tr></tbody></table></article></div></section>`,
       // Product-line comparison structure: one scannable table across
       // lines; unsupplied cells stay Pending, never guessed.
-      ProductCompare: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-compare-title">${head("Compare", "sitepilot-compare-title", "Compare product lines", ["compare-intro", "To be supplied."])}<div className="sp-compare-wrap"><table className="sp-compare" data-grid="product-compare"><thead><tr><th scope="col">Product line</th><th scope="col">To be supplied</th></tr></thead><tbody><tr><th scope="row">Key specification</th><td><span className="sp-pending-tag">Pending</span></td></tr></tbody></table></div></section>`,
+      ProductCompare: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-compare-title">${head("Compare", "sitepilot-compare-title", "Compare product lines", ["compare-intro", "To be supplied."])}<div className="sp-compare-wrap"><table className="sp-compare sp-ledger" data-grid="product-compare"><thead><tr><th scope="col">Product line</th><th scope="col">To be supplied</th></tr></thead><tbody><tr><th scope="row">Key specification</th><td><span className="sp-pending-tag">Pending</span></td></tr></tbody></table></div></section>`,
       // Inquiry process: the numbered certainty chain (KGU pattern
       // D1/G2) — what to send, what happens, what comes back. Steps
       // must match the customer's real process; no response-time,
@@ -2656,15 +2752,21 @@ function pageSource(route, plan, content) {
       // Evidence-only trust strip (KGU pattern C2/E1/E2, gated):
       // supplied facts beside conversion. No logo wall, counts or
       // credentials the customer did not supply.
-      TrustStrip: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-trust-title">${head("At a glance", "sitepilot-trust-title", "What we can confirm today", ["trust-intro", "To be supplied."])}<div className="sp-trust-strip"><div className="sp-trust-grid" data-grid="trust-strip"><div className="sp-trust-item"><span className="sp-trust-label">To be supplied</span><span className="sp-trust-value">To be supplied</span></div></div></div></section>`,
-      TechnicalProof: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-proof-title">${head("Details", "sitepilot-proof-title", "Specifications", ["proof-intro", "To be supplied."])}<div className="sp-pending-panel"><span className="sp-pending-tag">Pending</span><ul className="sp-spec-list"><li data-proof="pending">Specifications to be supplied.</li></ul></div></section>`,
+      TrustStrip: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-trust-title">${head("At a glance", "sitepilot-trust-title", "What we can confirm today", ["trust-intro", "To be supplied."])}<div className="sp-fact-grid" data-grid="trust-strip"><div className="sp-fact"><span className="sp-fact-label">To be supplied</span><span className="sp-fact-value">To be supplied</span></div></div></section>`,
+      TechnicalProof: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-proof-title">${head("Details", "sitepilot-proof-title", "Specifications", ["proof-intro", "To be supplied."])}<div className="sp-ledger-wrap"><table className="sp-ledger"><caption>Specifications</caption><tbody><tr><th scope="row">Specification</th><td data-proof="pending"><span className="sp-pending-tag">Pending</span> Specifications to be supplied.</td></tr></tbody></table></div></section>`,
       // Conversion block with expectation-setting (KGU pattern G2):
       // what to include and what comes back, beside the form.
       ContactForm: `<section className="sp-section" ${marker} id="contact" aria-labelledby="sitepilot-contact-title"><div className="sp-contact-grid"><div className="sp-contact-aside"><div className="sp-section-kicker"><span className="sp-section-index" aria-hidden="true">${index}</span><span className="sp-eyebrow">Contact</span></div><h2 id="sitepilot-contact-title">Send an inquiry</h2><p data-copy="contact-intro">Tell us which product line you are sourcing and where it will be sold. We reply with the product information available for your market.</p><ul className="sp-expect-list" data-copy="expectations"><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li><li><div><strong>To be supplied</strong><span>To be supplied.</span></div></li></ul></div><div className="sp-form-card"><p className="sp-form-required-note">Email, message and consent are required. The other fields help us scope the reply.</p><form className="sp-form" method="post" action="/inquiry" data-sitepilot-form="inquiry">${inquiryFormInnerMarkup()}</form></div></div></section>`,
-      FAQ: `<section className="sp-section sp-faq" ${marker} aria-labelledby="sitepilot-faq-title">${head("FAQ", "sitepilot-faq-title", "Frequently asked questions", null)}<details><summary>Frequently asked question</summary><p>To be supplied.</p></details><details><summary>Frequently asked question</summary><p>To be supplied.</p></details><details><summary>Frequently asked question</summary><p>To be supplied.</p></details></section>`,
+      FAQ: `<section className="sp-section sp-faq" ${marker} aria-labelledby="sitepilot-faq-title">${head("FAQ", "sitepilot-faq-title", "Frequently asked questions", null)}<div className="sp-disclosure"><details><summary>Frequently asked question</summary><p>To be supplied.</p></details><details><summary>Frequently asked question</summary><p>To be supplied.</p></details><details><summary>Frequently asked question</summary><p>To be supplied.</p></details></div></section>`,
       CTA: `<section className="sp-section" ${marker} aria-labelledby="sitepilot-cta-title"><div className="sp-cta"><div><h2 id="sitepilot-cta-title">Sourcing for your market?</h2><p data-copy="cta">Send an inquiry with your product line and destination market.</p></div><div className="sp-hero-actions" style={{ marginTop: 0 }}><a className="sp-button" href="${inquiryHref}">Send an inquiry</a><a className="sp-button sp-button-ghost" href="/products">View products</a></div></div></section>`,
     };
-    return blocks[component.name] || `<section className="sp-section" ${marker} aria-labelledby="sitepilot-${component.name}-title"><h2 id="sitepilot-${component.name}-title">${component.name}</h2><p data-content-status="pending">To be supplied.</p></section>`;
+    const block = blocks[component.name] || `<section className="sp-section" ${marker} aria-labelledby="sitepilot-${component.name}-title"><h2 id="sitepilot-${component.name}-title">${component.name}</h2><p data-content-status="pending">To be supplied.</p></section>`;
+    // Stable fragment address for the anchor bar. ContactForm keeps
+    // its #contact id (inquiry links target it); the bar links there.
+    if (anchor && component.name !== "ContactForm" && !block.startsWith('<section id=')) {
+      return block.replace("<section ", `<section id="${anchor.id}" `);
+    }
+    return block;
   }).join("\n");
   const metadata = pageMetadataExport(content);
   return `// Generated by SiteAtlas from ${plan.planVersion}; source manifest: ${plan.sourceManifestHash}\n${metadata ? `${metadata}\n` : ""}export default function ${componentName(route.page)}Page() {\n  return (\n    <main className="sp-main" data-sitepilot-page="${route.page}">\n${components}\n    </main>\n  );\n}\n`;
