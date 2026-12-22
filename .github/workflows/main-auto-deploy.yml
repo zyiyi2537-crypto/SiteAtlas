@@ -25,6 +25,8 @@ on:
       - library/**
       - visual-review-service/**
       - ops/deploy-pull.sh
+      - ops/sync-nginx.sh
+      - console/deploy/nginx-wildcard.conf
       - .github/workflows/main-auto-deploy.yml
 
 permissions:
@@ -61,6 +63,8 @@ jobs:
           tags: |
             ghcr.io/zyiyi2537-crypto/siteatlas-console:latest
             ghcr.io/zyiyi2537-crypto/siteatlas-console:${{ steps.tag.outputs.tag }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
       - name: Build + push visual-review image
         uses: docker/build-push-action@v6
         with:
@@ -70,6 +74,8 @@ jobs:
           tags: |
             ghcr.io/zyiyi2537-crypto/siteatlas-visual-review:latest
             ghcr.io/zyiyi2537-crypto/siteatlas-visual-review:${{ steps.tag.outputs.tag }}
+          labels: |
+            org.opencontainers.image.revision=${{ github.sha }}
 
   deploy:
     needs: build
@@ -103,3 +109,22 @@ jobs:
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=accept-new \
             "$DEPLOY_SSH_USER@$DEPLOY_SSH_HOST" \
             "cd '$DEPLOY_REPO_DIR' && git pull --ff-only && sh ops/deploy-pull.sh '$TAG'"
+      - uses: actions/checkout@v4
+        if: always() && steps.gate.outputs.configured == 'true'
+      - name: External production probe (read-only, expect deployed release)
+        if: always() && steps.gate.outputs.configured == 'true'
+        env:
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          set +e
+          # Retry once for nginx worker drain / just-swapped container.
+          node scripts/prod-readiness-probe.mjs --expect-release "$TAG" && exit 0
+          rc=$?
+          if [ "$rc" = "1" ]; then
+            echo "probe blocker FAIL; retrying once after 15s"
+            sleep 15
+            node scripts/prod-readiness-probe.mjs --expect-release "$TAG"
+            exit $?
+          fi
+          echo "::warning::probe unverifiable (exit $rc): deployed build is NOT proven ready"
+          exit "$rc"

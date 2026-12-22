@@ -18,15 +18,27 @@
 //   judged from `gates.*` presence + the relayed visual-review
 //   service health (rubric version must equal the repo's expected
 //   VISUAL_RUBRIC_VERSION, read from src/visual-review.js).
-// - Exit code: 0 = no fail and no unverifiable blocker;
-//   1 = at least one fail or unverifiable blocker; 2 = usage error.
-//   Warnings never fail the run but are always reported.
+// - Exit code: 0 = ready (no fail, no unverifiable blocker);
+//   1 = at least one blocker FAIL (observed broken);
+//   3 = no fail but at least one unverifiable blocker (not proven);
+//   2 = usage error. Warnings never fail the run but are reported.
+//   (burn8 split 1 vs 3 so a deploy gate can roll back on observed
+//   breakage without treating unobservability as either pass or fail.)
+// - --expect-release <id>: deploy-identity becomes a blocker; a
+//   missing or different releaseId is a FAIL (the expected build is
+//   not the one serving). Used by ops/deploy-pull.sh + CI.
+// - --unreachable-as-unverifiable: transport-unreachable surfaces
+//   count as unverifiable instead of fail. For running ON the
+//   server, where hairpin DNS/NAT can make the public name
+//   unreachable without production being down; HTTP-status failures
+//   still fail. External runs must NOT use this flag.
 //
 // Usage:
 //   node scripts/prod-readiness-probe.mjs
 //     [--base https://atcode.asia] [--lanfeng https://lanfeng.atcode.asia]
 //     [--unknown-slug probe-xxxx] [--expect-rubric 2026-12-22.2]
 //     [--timeout 15000] [--out DIR] [--json]
+//     [--expect-release sha-<commit>] [--unreachable-as-unverifiable]
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
@@ -45,6 +57,10 @@ const LANFENG = opt("lanfeng", "https://lanfeng.atcode.asia").replace(/\/+$/, ""
 const TIMEOUT = Math.max(2000, Number(opt("timeout", "15000")) || 15000);
 const OUT_DIR = opt("out", "");
 const JSON_ONLY = args.includes("--json");
+const EXPECT_RELEASE = opt("expect-release", "");
+const UNREACHABLE_UNVERIFIABLE = args.includes("--unreachable-as-unverifiable");
+// Transport error verdict: fail normally; unverifiable from-server.
+const unreachableStatus = () => (UNREACHABLE_UNVERIFIABLE ? "unverifiable" : "fail");
 
 function expectedRubric() {
   const fromArg = opt("expect-rubric", "");
@@ -94,7 +110,7 @@ const titleOf = (html) => (html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1] || "
 
 async function surfaceCheck(id, url, { markers = [], minBytes = 1024 } = {}) {
   const r = await get(url);
-  if (!r.ok) return record(id, "fail", "blocker", `${url} unreachable: ${r.error}`, { ms: r.ms });
+  if (!r.ok) return record(id, unreachableStatus(), "blocker", `${url} unreachable: ${r.error}`, { ms: r.ms });
   const missing = markers.filter((m) => !r.text.includes(m));
   if (r.status !== 200) {
     return record(id, "fail", "blocker", `${url} -> HTTP ${r.status}`, { ms: r.ms, httpStatus: r.status });
@@ -175,7 +191,12 @@ async function tlsCheck(id, host) {
   try {
     socket = await tlsSocket(host);
   } catch (e) {
-    return record(id, "fail", "blocker", `${host} TLS error: ${e.code || e.message}`);
+    // From-server downgrade covers transport unreachability only;
+    // a peer answering non-TLS on 443 is an observed failure.
+    const transport = ["ECONNREFUSED", "ETIMEDOUT", "ENOTFOUND", "EAI_AGAIN", "ECONNRESET"].includes(e.code)
+      || /timeout/i.test(e.message || "");
+    const status = UNREACHABLE_UNVERIFIABLE && transport ? "unverifiable" : "fail";
+    return record(id, status, "blocker", `${host} TLS error: ${e.code || e.message}`);
   }
   const cert = socket.getPeerCertificate();
   const tlsVersion = socket.getProtocol() || "unknown";
@@ -215,7 +236,7 @@ async function main() {
   // Unknown customer subdomain: wildcard DNS/TLS/routing alive AND
   // fail-closed (404, not a 200 placeholder and not a 5xx).
   const unknown = await get(`https://${UNKNOWN_HOST}/`);
-  if (!unknown.ok) record("unknown-subdomain", "fail", "blocker", `${UNKNOWN_HOST} unreachable: ${unknown.error} (wildcard DNS/TLS/routing broken or no wildcard cert)`);
+  if (!unknown.ok) record("unknown-subdomain", unreachableStatus(), "blocker", `${UNKNOWN_HOST} unreachable: ${unknown.error} (wildcard DNS/TLS/routing broken or no wildcard cert)`);
   else if (unknown.status === 404) record("unknown-subdomain", "pass", "blocker", `${UNKNOWN_HOST} -> 404 (wildcard routing alive, unknown slug fail-closed)`, { ms: unknown.ms });
   else record("unknown-subdomain", "fail", "blocker", `${UNKNOWN_HOST} -> HTTP ${unknown.status}, expected 404`, { ms: unknown.ms, httpStatus: unknown.status });
 
@@ -226,7 +247,7 @@ async function main() {
 
   // --- auth boundaries (unauthenticated, read-only) --------------------
   const me = await get(`${BASE}/api/auth/me`);
-  if (!me.ok) record("auth-me-boundary", "fail", "blocker", `/api/auth/me unreachable: ${me.error}`);
+  if (!me.ok) record("auth-me-boundary", unreachableStatus(), "blocker", `/api/auth/me unreachable: ${me.error}`);
   else if (me.status === 401) record("auth-me-boundary", "pass", "blocker", "/api/auth/me unauthenticated -> 401");
   else record("auth-me-boundary", "fail", "blocker", `/api/auth/me unauthenticated -> HTTP ${me.status}, expected 401`);
 
@@ -243,7 +264,7 @@ async function main() {
   const health = await get(`${BASE}/healthz`);
   let gates = null;
   if (!health.ok) {
-    record("healthz", "fail", "blocker", `/healthz unreachable: ${health.error}`);
+    record("healthz", unreachableStatus(), "blocker", `/healthz unreachable: ${health.error}`);
   } else {
     let body = null;
     try { body = JSON.parse(health.text); } catch { /* handled below */ }
@@ -254,9 +275,16 @@ async function main() {
       record("healthz-no-store", /no-store/.test(cacheControl) ? "pass" : "warn", "warning",
         /no-store/.test(cacheControl) ? "healthz Cache-Control: no-store"
           : `healthz Cache-Control "${cacheControl || "none"}" — a cached health result could mask an outage`);
-      record("deploy-identity", body.releaseId ? "pass" : "unverifiable", "warning",
-        body.releaseId ? `deployed releaseId=${body.releaseId}`
-          : "healthz carries no releaseId; which build is deployed cannot be confirmed from outside");
+      if (EXPECT_RELEASE) {
+        record("deploy-identity", body.releaseId === EXPECT_RELEASE ? "pass" : "fail", "blocker",
+          body.releaseId === EXPECT_RELEASE
+            ? `deployed releaseId=${body.releaseId} matches expected`
+            : `expected releaseId=${EXPECT_RELEASE} but healthz reports ${body.releaseId || "none"}; the expected build is not serving`);
+      } else {
+        record("deploy-identity", body.releaseId ? "pass" : "unverifiable", "warning",
+          body.releaseId ? `deployed releaseId=${body.releaseId}`
+            : "healthz carries no releaseId; which build is deployed cannot be confirmed from outside");
+      }
       const head = await get(`${BASE}/healthz`, { method: "HEAD" });
       record("healthz-head", head.ok && head.status === 200 ? "pass" : "warn", "warning",
         head.ok ? `HEAD /healthz -> ${head.status}` : `HEAD /healthz unreachable: ${head.error}`);
@@ -266,7 +294,9 @@ async function main() {
   }
   if (!checks.some((c) => c.id === "healthz-no-store")) {
     for (const id of ["healthz-no-store", "deploy-identity", "healthz-head"]) {
-      record(id, "unverifiable", "warning", "healthz not healthy; check unobserved");
+      record(id, "unverifiable",
+        id === "deploy-identity" && EXPECT_RELEASE ? "blocker" : "warning",
+        "healthz not healthy; check unobserved");
     }
   }
 
@@ -336,13 +366,19 @@ async function main() {
 
   // --- verdict -----------------------------------------------------------
   const blockersBad = checks.filter((c) => c.severity === "blocker" && (c.status === "fail" || c.status === "unverifiable"));
+  const blockerFails = checks.filter((c) => c.severity === "blocker" && c.status === "fail");
   const warnings = checks.filter((c) => c.status === "warn" || (c.severity === "warning" && c.status === "unverifiable"));
   const verdict = blockersBad.length ? "not-ready" : "ready";
+  const gateOutcome = blockerFails.length ? "failed" : blockersBad.length ? "unverifiable" : "ready";
+  const exitCode = gateOutcome === "ready" ? 0 : gateOutcome === "failed" ? 1 : 3;
   const report = {
     probe: "siteatlas-prod-readiness/1",
     startedAt, finishedAt: new Date().toISOString(),
     target: { base: BASE, lanfeng: LANFENG, unknownHost: UNKNOWN_HOST },
     expectedRubricVersion: EXPECT_RUBRIC,
+    expectedReleaseId: EXPECT_RELEASE || null,
+    gateOutcome,
+    exitCode,
     readOnly: "GET/HEAD + TLS handshake only; no credentials; no production writes",
     verdict,
     summary: {
@@ -380,10 +416,10 @@ async function main() {
     console.log(JSON.stringify(report, null, 2));
   } else {
     for (const c of checks) console.log(`${c.status.padEnd(12)} ${c.id.padEnd(32)} ${c.detail}`);
-    console.log(`\nverdict: ${verdict} (pass ${report.summary.pass}/${report.summary.total}, fail ${report.summary.fail}, warn ${report.summary.warn}, unverifiable ${report.summary.unverifiable})`);
+    console.log(`\nverdict: ${verdict} gate=${gateOutcome} exit=${exitCode} (pass ${report.summary.pass}/${report.summary.total}, fail ${report.summary.fail}, warn ${report.summary.warn}, unverifiable ${report.summary.unverifiable})`);
     if (blockersBad.length) console.log(`blockers: ${blockersBad.map((c) => `${c.id}:${c.status}`).join(", ")}`);
   }
-  process.exit(verdict === "ready" ? 0 : 1);
+  process.exit(exitCode);
 }
 
 main().catch((error) => { console.error(`probe error: ${error.stack || error}`); process.exit(2); });

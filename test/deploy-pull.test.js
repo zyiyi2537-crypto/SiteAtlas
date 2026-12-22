@@ -22,8 +22,13 @@ function fixture(t) {
   // Stub redeploy: fail health check for the "bad" tag only.
   const redeploy = path.join(dir, "redeploy.sh");
   fs.writeFileSync(redeploy,
-    `#!/bin/sh\necho "redeploy $CONSOLE_IMAGE $VISUAL_IMAGE" >> "${dir}/calls.log"\n`
+    `#!/bin/sh\necho "redeploy $CONSOLE_IMAGE $VISUAL_IMAGE releaseId=$SITEATLAS_RELEASE_ID" >> "${dir}/calls.log"\n`
     + `case "$CONSOLE_IMAGE" in *bad*) exit 1;; *) exit 0;; esac\n`, { mode: 0o755 });
+  // Stub probe: ready (exit 0). burn8 gate semantics are covered in
+  // test/deploy-verify.test.js; here last-good promotion needs a pass.
+  const probe = path.join(dir, "probe.sh");
+  fs.writeFileSync(probe,
+    `#!/bin/sh\necho "probe $*" >> "${dir}/calls.log"\nexit 0\n`, { mode: 0o755 });
   const state = path.join(dir, "last-good.env");
   const run = (tag, extraEnv = {}) => spawnSync("sh", [script, tag], {
     encoding: "utf8",
@@ -32,6 +37,9 @@ function fixture(t) {
       PATH: `${bin}:${process.env.PATH}`,
       SITEATLAS_DEPLOY_STATE: state,
       SITEATLAS_REDEPLOY_SCRIPT: redeploy,
+      SITEATLAS_SYNC_NGINX: "0",
+      SITEATLAS_PROBE_CMD: probe,
+      SITEATLAS_PROBE_RETRY_SLEEP: "0",
       ...extraEnv,
     },
   });
@@ -67,8 +75,13 @@ test("failure with no last-good exits nonzero without fake rollback", (t) => {
   const f = fixture(t);
   const r = f.run("sha-bad1");
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /no distinct last-good/);
-  assert.ok(!fs.existsSync(f.state));
+  assert.match(r.stderr, /no distinct rollback target/);
+  // burn8: the failed candidate is recorded as ACTIVE (reality),
+  // never as last-good.
+  const state = fs.readFileSync(f.state, "utf8");
+  assert.match(state, /ACTIVE_TAG=sha-bad1/);
+  assert.match(state, /ACTIVE_PROBE_VERDICT=failed-no-rollback-target/);
+  assert.doesNotMatch(state, /LAST_GOOD_TAG=/);
 });
 
 test("dry-run touches nothing", (t) => {
