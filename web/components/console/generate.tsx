@@ -6,6 +6,12 @@ import { api } from "@/lib/api";
 import type { Project } from "@/lib/console";
 import { BorderBeam } from "border-beam";
 import { ThinkingOrb } from "thinking-orbs";
+import {
+  parseRecovery,
+  parseRepetition,
+  RecoveryGuidance,
+  RepetitionWarnings,
+} from "@/components/console/recovery";
 
 const JOB_LABEL: Record<string, string> = {
   queued: "排队中",
@@ -99,6 +105,9 @@ type GenerationJob = {
   error?: unknown;
   failure?: unknown;
   report?: unknown;
+  guidance?: unknown;
+  repetition?: unknown;
+  recovery?: unknown;
 };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -205,9 +214,13 @@ function materialSummary(project: Project): {
 function JobDetails({
   job,
   compact = false,
+  projectId,
+  language,
 }: {
   job: GenerationJob;
   compact?: boolean;
+  projectId: string;
+  language: string;
 }) {
   const status = valueText(job.state) || "pending";
   const configuredProgress = JOB_PROGRESS[status];
@@ -224,6 +237,15 @@ function JobDetails({
     : [];
   const delivery = isRecord(report.delivery) ? report.delivery : null;
   const failure = asRecord(job.failure);
+  // Structured guidance wins over generic labels: blocked on failure,
+  // pending gaps on success. Old jobs without it fall back below.
+  const recovery =
+    parseRecovery(job.guidance, language) ??
+    parseRecovery(asRecord(job.recovery).guidance, language) ??
+    parseRecovery(delivery?.recovery, language);
+  const repetition =
+    parseRepetition(job.repetition) ?? parseRepetition(delivery?.repetition);
+  const hasBlockedGuidance = recovery?.status === "blocked";
 
   const deliveryStages = Array.isArray(delivery?.stages)
     ? delivery.stages
@@ -334,15 +356,33 @@ function JobDetails({
     </>
   );
 
+  // Failure guidance / pending gaps / repetition warnings stay visible
+  // (never folded into compact details, especially on mobile).
+  const guidanceBlock = (
+    <>
+      <RecoveryGuidance projectId={projectId} recovery={recovery} jobFailed={FAILED_JOB_STATES.has(status)} />
+      <RepetitionWarnings repetition={repetition} />
+    </>
+  );
+
   const detailContent = (
     <>
-      {jobError ? (
+      {jobError && !hasBlockedGuidance ? (
         <p className="break-words text-sm text-destructive" role="alert">
           {jobError}
         </p>
       ) : null}
 
-      {valueText(failure.next) ? (
+      {jobError && hasBlockedGuidance ? (
+        <details className="min-w-0">
+          <summary className="cursor-pointer text-xs text-muted-foreground">
+            错误详情
+          </summary>
+          <p className="mt-1 break-words text-xs text-muted-foreground">{jobError}</p>
+        </details>
+      ) : null}
+
+      {valueText(failure.next) && !hasBlockedGuidance && failedChecks === 0 ? (
         <p className="break-words text-sm text-muted-foreground">
           下一步：{valueText(failure.next)}
         </p>
@@ -512,30 +552,27 @@ function JobDetails({
     <section className="min-w-0 space-y-5 rounded-2xl border border-border bg-background/60 p-4 sm:p-5">
       {compact ? (
         <>
-          <div className="hidden min-w-0 space-y-5 sm:block">
-            {summary}
-            <details className="min-w-0 border-t border-border pt-4">
-              <summary className="cursor-pointer text-sm font-medium text-foreground">
-                展开生成详情
-              </summary>
-              <div className="mt-4 min-w-0 space-y-5">{detailContent}</div>
-            </details>
-          </div>
-          <details className="min-w-0 border-t border-border pt-4 sm:hidden">
-            <summary className="cursor-pointer text-sm font-medium text-foreground">
-              生成摘要：{JOB_LABEL[status] || status} · {progress}%
-            </summary>
-            <div className="mt-4 min-w-0 space-y-5">
-              {summary}
-              {detailContent}
-            </div>
-          </details>
+          <div className="hidden min-w-0 space-y-5 sm:block">{summary}</div>
+          <p className="text-sm font-medium text-foreground sm:hidden">
+            生成摘要：{JOB_LABEL[status] || status} · {progress}%
+          </p>
         </>
       ) : (
-        <>
-          {summary}
-          {detailContent}
-        </>
+        <>{summary}</>
+      )}
+      {guidanceBlock}
+      {compact ? (
+        <details className="min-w-0 border-t border-border pt-4">
+          <summary className="cursor-pointer text-sm font-medium text-foreground">
+            展开生成详情
+          </summary>
+          <div className="mt-4 min-w-0 space-y-5">
+            <div className="min-w-0 space-y-5 sm:hidden">{summary}</div>
+            {detailContent}
+          </div>
+        </details>
+      ) : (
+        detailContent
       )}
     </section>
   );
@@ -980,7 +1017,14 @@ export function GenerateTab({
         </p>
       ) : null}
 
-      {job ? <JobDetails job={job} compact={compactJobDetails} /> : null}
+      {job ? (
+        <JobDetails
+          job={job}
+          compact={compactJobDetails}
+          projectId={projectId}
+          language={valueText(project.language)}
+        />
+      ) : null}
     </section>
   );
 

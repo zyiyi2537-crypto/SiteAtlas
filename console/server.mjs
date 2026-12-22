@@ -1822,14 +1822,33 @@ function recoveryView(project) {
   const actions = [];
   if (!gaps.requiredComplete) actions.push({ code: "fill_required_materials", label: "补齐必填资料后重新生成（缺口已逐项列出，缺失内容只会显示待补充，不会编造）", gaps: gaps.gaps.filter((g) => g.severity === "required") });
   else if (gaps.gaps.length) actions.push({ code: "fill_recommended_materials", label: "可先生成安全草稿；补齐推荐资料可提升完整度", gaps: gaps.gaps });
-  if (lastJob?.state === "failed") actions.push({ code: "retry_generation", label: "生成失败可直接重试；若为资料问题先按缺口补齐", error: lastJob.error, failure: lastJob.failure || null });
+  if (lastJob?.state === "failed") {
+    // Structured guidance from the delivery core wins over the generic
+    // retry label: its action names the exact field/step.
+    const rawGuidance = recoverySummary(lastJob.guidance);
+    const guidance = rawGuidance?.status === "blocked" ? rawGuidance : null;
+    const actionLabel = guidance?.items[0]?.guidance?.zh?.action?.label
+      || guidance?.items[0]?.guidance?.en?.action?.label;
+    actions.push({ code: "retry_generation", label: actionLabel || "生成失败可直接重试；若为资料问题先按缺口补齐", error: lastJob.error, failure: lastJob.failure || null, guidance });
+  }
   if (rejects >= 3) actions.push({ code: "visual_gate_repeated_reject", label: "视觉评审已连续拒绝 3 次：请更换风格预设或补充产品图片/卖点后重新生成，系统不会降阈值放行", visualRejects: rejects });
   else if (rejects > 0) actions.push({ code: "visual_gate_reject", label: `视觉评审已拒绝 ${rejects} 次，可按评审意见补资料后重新生成（上限 3 次后需调整风格/资料）`, visualRejects: rejects });
   if (project.takedown?.state === "active") actions.push({ code: "takedown_appeal", label: "站点因投诉被下架，可提交主体证明申诉", reason: project.takedown.reason });
   return { gaps: gaps.gaps, requiredComplete: gaps.requiredComplete, completenessPercent: gaps.percent,
-    visualRejects: rejects, lastJobState: lastJob?.state || null, actions };
+    visualRejects: rejects, lastJobState: lastJob?.state || null, actions,
+    // Latest structured guidance (blocked on failure, pending/clear on
+    // success) + repetition warnings, for exact-field deep links.
+    guidance: recoverySummary(lastJob?.guidance)
+      || recoverySummary(lastJob?.report?.delivery?.recovery),
+    repetition: repetitionSummary(lastJob?.report?.delivery?.repetition)
+      || repetitionSummary(lastJob?.repetition) };
 }
-function classifyFailure(error) {
+function classifyFailure(error, guidance = null) {
+  const item = guidance?.status === "blocked" ? guidance.items?.[0] : null;
+  const action = item?.guidance?.zh?.action || item?.guidance?.en?.action;
+  if (item && action?.label) {
+    return { code: item.code, retryable: item.retryable === true, next: action.label };
+  }
   const msg = String(error?.message || error || "");
   if (/视觉评审/.test(msg)) return { code: "visual_gate", retryable: true, next: "按评审意见补图片/卖点或更换风格后重新生成" };
   if (/质量门禁|证据|禁止内容/.test(msg)) return { code: "qa_gate", retryable: true, next: "按门禁明细修正资料后重新生成" };
@@ -2203,6 +2222,112 @@ function refList(value, keys) {
   }).filter(Boolean);
 }
 
+// Structured recovery guidance + repetition warnings from the delivery
+// core (report.recovery / report.repetition, 2026-12-22). Bounded,
+// whitelisted normalization for persistence/display: the console never
+// invents guidance — anything malformed becomes null and the UI falls
+// back to the plain error/checks it already had.
+const RECOVERY_ACTION_KINDS = new Set(["edit_field", "retry", "change_style", "contact_support", "none_available"]);
+function recoveryActionSummary(value) {
+  if (!value || typeof value !== "object") return null;
+  const kind = RECOVERY_ACTION_KINDS.has(value.kind) ? value.kind : "contact_support";
+  const label = str(value.label, 600);
+  if (!label) return null;
+  return {
+    kind,
+    target: str(value.target, 120) || null,
+    available: value.available !== false,
+    label,
+  };
+}
+function recoveryGuidanceSummary(value) {
+  if (!value || typeof value !== "object") return null;
+  const happened = str(value.happened, 600);
+  const action = recoveryActionSummary(value.action);
+  if (!happened || !action) return null;
+  return { happened, tried: str(value.tried, 600), action, avoid: str(value.avoid, 600) };
+}
+function recoverySummary(value) {
+  if (!value || typeof value !== "object" || !Array.isArray(value.items)) return null;
+  const status = ["blocked", "pending", "clear"].includes(value.status) ? value.status : null;
+  if (!status || value.schemaVersion !== 1) return null;
+  if (status === "clear" && value.items.length > 0) return null;
+  const items = value.items.slice(0, 12).map((item) => {
+    if (!item || typeof item !== "object") return null;
+    const zh = recoveryGuidanceSummary(item.guidance?.zh);
+    const en = recoveryGuidanceSummary(item.guidance?.en);
+    if (!zh && !en) return null;
+    return {
+      code: str(item.code, 80) || "UNKNOWN",
+      class: str(item.class, 60),
+      phase: str(item.phase, 60),
+      severity: item.severity === "pending" ? "pending" : "error",
+      retryable: item.retryable === true,
+      unchangedRetry: item.unchangedRetry === "may_succeed" ? "may_succeed" : "will_not_help",
+      attempted: (Array.isArray(item.attempted) ? item.attempted : []).slice(0, 6)
+        .filter((step) => step && typeof step === "object")
+        .map((step) => ({
+          step: str(step.step, 80), result: str(step.result, 80),
+          ...(Number.isFinite(step.count) ? { count: step.count } : {}),
+        })).filter((step) => step.step),
+      affected: (Array.isArray(item.affected) ? item.affected : []).slice(0, 6)
+        .filter((entry) => entry && typeof entry === "object")
+        .map((entry) => ({
+          ...(str(entry.page, 60) ? { page: str(entry.page, 60) } : {}),
+          ...(str(entry.labelKey, 80) ? { labelKey: str(entry.labelKey, 80) } : {}),
+          ...(str(entry.fieldPath, 120) ? { fieldPath: str(entry.fieldPath, 120) } : {}),
+          ...(str(entry.finding, 300) ? { finding: str(entry.finding, 300) } : {}),
+          ...(str(entry.style, 80) ? { style: str(entry.style, 80) } : {}),
+        })),
+      guidance: { ...(zh ? { zh } : {}), ...(en ? { en } : {}) },
+    };
+  }).filter(Boolean);
+  if (status !== "clear" && items.length === 0) return null;
+  return {
+    schemaVersion: 1, status,
+    locale: value.locale === "en" ? "en" : "zh-CN",
+    items,
+  };
+}
+function repetitionSummary(value) {
+  // Require the real contract shape; an empty/partial object must not
+  // be rendered as "no repetition found".
+  if (!value || typeof value !== "object" || !Array.isArray(value.findings)
+    || !value.metrics || typeof value.metrics !== "object") return null;
+  const findings = (Array.isArray(value.findings) ? value.findings : []).slice(0, 20)
+    .filter((finding) => finding && typeof finding === "object" && str(finding.detail, 300))
+    .map((finding) => ({
+      kind: str(finding.kind, 60) || "repetition",
+      severity: "warning",
+      pages: (Array.isArray(finding.pages) ? finding.pages : []).slice(0, 6)
+        .map((page) => str(page, 60)).filter(Boolean),
+      ...(Number.isFinite(finding.similarity) ? { similarity: finding.similarity } : {}),
+      detail: str(finding.detail, 300),
+    }));
+  const metricsSrc = value.metrics && typeof value.metrics === "object" ? value.metrics : {};
+  const num = (v) => (Number.isFinite(v) ? v : null);
+  const pendingByLabel = {};
+  if (metricsSrc.pendingByLabel && typeof metricsSrc.pendingByLabel === "object") {
+    for (const [key, count] of Object.entries(metricsSrc.pendingByLabel).slice(0, 12)) {
+      if (Number.isFinite(count)) pendingByLabel[str(key, 80)] = count;
+    }
+  }
+  return {
+    index: num(value.index),
+    findings,
+    metrics: {
+      nearDuplicateParagraphs: num(metricsSrc.nearDuplicateParagraphs),
+      duplicateHeadings: num(metricsSrc.duplicateHeadings),
+      duplicateMetaDescriptions: num(metricsSrc.duplicateMetaDescriptions),
+      componentReuseWithAlternatives: num(metricsSrc.componentReuseWithAlternatives),
+      maxSectionSequenceSimilarity: num(metricsSrc.maxSectionSequenceSimilarity),
+      duplicateH3Headings: num(metricsSrc.duplicateH3Headings),
+      pendingByLabel,
+    },
+    note: str(value.note, 400),
+  };
+}
+
 function deliverySummary(report) {
   const src = report && typeof report === "object" ? report : {};
   const evidenceRefs = refList(src.evidence, ["ref", "id", "source", "label", "title"]);
@@ -2233,6 +2358,11 @@ function deliverySummary(report) {
     review: gateSummary(src.review),
     modelCopy: gateSummary(src.modelCopy),
     stages,
+    // Pending-gap guidance + repetition warnings ride along so the
+    // console can render specific next steps instead of generic
+    // 补材料 labels. Null when the pipeline did not emit them.
+    recovery: recoverySummary(src.recovery),
+    repetition: repetitionSummary(src.repetition),
   };
 }
 
@@ -3000,7 +3130,27 @@ async function processJob(job) {
     }
     await fsp.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
     job.error = error.message;
-    job.failure = classifyFailure(error);
+    // Preserve the delivery core's structured failure guidance
+    // (happened/tried/exact action/avoid) instead of dropping it for a
+    // generic label. QA-gate failures keep job.report (checks +
+    // delivery pending/repetition) and get guidance=null honestly.
+    const blockedGuidance = recoverySummary(error.recovery)
+      || recoverySummary(error.report?.recovery);
+    job.guidance = blockedGuidance?.status === "blocked" ? blockedGuidance : null;
+    job.repetition = repetitionSummary(error.report?.repetition)
+      || repetitionSummary(job.report?.delivery?.repetition);
+    if (error.report && !job.report) {
+      job.report = { delivery: deliverySummary(error.report) };
+    } else if (job.report?.delivery) {
+      if (job.repetition && !job.report.delivery.repetition) {
+        job.report.delivery.repetition = job.repetition;
+      }
+      const reportRecovery = recoverySummary(error.report?.recovery);
+      if (reportRecovery && !job.report.delivery.recovery) {
+        job.report.delivery.recovery = reportRecovery;
+      }
+    }
+    job.failure = classifyFailure(error, job.guidance);
     job.recovery = recoveryView(project);
     if (!job.metricRecorded) {
       recordMetric("generation_finished", { jobId: job.id, projectId: project.id,
@@ -3037,7 +3187,10 @@ function enqueueJob(job) {
 function publicJob(job) {
   return {
     id: job.id, projectId: job.projectId, state: job.state, log: job.log,
-    report: job.report, error: job.error, failure: job.failure || null, recovery: job.recovery || null, idempotencyKey: job.idempotencyKey || null,
+    report: job.report, error: job.error, failure: job.failure || null, recovery: job.recovery || null,
+    guidance: recoverySummary(job.guidance) || recoverySummary(job.report?.delivery?.recovery),
+    repetition: repetitionSummary(job.repetition) || repetitionSummary(job.report?.delivery?.repetition),
+    idempotencyKey: job.idempotencyKey || null,
     createdAt: job.createdAt, updatedAt: job.updatedAt,
     startedAt: job.startedAt, finishedAt: job.finishedAt,
   };
