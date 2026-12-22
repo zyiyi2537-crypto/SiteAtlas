@@ -572,6 +572,45 @@ export function MaterialsTab({
     nextSpecKeyRef.current = 0;
   }, [project.id]);
 
+  // Deep link from recovery guidance: ?tab=materials&field=<fieldPath>
+  // opens the owning section, scrolls to the exact field and focuses it.
+  useEffect(() => {
+    const field = new URLSearchParams(window.location.search).get("field");
+    if (!field) return;
+    const sectionByField: Record<string, MaterialsSection> = {
+      "materials.company.intro": "company",
+      "materials.company.contactEmail": "company",
+      "materials.company.phone": "company",
+      "materials.audience": "audience",
+      "materials.sellingPoints": "audience",
+      "materials.forbiddenContent": "audience",
+      "materials.products": "products",
+      "project.style": "brand",
+    };
+    const section = Object.hasOwn(sectionByField, field) ? sectionByField[field] : undefined;
+    if (!section) return;
+    setExpandedSections((current) => ({ ...current, [section]: true }));
+    if (field === "project.style") setStyleOptionsExpanded(true);
+    const timer = window.setTimeout(() => {
+      const target = document.querySelector<HTMLElement>(
+        `[data-materials-field="${field}"]`,
+      );
+      if (!target) return;
+      target.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
+      target.focus({ preventScroll: true });
+      target.style.outline = "3px solid rgb(0 113 227 / 0.45)";
+      target.style.outlineOffset = "2px";
+      window.setTimeout(() => {
+        target.style.outline = "";
+        target.style.outlineOffset = "";
+      }, 4000);
+      const url = new URL(window.location.href);
+      url.searchParams.delete("field");
+      window.history.replaceState(null, "", url);
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [project.id]);
+
 
   function setSectionOpen(
     section: MaterialsSection,
@@ -933,6 +972,7 @@ export function MaterialsTab({
               <span className="text-sm font-medium text-foreground">联系邮箱</span>
               <Input
                 id={contactEmailId}
+                data-materials-field="materials.company.contactEmail"
                 maxLength={254}
                 type="email"
                 value={formState.company.contactEmail}
@@ -952,6 +992,7 @@ export function MaterialsTab({
               <span className="text-sm font-medium text-foreground">联系电话</span>
               <Input
                 id={phoneId}
+                data-materials-field="materials.company.phone"
                 maxLength={80}
                 value={formState.company.phone}
                 onChange={(event) =>
@@ -986,6 +1027,7 @@ export function MaterialsTab({
               <textarea
                 className={textAreaClassName}
                 id={introId}
+                data-materials-field="materials.company.intro"
                 rows={4}
                 value={formState.company.intro}
                 onChange={(event) =>
@@ -1019,6 +1061,7 @@ export function MaterialsTab({
               <textarea
                 className={textAreaClassName}
                 id={audienceId}
+                data-materials-field="materials.audience"
                 rows={3}
                 value={formState.audience}
                 onChange={(event) =>
@@ -1037,6 +1080,7 @@ export function MaterialsTab({
               <textarea
                 className={textAreaClassName}
                 id={sellingPointsId}
+                data-materials-field="materials.sellingPoints"
                 rows={4}
                 value={formState.sellingPoints}
                 onChange={(event) =>
@@ -1055,6 +1099,7 @@ export function MaterialsTab({
               <textarea
                 className={textAreaClassName}
                 id={forbiddenContentId}
+                data-materials-field="materials.forbiddenContent"
                 rows={3}
                 value={formState.forbiddenContent}
                 onChange={(event) =>
@@ -1083,7 +1128,7 @@ export function MaterialsTab({
             </span>
           </summary>
 
-          <div className="mt-6">
+          <div className="mt-6" data-materials-field="materials.products" tabIndex={-1}>
             <div className="rounded-2xl border border-border/70 bg-background p-3 sm:p-4">
               <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
                 <p className="min-w-0 break-words text-sm leading-6 text-muted-foreground">
@@ -1412,7 +1457,7 @@ export function MaterialsTab({
                 </div>
               ) : null}
 
-              <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+              <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-materials-field="project.style" tabIndex={-1}>
                 {STYLE_PRESETS.map((preset, index) => {
                   const presetValue = valueText(preset.value);
                   const presetId = `${formId}-style-${index}`;
