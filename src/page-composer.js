@@ -39,11 +39,16 @@ const PAGE_ROLE_BLOCKS = [
   [/^home$/, null], // null = all strategy blocks (minus redundant CTA, below)
   [/contact/, ["Hero", "ContactForm", "FAQ"]],
   [/product/, ["Hero", "ProductGrid", "ProductCompare", "TechnicalProof", "FAQ", "ContactForm"]],
-  [/about|company|story/, ["Hero", "CompanyContext", "TechnicalProof", "FAQ", "CTA"]],
+  // Factory/quality before about/company: a "company-quality" route
+  // is a factory page, not an about page (2026-12-22 repetition audit).
   [/factory|quality|manufactur|process/, ["Hero", "TrustStrip", "TechnicalProof", "FAQ", "CTA"]],
+  [/about|company|story/, ["Hero", "CompanyContext", "TechnicalProof", "FAQ", "CTA"]],
   [/faq|support|help/, ["Hero", "FAQ", "CTA"]],
 ];
-export function blocksForPage(page, blockNames) {
+export function blocksForPage(page, rawBlockNames) {
+  // Duplicate strategy blocks would render the same section twice on
+  // one page; first occurrence wins, order preserved.
+  const blockNames = [...new Set(rawBlockNames)];
   for (const [pattern, allowed] of PAGE_ROLE_BLOCKS) {
     if (pattern.test(page)) {
       if (!allowed) {
@@ -60,12 +65,14 @@ export function blocksForPage(page, blockNames) {
           !(name === "CTA" && blockNames.includes("ContactForm"))
           && !(name === "TrustStrip" && blockNames.includes("CompanyContext")));
       }
-      const kept = blockNames.filter((name) => allowed.includes(name));
-      return kept.length ? kept : blockNames.slice(0, 1);
+      // No silent fallback: when the role allowlist matches nothing,
+      // returning blockNames[0] would smuggle a disallowed block
+      // (e.g. ContactForm onto About) onto the page. An empty list
+      // is the honest result; composePagePlan fails closed on it.
+      return blockNames.filter((name) => allowed.includes(name));
     }
   }
-  const kept = blockNames.filter((name) => !["ContactForm", "ProductGrid", "ProductCompare", "BuyerGuide"].includes(name));
-  return kept.length ? kept : blockNames.slice(0, 1);
+  return blockNames.filter((name) => !["ContactForm", "ProductGrid", "ProductCompare", "BuyerGuide"].includes(name));
 }
 
 export function composePagePlan({ strategy, registry, projectId, runId } = {}) {
@@ -77,10 +84,41 @@ export function composePagePlan({ strategy, registry, projectId, runId } = {}) {
   const byName = new Map(approved.map((block) => [block.name, block]));
   const missing = blockNames.filter((name) => !byName.has(name));
   if (missing.length) {
-    throw new PolicyError(`Strategy blocks are not approved: ${missing.join(", ")}`, "COMPONENTS_NOT_APPROVED");
+    const error = new PolicyError(`Strategy blocks are not approved: ${missing.join(", ")}`, "COMPONENTS_NOT_APPROVED");
+    error.recovery = {
+      schemaVersion: 1, status: "blocked",
+      items: [{
+        code: "COMPONENTS_NOT_APPROVED", class: "component_binding", phase: "planning",
+        severity: "error", retryable: false, unchangedRetry: "will_not_help",
+        attempted: [{ step: "select_approved_blocks", result: "unapproved_blocks_in_strategy" }],
+        affected: missing.map((name) => ({ block: name })),
+        guidance: {
+          zh: { happened: `策略里包含未通过审核的区块（${missing.join("、")}），系统已停止生成，没有使用未审核组件。`, tried: "系统已按审核组件库核对策略区块。", action: { kind: "contact_support", target: null, available: true, label: "复制错误信息联系支持（属组件库/策略问题）；补材料不能修复。" }, avoid: "不要为此改客户资料。" },
+          en: { happened: `The strategy contains unapproved blocks (${missing.join(", ")}); generation stopped and no unreviewed component was used.`, tried: "Strategy blocks were checked against the reviewed library.", action: { kind: "contact_support", target: null, available: true, label: "Copy the error and contact support (a library/strategy issue); adding materials cannot fix it." }, avoid: "Do not change customer materials for this." },
+        },
+      }],
+    };
+    throw error;
   }
   const routes = pages.map((page) => {
     const name = pageName(page);
+    if (!blocksForPage(name, blockNames).length) {
+      const error = new PolicyError(`Page ${name} has no blocks allowed for its role in the strategy`, "PAGE_ROLE_BLOCKS_EMPTY");
+      error.recovery = {
+        schemaVersion: 1, status: "blocked",
+        items: [{
+          code: "PAGE_ROLE_BLOCKS_EMPTY", class: "planning", phase: "planning",
+          severity: "error", retryable: false, unchangedRetry: "will_not_help",
+          attempted: [{ step: "select_page_blocks", result: "role_allowlist_matched_nothing" }],
+          affected: [{ page: name }],
+          guidance: {
+            zh: { happened: `页面「${name}」在当前策略里没有符合其角色的区块，系统已停止生成，没有把其他页面的区块硬塞进来。`, tried: "系统已按页面角色筛选策略区块，结果为空。", action: { kind: "contact_support", target: null, available: true, label: "复制错误信息联系支持；补材料不能修复策略缺口。" }, avoid: "不要用其他页面的内容填充该页。" },
+            en: { happened: `Page "${name}" has no strategy blocks allowed for its role; generation stopped instead of borrowing another page's blocks.`, tried: "Strategy blocks were filtered by page role and matched nothing.", action: { kind: "contact_support", target: null, available: true, label: "Copy the error and contact support; adding materials cannot fix a strategy gap." }, avoid: "Do not fill this page with another page's content." },
+          },
+        }],
+      };
+      throw error;
+    }
     return {
       page: name,
       // The customer's own page name (strategy.pageDisplayNames, kept by

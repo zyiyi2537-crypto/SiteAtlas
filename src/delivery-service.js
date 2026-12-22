@@ -105,17 +105,6 @@ function excerpt(text, max) {
   return `${(boundary > max * 0.6 ? cut.slice(0, boundary) : cut).trim()}…`;
 }
 
-// Excerpt that can never be byte-identical to the full text rendered on
-// another page (the console QA gate rejects verbatim long-paragraph
-// repetition across pages): long sources excerpt at `max`, short ones
-// excerpt below the QA paragraph threshold.
-function distinctExcerpt(text, max = 90) {
-  const clean = String(text || "").replace(/\s+/g, " ").trim();
-  if (clean.length > max) return excerpt(clean, max);
-  if (clean.length <= 39) return clean;
-  return excerpt(clean, 36);
-}
-
 function stripTags(html) {
   return String(html)
     .replace(/<script[\s\S]*?<\/script>/gi, " ")
@@ -140,11 +129,11 @@ function fail(message, code, extra = {}) {
 // or partial records and never invents defaults for customer facts.
 function normalizeProject(project) {
   if (!project || typeof project !== "object") {
-    throw fail("Delivery pipeline requires a project", "INVALID_INPUT");
+    throw fail("Delivery pipeline requires a project", "INVALID_INPUT", { field: "project" });
   }
   const slug = str(project.slug, 63).toLowerCase();
   if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(slug)) {
-    throw fail(`Delivery pipeline requires a valid project slug, got: ${project.slug || "(missing)"}`, "INVALID_INPUT");
+    throw fail(`Delivery pipeline requires a valid project slug, got: ${project.slug || "(missing)"}`, "INVALID_INPUT", { field: "project.slug" });
   }
   const m = project.materials && typeof project.materials === "object" ? project.materials : {};
   const company = m.company && typeof m.company === "object" ? m.company : {};
@@ -367,13 +356,23 @@ const LABELS = {
     pendingBody: "这部分资料尚未提供。如需现在了解，请通过询盘说明您的问题。", pendingBodyFactory: "工厂与品质资料尚未提供。如需了解生产与质检安排，请通过询盘说明您的问题。", pendingBodyAbout: "公司历程与团队资料尚未提供。如需了解公司背景，请通过询盘说明您的问题。",
     photoPending: "产品图片待补充",
     virtualLabel: "虚拟产品仅供浏览",
-    productsTitle: "产品与服务", sellingPoints: "我们的优势", audience: "服务对象",
+    productsTitle: "产品与服务", productsPreviewTitle: "产品一览", productsCatalogTitle: "产品目录",
+    sellingPoints: "我们的优势", audience: "服务对象", companyIntroTitle: "公司简介",
+    viewCatalog: "查看完整目录",
     specsTitle: "规格参数", specsPending: "规格参数待补充",
     descriptionPending: "产品介绍待补充", introPending: "公司简介待补充",
     contactPending: "联系方式待补充", contactDetails: "联系方式",
     productsPending: "产品资料待补充", sellingPending: "优势说明待补充",
     companyDetailsPending: "公司历史与团队资料待补充", factoryPending: "工厂与质量资料待补充",
     inquiryTitle: "发送询盘", inquiryLede: "告诉我们您的需求与联系方式。",
+    ctaTitles: { home: "开始询盘", products: "咨询产品规格", "factory-quality": "咨询生产与质检" },
+    heroKickers: { about: "公司介绍与服务对象", products: "产品目录 · 规格与说明", "factory-quality": "生产与质检资料", contact: "询盘与联系方式" },
+    pendingBodies: {
+      sellingPending: "卖点资料尚未提供。如需了解我们的服务特点，请通过询盘说明您关注的方面。",
+      productsPending: "产品资料尚未提供。如需了解产品信息，请通过询盘说明您的需求。",
+      introPending: "公司简介尚未提供。如需了解公司背景，请通过询盘说明您的问题。",
+      contactPending: "联系方式尚未提供。请通过下方询盘表单与我们联系。",
+    },
     productsCtaLede: "对以上产品感兴趣？发送询盘告诉我们您的需求。", qualityCtaLede: "对品质与规格有疑问？请通过询盘说明您的问题。",
     viewProducts: "查看产品", sendInquiry: "发送询盘",
     form: {
@@ -392,13 +391,23 @@ const LABELS = {
     pendingBody: "These details have not been supplied yet. Send an inquiry if you need this information now.", pendingBodyFactory: "Factory and quality details have not been supplied yet. Use the inquiry form to ask about production and quality arrangements.", pendingBodyAbout: "Company history and team details have not been supplied yet. Use the inquiry form to ask about our background.",
     photoPending: "Product photo to be supplied",
     virtualLabel: "Virtual product — for browsing only",
-    productsTitle: "Products & Services", sellingPoints: "Why work with us", audience: "Who we serve",
+    productsTitle: "Products & Services", productsPreviewTitle: "Product overview", productsCatalogTitle: "Product catalogue",
+    sellingPoints: "Why work with us", audience: "Who we serve", companyIntroTitle: "Company introduction",
+    viewCatalog: "View full catalogue",
     specsTitle: "Specifications", specsPending: "Specifications to be supplied",
     descriptionPending: "Product description to be supplied", introPending: "Company introduction to be supplied",
     contactPending: "Contact details to be supplied", contactDetails: "Contact details",
     productsPending: "Product information to be supplied", sellingPending: "Selling points to be supplied",
     companyDetailsPending: "Company history and team details to be supplied", factoryPending: "Factory and quality details to be supplied",
     inquiryTitle: "Send an inquiry", inquiryLede: "Tell us what you need and how to reach you.",
+    ctaTitles: { home: "Start an inquiry", products: "Ask about specifications", "factory-quality": "Ask about production & quality" },
+    heroKickers: { about: "Company introduction & who we serve", products: "Catalogue · specifications & notes", "factory-quality": "Production & quality information", contact: "Inquiry & contact details" },
+    pendingBodies: {
+      sellingPending: "Selling points have not been supplied yet. Use the inquiry form to tell us what matters to you.",
+      productsPending: "Product information has not been supplied yet. Use the inquiry form to tell us what you need.",
+      introPending: "The company introduction has not been supplied yet. Use the inquiry form to ask about our background.",
+      contactPending: "Contact details have not been supplied yet. Please use the inquiry form below.",
+    },
     productsCtaLede: "Interested in the products above? Send an inquiry and tell us what you need.", qualityCtaLede: "Questions about quality or specifications? Use the inquiry form to tell us what you need to know.",
     viewProducts: "View products", sendInquiry: "Send an inquiry",
     form: {
@@ -488,7 +497,11 @@ function planPages(project, evidence, index) {
       // until factory/QC material exists in the materials model, the
       // gap leads as an explicit designed Pending state, never implied.
       pendingSection("factory-quality", "factoryPending"),
-      ...(project.assets.some((a) => a.kind !== "virtual") ? [section("factory-quality", "media", assetAltIds)] : []),
+      // No media section here: assets carry no factory-purpose tag,
+      // so product/company photos on this page would imply factory
+      // or QC proof the materials do not supply (and repeat images
+      // already shown on home/products). Until a factory-evidence
+      // intake exists, Pending + CTA is the honest page.
       section("factory-quality", "cta", []),
     ],
     contact: [
@@ -583,10 +596,10 @@ const ROLE_COMPONENTS = {
   footer: { kinds: ["site-chrome", "footer"], preferred: ["payload-website--footer", "hyperui--footer"] },
 };
 
-function pickComponent(library, role, taxonomy, { excludeIds = new Set(), boosts = {}, overlay = null } = {}) {
+function pickComponent(library, role, taxonomy, { excludeIds = new Set(), hardExcludeIds = new Set(), boosts = {}, overlay = null, priorUses = null } = {}) {
   const spec = ROLE_COMPONENTS[role];
   if (!spec) throw fail(`No component role mapping for section role: ${role}`, "COMPONENT_BINDING_FAILED");
-  const candidates = library.entries.filter((entry) => spec.kinds.includes(entry.kind));
+  const candidates = library.entries.filter((entry) => spec.kinds.includes(entry.kind) && !hardExcludeIds.has(entry.id));
   if (!candidates.length) {
     throw fail(`Component library has no reviewed component for role ${role} (kinds: ${spec.kinds.join(", ")})`, "COMPONENT_BINDING_FAILED");
   }
@@ -595,6 +608,18 @@ function pickComponent(library, role, taxonomy, { excludeIds = new Set(), boosts
     let score = preference === -1 ? 0 : (spec.preferred.length - preference);
     if (entry.styles.includes(taxonomy)) score += 20;
     if (excludeIds.has(entry.id)) score -= 100;
+    // Cross-page rotation: a component already bound for this role on
+    // an earlier page is penalized so inner pages do not all bind the
+    // identical entry when the reviewed library offers alternatives.
+    // The penalty (12/use) is below the style-match bonus (20), so
+    // rotation stays inside the chosen taxonomy while alternatives
+    // exist; a sole candidate still binds (penalty, never a ban).
+    if (priorUses) score -= 12 * (priorUses.get(entry.id) || 0);
+    // Taxonomy floor: rotation must not push a style-matched entry
+    // below off-taxonomy candidates — variety never buys an
+    // off-style component. Reuse after exhausting matched candidates
+    // is honest and reported by the repetition analyzer as such.
+    if (entry.styles.includes(taxonomy)) score = Math.max(score, 20);
     score += boosts[entry.id] || 0;
     // Component feedback loop: approved quarantine/quality flags in
     // the library metadata overlay deprioritize (never hard-ban) an
@@ -621,11 +646,16 @@ function bindComponents(project, plan, taxonomy, overlay = null) {
 
   const usedByRolePage = new Map(); // `${page}:${role}` -> entry (hero-inner/cta repeat)
   const chosenByRole = new Map();
+  const usesByRole = new Map(); // role -> Map(componentId -> count)
+  const occurrenceByRole = new Map(); // role -> sections bound so far
   const sections = [];
   for (const page of DELIVERY_PAGES) {
     for (const planned of plan.pages[page]) {
       const key = `${page}:${planned.role}`;
-      let entry = usedByRolePage.get(key);
+      // Pending sections bind independently even on the same page:
+      // two gaps on one page should rotate banner/content, not stack
+      // the identical panel component twice.
+      let entry = planned.role === "pending" ? null : usedByRolePage.get(key);
       if (!entry) {
         // Differentiate repeated roles across pages where the library
         // offers an alternative (home hero vs inner heroes, home vs
@@ -635,13 +665,28 @@ function bindComponents(project, plan, taxonomy, overlay = null) {
         if (planned.role === "feature-alt" && chosenByRole.has("feature")) excludeIds.add(chosenByRole.get("feature").id);
         if (planned.role === "product-grid" && chosenByRole.has("product-preview")) excludeIds.add(chosenByRole.get("product-preview").id);
         if (planned.role === "cta" && page !== "home" && chosenByRole.has("cta")) excludeIds.add(chosenByRole.get("cta").id);
+        // The gallery collage hero is the gallery preset's home
+        // surface only; hard-excluded (removed from candidates, not
+        // merely penalized) so rotation can never pull it inside.
+        const hardExcludeIds = planned.role !== "hero-home"
+          ? new Set(["siteatlas--gallery-collage-hero"]) : new Set();
         entry = pickComponent(library, planned.role, taxonomy, {
-          excludeIds, boosts: boostsByRole[planned.role] || {}, overlay,
+          excludeIds, hardExcludeIds, boosts: boostsByRole[planned.role] || {}, overlay,
+          priorUses: usesByRole.get(planned.role) || null,
         });
         usedByRolePage.set(key, entry);
         if (!chosenByRole.has(planned.role)) chosenByRole.set(planned.role, entry);
       }
-      sections.push({ ...planned, componentId: entry.id, componentKind: entry.kind });
+      if (!usesByRole.has(planned.role)) usesByRole.set(planned.role, new Map());
+      const roleUses = usesByRole.get(planned.role);
+      roleUses.set(entry.id, (roleUses.get(entry.id) || 0) + 1);
+      const variant = occurrenceByRole.get(planned.role) || 0;
+      occurrenceByRole.set(planned.role, variant + 1);
+      // variant: which occurrence of this role across the site this
+      // section is. The renderer keys real layout variants off it
+      // (bound-component realization), so a rotated binding is a
+      // visible difference, not only a different data-component-id.
+      sections.push({ ...planned, componentId: entry.id, componentKind: entry.kind, variant });
     }
   }
   const header = pickComponent(library, "header", taxonomy, {
@@ -711,7 +756,7 @@ function bindComponents(project, plan, taxonomy, overlay = null) {
       path: entry.source.path,
       pages: DELIVERY_PAGES.filter((page) => pagesByComponent.get(entry.id)?.has(page)),
     }));
-  return { library, sections, header, footer, componentsUsed };
+  return { library, sections, header, footer, componentsUsed, taxonomy };
 }
 
 // ----------------------------------------------------- model copy slots
@@ -731,7 +776,10 @@ function verbatimCopy(project, plan, evidenceById) {
       source: "evidence-verbatim",
     };
   };
-  cite("heroLede", distinctExcerpt(m.company.intro || m.audience, 90));
+  // No verbatim heroLede: excerpting intro/audience repeats that
+  // text on About (full intro + audience). The hero lede comes from
+  // an explicit admin heroIntro or validated model copy only; the
+  // renderer falls back to a neutral kicker, never a false Pending.
   cite("aboutIntro", m.company.intro);
   cite("audienceText", m.audience);
   // Citations must be evidence that actually supports the verbatim
@@ -824,7 +872,9 @@ function validateModelCopy(rawSlots, plan, evidenceById, forbidden) {
     }
     copy[slot] = { text, evidenceIds, source: "model" };
   }
-  // Cross-slot verbatim repetition would fail the console QA gate.
+  // Cross-slot verbatim repetition would fail the console QA gate;
+  // near-duplicate paraphrase of the same paragraph is the scored
+  // repetition dimension, so it is rejected for regeneration too.
   const slotNames = Object.keys(copy);
   for (let i = 0; i < slotNames.length; i += 1) {
     for (let j = i + 1; j < slotNames.length; j += 1) {
@@ -832,6 +882,9 @@ function validateModelCopy(rawSlots, plan, evidenceById, forbidden) {
       const b = copy[slotNames[j]].text;
       if (a.length >= 40 && a === b) {
         problems.push(`${slotNames[i]} and ${slotNames[j]} are identical long paragraphs`);
+      } else if (a.length >= 40 && b.length >= 40
+        && jaccard(bigramSet(a), bigramSet(b)) >= 0.82) {
+        problems.push(`${slotNames[i]} and ${slotNames[j]} are near-duplicate paragraphs — write each slot for its page role in different wording`);
       }
     }
   }
@@ -868,9 +921,10 @@ function copyPrompt(project, plan, evidence, forbidden, problems) {
 
 // -------------------------------------------------------------- render
 
-function pendingPanel(label, L) {
-  const body = /factory|quality|工厂|品质/i.test(label) ? (L.pendingBodyFactory || L.pendingBody)
-    : /history|team|历程|团队/i.test(label) ? (L.pendingBodyAbout || L.pendingBody) : L.pendingBody;
+function pendingPanel(label, L, labelKey = "") {
+  const body = L.pendingBodies?.[labelKey]
+    || (/factory|quality|工厂|品质/i.test(label) ? (L.pendingBodyFactory || L.pendingBody)
+    : /history|team|历程|团队/i.test(label) ? (L.pendingBodyAbout || L.pendingBody) : L.pendingBody);
   return `<div class="sp-pending-panel"><span class="sp-pending-tag">Pending</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(body)}</p></div>`;
 }
 
@@ -892,7 +946,14 @@ function productMedia(project, product, L) {
   return `<div class="sp-image-placeholder" role="img" aria-label="${esc(L.photoPending)}">${esc(L.photoPending)}</div>`;
 }
 
-function productCard(project, product, L, { full = false } = {}) {
+function productCard(project, product, L, { full = false, compact = false } = {}) {
+  if (compact) {
+    // Home preview is a navigation surface, not a second catalogue:
+    // name + image + catalogue link only. Specs, descriptions and
+    // per-product Pending detail live once, on the products page —
+    // repeating them here was a scored cross-page repetition source.
+    return `<article class="sp-card sp-card-compact" data-reveal>${productMedia(project, product, L)}<h3>${esc(product.name)}</h3><p><a class="sp-card-link" href="./products">${esc(L.viewCatalog)}</a></p></article>`;
+  }
   const description = full
     ? (product.description
       ? `<p>${esc(product.description)}</p>`
@@ -1023,6 +1084,13 @@ function renderPages(project, plan, bound, copy) {
   // bound component kind is visible in the static rendering, not only
   // in data attributes.
   const roleCss = `
+.sp-hero.sp-hero-compact.sp-hero-variant-1 .sp-hero-grid { text-align: center; }
+.sp-hero.sp-hero-compact.sp-hero-variant-2 .sp-hero-grid { border-inline-start: 4px solid var(--sp-primary, currentColor); }
+.sp-hero.sp-hero-compact.sp-hero-variant-3 .sp-hero-grid { text-align: end; }
+.sp-hero-kicker { margin-top: 10px; opacity: 0.75; }
+.sp-section.sp-cta-variant-1 .sp-cta { text-align: center; justify-content: center; }
+.sp-section.sp-cta-variant-2 .sp-cta { border-inline-start: 6px solid var(--sp-primary, currentColor); }
+.sp-card-compact h3 { margin-bottom: 8px; }
 .sp-section[data-component-kind="banner"] .sp-pending-panel { border-style: solid; }
 .sp-section[data-role="feature-alt"] .sp-chip { font-size: 1rem; padding: 10px 18px; }
 .sp-section[data-component-kind="archive"] .sp-card { padding: clamp(20px, 4vw, 40px); }
@@ -1065,7 +1133,7 @@ function renderPages(project, plan, bound, copy) {
   const renderSection = (section) => {
     const attrs = sectionAttrs(section);
     if (section.pending) {
-      return `<section class="sp-section"${attrs}>${pendingPanel(L[section.labelKey] || L.introPending, L)}</section>`;
+      return `<section class="sp-section sp-pending-section"${attrs}>${pendingPanel(L[section.labelKey] || L.introPending, L, section.labelKey)}</section>`;
     }
     switch (section.role) {
       case "hero-home": {
@@ -1074,12 +1142,22 @@ function renderPages(project, plan, bound, copy) {
         // about intro verbatim across pages); otherwise model /
         // verbatim copy fills the slot as before.
         const heroIntro = m.pages?.homeHeroIntro || "";
-        const heroText = heroIntro
-          ? (heroIntro === (m.pages?.aboutIntro || m.company.intro) ? distinctExcerpt(heroIntro, 90) : heroIntro)
-          : copy.heroLede?.text || "";
+        const aboutText = m.pages?.aboutIntro || m.company.intro || "";
+        const overlapsAbout = (text) => Boolean(text) && [aboutText, m.audience].some((other) => {
+          if (!other) return false;
+          const a = text.replace(/\s+/g, ""); const b = other.replace(/\s+/g, "");
+          if (a.length >= 8 && (b.includes(a) || a.includes(b))) return true;
+          return text.length >= 40 && other.length >= 40
+            && jaccard(bigramSet(text), bigramSet(other)) >= 0.82;
+        });
+        const heroCandidate = heroIntro || copy.heroLede?.text || "";
+        const heroText = overlapsAbout(heroCandidate) ? "" : heroCandidate;
+        const hasIntroMaterial = Boolean(m.company.intro || m.audience || heroIntro);
         const lede = heroText
           ? `<p class="sp-hero-lede">${esc(heroText)}</p>`
-          : `<p class="sp-hero-lede"><span class="sp-pending-tag">Pending</span> ${esc(L.introPending)}</p>`;
+          : hasIntroMaterial
+            ? `<p class="sp-hero-lede">${esc(L.heroKickers?.about || L.about)}</p>`
+            : `<p class="sp-hero-lede"><span class="sp-pending-tag">Pending</span> ${esc(L.introPending)}</p>`;
         const heroTitle = m.pages?.homeHeroTitle || companyName;
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "));
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
@@ -1095,20 +1173,24 @@ ${heroPanel()}
 </div></section>${marquee}`;
       }
       case "hero-inner": {
-        const title = section.page === "about" ? companyName : L[section.page];
-        const eyebrow = section.page === "about" ? L[section.page] : companyName;
-        return `<section class="sp-hero sp-hero-compact"${attrs}><div class="sp-hero-grid"><span class="sp-eyebrow">${esc(eyebrow)}</span><h1 class="sp-hero-title">${esc(title)}</h1></div></section>`;
+        const title = L[section.page];
+        const eyebrow = companyName;
+        // Page-role kicker (neutral section label, not a customer
+        // fact) + layout variant per occurrence: the four inner
+        // heroes no longer render as one template with swapped titles.
+        const kicker = L.heroKickers?.[section.page];
+        return `<section class="sp-hero sp-hero-compact sp-hero-variant-${section.variant % 4}"${attrs}><div class="sp-hero-grid"><span class="sp-eyebrow">${esc(eyebrow)}</span><h1 class="sp-hero-title">${esc(title)}</h1>${kicker ? `<p class="sp-hero-kicker">${esc(kicker)}</p>` : ""}</div></section>`;
       }
       case "feature":
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-grid" data-reveal-group>${m.sellingPoints.map((point) => `<article class="sp-card"><p>${esc(point)}</p></article>`).join("")}</div></section>`;
       case "feature-alt":
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-chip-row">${m.sellingPoints.map((point) => `<span class="sp-chip">${esc(point)}</span>`).join("")}</div></section>`;
       case "product-preview":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><span class="sp-eyebrow">${esc(L.products)}</span><h2>${esc(L.productsTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L)).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><span class="sp-eyebrow">${esc(L.products)}</span><h2>${esc(L.productsPreviewTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L, { compact: true })).join("")}</div></section>`;
       case "product-grid":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.productsTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L, { full: true })).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.productsCatalogTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L, { full: true })).join("")}</div></section>`;
       case "content-intro":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.about)}</h2></div><p style="max-width:46rem;font-size:1.125rem">${esc(m.pages?.aboutIntro || copy.aboutIntro?.text || m.company.intro)}</p></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.companyIntroTitle)}</h2></div><p style="max-width:46rem;font-size:1.125rem">${esc(m.pages?.aboutIntro || copy.aboutIntro?.text || m.company.intro)}</p></section>`;
       case "content-audience":
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.audience)}</h2><p>${esc(copy.audienceText?.text || m.audience)}</p></div></section>`;
       case "specs": {
@@ -1118,7 +1200,7 @@ ${heroPanel()}
       case "media":
         return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy">${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
       case "content-contact":
-        return `<section class="sp-section"${attrs}><div class="sp-contact-grid"><aside class="sp-contact-aside"><h2>${esc(companyName)}</h2><ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></aside></div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-contact-grid"><aside class="sp-contact-aside"><h2>${esc(L.contactDetails)}</h2><p>${esc(companyName)}</p><ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></aside></div></section>`;
       case "contact-form":
         return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L)}</div></section>`;
       case "cms-banners": {
@@ -1131,7 +1213,8 @@ ${heroPanel()}
       }
       case "cta": {
         const lede = section.page === "products" ? L.productsCtaLede : section.page === "factory-quality" ? L.qualityCtaLede : L.inquiryLede;
-        return `<section class="sp-section"${attrs}><div class="sp-cta"><div><h2>${esc(L.inquiryTitle)}</h2><p>${esc(lede)}</p></div><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></div></section>`;
+        const title = L.ctaTitles?.[section.page] || L.inquiryTitle;
+        return `<section class="sp-section sp-cta-variant-${section.variant % 3}"${attrs}><div class="sp-cta"><div><h2>${esc(title)}</h2><p>${esc(lede)}</p></div><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></div></section>`;
       }
       default:
         throw fail(`No renderer for section role: ${section.role}`, "DELIVERY_RENDER_FAILED");
@@ -1144,7 +1227,22 @@ ${heroPanel()}
   const pages = {};
   for (const page of DELIVERY_PAGES) {
     const title = page === "home" ? (project.cms?.settings?.seoTitle || companyName) : `${L[page]} | ${companyName}`;
-    const description = excerpt(project.cms?.settings?.seoDescription || m.company.intro || companyName, 150);
+    const pageDescription = {
+      home: m.company.intro || m.audience,
+      about: m.audience || m.company.intro,
+      products: m.products.map((prod) => prod.name).filter(Boolean).join("、") || m.company.intro,
+      // Specs do not substantiate a Factory & Quality page (see
+      // planPages), so its meta stays a neutral label + company name
+      // rather than borrowing product specifications as proof.
+      "factory-quality": `${companyName} · ${L.heroKickers["factory-quality"]}`,
+      contact: (m.company.contactEmail || m.company.phone)
+        ? [companyName, m.company.contactEmail, m.company.phone].filter(Boolean).join(" · ")
+        : `${L.contact} | ${companyName}`,
+    }[page];
+    const seoDescription = project.cms?.settings?.seoDescription;
+    const description = excerpt(seoDescription
+      ? (page === "home" ? seoDescription : `${L[page]} | ${seoDescription}`)
+      : pageDescription || (page === "home" ? companyName : `${L[page]} | ${companyName}`), 150);
     const main = sectionsByPage.get(page).map(renderSection).join("\n");
     pages[page] = `<!doctype html>
 <html lang="${project.language === "en" ? "en" : "zh-CN"}">
@@ -1294,6 +1392,389 @@ function reviewPrompt(project, evidence, copy, pages, forbidden) {
   ].join("\n");
 }
 
+// ------------------------------------------------- repetition analysis
+//
+// Warning-level cross-page repetition report (2026-12-22). The hard
+// gate stays deterministicReview's exact long-paragraph rule; this
+// analyzer surfaces the softer repetition the visual review scores
+// (near-duplicate copy, repeated headings, component reuse where the
+// library had alternatives, identical CTA panels, duplicate meta,
+// similar section sequences) without failing sparse-material sites
+// whose Pending panels are honest. Chrome (header/footer/nav) and
+// Pending panels are excluded from copy metrics; Pending is counted
+// separately as material state, never as copy repetition.
+
+function bigramSet(text) {
+  const clean = String(text || "").toLowerCase().replace(/\s+/g, " ").trim();
+  const grams = new Set();
+  const cjk = clean.replace(/[^一-鿿]/g, "");
+  for (let i = 0; i + 1 < cjk.length; i += 1) grams.add(cjk[i] + cjk[i + 1]);
+  const words = clean.match(/[a-z0-9]+/g) || [];
+  for (let i = 0; i + 1 < words.length; i += 1) grams.add(`${words[i]} ${words[i + 1]}`);
+  if (!grams.size && words.length) words.forEach((word) => grams.add(word));
+  return grams;
+}
+
+function jaccard(a, b) {
+  if (!a.size || !b.size) return 0;
+  let hits = 0;
+  for (const gram of a) if (b.has(gram)) hits += 1;
+  return hits / (a.size + b.size - hits);
+}
+
+function pageBodyHtml(html) {
+  return String(html)
+    .replace(/<header[\s\S]*?<\/header>/gi, " ")
+    .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
+    .replace(/<div class="sp-pending-panel">[\s\S]*?<\/div>/gi, " ");
+}
+
+export function analyzeRepetition(pages, bound = null, plan = null) {
+  const findings = [];
+  const paragraphs = []; // {page, text, grams}
+  const headings = new Map(); // normalized -> [{page, level}]
+  const metas = new Map();
+  for (const page of DELIVERY_PAGES) {
+    const html = pages?.[page] || "";
+    const meta = html.match(/<meta name="description" content="([^"]*)"/)?.[1] || "";
+    if (meta) {
+      if (!metas.has(meta)) metas.set(meta, []);
+      metas.get(meta).push(page);
+    }
+    const body = pageBodyHtml(html);
+    for (const match of body.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)) {
+      const text = stripTags(match[1]);
+      if (text.length >= 40) paragraphs.push({ page, text, grams: bigramSet(text) });
+    }
+    for (const match of body.matchAll(/<h([12])[^>]*>([\s\S]*?)<\/h\1>/gi)) {
+      const text = stripTags(match[2]);
+      if (!text) continue;
+      if (!headings.has(text)) headings.set(text, []);
+      headings.get(text).push({ page, level: Number(match[1]) });
+    }
+  }
+  let nearDuplicates = 0;
+  for (let i = 0; i < paragraphs.length; i += 1) {
+    for (let j = i + 1; j < paragraphs.length; j += 1) {
+      const a = paragraphs[i]; const b = paragraphs[j];
+      if (a.page === b.page) continue;
+      const similarity = jaccard(a.grams, b.grams);
+      if (similarity >= 0.82 && a.text !== b.text) {
+        nearDuplicates += 1;
+        findings.push({
+          kind: "near_duplicate_paragraph", severity: "warning",
+          pages: [a.page, b.page], similarity: Math.round(similarity * 100) / 100,
+          detail: `「${a.text.slice(0, 40)}…」与「${b.text.slice(0, 40)}…」高度相似`,
+        });
+      }
+    }
+  }
+  let duplicateHeadings = 0;
+  for (const [text, uses] of headings) {
+    const pagesUsed = [...new Set(uses.map((use) => use.page))];
+    if (pagesUsed.length > 1) {
+      duplicateHeadings += 1;
+      findings.push({
+        kind: "duplicate_heading", severity: "warning", pages: pagesUsed,
+        detail: `标题「${text}」出现在 ${pagesUsed.join("、")} 多页`,
+      });
+    }
+  }
+  let duplicateMetas = 0;
+  for (const [meta, pagesUsed] of metas) {
+    if (pagesUsed.length > 1) {
+      duplicateMetas += 1;
+      findings.push({
+        kind: "duplicate_meta_description", severity: "warning", pages: pagesUsed,
+        detail: `meta description 在 ${pagesUsed.join("、")} 多页相同`,
+      });
+    }
+  }
+  // Component reuse outside chrome, only counted where the bound role
+  // had another reviewed candidate (sole-candidate reuse is a library
+  // limit, reported as such, not scored against the site).
+  let componentReuse = 0;
+  const reuseDetail = [];
+  if (bound?.sections) {
+    const byComponent = new Map();
+    for (const section of bound.sections) {
+      if (!byComponent.has(section.componentId)) byComponent.set(section.componentId, []);
+      byComponent.get(section.componentId).push(section);
+    }
+    for (const [componentId, sections] of byComponent) {
+      const pagesUsed = [...new Set(sections.map((section) => section.page))];
+      if (pagesUsed.length < 2) continue;
+      const roles = [...new Set(sections.map((section) => section.role))];
+      // Only same-role reuse is scored: one entry serving different
+      // roles (content-intro vs content-contact, both bound to the
+      // library's sole content entry) is a library limit, and a
+      // pending section rotating onto the content entry is the
+      // rotation working, not repetition.
+      const alternatives = roles.some((role) => {
+        const spec = ROLE_COMPONENTS[role];
+        if (!spec) return false;
+        const sameRole = bound.sections.filter((section) => section.role === role);
+        const sameRolePages = new Set(sections.filter((section) => section.role === role).map((section) => section.page));
+        if (sameRolePages.size < 2) return false;
+        // Alternatives count only inside the chosen style taxonomy,
+        // and reuse is not scored when occurrences exceed the
+        // taxonomy-matched candidates (sparse sites with many
+        // Pending sections cannot rotate beyond the library).
+        const homeHeroId = bound.sections.find((section) => section.role === "hero-home")?.componentId;
+        const matched = bound.library.entries.filter((entry) => spec.kinds.includes(entry.kind)
+          && (!bound.taxonomy || entry.styles.includes(bound.taxonomy))
+          && !(role === "hero-inner" && entry.id === homeHeroId)
+          && !(role !== "hero-home" && entry.id === "siteatlas--gallery-collage-hero"));
+        return matched.length > 1 && sameRole.length <= matched.length;
+      });
+      reuseDetail.push({ componentId, pages: pagesUsed, roles, alternativesAvailable: alternatives });
+      if (alternatives) {
+        componentReuse += 1;
+        findings.push({
+          kind: "component_reuse", severity: "warning", pages: pagesUsed,
+          detail: `组件 ${componentId}（${roles.join("/")}）在 ${pagesUsed.join("、")} 重复绑定，库内有替代组件`,
+        });
+      }
+    }
+  }
+  // Section-role sequence similarity (LCS), Pending excluded.
+  let sequenceSimilarity = 0;
+  if (bound?.sections) {
+    const sequences = Object.fromEntries(DELIVERY_PAGES.map((page) => [
+      page, bound.sections.filter((section) => section.page === page && !section.pending)
+        .map((section) => section.role),
+    ]));
+    const lcs = (a, b) => {
+      const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+      for (let i = 1; i <= a.length; i += 1) {
+        for (let j = 1; j <= b.length; j += 1) {
+          dp[i][j] = a[i - 1] === b[j - 1] ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+        }
+      }
+      return dp[a.length][b.length];
+    };
+    for (let i = 0; i < DELIVERY_PAGES.length; i += 1) {
+      for (let j = i + 1; j < DELIVERY_PAGES.length; j += 1) {
+        const a = sequences[DELIVERY_PAGES[i]]; const b = sequences[DELIVERY_PAGES[j]];
+        if (a.length < 3 || b.length < 3) continue;
+        const similarity = lcs(a, b) / Math.max(a.length, b.length);
+        sequenceSimilarity = Math.max(sequenceSimilarity, similarity);
+        if (similarity >= 0.8) {
+          findings.push({
+            kind: "similar_section_sequence", severity: "warning",
+            pages: [DELIVERY_PAGES[i], DELIVERY_PAGES[j]],
+            similarity: Math.round(similarity * 100) / 100,
+            detail: `${DELIVERY_PAGES[i]} 与 ${DELIVERY_PAGES[j]} 的区块序列高度相似（${a.join("→")} / ${b.join("→")}）`,
+          });
+        }
+      }
+    }
+  }
+  // h3 duplication (e.g. product names on home preview + catalogue)
+  // is reported as a metric only: preview names are navigation, and
+  // scoring them would punish the compact-preview design itself.
+  const h3Pages = new Map();
+  for (const page of DELIVERY_PAGES) {
+    for (const match of pageBodyHtml(pages?.[page] || "").matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/gi)) {
+      const text = stripTags(match[1]);
+      if (!text) continue;
+      if (!h3Pages.has(text)) h3Pages.set(text, new Set());
+      h3Pages.get(text).add(page);
+    }
+  }
+  const duplicateH3 = [...h3Pages.values()].filter((set) => set.size > 1).length;
+  const pendingByLabel = {};
+  for (const item of plan?.pending || []) {
+    pendingByLabel[item.labelKey] = (pendingByLabel[item.labelKey] || 0) + 1;
+  }
+  // Internal heuristic index (100 = no scored repetition found).
+  // This is NOT the visual-review score; it only tracks whether the
+  // mechanisms above are firing, so regressions are visible in report.
+  const index = Math.max(0, 100
+    - nearDuplicates * 12 - duplicateHeadings * 6 - duplicateMetas * 4
+    - componentReuse * 5
+    - findings.filter((finding) => finding.kind === "similar_section_sequence").length * 8);
+  return {
+    index,
+    findings,
+    metrics: {
+      nearDuplicateParagraphs: nearDuplicates,
+      duplicateHeadings, duplicateMetaDescriptions: duplicateMetas,
+      componentReuseWithAlternatives: componentReuse,
+      componentReuse: reuseDetail,
+      maxSectionSequenceSimilarity: Math.round(sequenceSimilarity * 100) / 100,
+      pendingByLabel,
+      duplicateH3Headings: duplicateH3,
+    },
+    note: "重复度内部指标（非视觉评审分数）：近重复/标题/组件复用/序列相似只告警不阻断；逐字长段落重复仍由确定性审查硬拦截；Pending 为资料状态不计入文案重复。",
+  };
+}
+
+// ----------------------------------------------------- recovery guidance
+//
+// Structured, specific failure guidance (2026-12-22): every failure
+// path and every material gap carries a machine-readable recovery
+// object — what happened, what the system already tried, ONE specific
+// next action (exact field or choice, never generic 补材料), whether
+// retrying unchanged can succeed, and what not to do — in zh and en.
+// The console renders this without parsing error.message. Pending
+// gaps are status "pending" on a successful report, not failures;
+// gaps with no editable field in the materials model say so honestly
+// (action.available=false) instead of pointing at a field that does
+// not exist.
+
+const PENDING_GUIDANCE = {
+  sellingPending: {
+    fieldPath: "materials.sellingPoints", page: "home",
+    zh: { happened: "还没有可引用的卖点资料，首页优势区以 Pending 呈现，系统没有替您编写卖点。", action: "在「目标客户与卖点」填写 3–5 条真实卖点（例如交付方式、加工能力），每条一句。" },
+    en: { happened: "No selling points have been supplied, so the home advantages section shows Pending; the system did not write selling points for you.", action: "Add 3–5 real selling points (one sentence each) under Audience & selling points." },
+  },
+  productsPending: {
+    fieldPath: "materials.products", page: "products",
+    zh: { happened: "产品列表为空，产品区以 Pending 呈现，没有用示例产品填充。", action: "在「产品与服务」新增至少一条真实产品，填写产品名；规格与图片可随后补。" },
+    en: { happened: "The product list is empty, so the product section shows Pending; no sample products were substituted.", action: "Add at least one real product with its name under Products & services; specs and photos can follow." },
+  },
+  introPending: {
+    fieldPath: "materials.company.intro", page: "about",
+    zh: { happened: "公司简介未填写，关于页以 Pending 呈现。", action: "在「企业资料」填写公司简介：做什么、为谁做、在哪里，一段即可。" },
+    en: { happened: "The company introduction is empty, so the About page shows Pending.", action: "Fill in the company introduction under Company details: what you make, for whom, and where — one paragraph is enough." },
+  },
+  contactPending: {
+    fieldPath: "materials.company.contactEmail", page: "contact",
+    zh: { happened: "联系方式未填写，联系页只保留询盘表单。", action: "在「企业资料」填写至少一个可公开的联系邮箱或电话。" },
+    en: { happened: "No contact details have been supplied, so the Contact page keeps only the inquiry form.", action: "Add at least one public contact email or phone under Company details." },
+  },
+  companyDetailsPending: {
+    fieldPath: null, page: "about", available: false,
+    zh: { happened: "公司历程与团队资料尚无录入字段，该区以 Pending 呈现；这不是您填错了。", action: "当前版本暂无此录入入口，无需操作；该区会保持 Pending，不影响其他页面发布。" },
+    en: { happened: "There is no intake field yet for company history/team, so this section shows Pending; this is not something you filled in wrong.", action: "No action available in this version; the section stays Pending and does not block publishing the rest." },
+  },
+  factoryPending: {
+    fieldPath: null, page: "factory-quality", available: false,
+    zh: { happened: "工厂与质检资料尚无录入字段，该页以 Pending 呈现；产品规格和产品图不会被当作工厂证明。", action: "当前版本暂无此录入入口，无需操作；不要把认证或产能写进产品规格来填充此页。" },
+    en: { happened: "There is no intake field yet for factory/quality material, so this page shows Pending; product specs and photos are not treated as factory proof.", action: "No action available in this version; do not put certifications or capacity claims into product specs to fill this page." },
+  },
+};
+
+function guidanceItem({ code, cls, phase, severity = "error", retryable = false,
+  unchangedRetry = "will_not_help", attempted = [], affected = [], zh, en }) {
+  return {
+    code, class: cls, phase, severity, retryable, unchangedRetry,
+    attempted, affected,
+    guidance: {
+      zh: { happened: zh.happened, tried: zh.tried || "", action: zh.action, avoid: zh.avoid || "" },
+      en: { happened: en.happened, tried: en.tried || "", action: en.action, avoid: en.avoid || "" },
+    },
+  };
+}
+
+export function pendingRecovery(plan, language = "zh") {
+  const items = (plan?.pending || []).map((gap) => {
+    const spec = PENDING_GUIDANCE[gap.labelKey] || {};
+    return guidanceItem({
+      code: `PENDING_${gap.labelKey}`, cls: "material_gap", phase: "planning",
+      severity: "pending", retryable: false, unchangedRetry: "will_not_help",
+      attempted: [{ step: "plan_from_evidence", result: "rendered_pending" }],
+      affected: [{ page: gap.page, labelKey: gap.labelKey, fieldPath: spec.fieldPath ?? null }],
+      zh: {
+        happened: spec.zh?.happened || "该部分资料尚未提供，以 Pending 呈现。",
+        tried: "系统已按现有资料规划页面，缺口以 Pending 明示，未编造内容。",
+        action: { kind: spec.available === false ? "none_available" : "edit_field", target: spec.fieldPath ?? null, available: spec.available !== false, label: spec.zh?.action || "补充该部分真实资料后重新生成。" },
+        avoid: "不要填写未经确认的价格、认证、客户案例或产能数字。",
+      },
+      en: {
+        happened: spec.en?.happened || "This material has not been supplied and shows as Pending.",
+        tried: "The system planned the site from the available evidence and marked the gap Pending instead of inventing content.",
+        action: { kind: spec.available === false ? "none_available" : "edit_field", target: spec.fieldPath ?? null, available: spec.available !== false, label: spec.en?.action || "Add the real material and regenerate." },
+        avoid: "Do not enter unconfirmed prices, certifications, customer cases or capacity figures.",
+      },
+    });
+  });
+  return { schemaVersion: 1, status: items.length ? "pending" : "clear", locale: language === "en" ? "en" : "zh-CN", items };
+}
+
+// Classify a pipeline failure into specific recovery guidance.
+// context: {language, style, attempts, findings, phase}
+export function deliveryRecovery(error, context = {}) {
+  const code = error?.code || "DELIVERY_FAILED";
+  const attempts = context.attempts ?? error?.report?.modelCopy?.attempts ?? null;
+  const findings = context.findings || error?.findings || [];
+  const item = (() => {
+    switch (code) {
+      case "INVALID_INPUT": {
+        const slugFailed = error?.field === "project.slug" || /slug/i.test(error?.message || "");
+        return guidanceItem({
+          code, cls: "invalid_input", phase: "intake",
+          attempted: [{ step: "validate_input", result: "rejected_before_generation" }],
+          affected: [{ fieldPath: error?.field || null }],
+          zh: slugFailed
+            ? { happened: `项目标识未通过校验（${error.message}），生成在开始前停止，没有产生任何页面。`, tried: "系统只做了输入校验，未调用模型、未生成页面。", action: { kind: "edit_field", target: "project.slug", available: true, label: "把项目标识（slug）改为小写字母、数字与连字符组成（例如 lanfeng-machinery），再重新生成。" }, avoid: "不要用中文或空格作项目标识。" }
+            : { happened: `项目资料未通过校验（${error.message}），生成在开始前停止，没有产生任何页面。`, tried: "系统只做了输入校验，未调用模型、未生成页面。", action: { kind: "contact_support", target: null, available: true, label: "复制错误信息联系支持；校验未指明具体字段时不要猜测改动资料。" }, avoid: "不要在未定位字段前批量改动资料。" },
+          en: slugFailed
+            ? { happened: `The project slug failed validation (${error.message}); generation stopped before any page was produced.`, tried: "Only input validation ran; no model call or page generation happened.", action: { kind: "edit_field", target: "project.slug", available: true, label: "Change the project slug to lowercase letters, digits and hyphens (e.g. lanfeng-machinery), then regenerate." }, avoid: "Do not use spaces or non-ASCII characters in the slug." }
+            : { happened: `Project input failed validation (${error.message}); generation stopped before any page was produced.`, tried: "Only input validation ran; no model call or page generation happened.", action: { kind: "contact_support", target: null, available: true, label: "Copy the error and contact support; do not guess-edit materials when no field is named." }, avoid: "Do not bulk-edit materials before the field is identified." },
+        });
+      }
+      case "COMPONENT_BINDING_FAILED":
+        return guidanceItem({
+          code, cls: "component_binding", phase: "components",
+          attempted: [{ step: "bind_reviewed_components", result: "no_approved_binding" }],
+          affected: [{ style: context.style || null }],
+          zh: { happened: `当前风格「${context.style || ""}」下有页面区块找不到已审核组件，系统在渲染前停止，没有使用未审核模板。`, tried: "系统已在审核组件库内按角色与风格查找候选。", action: { kind: "change_style", target: "project.style", available: true, label: "换一个风格预设后重新生成；若换风格仍失败，复制错误信息联系支持（属组件库问题，不是资料问题）。" }, avoid: "补图片或改文案不能修复组件绑定，不要为此改客户资料。" },
+          en: { happened: `A page section has no reviewed component under the current style "${context.style || ""}"; generation stopped before rendering and no unreviewed template was used.`, tried: "The reviewed library was searched by role and style taxonomy.", action: { kind: "change_style", target: "project.style", available: true, label: "Switch to another style preset and regenerate; if it still fails, copy the error and contact support (a library issue, not a materials issue)." }, avoid: "Adding photos or editing copy cannot fix component binding; do not change customer materials for this." },
+        });
+      case "DELIVERY_MODEL_FAILED":
+        return guidanceItem({
+          code, cls: "model_call", phase: context.phase || "generating",
+          retryable: true, unchangedRetry: "may_succeed",
+          attempted: [{ step: "model_call", count: attempts ?? 1, result: "call_failed" }],
+          zh: { happened: "模型请求失败，未收到可校验的文案；没有接受任何未校验输出，页面未发布。", tried: `系统已发出 ${attempts ?? 1} 次模型请求。`, action: { kind: "retry", target: null, available: true, label: "直接再次点击生成（资料无需改动）；连续失败两次以上再联系支持。" }, avoid: "不要为修复网络/模型故障而改写客户事实。" },
+          en: { happened: "The model request failed before validated copy was returned; no unvalidated output was accepted and nothing was published.", tried: `${attempts ?? 1} model request(s) were sent.`, action: { kind: "retry", target: null, available: true, label: "Click generate again (no material changes needed); contact support only after two consecutive failures." }, avoid: "Do not rewrite customer facts to fix a network/model failure." },
+        });
+      case "DELIVERY_COPY_INVALID": {
+        const invented = findings.some((f) => /not present in cited evidence|unsupported|forbidden/i.test(f));
+        const slotFields = { heroLede: "materials.company.intro", aboutIntro: "materials.company.intro", audienceText: "materials.audience" };
+        const slotsHit = [...new Set(findings.map((f) => String(f).split(":")[0].trim()).filter((slot) => slotFields[slot]))];
+        const targetField = slotsHit.length === 1 ? slotFields[slotsHit[0]] : null;
+        return guidanceItem({
+          code, cls: "copy_validation", phase: "generating",
+          attempted: [{ step: "model_call", count: attempts ?? 2, result: "returned_invalid_copy" },
+            { step: "regenerate_with_reasons", result: "still_invalid" }],
+          affected: findings.slice(0, 5).map((finding) => ({ finding })),
+          zh: { happened: invented ? "模型文案连续两次包含资料中没有的价格/认证/数字/地名等内容，已被证据校验拦截并丢弃，没有写进页面。" : "模型文案连续两次未通过证据校验（引用或格式问题），已被丢弃，没有写进页面。", tried: "系统已把具体拦截原因反馈给模型并自动重新生成一次，仍未通过。", action: targetField ? { kind: "edit_field", target: targetField, available: true, label: `检查${targetField === "materials.audience" ? "「目标客户与卖点」中的目标客户" : "「企业资料」中的公司简介"}是否写了无法证实的价格、认证、客户名或数字，删改后重新生成；资料无误则直接重试一次，仍失败联系支持。` } : { kind: "retry", target: null, available: true, label: "直接重新生成一次；仍失败则复制问题清单联系支持，不要猜测改动资料。" }, avoid: "不要为了通过校验而补写没有来源的价格、认证或规格。" },
+          en: { happened: invented ? "Model copy twice contained prices/certifications/numbers/places absent from your materials; evidence validation rejected and discarded it." : "Model copy twice failed evidence validation (citation or format) and was discarded.", tried: "The specific rejection reasons were fed back and copy was regenerated once, still failing.", action: targetField ? { kind: "edit_field", target: targetField, available: true, label: `Check ${targetField === "materials.audience" ? "the audience text under Audience & selling points" : "the company introduction under Company details"} for unprovable prices, certifications, customer names or numbers, fix it and regenerate; if clean, retry once, then contact support.` } : { kind: "retry", target: null, available: true, label: "Regenerate once; if it still fails, copy the findings and contact support instead of guess-editing materials." }, avoid: "Do not add unsourced prices, certifications or specs to pass validation." },
+        });
+      }
+      case "DELIVERY_REVIEW_FAILED": {
+        const repetition = findings.some((f) => /repeated verbatim/i.test(f));
+        const forbiddenHit = findings.some((f) => /forbidden/i.test(f));
+        return guidanceItem({
+          code, cls: "review", phase: "review",
+          attempted: [{ step: "deterministic_review", result: "findings" }],
+          affected: findings.slice(0, 5).map((finding) => ({ finding })),
+          zh: { happened: `独立审查发现 ${findings.length} 项阻断问题，站点未发布。${repetition ? "其中包含跨页逐字重复段落。" : ""}${forbiddenHit ? "其中包含您在「禁止出现内容」中列出的词。" : ""}`, tried: "系统已运行证据追溯、禁用词与重复段落检查，并保留具体问题清单。", action: { kind: forbiddenHit ? "edit_field" : "retry", target: forbiddenHit ? "materials.forbiddenContent" : null, available: true, label: forbiddenHit ? "检查「禁止出现内容」与公司简介/产品描述是否冲突（同一词既被禁止又出现在资料里），改一处后重新生成。" : repetition ? "直接重新生成一次（系统会换一种文案组织）；仍重复则缩短公司简介中与首页介绍相同的句子后重试。" : "直接重新生成一次；同一问题连续出现两次，复制问题清单联系支持。" }, avoid: "不要靠增加材料掩盖审查问题；问题清单已指明具体页面与内容。" },
+          en: { happened: `Independent review found ${findings.length} blocking issue(s); the site was not published.${repetition ? " This includes a paragraph repeated verbatim across pages." : ""}${forbiddenHit ? " This includes a term from your forbidden-content list." : ""}`, tried: "Evidence tracing, forbidden-term and repetition checks ran; the specific findings are preserved.", action: { kind: forbiddenHit ? "edit_field" : "retry", target: forbiddenHit ? "materials.forbiddenContent" : null, available: true, label: forbiddenHit ? "Check whether forbidden content conflicts with the introduction/product descriptions (same term banned and present), fix one side and regenerate." : repetition ? "Regenerate once (copy will be reorganized); if it repeats, shorten the introduction sentence duplicated on the home page and retry." : "Regenerate once; if the same issue appears twice, copy the findings and contact support." }, avoid: "Do not add material to mask a review issue; the findings name the exact page and content." },
+        });
+      }
+      case "DELIVERY_RENDER_FAILED":
+        return guidanceItem({
+          code, cls: "render", phase: "generating",
+          attempted: [{ step: "render_sections", result: "no_renderer" }],
+          zh: { happened: "页面生成器无法渲染某个区块，已停止输出，没有用未绑定组件凑数。", tried: "系统已完成资料规划与组件绑定，失败在渲染一步。", action: { kind: "contact_support", target: null, available: true, label: "复制错误信息联系支持（属系统问题）；换风格重试一次也可。" }, avoid: "改产品事实不能修复渲染问题。" },
+          en: { happened: "The renderer could not build a section and stopped; no unbound component was substituted.", tried: "Planning and component binding completed; rendering failed.", action: { kind: "contact_support", target: null, available: true, label: "Copy the error and contact support (a system issue); switching style and retrying once is also reasonable." }, avoid: "Changing product facts cannot fix a rendering failure." },
+        });
+      default:
+        return guidanceItem({
+          code, cls: "unknown", phase: context.phase || "generating", retryable: true, unchangedRetry: "may_succeed",
+          attempted: [{ step: "pipeline", result: "failed" }],
+          zh: { happened: `生成失败（${error?.message || code}），站点未发布。`, tried: "系统已保留失败阶段与错误信息。", action: { kind: "retry", target: null, available: true, label: "重新生成一次；连续失败则复制错误信息联系支持。" }, avoid: "不要在未定位原因前批量改动资料。" },
+          en: { happened: `Generation failed (${error?.message || code}); nothing was published.`, tried: "The failing stage and error were preserved.", action: { kind: "retry", target: null, available: true, label: "Regenerate once; if it keeps failing, copy the error and contact support." }, avoid: "Do not bulk-edit materials before the cause is known." },
+        });
+    }
+  })();
+  return { schemaVersion: 1, status: "blocked", locale: context.language === "en" ? "en" : "zh-CN", items: [item] };
+}
+
 // ------------------------------------------------------------ pipeline
 
 /**
@@ -1319,7 +1800,13 @@ function reviewPrompt(project, evidence, copy, pages, forbidden) {
  *   and a partial `.report` where available. QA is the caller's stage.
  */
 export async function runDeliveryPipeline({ project: rawProject, chat = null, onStage = null, componentOverlay = null } = {}) {
-  const project = normalizeProject(rawProject);
+  let project;
+  try {
+    project = normalizeProject(rawProject);
+  } catch (error) {
+    error.recovery = deliveryRecovery(error, { language: rawProject?.language });
+    throw error;
+  }
   const forbidden = forbiddenTerms(project);
   const stageLog = [];
   const emitStage = async (state, message) => {
@@ -1340,7 +1827,14 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
   // -- planning ------------------------------------------------------
   await emitStage("planning", `根据资料完整度与风格「${project.style}」规划 5 个页面…`);
   const taxonomy = taxonomyForStyle(project.style);
-  const plan = planPages(project, evidence, index);
+  let plan;
+  try {
+    plan = planPages(project, evidence, index);
+  } catch (error) {
+    error.recovery = deliveryRecovery(error, { language: project.language, style: project.style, phase: "planning" });
+    error.report = { ...baseReport(), evidence, review: { state: "not_run", findings: [] }, modelCopy: { state: "not_run" }, recovery: error.recovery };
+    throw error;
+  }
 
   // -- components ----------------------------------------------------
   await emitStage("components", "从审核组件库绑定页面组件…");
@@ -1348,7 +1842,8 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
   try {
     bound = bindComponents(project, plan, taxonomy, componentOverlay);
   } catch (error) {
-    error.report = { ...baseReport(), evidence, review: { state: "not_run", findings: [] }, modelCopy: { state: "not_run" } };
+    error.recovery = deliveryRecovery(error, { language: project.language, style: project.style });
+    error.report = { ...baseReport(), evidence, review: { state: "not_run", findings: [] }, modelCopy: { state: "not_run" }, recovery: error.recovery };
     throw error;
   }
 
@@ -1378,9 +1873,12 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
       try {
         reply = await chatFn(copyPrompt(project, plan, evidence, forbidden, problems));
       } catch (error) {
-        throw fail(`Model copy call failed: ${error.message}`, "DELIVERY_MODEL_FAILED", {
+        const failure = fail(`Model copy call failed: ${error.message}`, "DELIVERY_MODEL_FAILED", {
           report: { ...baseReport(), evidence, componentsUsed: bound.componentsUsed, libraryVersion: bound.library.version, modelCopy: { state: "failed", attempts }, review: { state: "not_run", findings: [] } },
         });
+        failure.recovery = deliveryRecovery(failure, { language: project.language, attempts, phase: "generating" });
+        failure.report.recovery = failure.recovery;
+        throw failure;
       }
       if (reply === null || reply === undefined) {
         // Chat present but unconfigured upstream: same honest state
@@ -1407,7 +1905,7 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
       }
       problems = validated.problems;
       if (attempts === 2) {
-        throw fail(
+        const failure = fail(
           `Model copy failed evidence validation after regeneration: ${problems.join("; ")}`,
           "DELIVERY_COPY_INVALID",
           {
@@ -1415,11 +1913,28 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
             report: { ...baseReport(), evidence, componentsUsed: bound.componentsUsed, libraryVersion: bound.library.version, modelCopy: { state: "invalid", attempts }, review: { state: "not_run", findings: problems } },
           },
         );
+        failure.recovery = deliveryRecovery(failure, { language: project.language, attempts, findings: problems });
+        failure.report.recovery = failure.recovery;
+        throw failure;
       }
     }
   }
 
-  const pages = renderPages(project, plan, bound, copy);
+  let pages;
+  try {
+    pages = renderPages(project, plan, bound, copy);
+  } catch (error) {
+    error.recovery = deliveryRecovery(error, { language: project.language, phase: "generating" });
+    error.report = { ...baseReport(), evidence, componentsUsed: bound.componentsUsed, libraryVersion: bound.library.version, modelCopy, review: { state: "not_run", findings: [] }, recovery: error.recovery };
+    throw error;
+  }
+  let repetition;
+  try {
+    repetition = analyzeRepetition(pages, bound, plan);
+  } catch (error) {
+    // Warning-level analysis must never block a valid site.
+    repetition = { index: null, findings: [], metrics: {}, note: `重复度分析失败（${error.message}），不影响生成结果。` };
+  }
 
   // -- review --------------------------------------------------------
   await emitStage("review", "独立审查：核对页面事实与证据引用…");
@@ -1431,9 +1946,13 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
     try {
       reply = await chatFn(reviewPrompt(project, evidence, copy, pages, forbidden));
     } catch (error) {
-      throw fail(`Independent review call failed: ${error.message}`, "DELIVERY_MODEL_FAILED", {
+      const failure = fail(`Independent review call failed: ${error.message}`, "DELIVERY_MODEL_FAILED", {
         report: { ...baseReport(), evidence, componentsUsed: bound.componentsUsed, libraryVersion: bound.library.version, modelCopy, review: { state: "failed", findings: [`review call failed: ${error.message}`] } },
       });
+      failure.recovery = deliveryRecovery(failure, { language: project.language, attempts: 1, phase: "review" });
+      failure.report.recovery = failure.recovery;
+      failure.report.repetition = repetition;
+      throw failure;
     }
     if (reply === null || reply === undefined) {
       reviewNote = "模型审查未配置（chat 返回 null），仅执行确定性证据追溯检查。";
@@ -1480,9 +1999,14 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
         .map(([slot, spec]) => [slot, spec.retrievalHits])),
     },
     rendering: "static-html-bound-to-library-components",
+    repetition,
+    recovery: pendingRecovery(plan, project.language),
   };
   if (findings.length) {
-    throw fail(`Delivery review failed: ${findings.join("; ")}`, "DELIVERY_REVIEW_FAILED", { findings, report });
+    const failure = fail(`Delivery review failed: ${findings.join("; ")}`, "DELIVERY_REVIEW_FAILED", { findings, report });
+    failure.recovery = deliveryRecovery(failure, { language: project.language, findings });
+    report.recovery = failure.recovery;
+    throw failure;
   }
   return { pages, report };
 }
