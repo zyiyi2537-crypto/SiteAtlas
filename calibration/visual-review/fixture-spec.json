@@ -1,0 +1,273 @@
+{
+  "note": "Sampling plan for the burn4 calibration fixture set. Strata (industry/expectedBand) follow manifest.template.json; heroType in the template is NOT realizable for video/canvas/static via the delivery pipeline (its hero is always a CSS-animated banner, gallery preset adds a JS collage), so manifest.json records the observed heroType and the protocol composition gap is documented in FIXTURES.md. expectedBand is the selector's prior, realized by materials completeness tier; it is never a label and must not be shown to raters.",
+  "presetPalettes": {
+    "catalog": {
+      "primary": "#171717",
+      "surface": "#ffffff",
+      "text": "#202020"
+    },
+    "classic": {
+      "primary": "#1f3a5f",
+      "surface": "#f6f4ef",
+      "text": "#23272e"
+    },
+    "clay": {
+      "primary": "#91452e",
+      "surface": "#fbf6ee",
+      "text": "#30261f"
+    },
+    "corporate": {
+      "primary": "#0b4f8a",
+      "surface": "#f4f7fa",
+      "text": "#14212e"
+    },
+    "frost": {
+      "primary": "#5845a8",
+      "surface": "#f0ecff",
+      "text": "#252239"
+    },
+    "gallery": {
+      "primary": "#705a48",
+      "surface": "#f5f2ec",
+      "text": "#252420"
+    },
+    "industrial": {
+      "primary": "#b84d16",
+      "surface": "#f5f1eb",
+      "text": "#2e2924"
+    },
+    "minimal": {
+      "primary": "#087e75",
+      "surface": "#f5f8f6",
+      "text": "#18332f"
+    },
+    "modern": {
+      "primary": "#2457a7",
+      "surface": "#f4f7fb",
+      "text": "#172b4d"
+    },
+    "nameplate": {
+      "primary": "#2b3025",
+      "surface": "#ffeea6",
+      "text": "#20231d"
+    },
+    "retail": {
+      "primary": "#a92748",
+      "surface": "#fff5f1",
+      "text": "#3b2025"
+    },
+    "tech": {
+      "primary": "#57c7b5",
+      "surface": "#15212b",
+      "text": "#f3f7fa"
+    },
+    "vista": {
+      "primary": "#40543e",
+      "surface": "#f5f6f2",
+      "text": "#242b25"
+    }
+  },
+  "rubricVersion": "2026-12-22.2",
+  "sites": [
+    {
+      "expectedBand": "ship",
+      "id": "site-01",
+      "industry": "machinery",
+      "industryZh": "工业机械（数控机床附件）",
+      "language": "zh",
+      "preset": "modern",
+      "templateHeroType": "static",
+      "tier": "full"
+    },
+    {
+      "expectedBand": "borderline",
+      "id": "site-02",
+      "industry": "machinery",
+      "industryZh": "工业机械（输送设备）",
+      "language": "zh",
+      "preset": "industrial",
+      "templateHeroType": "video",
+      "tier": "partial"
+    },
+    {
+      "expectedBand": "ship",
+      "id": "site-03",
+      "industry": "electronics",
+      "industryZh": "电子元器件（连接器）",
+      "language": "zh",
+      "preset": "tech",
+      "templateHeroType": "canvas",
+      "tier": "full"
+    },
+    {
+      "expectedBand": "reject",
+      "id": "site-04",
+      "industry": "electronics",
+      "industryZh": "电子元器件（传感器）",
+      "language": "zh",
+      "preset": "frost",
+      "templateHeroType": "static",
+      "tier": "sparse"
+    },
+    {
+      "expectedBand": "borderline",
+      "id": "site-05",
+      "industry": "building-materials",
+      "industryZh": "建材（铝型材门窗）",
+      "language": "zh",
+      "preset": "classic",
+      "templateHeroType": "css-animation",
+      "tier": "partial"
+    },
+    {
+      "expectedBand": "ship",
+      "id": "site-06",
+      "industry": "building-materials",
+      "industryZh": "建材（防水材料）",
+      "language": "zh",
+      "preset": "vista",
+      "templateHeroType": "static",
+      "tier": "full"
+    },
+    {
+      "expectedBand": "ship",
+      "id": "site-07",
+      "industry": "outdoor-gear",
+      "industryZh": "outdoor gear (tents and packs), export-facing English site",
+      "language": "en",
+      "preset": "retail",
+      "templateHeroType": "video",
+      "tier": "full"
+    },
+    {
+      "expectedBand": "reject",
+      "id": "site-08",
+      "industry": "outdoor-gear",
+      "industryZh": "户外用品（折叠桌椅）",
+      "language": "zh",
+      "preset": "minimal",
+      "templateHeroType": "static",
+      "tier": "sparse"
+    },
+    {
+      "expectedBand": "borderline",
+      "id": "site-09",
+      "industry": "auto-parts",
+      "industryZh": "汽车零部件（制动件）",
+      "language": "zh",
+      "preset": "corporate",
+      "templateHeroType": "static",
+      "tier": "partial"
+    },
+    {
+      "expectedBand": "ship",
+      "id": "site-10",
+      "industry": "auto-parts",
+      "industryZh": "auto parts (filters), export-facing English site",
+      "language": "en",
+      "preset": "catalog",
+      "templateHeroType": "css-animation",
+      "tier": "full"
+    },
+    {
+      "expectedBand": "reject",
+      "id": "site-11",
+      "industry": "food-processing",
+      "industryZh": "食品加工设备（烘焙设备）",
+      "language": "zh",
+      "preset": "clay",
+      "templateHeroType": "static",
+      "tier": "sparse"
+    },
+    {
+      "expectedBand": "borderline",
+      "id": "site-12",
+      "industry": "food-processing",
+      "industryZh": "食品加工设备（包装机械）",
+      "language": "zh",
+      "preset": "nameplate",
+      "templateHeroType": "video",
+      "tier": "partial"
+    },
+    {
+      "expectedBand": "ship",
+      "id": "site-13",
+      "industry": "textiles",
+      "industryZh": "纺织面料（家纺面料）",
+      "language": "zh",
+      "preset": "gallery",
+      "templateHeroType": "static",
+      "tier": "full"
+    },
+    {
+      "expectedBand": "reject",
+      "id": "site-14",
+      "industry": "textiles",
+      "industryZh": "纺织面料（工业滤布）",
+      "language": "zh",
+      "preset": "modern",
+      "templateHeroType": "canvas",
+      "tier": "sparse"
+    },
+    {
+      "expectedBand": "borderline",
+      "id": "site-15",
+      "industry": "chemicals",
+      "industryZh": "化工原料（工业清洗剂）",
+      "language": "zh",
+      "preset": "minimal",
+      "templateHeroType": "static",
+      "tier": "partial"
+    },
+    {
+      "expectedBand": "reject",
+      "id": "site-16",
+      "industry": "chemicals",
+      "industryZh": "化工原料（涂料助剂）",
+      "language": "zh",
+      "preset": "industrial",
+      "templateHeroType": "css-animation",
+      "tier": "sparse"
+    },
+    {
+      "expectedBand": "ship",
+      "id": "site-17",
+      "industry": "furniture",
+      "industryZh": "家具（办公家具）",
+      "language": "zh",
+      "preset": "classic",
+      "templateHeroType": "video",
+      "tier": "full"
+    },
+    {
+      "expectedBand": "borderline",
+      "id": "site-18",
+      "industry": "furniture",
+      "industryZh": "家具（实木餐桌椅）",
+      "language": "zh",
+      "preset": "vista",
+      "templateHeroType": "static",
+      "tier": "partial"
+    },
+    {
+      "expectedBand": "borderline",
+      "id": "site-19",
+      "industry": "lighting",
+      "industryZh": "照明灯具（工业照明）",
+      "language": "zh",
+      "preset": "corporate",
+      "templateHeroType": "canvas",
+      "tier": "partial"
+    },
+    {
+      "expectedBand": "reject",
+      "id": "site-20",
+      "industry": "lighting",
+      "industryZh": "照明灯具（庭院灯）",
+      "language": "zh",
+      "preset": "catalog",
+      "templateHeroType": "static",
+      "tier": "sparse"
+    }
+  ]
+}

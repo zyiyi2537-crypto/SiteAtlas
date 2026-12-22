@@ -12,6 +12,11 @@ labels, rubric scores are uncalibrated and must be described that way.
 fabricates labels and refuses to emit agreement metrics below 20
 fully labeled, paired sites (exit 2, coverage report only).
 
+A generated fixture set now exists (`manifest.json`, 20 fictional
+pipeline-built sites, `humanLabel` still null everywhere) — see
+`FIXTURES.md` for its composition, the hero-type gap, and why the
+astra pre-scores beside it are model-vs-model only.
+
 ## Sampling (20 sites)
 
 Start from `manifest.template.json`. The strata are a sampling plan,

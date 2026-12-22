@@ -1,0 +1,4818 @@
+{
+  "rubricVersion": "2026-12-22.2",
+  "protocol": "calibration/visual-review/README.md",
+  "generatedAt": "2026-12-22T08:43:20.768Z",
+  "note": "20 fictional fixture sites generated via the delivery pipeline (scripts/calibration-fixtures.mjs). Strata are the sampling plan, NOT labels; expectedBand is the selector's prior realized by materials completeness and must not be shown to raters. humanLabel stays null until two blind raters + adjudication complete. Screenshots are gitignored; hashes bind labels to frames, regenerate with the script. Hero-type composition gap: all generated heroes are css-animation (see FIXTURES.md), so the protocol's per-hero-type minimum is not yet met by this set alone.",
+  "sites": [
+    {
+      "id": "site-01",
+      "strata": {
+        "industry": "machinery",
+        "heroType": "css-animation",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "14b6fa9c56ed1eae0a6bb803b102ec23c9d6c5bff78923cb98bc5555d4c00aba",
+        "preset": "modern",
+        "completenessTier": "full",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 0,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "a589cad7aad1a5082ce9ff9e5ab16b0879f16454801da460e73a90660cff996e",
+          "bytes": 333293,
+          "file": "calibration/visual-review/screenshots/site-01/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "6ed43514865c453017278f8160464e11abecc39cfed5b4f8f3ab1ecd2bf6198f",
+          "bytes": 319712,
+          "file": "calibration/visual-review/screenshots/site-01/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "dcb45273623392ab203892de8bbecbf6a3aaf2267434da16566b00d53a3e3044",
+          "bytes": 115456,
+          "file": "calibration/visual-review/screenshots/site-01/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "585ac8d4500ed487bbb1d8c68394954486d9515866857d88f8c445957ade16fe",
+          "bytes": 164397,
+          "file": "calibration/visual-review/screenshots/site-01/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "359ebeefa4e43b471656661c1266f1c2c8be419bd661519cffb668fa7f6a5892",
+          "bytes": 247667,
+          "file": "calibration/visual-review/screenshots/site-01/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "b570d1862e49a34cb31bc246d76bd89c3b29067480d3c41e18094f690a72efd2",
+          "bytes": 299705,
+          "file": "calibration/visual-review/screenshots/site-01/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "f22f257f51f83a9cc9f5c394d251734e18a8174cc60b2add36475c98bdfe2895",
+          "bytes": 151241,
+          "file": "calibration/visual-review/screenshots/site-01/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "612aa655f14755221d250d4e2499f139d0895ce4c29740452f53bf927e0afec0",
+          "bytes": 207331,
+          "file": "calibration/visual-review/screenshots/site-01/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "e3f5f4564cee6f40537ba760f539a3ecfff7c971bb7a4977f592c6e998463cd3",
+          "bytes": 68470,
+          "file": "calibration/visual-review/screenshots/site-01/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "136c9b18cf5c495882451716a00093532519d3e5ecccb50597e2e99744086ede",
+          "bytes": 92768,
+          "file": "calibration/visual-review/screenshots/site-01/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "970b107737da7c5baa16217ae98735a1358f654b4a2f17422d42c983d849d538",
+          "bytes": 82393,
+          "file": "calibration/visual-review/screenshots/site-01/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "da17d6511da8d2021123abd59f6c047e54252af0676ccf7d2cb67f4498191583",
+          "bytes": 73940,
+          "file": "calibration/visual-review/screenshots/site-01/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "970b107737da7c5baa16217ae98735a1358f654b4a2f17422d42c983d849d538",
+            "e6d8c6608ae792a30efc5d4b4535c1d98b6420022abb749e46e1c18215f97bd9",
+            "6bfe55f08ea78946456a4b2f7c8db306fd31aafe82755bd44736eb148a081f7e"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0169,
+          "frameA": {
+            "meanLuminance": 80.9,
+            "luminanceStdDev": 56.1,
+            "dominantColorRatio": 0.3123,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 80.9,
+            "luminanceStdDev": 56.1,
+            "dominantColorRatio": 0.3125,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "da17d6511da8d2021123abd59f6c047e54252af0676ccf7d2cb67f4498191583",
+            "3e80db85de09881c520548b82b0b250387b29c41709c871f690af51fa637e544",
+            "f65be9922ef836cb0876c605071c6495ddfc4f60ed60552e717b904314fbdd2b"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0.002915,
+          "changedPixels": 293,
+          "meanAbsDiff": 0.0576,
+          "frameA": {
+            "meanLuminance": 100.7,
+            "luminanceStdDev": 72.09,
+            "dominantColorRatio": 0.2931,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 100.7,
+            "luminanceStdDev": 72.09,
+            "dominantColorRatio": 0.2933,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.291% 像素变化（293 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0.002915,
+              "changedPixels": 293
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-02",
+      "strata": {
+        "industry": "machinery",
+        "heroType": "css-animation",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "3334aecd7b33b8d312c55a8dbbd306796a5fc010221b08c19814ff1b3cb9c580",
+        "preset": "industrial",
+        "completenessTier": "partial",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "video",
+        "pendingCount": 2,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "099b75c1df0f5595b5434fd4297253ba80e72f659ad6d4774d352ca44e003edc",
+          "bytes": 227631,
+          "file": "calibration/visual-review/screenshots/site-02/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "203599104bd6f9f65dd594bb78471c5f8afb6284ad88136a1b0657788594d806",
+          "bytes": 230921,
+          "file": "calibration/visual-review/screenshots/site-02/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "bc23824fbe0212a3a9a70615fff6b01a1d56334d8cfef4bee2362b70881ffcb2",
+          "bytes": 58396,
+          "file": "calibration/visual-review/screenshots/site-02/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "5be7fb0b6b3262a1d083829845da05eab45972f0a6ad3dbffde7b0f27f7acb5c",
+          "bytes": 81116,
+          "file": "calibration/visual-review/screenshots/site-02/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "7e021975bd4928519e93a6f53258dc905b585c2ae873fcac99a3372f53417103",
+          "bytes": 125134,
+          "file": "calibration/visual-review/screenshots/site-02/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "acdff8a199c94e86ca2e7d084ff44954d3e59fbcb176acdce066bf45bd7f27d2",
+          "bytes": 190932,
+          "file": "calibration/visual-review/screenshots/site-02/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "df018b7bb9877c577965105595b166a3a7259c3be2cb297fe2075f48a73be088",
+          "bytes": 74788,
+          "file": "calibration/visual-review/screenshots/site-02/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "a45c26db2eeade416500ab8961d0fa3c4671977f5a78a634089f52ce27bbb604",
+          "bytes": 77674,
+          "file": "calibration/visual-review/screenshots/site-02/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "7b4f32b93b1f91c10d3ccba21e1e0580a8d754fc7a246ad3e776f3b6a0ac2f15",
+          "bytes": 65385,
+          "file": "calibration/visual-review/screenshots/site-02/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "3633ed1280dacdc22cddc027f018628268eda8fee0bf568540965cbe79aa1fc7",
+          "bytes": 88116,
+          "file": "calibration/visual-review/screenshots/site-02/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "140a8bb75a9b20714c41dc899c0310a795cfa1f0b777387c5c2c0d2a662eab6b",
+          "bytes": 81853,
+          "file": "calibration/visual-review/screenshots/site-02/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "32cdd8ad1a6a3a398cd8d0ac0ee284cef435e0aacb5506d5d6e302fafe4511fe",
+          "bytes": 71022,
+          "file": "calibration/visual-review/screenshots/site-02/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "140a8bb75a9b20714c41dc899c0310a795cfa1f0b777387c5c2c0d2a662eab6b",
+            "e8346f788553a025518f54be30dd1adf098a893c1a10824a47f0a92ab9b61c04",
+            "79ba3958d25de93321374ee59cda1daf40e2fad8029b2af68b6229c9d8d940f8"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0214,
+          "frameA": {
+            "meanLuminance": 90,
+            "luminanceStdDev": 52.68,
+            "dominantColorRatio": 0.1674,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 90,
+            "luminanceStdDev": 52.68,
+            "dominantColorRatio": 0.1674,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "32cdd8ad1a6a3a398cd8d0ac0ee284cef435e0aacb5506d5d6e302fafe4511fe",
+            "04060c820316b526763f5c32fbbd1d7b199dd419a9c08f946b8cb364e59e3fd3",
+            "ae72095839492200e4094bc3518e3bbf313e3bb8aef9d2cfd66a6179fc284dfd"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0085,
+          "frameA": {
+            "meanLuminance": 109.9,
+            "luminanceStdDev": 68.05,
+            "dominantColorRatio": 0.1795,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 109.9,
+            "luminanceStdDev": 68.05,
+            "dominantColorRatio": 0.1795,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-03",
+      "strata": {
+        "industry": "electronics",
+        "heroType": "css-animation",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "14287b2ffdf1778a94b7cf8358d04923f9034736bdf4c0875f141af5d678c582",
+        "preset": "tech",
+        "completenessTier": "full",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "canvas",
+        "pendingCount": 0,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "fb7102a4cc9c1bbd553d18e206cd6fb5e23f7c526e3a56ae5b4c897137efa243",
+          "bytes": 323968,
+          "file": "calibration/visual-review/screenshots/site-03/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "43cadf42f478a239bfb8e06266320acf22d07c130f28319b059518f17a5b5a00",
+          "bytes": 303180,
+          "file": "calibration/visual-review/screenshots/site-03/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "c08ef15ed5378896035c225846a0edd3a10f85f3ae5c9f6d5c55319caf22add8",
+          "bytes": 109280,
+          "file": "calibration/visual-review/screenshots/site-03/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "68d8f2ce0a4bfb849a3afc13a705ef98b21d2c1ece75d6c41e5e8940cc345de9",
+          "bytes": 156685,
+          "file": "calibration/visual-review/screenshots/site-03/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "4eb67cc9a413358b96e77f99b180245e03cf588a7b371d81143161baf1297506",
+          "bytes": 228090,
+          "file": "calibration/visual-review/screenshots/site-03/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "ab19a42883e7a7a7f01019e27f29d60f59eabfb996a45fce0f1c088f7b4af8a0",
+          "bytes": 277475,
+          "file": "calibration/visual-review/screenshots/site-03/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "1e468d11bd2a2a03934cb266cf02bde38b225d947d21139da9c40e42f5f585ae",
+          "bytes": 138977,
+          "file": "calibration/visual-review/screenshots/site-03/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "391121a5bd7220ece614b679d145ac153bfcaa1c3932667066c608c72f369367",
+          "bytes": 191669,
+          "file": "calibration/visual-review/screenshots/site-03/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "8a82e1c674d4672855044fa60682354e26bd647385200153dffd14298f8da967",
+          "bytes": 65367,
+          "file": "calibration/visual-review/screenshots/site-03/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "a06c37f68a6ae468fd32304cf7676657cf2bc45a27fc35fcf27675bcd8646c65",
+          "bytes": 89408,
+          "file": "calibration/visual-review/screenshots/site-03/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "e4bf6c1d79c62b6a41d762c4846ba21b7b33a8a0e18cf7f8fe2770fb83433465",
+          "bytes": 78436,
+          "file": "calibration/visual-review/screenshots/site-03/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "b61378dd875ca955a93c959dd8573b4189b759faffcf2e5b2ce69ceca64963ac",
+          "bytes": 68259,
+          "file": "calibration/visual-review/screenshots/site-03/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "e4bf6c1d79c62b6a41d762c4846ba21b7b33a8a0e18cf7f8fe2770fb83433465",
+            "5a6e3b78659f1fdc18249838116690ff94c6b62596249b85c59eec750fab330f",
+            "dc4fa26dc01c5f19fd5f533b54c65ef01ff875d2429d969f3240ebafd41907b7"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0199,
+          "frameA": {
+            "meanLuminance": 115.8,
+            "luminanceStdDev": 34.63,
+            "dominantColorRatio": 0.2666,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 115.8,
+            "luminanceStdDev": 34.63,
+            "dominantColorRatio": 0.2667,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "b61378dd875ca955a93c959dd8573b4189b759faffcf2e5b2ce69ceca64963ac",
+            "45ca69804dbf3804c5bcf9f0a9218ca7df56f1eb6edc2acf4e08e6632de348eb",
+            "857c7f07228a67f626438645e4704e571ab375dc5795082e7a1879317e29ca32"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0172,
+          "frameA": {
+            "meanLuminance": 108.8,
+            "luminanceStdDev": 43.12,
+            "dominantColorRatio": 0.2117,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 108.8,
+            "luminanceStdDev": 43.12,
+            "dominantColorRatio": 0.2116,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-04",
+      "strata": {
+        "industry": "electronics",
+        "heroType": "css-animation",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "c7f1bbbf9b4ba64676fe7d10cd7086d555be8a568b85fb0cc1fddb1b785f3f25",
+        "preset": "frost",
+        "completenessTier": "sparse",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 4,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "80ca1e921ca0e212f94f821f86ffa7fd5f82b2737fcd5b676434427efde7815d",
+          "bytes": 124198,
+          "file": "calibration/visual-review/screenshots/site-04/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "1913d148cc58929a4d23172764fa4f1a9ac925ab231532d6d14488aae6f94750",
+          "bytes": 108030,
+          "file": "calibration/visual-review/screenshots/site-04/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "fd3ce663a07fda8e94038b4c5f771c852bb7f90e1198a605ffd3be627e45481f",
+          "bytes": 43147,
+          "file": "calibration/visual-review/screenshots/site-04/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "c9837ad1439ef10bccee32fcd558847491d837df6c0b9f1c5d3c382f5d427639",
+          "bytes": 58993,
+          "file": "calibration/visual-review/screenshots/site-04/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "99f7d6ed14649309070f68e6dbc649f67955e70f41dc8e2b0a7be15022d7bfb3",
+          "bytes": 42990,
+          "file": "calibration/visual-review/screenshots/site-04/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "b796fef3e2f8303d033d4a2a775fe58878ce1159ff0bfb437fff64ae2856c072",
+          "bytes": 55675,
+          "file": "calibration/visual-review/screenshots/site-04/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "09e2ca21b1fd0bba560137f6282b2df0bc0cd5301e6213f92854c56c1a90c746",
+          "bytes": 42295,
+          "file": "calibration/visual-review/screenshots/site-04/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "783dfa6629819958e190811943f959f2a9768e756140d24a928d93ccc5d700cb",
+          "bytes": 56705,
+          "file": "calibration/visual-review/screenshots/site-04/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "6715a79c7e2b538486ea3a60005c2cf19c52d349e6d535a3ceef60a8234394b1",
+          "bytes": 59434,
+          "file": "calibration/visual-review/screenshots/site-04/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "0832f5db1c12065bc1b8b4e5f8d2a788f452203de5efebaba8f0120ba7495a9d",
+          "bytes": 80588,
+          "file": "calibration/visual-review/screenshots/site-04/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "fa93cf808e32d0f076ebd433f9ffe37ba196cb239e602702cd663855f1232b95",
+          "bytes": 56227,
+          "file": "calibration/visual-review/screenshots/site-04/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "60320545f611ce6a11e0eb0d142e36118f3e05e1bd500b0257c89104d02f49d4",
+          "bytes": 49640,
+          "file": "calibration/visual-review/screenshots/site-04/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "fa93cf808e32d0f076ebd433f9ffe37ba196cb239e602702cd663855f1232b95",
+            "940122e6c7948e3e1590540eafaaefdb0ecad21f690249e8c7ddc74c6602cb2c",
+            "8af7742addc9a578aa0cde2746bc211716d87e0858a89bf84e2b163fd5dbc9ea"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0.001163,
+          "changedPixels": 257,
+          "meanAbsDiff": 0.0446,
+          "frameA": {
+            "meanLuminance": 89.9,
+            "luminanceStdDev": 72.22,
+            "dominantColorRatio": 0.2803,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 89.9,
+            "luminanceStdDev": 72.23,
+            "dominantColorRatio": 0.2807,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.116% 像素变化（257 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0.001163,
+              "changedPixels": 257
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "60320545f611ce6a11e0eb0d142e36118f3e05e1bd500b0257c89104d02f49d4",
+            "e90caf5c43885ad1f9ebbd96035b8fe3d8589fec4b2a3125fe4def34899b6fe1",
+            "c8eee36299109c1ec876f9a8e0c70d88c14573f23b1451c54510419b5bbdeeb4"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0049,
+          "frameA": {
+            "meanLuminance": 93.2,
+            "luminanceStdDev": 74.2,
+            "dominantColorRatio": 0.3096,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 93.2,
+            "luminanceStdDev": 74.2,
+            "dominantColorRatio": 0.3096,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-05",
+      "strata": {
+        "industry": "building-materials",
+        "heroType": "css-animation",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "381478950bd1ec90386b7ffb58d06ff5f5c9ea9b453a2e2c965fc1c44f99f03d",
+        "preset": "classic",
+        "completenessTier": "partial",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "css-animation",
+        "pendingCount": 2,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "75139f823675f16545393eb5ca4567962f8abe097941c57f1b8fbaeccf7d3ff6",
+          "bytes": 214502,
+          "file": "calibration/visual-review/screenshots/site-05/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "7d2d5a130438ec9ceb131197baf61b27d4fe1b56b63d9f0a2ec3354739d7d002",
+          "bytes": 225477,
+          "file": "calibration/visual-review/screenshots/site-05/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "f4ab40fb336ad858a09df7a93571fa76be5d6023bfd355bd71e249492b3c7903",
+          "bytes": 58241,
+          "file": "calibration/visual-review/screenshots/site-05/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "3436b35e06aff85a918e5d6bc6a507a24ccc364ffa2c46e130bd4b1215a93aa8",
+          "bytes": 79893,
+          "file": "calibration/visual-review/screenshots/site-05/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "1c8609bae0a7ef5665e9d3e8f01c1588c3c8a65f534cc5aa7ff3be3727b4e14d",
+          "bytes": 120869,
+          "file": "calibration/visual-review/screenshots/site-05/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "07cf89ffc2a1256591315aa5a3112f2f623ed41fe8be637d7e9010bef4fc0b66",
+          "bytes": 185093,
+          "file": "calibration/visual-review/screenshots/site-05/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "cb88ad6a4b7155b91ae7f469f4a3b9f055bf666271cdeb7dbeb42fc073fa3f5d",
+          "bytes": 73855,
+          "file": "calibration/visual-review/screenshots/site-05/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "5f39d10a53a7185871feb2ab64cacb92a6f78b2f5bd7ee7b868c4dd83fe900e0",
+          "bytes": 72972,
+          "file": "calibration/visual-review/screenshots/site-05/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "35204e6f9ddd612c40547922865410c816666a0a6b27d0ceac45637d9228f41b",
+          "bytes": 64083,
+          "file": "calibration/visual-review/screenshots/site-05/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "4393aeb06d28ba7cbf6dca96ac19721437a4406fc300a48a7df7d7d503e7a96a",
+          "bytes": 85767,
+          "file": "calibration/visual-review/screenshots/site-05/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "a6f3cb7235f5d4c7ef42a993acb1a607ab2836dbd232c4b70b85d38aa9910ee6",
+          "bytes": 73932,
+          "file": "calibration/visual-review/screenshots/site-05/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "c5e2d41db65d3aab40ed31e5782f12ddd2bfa1bab09b2969330b2d1532cf3a3a",
+          "bytes": 65726,
+          "file": "calibration/visual-review/screenshots/site-05/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "a6f3cb7235f5d4c7ef42a993acb1a607ab2836dbd232c4b70b85d38aa9910ee6",
+            "e734695aea76070cc46c7cab157ce123c9476dae81b8ca3acb9e85c2b8d1685e",
+            "f9acf4c0a45ed671c40dbe818e29c920066ec1d1821703ee1dd7c5ebb2460b69"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0186,
+          "frameA": {
+            "meanLuminance": 63.9,
+            "luminanceStdDev": 61.81,
+            "dominantColorRatio": 0.3353,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 63.9,
+            "luminanceStdDev": 61.81,
+            "dominantColorRatio": 0.3358,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "c5e2d41db65d3aab40ed31e5782f12ddd2bfa1bab09b2969330b2d1532cf3a3a",
+            "63f3a0a1e171b823a97b225e5b7322948891028e1ec7d1f34653e9467d8d6c8d",
+            "d6ece0e40a75596193ce508ad9e65dbaa674663d095b42ebaace10ab6d681c12"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0048,
+          "frameA": {
+            "meanLuminance": 87.6,
+            "luminanceStdDev": 80.28,
+            "dominantColorRatio": 0.2973,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 87.6,
+            "luminanceStdDev": 80.28,
+            "dominantColorRatio": 0.2976,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-06",
+      "strata": {
+        "industry": "building-materials",
+        "heroType": "css-animation",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "08e32a89a0f6c96ce304031ba2c1e905d5ccb8254343f07d2dcd53321d781161",
+        "preset": "vista",
+        "completenessTier": "full",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 0,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "76d60ccff541ec02fa7e923b845119c3a0533886718615a3ad6469744c26e3dd",
+          "bytes": 339033,
+          "file": "calibration/visual-review/screenshots/site-06/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "3e4830d40c7d39adcdf08dbd3187d46c3e7532164852aa634731841b4e7c5263",
+          "bytes": 297720,
+          "file": "calibration/visual-review/screenshots/site-06/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "4ad2b5b79e09634192cd9a7a22794c255777961d7c88d35112785ee6e84f9d55",
+          "bytes": 106504,
+          "file": "calibration/visual-review/screenshots/site-06/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "575bccc732dd5f6c9134b89000d8f6771c678499be073e95964f958d2fe31acf",
+          "bytes": 153004,
+          "file": "calibration/visual-review/screenshots/site-06/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "56ab22e2a49a30f47e23eef26be4e9856788bd5a176578b1defcdc702dbc3bab",
+          "bytes": 210472,
+          "file": "calibration/visual-review/screenshots/site-06/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "55d0eea274f058a54d3c7f46d46efba4d24436e1302ac54678e3bc51cfef1f35",
+          "bytes": 279503,
+          "file": "calibration/visual-review/screenshots/site-06/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "c5eab3283f6215dd504373790e5036cfa34fff55f21f3bba56ed43a66b4b3c37",
+          "bytes": 101818,
+          "file": "calibration/visual-review/screenshots/site-06/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "ab3945c7ecf2b87aeec391acd315e9268dca58f1abe10eb23a32c5692364a96e",
+          "bytes": 151443,
+          "file": "calibration/visual-review/screenshots/site-06/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "201a3ed0069fc9bc58f55815af55311417104d54ef2eb3638407900ff91f9665",
+          "bytes": 64592,
+          "file": "calibration/visual-review/screenshots/site-06/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "c032e9d174aeb5eeb930fd619f0ef92127eba851c3db04bf5ed6e9ca87964af1",
+          "bytes": 89820,
+          "file": "calibration/visual-review/screenshots/site-06/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "df0beec81fbd942686f78a2e5a982a0a3512a72a15e7282725cdd37b736c5e1e",
+          "bytes": 108330,
+          "file": "calibration/visual-review/screenshots/site-06/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "c9d2adc2eeaad9d5e5fa03d5b28a4d5448112efa1d047b10723516b545660eaa",
+          "bytes": 66454,
+          "file": "calibration/visual-review/screenshots/site-06/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "df0beec81fbd942686f78a2e5a982a0a3512a72a15e7282725cdd37b736c5e1e",
+            "43e7c2accb073c9fbf343e1df915b2c04c1fde3351a5a921603e93c4166669f2",
+            "cafc0a6c01d55396048c17acc4ba97f6d214ebf792e0a123cbecc98e70d9af46"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0124,
+          "frameA": {
+            "meanLuminance": 110.6,
+            "luminanceStdDev": 69.59,
+            "dominantColorRatio": 0.2836,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 110.6,
+            "luminanceStdDev": 69.59,
+            "dominantColorRatio": 0.2835,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "c9d2adc2eeaad9d5e5fa03d5b28a4d5448112efa1d047b10723516b545660eaa",
+            "05643db4b9e59de9d720be58146bca20785da2b4852b22c6b346dfe50d314f7d",
+            "1161b1b3b03731bd94f05c5b8c70d4f09440cd64063ebab82462864be1604777"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0.001681,
+          "changedPixels": 293,
+          "meanAbsDiff": 0.0423,
+          "frameA": {
+            "meanLuminance": 113.2,
+            "luminanceStdDev": 72.5,
+            "dominantColorRatio": 0.2991,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 113.1,
+            "luminanceStdDev": 72.49,
+            "dominantColorRatio": 0.2991,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.168% 像素变化（293 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0.001681,
+              "changedPixels": 293
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-07",
+      "strata": {
+        "industry": "outdoor-gear",
+        "heroType": "css-animation",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "6db826308ca1627b31bd8ef7203b078f17405dbd4afdaa768d2400a4ae8530ed",
+        "preset": "retail",
+        "completenessTier": "full",
+        "language": "en",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "video",
+        "pendingCount": 0,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "2636163f19879ba4c5c7c977d4e9bd06999cb5ae3d1634bbb37ca9b1f4264770",
+          "bytes": 333646,
+          "file": "calibration/visual-review/screenshots/site-07/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "54ee9396d437ed1b92bd0f10c70aa1c1750d4e2c114565198327a2f6c3d4b6ab",
+          "bytes": 335812,
+          "file": "calibration/visual-review/screenshots/site-07/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "175fb13e479324597c17020dce57870d6a13115ffe052057555f5fe84723beeb",
+          "bytes": 101422,
+          "file": "calibration/visual-review/screenshots/site-07/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "34a464ddf1276178748a264c9d1d3c884948cce0b6de26113050c6c9db892d56",
+          "bytes": 162001,
+          "file": "calibration/visual-review/screenshots/site-07/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "94c85760e9375f402f3521386ea722191b3fbf2c77b4fef26f2568ede8c51b23",
+          "bytes": 248851,
+          "file": "calibration/visual-review/screenshots/site-07/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "88638fb534a6253f4e0c453674058207bb0f451955dd0b6a217c57c60f8ca684",
+          "bytes": 340847,
+          "file": "calibration/visual-review/screenshots/site-07/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "3b83bef2a2a8a3823c955dde8e7d1838546e882219d066f47b6f617ba2a7607d",
+          "bytes": 140886,
+          "file": "calibration/visual-review/screenshots/site-07/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "f0c6ee25b8bd34362631985954702e70213ca79bab11000ff4f0036af6f30e7c",
+          "bytes": 213811,
+          "file": "calibration/visual-review/screenshots/site-07/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "5a41b4c94d122a6ec7e8fe430fe5c5a3aa4e4ce8332989a1dd1a0c98058d314e",
+          "bytes": 61394,
+          "file": "calibration/visual-review/screenshots/site-07/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "eed5a1aee2a9106325e5e8c7f69c49a65f669ecfb5fa4adb8da26543ce66db82",
+          "bytes": 89835,
+          "file": "calibration/visual-review/screenshots/site-07/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "bc084e954c10bfb4e58dfb0fb6afc64817eca1ed50b18f25dead0243d37fb9e3",
+          "bytes": 78986,
+          "file": "calibration/visual-review/screenshots/site-07/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "e77c0efca27c83d1e03af4578f411799233a4af270a0984e674515e1727ddc18",
+          "bytes": 71883,
+          "file": "calibration/visual-review/screenshots/site-07/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "bc084e954c10bfb4e58dfb0fb6afc64817eca1ed50b18f25dead0243d37fb9e3",
+            "7177d87ac83e2f345debe601c9e70e0aae78b81b41dbc4142cd06f7057228a7f",
+            "015e075829a7e9ff99019000f95d907131839bb4006f8ba1de5940d4c1c38e58"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0165,
+          "frameA": {
+            "meanLuminance": 71.7,
+            "luminanceStdDev": 57.84,
+            "dominantColorRatio": 0.2422,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 71.7,
+            "luminanceStdDev": 57.84,
+            "dominantColorRatio": 0.2421,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "e77c0efca27c83d1e03af4578f411799233a4af270a0984e674515e1727ddc18",
+            "3f127934dcb5072e737a08fb1372028676a6a43133f1b4d9c09a48e32e83a884",
+            "d9491899feb2c056d6e5b9daa99f1fa413db7e13c7dcdf72e1bcdfebc5617865"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0116,
+          "frameA": {
+            "meanLuminance": 85.5,
+            "luminanceStdDev": 69.63,
+            "dominantColorRatio": 0.1849,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 85.5,
+            "luminanceStdDev": 69.63,
+            "dominantColorRatio": 0.1849,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-08",
+      "strata": {
+        "industry": "outdoor-gear",
+        "heroType": "css-animation",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "144d5ee91f9076a24710541b2d9e05f4e06dc94ab12986c8d66bf8b95202a50c",
+        "preset": "minimal",
+        "completenessTier": "sparse",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 4,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "57d0089ff380818be2a21e8e519841e876d800701f49e270d48f64bfd9664bfa",
+          "bytes": 150972,
+          "file": "calibration/visual-review/screenshots/site-08/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "8578771aafd07a675c86615cfd28d1c77057c7b20a5077d8d621ea4039448154",
+          "bytes": 125490,
+          "file": "calibration/visual-review/screenshots/site-08/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "c27e82c96eb5ec111b557cf5a02ee20c2c88e1c833cac077c5f4e7c6ab71f5a9",
+          "bytes": 46108,
+          "file": "calibration/visual-review/screenshots/site-08/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "64cb6be252670609185f700a52554a9700b1ef195a2a9739f95099794fa3bca0",
+          "bytes": 62644,
+          "file": "calibration/visual-review/screenshots/site-08/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "e343f36b7a17444a903de15e84d293f7e195088f30653222ebc09f8f2b15bdb1",
+          "bytes": 71776,
+          "file": "calibration/visual-review/screenshots/site-08/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "e8989908f3e1ebd382e40406fd4bbd7a916f4a170d27084425ab70182ee3a0fd",
+          "bytes": 86947,
+          "file": "calibration/visual-review/screenshots/site-08/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "a17bfde94539ef9308a764a759fd3890f10864928e2e39e02cfd3a4c1a1b41a8",
+          "bytes": 69628,
+          "file": "calibration/visual-review/screenshots/site-08/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "0a7eada22fcbd0dfaeb582f6921e9751edbc61a82ce788121b507023cf62726b",
+          "bytes": 75773,
+          "file": "calibration/visual-review/screenshots/site-08/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "94e8d7c33f314fff5559c63b4e1c93383422375a92b47dc6ac3a65e0d6eecb32",
+          "bytes": 61793,
+          "file": "calibration/visual-review/screenshots/site-08/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "2e661de0be41d5cbb81f5843f12ffaff1e1854d62c559c2b7a2afb30921a09d1",
+          "bytes": 80582,
+          "file": "calibration/visual-review/screenshots/site-08/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "60cda8cf4ce4b63163ff3430826e6e3930321ffe54bbd7e355a011d7fbd2c194",
+          "bytes": 62592,
+          "file": "calibration/visual-review/screenshots/site-08/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "c2c877c140f83a8cea54fbf7352891b8f14288b5454c8eeee5deedd20a54b530",
+          "bytes": 49974,
+          "file": "calibration/visual-review/screenshots/site-08/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "60cda8cf4ce4b63163ff3430826e6e3930321ffe54bbd7e355a011d7fbd2c194",
+            "eac305c7d5a7ba869219ba1da8cbba8a262a62a3e4cb9b397ca5444c44317449",
+            "5a1959d138ff48ba5fe8233874ee5f9960a6cdf5878e1a1460572ce3aea5fd7b"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0164,
+          "frameA": {
+            "meanLuminance": 93.3,
+            "luminanceStdDev": 53.76,
+            "dominantColorRatio": 0.2179,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 93.3,
+            "luminanceStdDev": 53.76,
+            "dominantColorRatio": 0.2179,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "c2c877c140f83a8cea54fbf7352891b8f14288b5454c8eeee5deedd20a54b530",
+            "504c5abb56f3c2640c9de7a9e6ec5131a18f4bf6dfb28cdc1f3398548a720d70",
+            "f38706b799c9d7395405067b0a9e0e1c7bd97b00fce61b1ee0a6666c9790b1c2"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0099,
+          "frameA": {
+            "meanLuminance": 111.7,
+            "luminanceStdDev": 68.52,
+            "dominantColorRatio": 0.1852,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 111.7,
+            "luminanceStdDev": 68.53,
+            "dominantColorRatio": 0.1852,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-09",
+      "strata": {
+        "industry": "auto-parts",
+        "heroType": "css-animation",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "a7c3d8e0310b6d03bf0ce1290996b485e4097fe834b8de642f383eab299446ac",
+        "preset": "corporate",
+        "completenessTier": "partial",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 2,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "921c5b89ed5f8b4e2ed766c9e1215a6cdc7b38f1ce7f587d44bb3a19c9a402bd",
+          "bytes": 218695,
+          "file": "calibration/visual-review/screenshots/site-09/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "f7fdb6bba2c9624a0ba30a72053a9d891da2894701919cf882366d2652699556",
+          "bytes": 223909,
+          "file": "calibration/visual-review/screenshots/site-09/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "febded9e22345af39bf8a2f450912bb7d1fece457caf97501146744b031e6e33",
+          "bytes": 58150,
+          "file": "calibration/visual-review/screenshots/site-09/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "75e3c0a50095bfbc975f10f7e8787799f606c104ea636590193eed21827b75bc",
+          "bytes": 79419,
+          "file": "calibration/visual-review/screenshots/site-09/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "efdcd483b64659b8ada66d9b397cbc4118131053bc5a30189ebf404cce65c16e",
+          "bytes": 117095,
+          "file": "calibration/visual-review/screenshots/site-09/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "0838e7c978bebc3cbdbfda8c52b4939c20726a48047105af3c0d4eaa1ec26337",
+          "bytes": 174499,
+          "file": "calibration/visual-review/screenshots/site-09/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "663f19f118a26f454e05cd15d5728978eaf6f1f5b6cd250afb77cc970fe80a1b",
+          "bytes": 75131,
+          "file": "calibration/visual-review/screenshots/site-09/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "9149e751cfb2d5beee5e8316e7a683f6f745b6f201edab8d9de276689d9c0d91",
+          "bytes": 75722,
+          "file": "calibration/visual-review/screenshots/site-09/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "a13906d9e441c79353f4f303b2f399a91856dcbf6b876c43c467c3ab014b5e66",
+          "bytes": 64823,
+          "file": "calibration/visual-review/screenshots/site-09/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "d2d0aa9c00a2fae1e98b0e8a7fb818d012d9511f6e102a4c08d196310f90c605",
+          "bytes": 86949,
+          "file": "calibration/visual-review/screenshots/site-09/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "0b519fc2b2f6274020fe39b87de7d547ca1e95f3d2b32c173c8519b6bf819e66",
+          "bytes": 76916,
+          "file": "calibration/visual-review/screenshots/site-09/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "d55b04c3033b4e25c94887dec7164e797d9ba6e6510115bc8d13cc3d3f29efd7",
+          "bytes": 68342,
+          "file": "calibration/visual-review/screenshots/site-09/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "0b519fc2b2f6274020fe39b87de7d547ca1e95f3d2b32c173c8519b6bf819e66",
+            "68e950160f59be2b8b890f45221034c812ef71b8775fb4db7e3c0eb80e6e4489",
+            "7941e4b09eea7b8921b8fcdfd3753b249528a0dee6c57f120231c6a1060a5b27"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0236,
+          "frameA": {
+            "meanLuminance": 73.1,
+            "luminanceStdDev": 59.59,
+            "dominantColorRatio": 0.2672,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 73.1,
+            "luminanceStdDev": 59.6,
+            "dominantColorRatio": 0.267,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "d55b04c3033b4e25c94887dec7164e797d9ba6e6510115bc8d13cc3d3f29efd7",
+            "3ceedc6e907edfbb9a6297b27b6c851883ebad56c6691c30eb2e8809092de229",
+            "fc44007dfe00491469961ec3b945732b3ed7f04df2ed60a2935e6e83c1831ec5"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 4e-05,
+          "changedPixels": 4,
+          "meanAbsDiff": 0.0481,
+          "frameA": {
+            "meanLuminance": 93.9,
+            "luminanceStdDev": 76.08,
+            "dominantColorRatio": 0.2185,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 93.8,
+            "luminanceStdDev": 76.08,
+            "dominantColorRatio": 0.2189,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.004%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 4e-05,
+              "changedPixels": 4
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-10",
+      "strata": {
+        "industry": "auto-parts",
+        "heroType": "css-animation",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "9b635b06344a849c7c745645046123413d31f8a2e20b2db5eea6a4769b24f305",
+        "preset": "catalog",
+        "completenessTier": "full",
+        "language": "en",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "css-animation",
+        "pendingCount": 0,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "ee08648433e4766215726e04ae26c8c8e711cb61508d56224ed04a856aedf822",
+          "bytes": 150907,
+          "file": "calibration/visual-review/screenshots/site-10/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "9eab01f926bf4a47b744c843dec171f4e99e40a5ef36496c96e89bafa6310783",
+          "bytes": 156871,
+          "file": "calibration/visual-review/screenshots/site-10/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "82047c1d664bfd4f8df0e5c003306704e9cb29e652677f8772b88f9949b68c56",
+          "bytes": 81562,
+          "file": "calibration/visual-review/screenshots/site-10/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "91189f08defaadb1e74a4563eef91de406871fe845fb1b65c026b657ed8badf1",
+          "bytes": 133695,
+          "file": "calibration/visual-review/screenshots/site-10/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "9108cf736df24d0889efcf09931855b4939b8822a2d92d3735eff3dcc094f449",
+          "bytes": 149712,
+          "file": "calibration/visual-review/screenshots/site-10/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "366933666b1a6a6b1d0d922547b1a2fb56ea08ccae072b159cffe68bac077b79",
+          "bytes": 240660,
+          "file": "calibration/visual-review/screenshots/site-10/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "0aefd99ec9a2e8a4e4fa2f2a1be6d9dd5c7ede60d4383e2d33aedac0966d0c9f",
+          "bytes": 82250,
+          "file": "calibration/visual-review/screenshots/site-10/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "32c72130a246c96bd527a85a9a998c211a487585263b8c70b82d58622bd54e7c",
+          "bytes": 137644,
+          "file": "calibration/visual-review/screenshots/site-10/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "3e19004e7609a9f55474750c509081713b82e420fba0cc979908a1249c112112",
+          "bytes": 53797,
+          "file": "calibration/visual-review/screenshots/site-10/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "3d52f4ba61f9fee546cebcfa549fc4a52027431ef61d4e06f212b38430ce9edd",
+          "bytes": 80518,
+          "file": "calibration/visual-review/screenshots/site-10/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "4c7ff50aa34a27b5d87162ecc92936f057523a050b672a6dc10a7ae39316897a",
+          "bytes": 63715,
+          "file": "calibration/visual-review/screenshots/site-10/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "884b5aac4b8248ad3d63b434156912248b1a2ca728245f1e5d0735e1f07bd757",
+          "bytes": 37925,
+          "file": "calibration/visual-review/screenshots/site-10/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "4c7ff50aa34a27b5d87162ecc92936f057523a050b672a6dc10a7ae39316897a",
+            "a408db54464bb9d4a6d848a8f80d2526b5102ba8579771d3f3cd555620a0e245",
+            "577dd127a097bc9c5c7b6a94b99d7a16aadf2b2b97256c47483a12e744bc2be5"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0091,
+          "frameA": {
+            "meanLuminance": 62.9,
+            "luminanceStdDev": 83.08,
+            "dominantColorRatio": 0.4539,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 62.9,
+            "luminanceStdDev": 83.08,
+            "dominantColorRatio": 0.4536,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "884b5aac4b8248ad3d63b434156912248b1a2ca728245f1e5d0735e1f07bd757",
+            "be599c563e7aa03baac3c859397a42c5f983ae732539220f417ad65a6f49a69f",
+            "7d90e6ef740223f5326f807d0b1483913f29d31078e8f80ef14540a4b36218e3"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0147,
+          "frameA": {
+            "meanLuminance": 60.6,
+            "luminanceStdDev": 84.05,
+            "dominantColorRatio": 0.5205,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 60.6,
+            "luminanceStdDev": 84.05,
+            "dominantColorRatio": 0.5205,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-11",
+      "strata": {
+        "industry": "food-processing",
+        "heroType": "css-animation",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "5cde311db58da82a1710a584f4cfb04302a69a5d8c50dc671e03277635185ca6",
+        "preset": "clay",
+        "completenessTier": "sparse",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 4,
+        "repetitionIndex": 96,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "85e1acc0fd425ea01d56df1e12257e75ac634d0b91206d312376ebcf73daa2c7",
+          "bytes": 135593,
+          "file": "calibration/visual-review/screenshots/site-11/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "fa842adf28b0c549caa58ba312400fe1ba6b45271c5994a594ba1d5c13d7dd0d",
+          "bytes": 109101,
+          "file": "calibration/visual-review/screenshots/site-11/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "c7960b5b9331a7af2e8f6de8cb866d376501ddda775975dab4e51f977844f088",
+          "bytes": 41072,
+          "file": "calibration/visual-review/screenshots/site-11/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "adf6c34186c56ead8ca5993fbd9341bbe57abf2e16c11e0aa62b07e5f1036d54",
+          "bytes": 54614,
+          "file": "calibration/visual-review/screenshots/site-11/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "82e11bcb5082f6dd808036f97b2922d10658c4933463b9e2a087b21ebf1b9161",
+          "bytes": 44813,
+          "file": "calibration/visual-review/screenshots/site-11/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "8410e893d3710153bece8ccfe1e5c0bf07785831b8e5d43cc36fe738ab9a10ee",
+          "bytes": 67695,
+          "file": "calibration/visual-review/screenshots/site-11/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "084428b9c2dc224be689c52a9f8028d7573190dfbb765c397774541d52621f8c",
+          "bytes": 42531,
+          "file": "calibration/visual-review/screenshots/site-11/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "a1adbd79ad80901e22c2d693372983b088cf256ce8a2817448d711afc472711b",
+          "bytes": 55817,
+          "file": "calibration/visual-review/screenshots/site-11/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "b0d0cb75ffd74f741c7999b60d044e166939c685192280a7dfca0ada16d3ab98",
+          "bytes": 56582,
+          "file": "calibration/visual-review/screenshots/site-11/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "8bef02500854aad1583ed88581308cc097e98ec237019f23c422938789533620",
+          "bytes": 75799,
+          "file": "calibration/visual-review/screenshots/site-11/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "5947b7b17d83d33c8b4f1fe17f3c13098ff330f0df6831a7b11b989cfd5ff041",
+          "bytes": 56580,
+          "file": "calibration/visual-review/screenshots/site-11/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "2de59365553e3bbdd48f73d0851e215119e04b108a36522ddbba2e4bd614c333",
+          "bytes": 46883,
+          "file": "calibration/visual-review/screenshots/site-11/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "5947b7b17d83d33c8b4f1fe17f3c13098ff330f0df6831a7b11b989cfd5ff041",
+            "fff51d6ad49966d319793be507d66c5638d61e680e291cb0736348e7c2a31df1",
+            "2458bddd3d8c498fc0f0b238bf20e73293889d502830a8743f90353dd109e103"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0246,
+          "frameA": {
+            "meanLuminance": 87.7,
+            "luminanceStdDev": 65.33,
+            "dominantColorRatio": 0.3597,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 87.7,
+            "luminanceStdDev": 65.34,
+            "dominantColorRatio": 0.3604,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "2de59365553e3bbdd48f73d0851e215119e04b108a36522ddbba2e4bd614c333",
+            "03b662f2fb81768eb590c80876b47356451f32b999e546f658fe6165239c3f17",
+            "da9b08eac8192fa45740b9138e7eb2be0bb41cc5eec254527987cefd083d4432"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0076,
+          "frameA": {
+            "meanLuminance": 96.5,
+            "luminanceStdDev": 72.36,
+            "dominantColorRatio": 0.3374,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 96.5,
+            "luminanceStdDev": 72.36,
+            "dominantColorRatio": 0.3375,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-12",
+      "strata": {
+        "industry": "food-processing",
+        "heroType": "css-animation",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "43c0b6fa37755a13a2d5bad9f0e0c26ce1e0a95df0c8033f575c333333224390",
+        "preset": "nameplate",
+        "completenessTier": "partial",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "video",
+        "pendingCount": 2,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "acc10a144bf2b4212fd179052256161d960f32dfd01ac7ff8709bd78c6f2bbd4",
+          "bytes": 171334,
+          "file": "calibration/visual-review/screenshots/site-12/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "cb7a8c47fed6c382748b86af17702e991c3ae026846748e73560bb90446e7dd6",
+          "bytes": 199517,
+          "file": "calibration/visual-review/screenshots/site-12/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "e5c08a6ee1fe131a6a1b009c9b0ff30430b2677bed716e490a5ac77a5baf1aee",
+          "bytes": 55190,
+          "file": "calibration/visual-review/screenshots/site-12/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "bfa2d36b95d47b50dbbdb4f7aa50b20f4e187c0166ae6c914ce6f7bebe600ea3",
+          "bytes": 77004,
+          "file": "calibration/visual-review/screenshots/site-12/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "906c380e30afc64f08c8acc65efe1b6e4d1b968630e57069db2afa3f4c208c53",
+          "bytes": 89415,
+          "file": "calibration/visual-review/screenshots/site-12/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "b002b0c6377bac1a8e58e256b51a0f8640b51714c302e96b2e0795b7e6cf8690",
+          "bytes": 152081,
+          "file": "calibration/visual-review/screenshots/site-12/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "e014ecd213d720bb0e6c9883d677f0c750bdda0c65198be79c65478688e004e1",
+          "bytes": 43551,
+          "file": "calibration/visual-review/screenshots/site-12/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "017ed5e56fc0fadf07977ee0a33d50702dbcb26c0d919daeee665881ba8c6f6f",
+          "bytes": 57697,
+          "file": "calibration/visual-review/screenshots/site-12/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "0beedbd204681f965507a0a9010a260f1110b6a88bff92e214826d5243da1907",
+          "bytes": 63170,
+          "file": "calibration/visual-review/screenshots/site-12/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "e4fa9453789e984818bf29aa37bf2132b0d75b712259498c411be268bf8a26c9",
+          "bytes": 87586,
+          "file": "calibration/visual-review/screenshots/site-12/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "58b2a171964c1d1408c167df99cf24a54a79fdc5ecf258f6db9d67675b79d15a",
+          "bytes": 77471,
+          "file": "calibration/visual-review/screenshots/site-12/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "c178842d3ef717d23021e715db8c4d068304e7b092e33259728e1a3d330b5ae3",
+          "bytes": 54167,
+          "file": "calibration/visual-review/screenshots/site-12/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "58b2a171964c1d1408c167df99cf24a54a79fdc5ecf258f6db9d67675b79d15a",
+            "bb04ec59ee2cfe27d041a4286f8d397ed0324b1a17427c6d029b005158da3543",
+            "a8fcd0a00fe43db5e3f02720ff2a4dacb3ee18f3cd12df2dcab2d42c5c98c6ba"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0128,
+          "frameA": {
+            "meanLuminance": 83.6,
+            "luminanceStdDev": 81.98,
+            "dominantColorRatio": 0.333,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 83.6,
+            "luminanceStdDev": 81.98,
+            "dominantColorRatio": 0.3335,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "c178842d3ef717d23021e715db8c4d068304e7b092e33259728e1a3d330b5ae3",
+            "0308ea4da3614c94fe2471d23847948410d1b9e98ebdf2a2d7ac442b7ddbb962",
+            "4d93598d46c3765a3a070364370831667edc20e4395d5556e412dee615caee12"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0.001742,
+          "changedPixels": 293,
+          "meanAbsDiff": 0.031,
+          "frameA": {
+            "meanLuminance": 99.5,
+            "luminanceStdDev": 88.44,
+            "dominantColorRatio": 0.22,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 99.5,
+            "luminanceStdDev": 88.43,
+            "dominantColorRatio": 0.2199,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.174% 像素变化（293 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.001742,
+              "changedPixels": 293
+            },
+            {
+              "changedRatio": 0.001742,
+              "changedPixels": 293
+            },
+            {
+              "changedRatio": 0.001742,
+              "changedPixels": 293
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-13",
+      "strata": {
+        "industry": "textiles",
+        "heroType": "static",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "40f8ecb3fc84a6ba24ed9e6a326f941ff90f61fdfdc93292e09e64046f1a6e67",
+        "preset": "gallery",
+        "completenessTier": "full",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 0,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "a9f65bfb9b9108329e8bb5be4fa6df3ba3b4d5bbb16432f6e7281462a87520a6",
+          "bytes": 281446,
+          "file": "calibration/visual-review/screenshots/site-13/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "cefb763a9a16ea12c96ddf09b3d6a17302b3930c4246a86cf0f76c24e7dab238",
+          "bytes": 308571,
+          "file": "calibration/visual-review/screenshots/site-13/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "749827e16d44f3bbec40ff2cf4282472224e120defe37974320eb4a2a39fd1be",
+          "bytes": 106856,
+          "file": "calibration/visual-review/screenshots/site-13/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "9e808169fb9365c7b179a98e47b14392dfd9a5e34a0472de48bda0f72dc3889c",
+          "bytes": 153290,
+          "file": "calibration/visual-review/screenshots/site-13/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "4da933b0570a4e52cbb06c802d6898b0aee364c5cb3ed0409471f0802747daf6",
+          "bytes": 239245,
+          "file": "calibration/visual-review/screenshots/site-13/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "85b8618cba8d8ed3f7b3485e85298f774faeb951eba479e851d22efe20f5e8e0",
+          "bytes": 299521,
+          "file": "calibration/visual-review/screenshots/site-13/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "f0813f10bd9556e674540d315bb6e1ed377ad1bdf7143cf7a05f3b6cd27cebba",
+          "bytes": 141347,
+          "file": "calibration/visual-review/screenshots/site-13/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "8d3028fca1d729ab7e76c0a395b5b4cc85473da183f1cb0448fc4823cb57992d",
+          "bytes": 191636,
+          "file": "calibration/visual-review/screenshots/site-13/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "47f362dc1663d9b058a6d4dea1f6026beb91c448ecdca5d93fea66c05ede7b54",
+          "bytes": 67065,
+          "file": "calibration/visual-review/screenshots/site-13/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "2d92ade3bf7edf957128a720de6aa01582e4fde66a72d3bf2041a8c1eb4bb17d",
+          "bytes": 90694,
+          "file": "calibration/visual-review/screenshots/site-13/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3",
+          "bytes": 76706,
+          "file": "calibration/visual-review/screenshots/site-13/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb",
+          "bytes": 57758,
+          "file": "calibration/visual-review/screenshots/site-13/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3",
+            "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3",
+            "5be8d647edc939ed46b58821b8cac77ee0d7ad78cd13e1d92da69aba36ab51b7"
+          ],
+          "scope": {
+            "kind": "first-section",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 0
+            }
+          },
+          "state": "not_applicable",
+          "required": false,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 0
+          },
+          "message": "首屏未声明动效（无 video/canvas/CSS 动画），静态 hero 按静态评审，不要求帧差。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb",
+            "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb",
+            "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb"
+          ],
+          "scope": {
+            "kind": "first-section",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 0
+            }
+          },
+          "state": "not_applicable",
+          "required": false,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 0
+          },
+          "message": "首屏未声明动效（无 video/canvas/CSS 动画），静态 hero 按静态评审，不要求帧差。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-14",
+      "strata": {
+        "industry": "textiles",
+        "heroType": "css-animation",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "f2e082a19dd290232fd8dc5059df458e86491f495a2dccab1dffb248f57b0a76",
+        "preset": "modern",
+        "completenessTier": "sparse",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "canvas",
+        "pendingCount": 4,
+        "repetitionIndex": 96,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "634eabf81430eda6f72b730466edb718405b7c8f5ac9911079103cca7d395db7",
+          "bytes": 162131,
+          "file": "calibration/visual-review/screenshots/site-14/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "a2d00919e521463de1587e5c46a3572078a552e4792704ebb329d813936039da",
+          "bytes": 140395,
+          "file": "calibration/visual-review/screenshots/site-14/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "33d2ff6268b7d635311395d9ae1ed53b9fd532e1b10d2ec1196e98234a686c6c",
+          "bytes": 40975,
+          "file": "calibration/visual-review/screenshots/site-14/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "882a12f7421f0170d3a0330346bb2e78b7d318667476c85c90c9288c7c352c4e",
+          "bytes": 53771,
+          "file": "calibration/visual-review/screenshots/site-14/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "27a6b877142bf119df4fc455dd0a2cc846971d1c17ba00ea9dc878478f8c8138",
+          "bytes": 79984,
+          "file": "calibration/visual-review/screenshots/site-14/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "534f2eeba66ddfce050aa74669c61921eb2d629d0697b1b66a2ec2c5f16bac54",
+          "bytes": 101747,
+          "file": "calibration/visual-review/screenshots/site-14/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "995cf2ae16720f485c07bd406f630e4ac553595764b86ea92119930ca1de33aa",
+          "bytes": 73076,
+          "file": "calibration/visual-review/screenshots/site-14/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "a3f16e9ce970c57e14fdbab0089271046505c45dbc89429187e50477ee454183",
+          "bytes": 75374,
+          "file": "calibration/visual-review/screenshots/site-14/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "bd03baeaae0df87d5e29eaebc79a434f7383ee9d30d8b0f86fe1f8e82ff56f0b",
+          "bytes": 57521,
+          "file": "calibration/visual-review/screenshots/site-14/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "060e37c4e4d8feed07a510fe373498b3f8d8f270535c9fd154d5bda2cbe22889",
+          "bytes": 76189,
+          "file": "calibration/visual-review/screenshots/site-14/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "6c64fb292b17ef3a57c9ce3fc4a4499e84f90dae10380107d6cd71a6ef7d05fb",
+          "bytes": 59826,
+          "file": "calibration/visual-review/screenshots/site-14/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "fef7039dab3574cee7da614d1dba5867be370a9848e5e061be8b0bd85efa794a",
+          "bytes": 49610,
+          "file": "calibration/visual-review/screenshots/site-14/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "6c64fb292b17ef3a57c9ce3fc4a4499e84f90dae10380107d6cd71a6ef7d05fb",
+            "e89bd468d21fd4d7297532a7b2dc0908b0d417283115b04b0ed1458c218fe5fc",
+            "fdb89fa39bcc000f59a67d62505dfb2225cca455bee7e1f50b243333d7598ffa"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0155,
+          "frameA": {
+            "meanLuminance": 83.6,
+            "luminanceStdDev": 59.78,
+            "dominantColorRatio": 0.2882,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 83.6,
+            "luminanceStdDev": 59.78,
+            "dominantColorRatio": 0.2878,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "fef7039dab3574cee7da614d1dba5867be370a9848e5e061be8b0bd85efa794a",
+            "198e12044af30158494a1ae1e5a60445e7d99dac6e2a38457c506cc9001b8004",
+            "66e5dc2e8599c27ca7f411bf70952ca00c86adfade82cbd1957d7a5e098c8af1"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0048,
+          "frameA": {
+            "meanLuminance": 100.7,
+            "luminanceStdDev": 73.07,
+            "dominantColorRatio": 0.3011,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 100.7,
+            "luminanceStdDev": 73.07,
+            "dominantColorRatio": 0.3012,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-15",
+      "strata": {
+        "industry": "chemicals",
+        "heroType": "css-animation",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "4606bee5d64749a505580b2e055133e08eae7eb702b41191ccaa7c99d44e2b7b",
+        "preset": "minimal",
+        "completenessTier": "partial",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 2,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "5d1a020b9eb845a7b700251fb209608b9347cded1282e09b58d220b30e8db5cd",
+          "bytes": 190735,
+          "file": "calibration/visual-review/screenshots/site-15/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "3cbf6ac5fa9209906dd0c610efc619bf70b599d103958424fbb3e2e3ab6526fc",
+          "bytes": 219087,
+          "file": "calibration/visual-review/screenshots/site-15/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "f2096013b4528ab088784af2260f19ab65aaa6d28976dc727e615c6e308d3c05",
+          "bytes": 60061,
+          "file": "calibration/visual-review/screenshots/site-15/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "2034c5d17f6fd8fa8a7105004ad97f407880ae617fa224ea79555a3e41571359",
+          "bytes": 83125,
+          "file": "calibration/visual-review/screenshots/site-15/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "dc2b4bd495eeaacc3b7197b1ee096b88abd09d4b2775ad84263723f836dff239",
+          "bytes": 117917,
+          "file": "calibration/visual-review/screenshots/site-15/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "88f43ea8eb14dc22961ff3d5c8a888f4970dd35e7251038b6c9002aa0c9f068b",
+          "bytes": 184675,
+          "file": "calibration/visual-review/screenshots/site-15/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "969148704d8dbf2c3c06f34f1a940cbad9e522de602d4f23a0c3fe87b3651e12",
+          "bytes": 69445,
+          "file": "calibration/visual-review/screenshots/site-15/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "d29d967981f908e519ace67d316ab79bedc5931be69df0d60b8886781a5685b5",
+          "bytes": 75466,
+          "file": "calibration/visual-review/screenshots/site-15/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "63ab2390d88b47f758cd173f86f92704664ee37db6c2f78111217ba01cd50ee9",
+          "bytes": 65077,
+          "file": "calibration/visual-review/screenshots/site-15/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "131aed09ffcfa21acd4b98e57131ccfcf5b05d6ee68b1bfa3dab03d4fff98824",
+          "bytes": 86069,
+          "file": "calibration/visual-review/screenshots/site-15/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "0aa638922e392822287c0f37a7c600c0d07c5819d491aee16d30686f26d5f0bd",
+          "bytes": 70173,
+          "file": "calibration/visual-review/screenshots/site-15/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "04c009f84430e5afb5e3106cae81678d00ac372a990de35c06c3ef6c3bcac45c",
+          "bytes": 64515,
+          "file": "calibration/visual-review/screenshots/site-15/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "0aa638922e392822287c0f37a7c600c0d07c5819d491aee16d30686f26d5f0bd",
+            "0a0ea0fc69ec4883d7e8e0ff94adefadf8278c60077bdf017d877628ca558eab",
+            "83a17e1a46b6935602375610f849026f47d87a816a908b9aee6ebf9d0b31f729"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0242,
+          "frameA": {
+            "meanLuminance": 94.3,
+            "luminanceStdDev": 54.73,
+            "dominantColorRatio": 0.2159,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 94.3,
+            "luminanceStdDev": 54.73,
+            "dominantColorRatio": 0.2159,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "04c009f84430e5afb5e3106cae81678d00ac372a990de35c06c3ef6c3bcac45c",
+            "2c5dd34be90253b81794dd83cb9bb4209bf66954d56d02ed2208d4ab5f2e0c62",
+            "a69785da6d006735952adba6d8d5844681c6746ee964255c3d6e9413e815fc40"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0078,
+          "frameA": {
+            "meanLuminance": 110.3,
+            "luminanceStdDev": 67.23,
+            "dominantColorRatio": 0.1752,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 110.3,
+            "luminanceStdDev": 67.23,
+            "dominantColorRatio": 0.1753,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-16",
+      "strata": {
+        "industry": "chemicals",
+        "heroType": "css-animation",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "b3b04005c64fdef7a849e61c986b0c4bfc51b4bf13c6d52f93410828f7ffbf49",
+        "preset": "industrial",
+        "completenessTier": "sparse",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "css-animation",
+        "pendingCount": 4,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "01e52477d10de70385b4321a6e362bf07c34b0ea0ef5979adbb365b1de5b8085",
+          "bytes": 160156,
+          "file": "calibration/visual-review/screenshots/site-16/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "f36814d9da307424166638e6e79b131dfcdedad0a93640e805252087542a4da8",
+          "bytes": 140680,
+          "file": "calibration/visual-review/screenshots/site-16/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "3cfa4c7cfe0090904d0d6e4914125e205ec03a9a85323b5ca405f3c1ddf3ab7d",
+          "bytes": 44508,
+          "file": "calibration/visual-review/screenshots/site-16/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "b47b8e7ef7522556f45cef48f9e342567253d53c7bd547ca66f8cca10f4169bc",
+          "bytes": 60671,
+          "file": "calibration/visual-review/screenshots/site-16/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "3a2f8b4ed4507cd3bd3ab70306a880365ab6a756180bb28d94a4b760eb888c9e",
+          "bytes": 79343,
+          "file": "calibration/visual-review/screenshots/site-16/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "06e0052dcf3ebd7eb3cc0f2d9f5784ad23541e935a11ea5db741113db3d16bb2",
+          "bytes": 103157,
+          "file": "calibration/visual-review/screenshots/site-16/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "cab6df04bcd4568432c44f816e33d0da4a45a63f7507942761769a598c644aac",
+          "bytes": 73444,
+          "file": "calibration/visual-review/screenshots/site-16/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "acb1e852b954d89ed09e8c508755f625b213eddfaab53ece87c183a817c6c65e",
+          "bytes": 76131,
+          "file": "calibration/visual-review/screenshots/site-16/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "6f13c1aa8171f6eeb84c69a439dd32c94444d2082564fbab4d21d43968ed0dd8",
+          "bytes": 61527,
+          "file": "calibration/visual-review/screenshots/site-16/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "fc6e70d4f2bdce85f34eceae39f9a0d52ce5e9d4ce912bd137fe7e3e0fb4ad7d",
+          "bytes": 80935,
+          "file": "calibration/visual-review/screenshots/site-16/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "672555a790b5afa461034e9028019aad4c622666555c31c30c1dcf6f18646386",
+          "bytes": 58480,
+          "file": "calibration/visual-review/screenshots/site-16/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "9a497361210f1eb944553397a7fc1304ed839bef6f526ad715d680fbe83bccdf",
+          "bytes": 48083,
+          "file": "calibration/visual-review/screenshots/site-16/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "672555a790b5afa461034e9028019aad4c622666555c31c30c1dcf6f18646386",
+            "06b34c5f9dd8e175b5faf565deb2fc2d53299841800c427799c303406d83b6a9",
+            "d27625f6f6f7f5a549d59dda2203711199574de4b8fcc746ff9e6a9e04009c8e"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0202,
+          "frameA": {
+            "meanLuminance": 91.4,
+            "luminanceStdDev": 54.89,
+            "dominantColorRatio": 0.1595,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 91.4,
+            "luminanceStdDev": 54.89,
+            "dominantColorRatio": 0.1594,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "9a497361210f1eb944553397a7fc1304ed839bef6f526ad715d680fbe83bccdf",
+            "eb0eb519be2306e354ea6f064504c51f9f0cba782d594dd13907331ce9471be6",
+            "556cc509c364fce3d8fb7101f9bbb641614b28ded3405973c7bdef35d31be1bf"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0057,
+          "frameA": {
+            "meanLuminance": 106.9,
+            "luminanceStdDev": 66.88,
+            "dominantColorRatio": 0.1795,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 106.9,
+            "luminanceStdDev": 66.88,
+            "dominantColorRatio": 0.1795,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-17",
+      "strata": {
+        "industry": "furniture",
+        "heroType": "css-animation",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "1ab5d9a13e2a35ccc6a0409e6aafb99e7c40362e2b43a468c812b9b1df896d90",
+        "preset": "classic",
+        "completenessTier": "full",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "video",
+        "pendingCount": 0,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "bbb7bed4d722ea8d400955b1d68b4e39b898f05429283e653cfcc7fa3e01e41a",
+          "bytes": 317700,
+          "file": "calibration/visual-review/screenshots/site-17/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "78521aec2ddd390376efb480afb23308a5c74514baaf96f3a4b81d33f7c30399",
+          "bytes": 311823,
+          "file": "calibration/visual-review/screenshots/site-17/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "a87ce3e8e6e8dbd7d433d48914f619c95428fc9ca3a4aec54e72e1d6038c8e18",
+          "bytes": 112082,
+          "file": "calibration/visual-review/screenshots/site-17/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "877bcf0eea4065455eebdb807e3b5315ea0c58dcd9a32935f83a4f810d810da6",
+          "bytes": 159767,
+          "file": "calibration/visual-review/screenshots/site-17/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "117f81c8fba3761152269932fec03d8278e7baa2bb47bc36329e86bce2804d1f",
+          "bytes": 237118,
+          "file": "calibration/visual-review/screenshots/site-17/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "f4e564a3538745f27145a2b2b48a2c3cb35972b47a0a588e7262fff03a27353e",
+          "bytes": 295768,
+          "file": "calibration/visual-review/screenshots/site-17/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "f3eacc4fec0f3c3e4faebe9d47194d37763d6c1911b6f840304e4f3163b961fe",
+          "bytes": 135724,
+          "file": "calibration/visual-review/screenshots/site-17/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "12c9d9c3712d69ae7ec0858a354ba6ee2c7f67734c44505c214c0bbb7ca042c2",
+          "bytes": 181966,
+          "file": "calibration/visual-review/screenshots/site-17/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "323f799cd9c4d9bb609c625705dae6e65f560be34797dc35e7d1567db8f73ad1",
+          "bytes": 68033,
+          "file": "calibration/visual-review/screenshots/site-17/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "2c639d8b249cd92605c13ea2bb5772f9b32bd98251bf2108aac28210a62c97e9",
+          "bytes": 91815,
+          "file": "calibration/visual-review/screenshots/site-17/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "795cdd582ecb6fda6517a4e492b6f556be1c11b8eddd0f2a92fc566710ebfe1b",
+          "bytes": 79563,
+          "file": "calibration/visual-review/screenshots/site-17/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "b286db9c4463cee51811b74c3eb1eff74985b5ae0cdc77707b3b69f17e443859",
+          "bytes": 71255,
+          "file": "calibration/visual-review/screenshots/site-17/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "795cdd582ecb6fda6517a4e492b6f556be1c11b8eddd0f2a92fc566710ebfe1b",
+            "f5a3e4b0538afaf8b71b06a2b06685aaf6c0df7dc6928de620e61b8fa25c2392",
+            "da6eb6d66b666c21e3d6033c774782fcb62a963089260ff9b439c640e6a37b99"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0119,
+          "frameA": {
+            "meanLuminance": 65.1,
+            "luminanceStdDev": 62.85,
+            "dominantColorRatio": 0.325,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 65.1,
+            "luminanceStdDev": 62.85,
+            "dominantColorRatio": 0.3251,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "b286db9c4463cee51811b74c3eb1eff74985b5ae0cdc77707b3b69f17e443859",
+            "e6687ef8bf35c74be165871c26ea1c5fc57bd9cc2ab070c310bf2f19d0af016c",
+            "1ff6da6c7fa4fc9c3f2578f6f4eb08d60b9a798e7b07af8fcba4537794fd17f8"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0217,
+          "frameA": {
+            "meanLuminance": 87.5,
+            "luminanceStdDev": 80.07,
+            "dominantColorRatio": 0.3001,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 87.5,
+            "luminanceStdDev": 80.07,
+            "dominantColorRatio": 0.3003,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-18",
+      "strata": {
+        "industry": "furniture",
+        "heroType": "css-animation",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "cb02b5e37dba7ab8f3197973d0b03ad82ecffa1537428fb622e70df94b95d713",
+        "preset": "vista",
+        "completenessTier": "partial",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 2,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "1aa28213361de361e40d03d97d86a8b5bc4968f5fb37c4464c9b239944485e60",
+          "bytes": 260859,
+          "file": "calibration/visual-review/screenshots/site-18/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "93f3527f6dcb33aff7cb6de1181773278a1e2d69ee9ac22ed5f2c84025f1b355",
+          "bytes": 205766,
+          "file": "calibration/visual-review/screenshots/site-18/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "48de67d812d8de0d7e00d80a0473f46a715ab51f2ac4946be22fd572a5f87b43",
+          "bytes": 54035,
+          "file": "calibration/visual-review/screenshots/site-18/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "532751e5d1b4396b39eb08800cba0a79d88557fe2faf720e1a94c19383a6ac84",
+          "bytes": 74759,
+          "file": "calibration/visual-review/screenshots/site-18/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "778c4c34c9273ac89cf1996cb70d3827df1235239bc3302f964245257bc2bd33",
+          "bytes": 117723,
+          "file": "calibration/visual-review/screenshots/site-18/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "b3c1b5daa64f5de243707d69d3a78b245d7f7bbdc19f02567b70955a112227fb",
+          "bytes": 141102,
+          "file": "calibration/visual-review/screenshots/site-18/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "cb2bee2f8ef46974e44fe7e9315433217f598eb3a73d3bbdbd187035cb32e880",
+          "bytes": 39884,
+          "file": "calibration/visual-review/screenshots/site-18/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "64326a56a342285cdfb018d0b567b2850f9ae9bfe7aedb6eeaee0cad9b29d72b",
+          "bytes": 53040,
+          "file": "calibration/visual-review/screenshots/site-18/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "d4fcc115b79182396f008500983feadc222bc2fec81e161be13142f0fd322014",
+          "bytes": 59387,
+          "file": "calibration/visual-review/screenshots/site-18/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "ad75dbff222a3d2b88948348bd5688061a2021a330b3a4d8c9b39eb2acaf2e4a",
+          "bytes": 81627,
+          "file": "calibration/visual-review/screenshots/site-18/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "1f20b57d215361e017b4973b839dbb531e5adac6817145d7bd18ec23e7e44499",
+          "bytes": 110652,
+          "file": "calibration/visual-review/screenshots/site-18/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "9ceb1146d9e6ed4232b13d374a291c468b1e91fa16379a03934563d77d358708",
+          "bytes": 63168,
+          "file": "calibration/visual-review/screenshots/site-18/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "1f20b57d215361e017b4973b839dbb531e5adac6817145d7bd18ec23e7e44499",
+            "6213f9cf4f8d05b1c8ff827d92f9ba01f209c41f84618707bedc563093b6a2cb",
+            "1f958acd1567a2ed3bc12f351c4323dceb4c59befd71a2b65b1cdb1083902d9a"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0149,
+          "frameA": {
+            "meanLuminance": 110.5,
+            "luminanceStdDev": 69.09,
+            "dominantColorRatio": 0.2866,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 110.5,
+            "luminanceStdDev": 69.09,
+            "dominantColorRatio": 0.2865,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "9ceb1146d9e6ed4232b13d374a291c468b1e91fa16379a03934563d77d358708",
+            "b8c134997e2c8aed57dd34f2a7cb513869f8e2c9aa34b61e2b7b1cdc68dafe4c",
+            "13ffac0378679ab6bb0027cf198460d51ef525a9bf3c2a57003e0bc5ef890bbe"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0.001681,
+          "changedPixels": 293,
+          "meanAbsDiff": 0.0716,
+          "frameA": {
+            "meanLuminance": 113.3,
+            "luminanceStdDev": 72.1,
+            "dominantColorRatio": 0.3043,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 113.2,
+            "luminanceStdDev": 72.09,
+            "dominantColorRatio": 0.3041,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.168% 像素变化（293 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0.001681,
+              "changedPixels": 293
+            },
+            {
+              "changedRatio": 0.001681,
+              "changedPixels": 293
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-19",
+      "strata": {
+        "industry": "lighting",
+        "heroType": "css-animation",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "d930c8d0e468f2e655a2943d9774878c1b7a0c8601fc06843b03ad6fabebca6e",
+        "preset": "corporate",
+        "completenessTier": "partial",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "canvas",
+        "pendingCount": 2,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "010f2d7bb8eeec047cfba4113530db93e8a03c4fbbc4a841177c71b54d9a1131",
+          "bytes": 220422,
+          "file": "calibration/visual-review/screenshots/site-19/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "db2156394f5d5ea8729e77d3e9ca1d77c4609525bfd1d171746111a0847a92db",
+          "bytes": 223130,
+          "file": "calibration/visual-review/screenshots/site-19/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "c4a304ca4396b69269a15a1ec353b4e8ae5ffaebe24f2aa88a3661cf3a8e5ffb",
+          "bytes": 59757,
+          "file": "calibration/visual-review/screenshots/site-19/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "9b245780e9cd9a2fb5a5f2bfa0e5bec8c600aa1ce7f398498eb393c2d3ea2b44",
+          "bytes": 81860,
+          "file": "calibration/visual-review/screenshots/site-19/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "fa285b5189a9776043d770bc201f75d43a8a8e96ceac4a3a189eb9aff9d27426",
+          "bytes": 123024,
+          "file": "calibration/visual-review/screenshots/site-19/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "c1ceee1157e3aa55420d3d6857159ca355bb5b20b1d8676d0100ca66f14e8e16",
+          "bytes": 183869,
+          "file": "calibration/visual-review/screenshots/site-19/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "34d41db995931ed003665ba293ceec8fca65200e250b86a9d6fb6f6145735341",
+          "bytes": 74706,
+          "file": "calibration/visual-review/screenshots/site-19/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "3b7f6e5835617b7430e83217b5fced308982131646a543b9fe44679bb454062d",
+          "bytes": 74991,
+          "file": "calibration/visual-review/screenshots/site-19/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "68efc78f34f5214b3a8211becb24c42a6cc0ee0ff9dece93f5525380d341793b",
+          "bytes": 64479,
+          "file": "calibration/visual-review/screenshots/site-19/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "05178a81e77778e228b3a51be7679b0e2f6a3d1695a91ee4dc4afe66690f3d6f",
+          "bytes": 86040,
+          "file": "calibration/visual-review/screenshots/site-19/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "45169ea5bd5cf9bd3442ec05c4e81d9e1afec1368b794feb679b8da367d176ee",
+          "bytes": 77373,
+          "file": "calibration/visual-review/screenshots/site-19/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "1053d50990ee3bf4716a3860b9cfc7bfedf5b86dcb4b2ca239c435a6f9f34fe2",
+          "bytes": 68032,
+          "file": "calibration/visual-review/screenshots/site-19/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "45169ea5bd5cf9bd3442ec05c4e81d9e1afec1368b794feb679b8da367d176ee",
+            "ee4b39cc58b580b5c23fe1c8431de40fbe1316dcfbbf6018a1f103439ce816e3",
+            "c2d57dd88ff393a01aeb528608cd12e9f272593352f016c1257677e2b58f41ba"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0107,
+          "frameA": {
+            "meanLuminance": 73.2,
+            "luminanceStdDev": 59.69,
+            "dominantColorRatio": 0.2672,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 73.2,
+            "luminanceStdDev": 59.69,
+            "dominantColorRatio": 0.2673,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "1053d50990ee3bf4716a3860b9cfc7bfedf5b86dcb4b2ca239c435a6f9f34fe2",
+            "9164e716e7b3f62eca9670e8fc3fd579383ae22edc05e20f925fee510b7f3b23",
+            "24503bbfcfd1867e8a09f0b0c2fcbf5673c2e34678f3198be6dffa5462fc6549"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0,
+          "changedPixels": 0,
+          "meanAbsDiff": 0.0085,
+          "frameA": {
+            "meanLuminance": 96.1,
+            "luminanceStdDev": 77.53,
+            "dominantColorRatio": 0.2025,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 96.1,
+            "luminanceStdDev": 77.54,
+            "dominantColorRatio": 0.2028,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.000%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    },
+    {
+      "id": "site-20",
+      "strata": {
+        "industry": "lighting",
+        "heroType": "css-animation",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": "generated-candidate",
+        "candidateHash": "fc18758648bdab77fb43c785584551c3b56f4226edf27f58925ab5b53e5ba5f4",
+        "preset": "catalog",
+        "completenessTier": "sparse",
+        "language": "zh",
+        "fictional": true,
+        "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+        "templateHeroType": "static",
+        "pendingCount": 4,
+        "repetitionIndex": 100,
+        "note": "Fictional company, labeled 虚构校准样本 in its rendered name; materials in fixtures.json. humanLabel must come from two blind raters + adjudication (README.md); astra pre-scores in astra-prescores.json are model-vs-model only and must not be shown to raters or copied into humanLabel."
+      },
+      "screenshots": [
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "c49af2241d4a35ce13c3b92f237cffafbc23e7d2d51fbdadb41d823c297ae0c2",
+          "bytes": 71688,
+          "file": "calibration/visual-review/screenshots/site-20/home-desktop-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "9b30523b505479b4443e846aba740d864abfd79311646f47fde414a7efa55ac6",
+          "bytes": 79498,
+          "file": "calibration/visual-review/screenshots/site-20/home-mobile-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "00fdec0bddc485255612bba5298b1f4ce690aecfd10f933ae0ca06854d85e41f",
+          "bytes": 42459,
+          "file": "calibration/visual-review/screenshots/site-20/about-desktop-full-page.png"
+        },
+        {
+          "route": "/about",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "af640a2ceea3a1e7ccf66f8c4364dc6c0f9aaaebb9d011cc4b4cccb46fea7a8a",
+          "bytes": 58002,
+          "file": "calibration/visual-review/screenshots/site-20/about-mobile-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "29aaf1cabb29b94df9fe76ca4448434eda6ebb878ea4d65a6b55d488360f1054",
+          "bytes": 45351,
+          "file": "calibration/visual-review/screenshots/site-20/products-desktop-full-page.png"
+        },
+        {
+          "route": "/products",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "493d3cf1771fbea4cc64fa3896be4fe4975cfc42196e6b9d581992e66dbdc102",
+          "bytes": 61457,
+          "file": "calibration/visual-review/screenshots/site-20/products-mobile-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "19673f7a484ccf1d0eb855e4ea48665b8531b7b98a903cc590bb181a0855621d",
+          "bytes": 40306,
+          "file": "calibration/visual-review/screenshots/site-20/factory-quality-desktop-full-page.png"
+        },
+        {
+          "route": "/factory-quality",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "25a9a533c9789221775e8c739ba42877abb67f3b8fda5c2551ee531a8cf2d328",
+          "bytes": 54464,
+          "file": "calibration/visual-review/screenshots/site-20/factory-quality-mobile-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "desktop",
+          "kind": "full-page",
+          "sha256": "6c9a1ca263caaee7f3b0a55ba3a9deab1eabe5a8e745f17b2c2d94b05e08c712",
+          "bytes": 52862,
+          "file": "calibration/visual-review/screenshots/site-20/contact-desktop-full-page.png"
+        },
+        {
+          "route": "/contact",
+          "viewport": "mobile",
+          "kind": "full-page",
+          "sha256": "cca3d89271be0a5a902852619a315ec647d4f8a0e3093898b02d0f31f162948e",
+          "bytes": 71370,
+          "file": "calibration/visual-review/screenshots/site-20/contact-mobile-full-page.png"
+        },
+        {
+          "route": "/",
+          "viewport": "desktop",
+          "kind": "hero-first-viewport",
+          "sha256": "6150cb043cf2ae63c7bd8c60f8ccdbddb1327d6f5eba5ead8633a0578dc849ed",
+          "bytes": 33977,
+          "file": "calibration/visual-review/screenshots/site-20/home-desktop-hero-first-viewport.png"
+        },
+        {
+          "route": "/",
+          "viewport": "mobile",
+          "kind": "hero-first-viewport",
+          "sha256": "ad3a977fc6de445272f484b12c40554b50f373cce218f72c1db549d1ea13ff6c",
+          "bytes": 33824,
+          "file": "calibration/visual-review/screenshots/site-20/home-mobile-hero-first-viewport.png"
+        }
+      ],
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "6150cb043cf2ae63c7bd8c60f8ccdbddb1327d6f5eba5ead8633a0578dc849ed",
+            "1aab1c7a4e827f1086bb9b872d77cf43f17d478f585b17ea51fc850678560b88",
+            "083c7f8310e9208ad76f4ed1559fac39d34cc7e84699cf622ce5c9c508f26db9"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0.001174,
+          "changedPixels": 279,
+          "meanAbsDiff": 0.0692,
+          "frameA": {
+            "meanLuminance": 53,
+            "luminanceStdDev": 83.98,
+            "dominantColorRatio": 0.5235,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 52.9,
+            "luminanceStdDev": 83.99,
+            "dominantColorRatio": 0.5243,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.117% 像素变化（279 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 4e-06,
+              "changedPixels": 1
+            },
+            {
+              "changedRatio": 0.001174,
+              "changedPixels": 279
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "ad3a977fc6de445272f484b12c40554b50f373cce218f72c1db549d1ea13ff6c",
+            "da21ee11fb9758e0499351d160fc0c01e9005249f03a64bd0baeb82dcb7f396a",
+            "5416cf59819c0194bf2243a7cc04e5829ab759487ce7bb3cf126bfa1667a294b"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 1
+            }
+          },
+          "state": "static",
+          "required": true,
+          "pass": false,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 1
+          },
+          "changedRatio": 0.0003,
+          "changedPixels": 31,
+          "meanAbsDiff": 0.0506,
+          "frameA": {
+            "meanLuminance": 60.3,
+            "luminanceStdDev": 89.73,
+            "dominantColorRatio": 0.5581,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 60.3,
+            "luminanceStdDev": 89.74,
+            "dominantColorRatio": 0.5579,
+            "blank": false
+          },
+          "message": "首屏声明了动效但两帧几乎无变化（0.030%），动效不可见，fail closed。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0.0003,
+              "changedPixels": 31
+            },
+            {
+              "changedRatio": 0.0003,
+              "changedPixels": 31
+            }
+          ]
+        }
+      ],
+      "humanLabel": null
+    }
+  ]
+}
