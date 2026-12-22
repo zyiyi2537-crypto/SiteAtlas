@@ -1,0 +1,5469 @@
+// SiteAtlas customer console — full-automation self-serve MVP (S0–S6).
+//
+// Zero-dependency Node 24 (node:http only) so it fits the 1.8 GiB server.
+// Site generation runs the real delivery core
+// (src/delivery-service.js runDeliveryPipeline: evidence -> planning ->
+// component library -> model copy -> review -> QA); the console owns
+// auth, materials, jobs, preview/confirm, publish gates and rollback.
+//
+// Evidence red line: generated copy comes only from customer-supplied
+// materials. Missing material renders as an explicit Pending panel;
+// prices / certifications / cases / photos are never invented, and the
+// QA gate fails a generation whose pages contain price/certification
+// words that are not present in the materials.
+//
+// Routing contract (wildcard DNS *.atcode.asia since 2026-12-19):
+//   <slug>.atcode.asia/...      published customer site (subdomain form)
+//   /console, /console/*        console SPA + authenticated preview
+//   /api/*                      console API (+ public inquiry endpoints)
+//   /sites/<slug>/...           published customer sites (path form,
+//                               kept for compatibility)
+//   /sites/<slug>/admin         per-site backend admin (shared
+//                               multi-tenant service, console login,
+//                               tenant-isolated; draft/published
+//                               content, inquiries, agent proposals)
+
+import http from "node:http";
+import fs from "node:fs";
+import fsp from "node:fs/promises";
+import path from "node:path";
+import crypto from "node:crypto";
+import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
+
+import { resolveTxt } from "node:dns/promises";
+import { runDeliveryPipeline } from "../src/delivery-service.js";
+import {
+  ensureFeedbackStore, recordBuildFeedback, decideFeedback,
+  clearOverlay, componentQualitySummary,
+} from "../src/component-feedback.js";
+import {
+  normalizeDomain, newDomainBinding, verifyDomainBinding, publicDomain,
+  buildExportBundle, monthlyReport, freezeMonthlyReport, publicRenewal,
+  requestRenewal, confirmRenewal, cancelRenewal, rejectRenewal,
+} from "../src/project-services.js";
+import {
+  computeCommercialMetrics, cohortOfProject, validateMetricEventInput,
+} from "../src/commercial-metrics.js";
+import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
+import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
+import { finalArtifactProblems } from "../src/final-artifact-guard.js";
+import { listSkus, getSku } from "../src/sku-catalog.js";
+import {
+  ensureGeo, normalizeGeoConfig, geoEstimate, geoOverview, syncGeo,
+  generateArticleDrafts, buildGeoReport, geoLedgerSummary,
+  geoMirrorForReport, GEO_DEMO_LABEL,
+} from "../src/geo-console.js";
+import {
+  auditSite, contentSeoCheck, suggestFixes, createKeywordProvider,
+  normalizeKeywords, seoReportSection,
+} from "../src/seo-console.js";
+import {
+  createModuleEventBus, createJsonlOutbox,
+} from "../src/module-events.js";
+import {
+  sanitizeOperations, applyOperations, parseInstruction,
+  clusterImportText, matchImportImages, importItemsToOperations,
+  extractTextFile,
+} from "./ai-ops.mjs";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PUBLIC_DIR = path.join(__dirname, "public");
+
+const PORT = Number(process.env.PORT || 3330);
+const HOST = process.env.HOST || "0.0.0.0";
+const DATA_DIR = path.resolve(process.env.CONSOLE_DATA_DIR || "./console-data");
+// D-I2/D-I3 cross-module events (PRD §4.3): durable JSONL outbox in
+// the data dir; publish emits ready_for_publish (after gates) and
+// assets_for_geo (after go-live) for ops/GEO consumers to replay.
+const moduleEvents = createModuleEventBus({
+  outbox: createJsonlOutbox(path.join(DATA_DIR, "module-events.jsonl")),
+});
+async function emitModuleEvent(kind, project, extra = {}) {
+  try {
+    const payload = kind === "ready"
+      ? { projectId: project.id, orgId: project.orgId,
+          versionHash: project.generatedVersion?.hash || "unknown",
+          evidenceRefs: (project.delivery?.evidenceRefs || []).map(String),
+          siteSlug: project.slug, locale: "zh-CN", ...extra }
+      : { projectId: project.id, orgId: project.orgId,
+          siteUrl: sitePublicUrl(project.slug),
+          versionHash: project.publish?.versionHash || project.generatedVersion?.hash,
+          pages: PAGES.map((p) => ({ path: PAGE_FILES[p] })),
+          products: (project.materials?.products || []).map((p) => ({ name: p.name })).filter((p) => p.name),
+          ...extra };
+    const result = kind === "ready"
+      ? await moduleEvents.publishSiteReadyForPublish(payload)
+      : await moduleEvents.publishSiteAssetsForGeo(payload);
+    project.moduleEvents = [...(project.moduleEvents || []),
+      { type: result.event.type, id: result.event.id, duplicate: result.duplicate, at: nowIso() }].slice(-20);
+    return result;
+  } catch (error) {
+    // Explicit, never silent: recorded on the project + server log.
+    console.error("module event emit failed", kind, project.id, error?.message);
+    project.moduleEvents = [...(project.moduleEvents || []),
+      { type: kind, error: String(error?.message || error).slice(0, 300), at: nowIso() }].slice(-20);
+    return null;
+  }
+}
+const DB_FILE = path.join(DATA_DIR, "db.json");
+const OFFICIAL_INQUIRIES_FILE = path.join(DATA_DIR, "official-inquiries.jsonl");
+
+const SESSION_COOKIE = "sa_session";
+const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
+const MAX_ASSET_BYTES = 2 * 1024 * 1024;
+const MAX_ASSETS_PER_PROJECT = 20;
+const MAX_PRODUCTS = 12;
+const PAGES = ["home", "about", "products", "factory-quality", "contact"];
+const PAGE_FILES = { home: "index.html", about: "about.html", products: "products.html", "factory-quality": "factory-quality.html", contact: "contact.html" };
+const RESERVED_SLUGS = new Set(["console", "api", "sites", "admin", "www", "assets", "healthz", "login", "register"]);
+// SEO draft store (project.seo, see ensureSeo below). Declared here
+// because materialsHash() runs during DB load migration, before the
+// SEO helper section further down the file is evaluated.
+const SEO_PAGE_META_CAPS = {
+  title: 300, metaDescription: 500, h1: 300, canonical: 1000,
+  ogTitle: 300, ogDescription: 500, ogUrl: 1000, ogType: 60,
+  lang: 35, viewport: 200,
+};
+const SEO_FIX_FIELDS = new Set([
+  ...Object.keys(SEO_PAGE_META_CAPS),
+  "structuredData", "imageAlt", "sitemap", "robots",
+]);
+
+// ---------------------------------------------------------------- utils
+
+const nowIso = () => new Date().toISOString();
+const id = (prefix) => `${prefix}_${crypto.randomBytes(9).toString("base64url")}`;
+const esc = (value) => String(value ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const str = (value, max = 2000) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+const isHexColor = (value) => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value);
+const isEmail = (value) => typeof value === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim());
+const isSlug = (value) => typeof value === "string" && /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(value) && !RESERVED_SLUGS.has(value);
+const truthy = (value) => value === true || ["yes", "on", "true", "1"].includes(String(value ?? "").trim().toLowerCase());
+
+// Version binding (audit 2026-12-17): a generation is bound to the exact
+// inputs that produced it. Confirm/publish compare this hash against the
+// current inputs, so editing materials/assets/settings after generation
+// (or after confirmation) can never silently publish unreviewed content.
+function materialsHash(project) {
+  // Draft SEO fixes (pageMeta / sitemap / robots confirmed in the SEO
+  // tab) are generation/publish inputs: applying them after generation
+  // or confirmation must block publish until regenerated + re-confirmed.
+  // Absent/empty SEO draft adds no key, so legacy hashes stay exact.
+  const seoDraft = seoDraftForHash(project);
+  return crypto.createHash("sha256").update(JSON.stringify({
+    name: project.name, slug: project.slug, language: project.language,
+    style: project.style, colors: project.colors, materials: project.materials,
+    ...(seoDraft ? { seo: seoDraft } : {}),
+    // Draft site content is a generation input: editing it after
+    // generation/confirmation must block publish until regenerated.
+    draft: project.siteContent?.draft || null,
+    // Draft CMS (articles/columns/tags/links/banners/settings/agent
+    // config) is a generation input too: any CMS edit after generation
+    // or confirmation changes this hash and blocks publish until the
+    // site is regenerated, previewed and re-confirmed. An untouched
+    // (default-empty) CMS hashes as null, so pre-CMS generated /
+    // confirmed versions keep their exact legacy hash and stay valid.
+    cms: cmsForHash(project.cms),
+    assets: (project.assets || []).map((a) => ({ id: a.id, fileName: a.fileName, alt: a.alt, kind: a.kind || "", visibility: a.visibility || "public", provenance: a.provenance || null })),
+    deletedProducts: project.deletedProducts || [], takedown: project.takedown?.state || null,
+  })).digest("hex");
+}
+
+// Pre-site-content hash shape, only to rebind already-generated /
+// confirmed versions once at migration (inputs unchanged).
+function legacyMaterialsHash(project) {
+  return crypto.createHash("sha256").update(JSON.stringify({
+    name: project.name, slug: project.slug, language: project.language,
+    style: project.style, colors: project.colors, materials: project.materials,
+    assets: (project.assets || []).map((a) => ({ id: a.id, fileName: a.fileName, alt: a.alt })),
+  })).digest("hex");
+}
+
+// ---------------------------------------------------------------- CMS (per-site, draft-side)
+//
+// Thin bridge / data model mirroring Payload CMS collections
+// (articles / columns / tags / links / banners + site settings +
+// agent config), NOT a hand-rolled full CMS engine: the PRD direction
+// is Payload second-development (shared multi-tenant Payload), and
+// this layer keeps the collection shapes Payload-shaped so content
+// can later sync into Payload collections 1:1. Until that sync lands,
+// project.cms is the draft-side source of truth on the shared console
+// service: edits never touch the live site; they enter materialsHash
+// (publish gates bind), are audited, invalidate any confirmation, and
+// are snapshotted into publish.snapshot.cms (+ project.cmsPublished)
+// by the existing confirm -> fail-closed publish flow. Article
+// status "published" therefore means publish-INTENT inside the draft
+// CMS; it only goes live when the whole site is published.
+//
+//   project.cms = {
+//     articles: [{id,title,slug,columnId,tags[],summary,body,
+//                 coverAssetId,status:"draft"|"published",
+//                 createdAt,updatedAt}],
+//     columns:  [{id,name,slug,sort,visible,createdAt,updatedAt}],
+//     tags:     [{id,name,createdAt,updatedAt}],
+//     links:    [{id,name,url,sort,visible,createdAt,updatedAt}],
+//     banners:  [{id,title,subtitle,assetId,linkUrl,sort,visible,
+//                 createdAt,updatedAt}],
+//     settings: {seoTitle,seoDescription,seoKeywords,footerText,icp,
+//                faviconAssetId,
+//                contactVisibility:{email,phone,address}},
+//     agentConfig: {enabled,autoDraft,tone,forbiddenTopics[],
+//                   instructions,requireApproval:true},
+//   }
+//   project.cmsPublished = last published snapshot of project.cms
+//                          (null until first publish with CMS).
+
+const CMS_COLLECTIONS = {
+  articles: { prefix: "art", label: "文章", limit: 200 },
+  columns: { prefix: "col", label: "栏目", limit: 50 },
+  tags: { prefix: "tag", label: "标签", limit: 200 },
+  links: { prefix: "lnk", label: "友情链接", limit: 100 },
+  banners: { prefix: "ban", label: "横幅", limit: 20 },
+};
+const CMS_COLLECTION_ALIASES = {
+  article: "articles", column: "columns", tag: "tags",
+  link: "links", banner: "banners",
+};
+const LEAD_STATUSES = ["new", "read", "replied", "archived"];
+
+function emptyCmsSettings() {
+  return {
+    seoTitle: "", seoDescription: "", seoKeywords: "", footerText: "",
+    icp: "", faviconAssetId: "",
+    contactVisibility: { email: true, phone: true, address: true },
+  };
+}
+function emptyCmsAgentConfig() {
+  return {
+    enabled: false, autoDraft: false, tone: "", forbiddenTopics: [],
+    instructions: "", requireApproval: true,
+  };
+}
+function emptyCms() {
+  return {
+    articles: [], columns: [], tags: [], links: [], banners: [],
+    settings: emptyCmsSettings(), agentConfig: emptyCmsAgentConfig(),
+  };
+}
+
+const cmsBool = (value, fallback) => (value === undefined || value === null
+  ? fallback
+  : !(value === false || value === 0 || value === "false" || value === "0"));
+const cmsSort = (value) => {
+  const n = Number(value);
+  return Number.isFinite(n) ? Math.max(-9999, Math.min(9999, Math.trunc(n))) : 0;
+};
+const cmsSlugText = (value) => str(value, 80).toLowerCase();
+const isCmsSlug = (value) => /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value);
+function cmsStringList(value, { maxItems = 20, maxLength = 60 } = {}) {
+  const raw = Array.isArray(value) ? value
+    : typeof value === "string" ? value.split(/[,，、\n]/) : [];
+  const out = [];
+  for (const item of raw) {
+    const text = str(item, maxLength);
+    if (text && !out.some((x) => x.toLowerCase() === text.toLowerCase())) out.push(text);
+    if (out.length >= maxItems) break;
+  }
+  return out;
+}
+function sanitizeCmsSettings(input) {
+  const src = input && typeof input === "object" ? input : {};
+  const cv = src.contactVisibility;
+  const contactVisibility = typeof cv === "string"
+    ? { email: cv !== "hidden", phone: cv !== "hidden", address: cv !== "hidden" }
+    : {
+        email: cmsBool(cv?.email, true),
+        phone: cmsBool(cv?.phone, true),
+        address: cmsBool(cv?.address, true),
+      };
+  return {
+    seoTitle: str(src.seoTitle, 200),
+    seoDescription: str(src.seoDescription, 500),
+    seoKeywords: str(src.seoKeywords, 300),
+    footerText: str(src.footerText, 1000),
+    icp: str(src.icp, 100),
+    faviconAssetId: str(src.faviconAssetId, 80),
+    contactVisibility,
+  };
+}
+function sanitizeCmsAgentConfig(input) {
+  const src = input && typeof input === "object" ? input : {};
+  return {
+    enabled: cmsBool(src.enabled, false),
+    autoDraft: cmsBool(src.autoDraft, false),
+    tone: str(src.tone, 100),
+    forbiddenTopics: cmsStringList(src.forbiddenTopics, { maxItems: 20, maxLength: 100 }),
+    instructions: str(src.instructions, 2000),
+    // The agent only ever drafts/proposes; publishing always needs
+    // customer confirmation + fail-closed gates. Not switchable off.
+    requireApproval: true,
+  };
+}
+// Tolerant sanitizer (migration / stored data): normalizes shapes and
+// caps sizes but never throws and never silently drops a stored item
+// for a dangling reference. Strict validation lives in the API layer
+// (validateCmsItem) for create/update.
+function sanitizeCmsItem(collection, input, seenIds) {
+  const src = input && typeof input === "object" ? input : {};
+  let itemId = str(src.id, 80);
+  if (!itemId || seenIds.has(itemId)) {
+    itemId = id(CMS_COLLECTIONS[collection].prefix);
+  }
+  seenIds.add(itemId);
+  const createdAt = str(src.createdAt, 40) || nowIso();
+  const updatedAt = str(src.updatedAt, 40) || createdAt;
+  if (collection === "articles") {
+    return {
+      id: itemId,
+      title: str(src.title, 200),
+      slug: cmsSlugText(src.slug),
+      columnId: str(src.columnId, 80),
+      tags: cmsStringList(src.tags),
+      summary: str(src.summary, 1000),
+      body: typeof src.body === "string" ? src.body.slice(0, 50000) : "",
+      coverAssetId: str(src.coverAssetId, 80),
+      status: ["published", "published-in-draft", "ready"].includes(src.status)
+        ? "published" : "draft",
+      createdAt, updatedAt,
+    };
+  }
+  if (collection === "columns") {
+    return {
+      id: itemId, name: str(src.name, 120), slug: cmsSlugText(src.slug),
+      sort: cmsSort(src.sort), visible: cmsBool(src.visible, true),
+      createdAt, updatedAt,
+    };
+  }
+  if (collection === "tags") {
+    return { id: itemId, name: str(src.name, 60), createdAt, updatedAt };
+  }
+  if (collection === "links") {
+    return {
+      id: itemId, name: str(src.name, 120), url: str(src.url, 500),
+      sort: cmsSort(src.sort), visible: cmsBool(src.visible, true),
+      createdAt, updatedAt,
+    };
+  }
+  // banners
+  return {
+    id: itemId, title: str(src.title, 200), subtitle: str(src.subtitle, 500),
+    assetId: str(src.assetId, 80), linkUrl: str(src.linkUrl, 500),
+    sort: cmsSort(src.sort), visible: cmsBool(src.visible, true),
+    createdAt, updatedAt,
+  };
+}
+function sanitizeCms(input) {
+  const src = input && typeof input === "object" ? input : {};
+  const out = emptyCms();
+  for (const collection of Object.keys(CMS_COLLECTIONS)) {
+    const seenIds = new Set();
+    const items = Array.isArray(src[collection]) ? src[collection] : [];
+    out[collection] = items
+      .slice(0, CMS_COLLECTIONS[collection].limit)
+      .map((item) => sanitizeCmsItem(collection, item, seenIds));
+  }
+  out.settings = sanitizeCmsSettings(src.settings);
+  out.agentConfig = sanitizeCmsAgentConfig(src.agentConfig);
+  return out;
+}
+const isDefaultCms = (cms) => JSON.stringify(sanitizeCms(cms)) === JSON.stringify(emptyCms());
+// Hash input: null for an untouched CMS (legacy hashes stay valid),
+// the full sanitized CMS otherwise.
+function cmsForHash(cms) {
+  if (!cms || typeof cms !== "object") return null;
+  const sanitized = sanitizeCms(cms);
+  return JSON.stringify(sanitized) === JSON.stringify(emptyCms()) ? null : sanitized;
+}
+// Migration / normalization, safe to call on every access (idempotent).
+function ensureCms(project) {
+  // Identity-stable: sanitize in place so a `cms` reference captured
+  // by a handler stays the live object across nested ensureCms calls
+  // (validation / materials mirror / payload) within one request.
+  const sanitized = sanitizeCms(project.cms);
+  if (project.cms && typeof project.cms === "object" && !Array.isArray(project.cms)) {
+    Object.assign(project.cms, sanitized);
+  } else {
+    project.cms = sanitized;
+  }
+  if (project.cmsPublished && typeof project.cmsPublished === "object") {
+    project.cmsPublished = sanitizeCms(project.cmsPublished);
+  } else if (project.publish?.snapshot?.cms) {
+    project.cmsPublished = sanitizeCms(project.publish.snapshot.cms);
+  } else if (project.publish && isDefaultCms(project.cms)) {
+    // Legacy live site with no CMS yet: nothing unpublished.
+    project.cmsPublished = emptyCms();
+  } else {
+    project.cmsPublished = null;
+  }
+  return project.cms;
+}
+function cmsHasUnpublishedChanges(project) {
+  const cms = ensureCms(project);
+  if (!project.cmsPublished) return !isDefaultCms(cms);
+  return JSON.stringify(cms) !== JSON.stringify(project.cmsPublished);
+}
+const cmsBySort = (a, b) => (a.sort - b.sort)
+  || String(a.createdAt).localeCompare(String(b.createdAt));
+// Publish-intent summary mirrored into materials.cms so the delivery
+// pipeline receives CMS content as generation input (evidence-shaped,
+// like the rest of materials). Draft articles, hidden columns/links/
+// banners and the (non-public) agent config are excluded. Returns
+// null when there is nothing publish-intent, keeping the materials
+// shape byte-identical for projects that never touch the CMS.
+// NOTE: sanitizeMaterials deliberately drops any client-sent
+// materials.cms; this summary is only ever derived server-side from
+// project.cms, so it cannot be forged through the materials API.
+function cmsMaterialsSummary(project) {
+  const cms = ensureCms(project);
+  const articles = cms.articles
+    .filter((a) => a.status === "published")
+    .map((a) => ({
+      id: a.id, title: a.title, slug: a.slug, columnId: a.columnId,
+      tags: a.tags, summary: a.summary, body: a.body,
+      coverAssetId: a.coverAssetId, updatedAt: a.updatedAt,
+    }));
+  const columns = cms.columns.filter((c) => c.visible).sort(cmsBySort)
+    .map((c) => ({ id: c.id, name: c.name, slug: c.slug, sort: c.sort }));
+  const links = cms.links.filter((l) => l.visible).sort(cmsBySort)
+    .map((l) => ({ id: l.id, name: l.name, url: l.url, sort: l.sort }));
+  const banners = cms.banners.filter((b) => b.visible).sort(cmsBySort)
+    .map((b) => ({
+      id: b.id, title: b.title, subtitle: b.subtitle,
+      assetId: b.assetId, linkUrl: b.linkUrl, sort: b.sort,
+    }));
+  const settings = cms.settings;
+  const settingsEmpty = JSON.stringify(settings) === JSON.stringify(emptyCmsSettings());
+  if (!articles.length && !columns.length && !links.length && !banners.length
+      && !cms.tags.length && settingsEmpty) {
+    return null;
+  }
+  return {
+    articles, columns,
+    tags: cms.tags.map((t) => ({ id: t.id, name: t.name })),
+    links, banners, settings,
+  };
+}
+function patchCmsMaterials(project) {
+  if (!project.materials || typeof project.materials !== "object") {
+    project.materials = materialsFromContent(ensureSiteContent(project).draft, {}, project);
+    return;
+  }
+  const summary = cmsMaterialsSummary(project);
+  if (summary) project.materials.cms = summary;
+  else delete project.materials.cms;
+}
+// Single funnel for every draft-side CMS mutation: materials mirror,
+// audit, confirmation invalidation (hash already binds the change).
+function applyCmsChange(project, { actor, action, fields }) {
+  patchCmsMaterials(project);
+  project.updatedAt = nowIso();
+  auditSiteContent(project, { actor, action, fields, source: "site-admin" });
+  invalidateConfirmation(project, actor, "站点后台内容（CMS）已变更，旧确认失效，请重新生成并确认");
+}
+function normalizeLead(lead) {
+  if (!LEAD_STATUSES.includes(lead.status)) lead.status = "new";
+  if (typeof lead.note !== "string") lead.note = "";
+  if (!Array.isArray(lead.statusHistory)) lead.statusHistory = [];
+  return lead;
+}
+
+
+function timingEq(a, b) {
+  const ba = Buffer.from(String(a ?? ""));
+  const bb = Buffer.from(String(b ?? ""));
+  return ba.length === bb.length && ba.length > 0 && crypto.timingSafeEqual(ba, bb);
+}
+
+
+// Mail route: no SMTP credentials exist on the server. If
+// MAIL_WEBHOOK_URL is configured we POST JSON there; otherwise mail is
+// appended to a 0600 outbox file in DATA_DIR (honest, inspectable) and
+// the UI tells the user delivery is not yet configured.
+const MAIL_OUTBOX_FILE = path.join(DATA_DIR, "mail-outbox.jsonl");
+async function sendMail({ to, subject, text }) {
+  const webhook = process.env.MAIL_WEBHOOK_URL;
+  if (webhook) {
+    try {
+      const r = await fetch(webhook, { method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ to, subject, text }), signal: AbortSignal.timeout(10000) });
+      if (r.ok) return { delivered: true, via: "webhook" };
+    } catch { /* fall through to outbox */ }
+  }
+  await fsp.appendFile(MAIL_OUTBOX_FILE, JSON.stringify({ to, subject, text, queuedAt: nowIso() }) + "\n", { encoding: "utf8", mode: 0o600 });
+  return { delivered: false, via: "outbox" };
+}
+function notify(orgId, type, title, body, projectId = null) {
+  db.notifications.push({ id: id("ntf"), orgId, projectId, type, title, body, readAt: null, createdAt: nowIso() });
+}
+const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || "https://atcode.asia").replace(/\/+$/, "");
+// Wildcard subdomain form for published sites: <slug>.<SITE_DOMAIN>.
+// Set SITE_DOMAIN="" to disable (path form only). The admin stays on
+// the main domain so the console session cookie keeps working.
+const SITE_DOMAIN = (process.env.SITE_DOMAIN ?? "atcode.asia").trim().toLowerCase();
+const HOST_RESERVED_SLUGS = new Set([...RESERVED_SLUGS, "lanfeng", "mail", "ftp", "ns1", "ns2"]);
+const sitePublicUrl = (slug) => (SITE_DOMAIN ? `https://${slug}.${SITE_DOMAIN}/` : `/sites/${slug}/`);
+const siteBaseUrl = (slug) => (SITE_DOMAIN ? `https://${slug}.${SITE_DOMAIN}` : `${PUBLIC_BASE}/sites/${slug}`);
+// Slug from a Host header of the form <slug>.<SITE_DOMAIN>[:port],
+// or null for the main domain / reserved names / anything else.
+function hostSiteSlug(req) {
+  if (!SITE_DOMAIN) return null;
+  const host = String(req.headers.host || "").toLowerCase().split(":")[0];
+  const suffix = `.${SITE_DOMAIN}`;
+  if (!host.endsWith(suffix)) return null;
+  const slug = host.slice(0, -suffix.length);
+  if (!slug || slug.includes(".") || HOST_RESERVED_SLUGS.has(slug) || !isSlug(slug)) return null;
+  return slug;
+}
+
+// Apply customer-confirmed draft SEO meta (project.seo.pageMeta, from
+// the SEO tab's preview -> confirm flow) to one rendered page. Only
+// ever called on the publish staging copy, after every publish gate
+// has passed — never on the live directory or the generated preview.
+function applySeoMetaToHtml(html, meta, pageUrl) {
+  if (!meta || typeof meta !== "object") return html;
+  let out = html;
+  const insertHead = (tag) => {
+    out = /<\/head>/i.test(out) ? out.replace(/<\/head>/i, `${tag}\n</head>`) : `${tag}\n${out}`;
+  };
+  const setMeta = (attr, name, value) => {
+    if (!value) return;
+    const tag = `<meta ${attr}="${name}" content="${esc(value)}">`;
+    const re = new RegExp(`<meta\\b[^>]*\\b${attr}\\s*=\\s*["']${name.replace(/[:]/g, "\\:")}["'][^>]*>`, "i");
+    if (re.test(out)) out = out.replace(re, tag);
+    else insertHead(tag);
+  };
+  if (meta.title) {
+    const tag = `<title>${esc(meta.title)}</title>`;
+    if (/<title\b[^>]*>[\s\S]*?<\/title\s*>/i.test(out)) {
+      out = out.replace(/<title\b[^>]*>[\s\S]*?<\/title\s*>/i, tag);
+    } else insertHead(tag);
+  }
+  setMeta("name", "description", meta.metaDescription);
+  setMeta("name", "viewport", meta.viewport);
+  setMeta("property", "og:title", meta.ogTitle);
+  setMeta("property", "og:description", meta.ogDescription);
+  // Canonical / og:url are structural: always recomputed from the
+  // current publish base so a slug change can never publish stale URLs.
+  if (meta.canonical || meta.ogUrl) {
+    const tag = `<link rel="canonical" href="${esc(pageUrl)}">`;
+    const re = /<link\b[^>]*\brel\s*=\s*["'][^"']*\bcanonical\b[^"']*["'][^>]*>/i;
+    if (re.test(out)) out = out.replace(re, tag);
+    else insertHead(tag);
+    setMeta("property", "og:url", pageUrl);
+  }
+  setMeta("property", "og:type", meta.ogType);
+  if (meta.structuredData && !/application\/ld\+json/i.test(out)) {
+    const json = JSON.stringify(meta.structuredData).replace(/<\//g, "<\\/");
+    insertHead(`<script type="application/ld+json">${json}</script>`);
+  }
+  if (meta.lang) {
+    out = out.replace(/<html\b([^>]*)>/i, (m, attrs) => (/\blang\s*=/i.test(attrs)
+      ? `<html${attrs.replace(/\blang\s*=\s*(["'])[^"']*\1/i, `lang="${esc(meta.lang)}"`)}>`
+      : `<html lang="${esc(meta.lang)}"${attrs}>`));
+  }
+  if (meta.h1 && !/<h1\b/i.test(out)) {
+    out = /<body\b[^>]*>/i.test(out)
+      ? out.replace(/<body\b[^>]*>/i, (m) => `${m}\n<h1>${esc(meta.h1)}</h1>`)
+      : `<h1>${esc(meta.h1)}</h1>\n${out}`;
+  }
+  for (const entry of Array.isArray(meta.imageAlts) ? meta.imageAlts : []) {
+    const baseName = String(entry.src || "").split(/[?#]/)[0].split("/").pop();
+    if (!baseName || !entry.alt) continue;
+    out = out.replace(/<img\b[^>]*>/gi, (tag) => {
+      const src = (tag.match(/\bsrc\s*=\s*["']([^"']*)["']/i) || [])[1] || "";
+      if (src.split(/[?#]/)[0].split("/").pop() !== baseName) return tag;
+      if (/\balt\s*=\s*["'][^"']+["']/i.test(tag)) return tag; // keep real alt
+      if (/\balt\s*=/i.test(tag)) {
+        return tag.replace(/\balt\s*=\s*(["'])[^"']*\1/i, `alt="${esc(entry.alt)}"`);
+      }
+      return tag.replace(/<img\b/i, `<img alt="${esc(entry.alt)}"`);
+    });
+  }
+  return out;
+}
+
+async function writeSeoArtifacts(dir, project, { applyDraftSeo = false } = {}) {
+  const base = siteBaseUrl(project.slug);
+  const paths = ["/", "/about.html", "/products.html", "/factory-quality.html", "/contact.html"];
+  // Draft SEO (confirmed fixes) is applied only on the publish staging
+  // copy. The lazy sitemap/robots backfill for an already-live site
+  // calls this without applyDraftSeo and must never let unconfirmed /
+  // unpublished draft fixes leak onto the live site.
+  const seo = applyDraftSeo ? ensureSeo(project) : null;
+  const draftSitemap = seo?.sitemapUrls?.length
+    && seo.sitemapUrls.every((u) => u === `${base}/` || u.startsWith(`${base}/`))
+    ? seo.sitemapUrls : null;
+  await fsp.writeFile(path.join(dir, "sitemap.xml"), draftSitemap
+    ? `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${draftSitemap.map((u) => `  <url><loc>${esc(u)}</loc></url>`).join("\n")}\n</urlset>\n`
+    : sitemapXml(base, paths));
+  const draftRobots = seo?.robotsTxt
+    && (!/^\s*sitemap\s*:/im.test(seo.robotsTxt)
+      || seo.robotsTxt.includes(`Sitemap: ${base}/sitemap.xml`))
+    ? seo.robotsTxt : null;
+  await fsp.writeFile(path.join(dir, "robots.txt"),
+    draftRobots ? (draftRobots.endsWith("\n") ? draftRobots : `${draftRobots}\n`) : robotsTxt(base));
+  for (const page of PAGES) {
+    const f = path.join(dir, PAGE_FILES[page]);
+    if (!fs.existsSync(f)) continue;
+    let html = await fsp.readFile(f, "utf8");
+    const url = page === "home" ? `${base}/` : `${base}/${PAGE_FILES[page]}`;
+    const meta = seo?.pageMeta?.[page === "home" ? "/" : `/${PAGE_FILES[page]}`];
+    if (meta) {
+      const next = applySeoMetaToHtml(html, meta, url);
+      if (next !== html) await fsp.writeFile(f, next);
+      continue;
+    }
+    if (html.includes('rel="canonical"')) continue;
+    const title = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || project.name;
+    const desc = (html.match(/<meta name="description" content="([^"]*)"/i) || [])[1] || "";
+    html = html.replace(/<\/head>/i, `${seoMetaTags({ title, description: desc, url })}\n</head>`);
+    await fsp.writeFile(f, html);
+  }
+}
+
+// Async scrypt: hashing must never block the event loop on the small
+// production host (a login burst would otherwise stall every request).
+const scryptAsync = promisify(crypto.scrypt);
+const SCRYPT_PARAMS = { N: 16384, r: 8, p: 1 };
+const MAX_PASSWORD_LENGTH = 128;
+// Valid-format dummy credential: unknown-user logins run the same scrypt
+// work as real ones so response timing does not enumerate accounts.
+const DUMMY_PASSWORD_HASH = `${"0".repeat(32)}:${"0".repeat(128)}`;
+
+async function hashPassword(password) {
+  const salt = crypto.randomBytes(16).toString("hex");
+  const hash = (await scryptAsync(password, salt, 64, SCRYPT_PARAMS)).toString("hex");
+  return `${salt}:${hash}`;
+}
+
+async function verifyPassword(password, stored) {
+  const [salt, hash] = String(stored || "").split(":");
+  if (!salt || !hash) {
+    await scryptAsync(String(password ?? ""), "0".repeat(32), 64, SCRYPT_PARAMS);
+    return false;
+  }
+  const candidate = (await scryptAsync(password, salt, 64, SCRYPT_PARAMS)).toString("hex");
+  return timingEq(candidate, hash);
+}
+
+// ---------------------------------------------------------------- store
+
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+function emptyDb() {
+  // No secret is persisted: sessions are random tokens stored only as
+  // SHA-256 hashes, so db.json never needs to carry key material.
+  // (SESSION_SECRET was removed 2026-12-17 audit fix; it was unused.)
+  return {
+    version: 1,
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [],
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [],
+    componentFeedback: ensureFeedbackStore(null),
+  };
+}
+
+let db;
+if (fs.existsSync(DB_FILE)) {
+  db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
+  delete db.secret; // legacy field: never persist key material in db.json
+  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents"]) {
+    if (!Array.isArray(db[key])) db[key] = [];
+  }
+  db.componentFeedback = ensureFeedbackStore(db.componentFeedback);
+} else {
+  db = emptyDb();
+}
+
+// Jobs left mid-flight by a restart are failed honestly, never resumed
+// silently or reported as ready.
+for (const job of db.jobs) {
+  if (!["ready", "failed"].includes(job.state)) {
+    job.state = "failed";
+    job.error = "服务重启，生成任务中断，请重新生成。";
+    job.updatedAt = nowIso();
+    job.finishedAt = nowIso();
+    const project = db.projects.find((p) => p.id === job.projectId);
+    if (project && project.status === "generating") {
+      project.status = project.publish ? "published"
+        : project.review?.state === "confirmed" ? "confirmed"
+        : project.generatedAt ? "ready" : "draft";
+    }
+  }
+}
+
+// Per-site admin migration: structured draft/published content from
+// materials/assets for every existing project. If a generated /
+// confirmed version was bound with the pre-site-content hash and the
+// inputs are unchanged, rebind it to the new hash instead of forcing
+// a regeneration of an already-reviewed version.
+for (const lead of db.leads) normalizeLead(lead);
+for (const project of db.projects) {
+  if (!Array.isArray(project.assets)) project.assets = [];
+  ensureSiteContent(project);
+  ensureCms(project);
+  patchCmsMaterials(project);
+  const currentHash = materialsHash(project);
+  if (project.generatedVersion?.hash
+      && project.generatedVersion.hash !== currentHash
+      && project.generatedVersion.hash === legacyMaterialsHash(project)) {
+    project.generatedVersion.hash = currentHash;
+    if (project.review?.confirmedVersionHash === legacyMaterialsHash(project)) {
+      project.review.confirmedVersionHash = currentHash;
+    }
+  }
+}
+
+// Legacy projects generated before version binding existed: generatedAt
+// was only ever set after QA passed, so bind them to their current
+// inputs once (only when generated files actually exist) instead of
+// breaking confirm/publish for already-live sites.
+for (const project of db.projects) {
+  if (project.generatedAt && !project.generatedVersion
+      && fs.existsSync(path.join(DATA_DIR, "generated", project.id, "index.html"))) {
+    project.generatedVersion = {
+      hash: materialsHash(project), generatedAt: project.generatedAt,
+      jobId: project.lastJobId || null, qaPassed: true, legacy: true,
+    };
+    if (project.review?.state === "confirmed" && !project.review.confirmedVersionHash) {
+      project.review.confirmedVersionHash = project.generatedVersion.hash;
+    }
+  }
+}
+
+let saveChain = Promise.resolve();
+function persist() {
+  const snapshot = JSON.stringify(db, null, 2);
+  saveChain = saveChain.then(async () => {
+    const tmp = `${DB_FILE}.${process.pid}.tmp`;
+    await fsp.writeFile(tmp, snapshot, { encoding: "utf8", mode: 0o600 });
+    await fsp.chmod(tmp, 0o600); // writeFile mode only applies on create
+    await fsp.rename(tmp, DB_FILE); // atomic on same filesystem
+  }).catch((error) => console.error("[console] persist failed:", error));
+  return saveChain;
+}
+persist();
+
+const projectAssetsDir = (projectId) => path.join(DATA_DIR, "assets", projectId);
+const projectGeneratedDir = (projectId) => path.join(DATA_DIR, "generated", projectId);
+const escHtml = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const projectFailedDir = (projectId) => path.join(DATA_DIR, "generated", `${projectId}.failed`);
+
+// Commercial metrics instrumentation (2026-12-20): real events only.
+// Cohort separates internal/test runs from customer runs so test data
+// never inflates 无人干预率. No PII in metric events.
+function cohortOf(project) { return cohortOfProject(project, db.users); }
+function recordMetric(type, fields = {}) {
+  if (!Array.isArray(db.metricEvents)) db.metricEvents = [];
+  db.metricEvents.push({ id: id("met"), type, at: nowIso(), ...fields });
+  if (db.metricEvents.length > 5000) {
+    db.metricEvents = db.metricEvents.slice(-5000);
+    db.metricEventsTruncated = true; // surfaced in metrics, never silent
+  }
+}
+function commercialMetrics() {
+  return computeCommercialMetrics({
+    jobs: db.jobs, projects: db.projects, users: db.users,
+    metricEvents: db.metricEvents,
+    metricEventsTruncated: db.metricEventsTruncated === true,
+  });
+}
+const publishedDir = (slug) => path.join(DATA_DIR, "published", slug);
+const publishedPreviousDir = (slug) => path.join(DATA_DIR, "published", `${slug}.previous`);
+
+// ---------------------------------------------------------------- http helpers
+
+function sendJson(res, status, body, extraHeaders = {}) {
+  const payload = JSON.stringify(body);
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...extraHeaders });
+  res.end(payload);
+}
+
+function sendHtml(res, status, html) {
+  res.writeHead(status, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+  res.end(html);
+}
+
+// Security headers for console/API/preview responses (audit 2026-12-17).
+// The SPA needs inline style attributes (style-src 'unsafe-inline') and
+// same-origin preview iframes (frame-src 'self'); generated-site preview
+// pages carry inline <style>/<script>, so preview allows those but only
+// same-origin framing. Published customer sites (/sites/*) are not
+// console responses and keep their own policy (nosniff only).
+const SECURITY_HEADERS = {
+  console: {
+    "content-security-policy": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  },
+  api: {
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+    "x-frame-options": "DENY",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  },
+  preview: {
+    "content-security-policy": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; object-src 'none'",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  },
+  site: {
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "strict-origin-when-cross-origin",
+  },
+};
+
+function applySecurityHeaders(req, res, pathname) {
+  const kind = hostSiteSlug(req) && !pathname.startsWith("/api/") ? "site"
+    : pathname.startsWith("/console/preview/") ? "preview"
+    : /^\/sites\/[^/]+\/admin\/?$/.test(pathname) ? "console"
+    : pathname === "/console" || pathname.startsWith("/console/") ? "console"
+    : pathname.startsWith("/sites/") ? "site"
+    : "api";
+  for (const [name, value] of Object.entries(SECURITY_HEADERS[kind])) {
+    res.setHeader(name, value);
+  }
+}
+
+class HttpError extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+async function readBody(req, limit = 256 * 1024) {
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > limit) throw new HttpError(413, "请求体过大");
+    chunks.push(chunk);
+  }
+  const raw = Buffer.concat(chunks).toString("utf8");
+  if (!raw) return {};
+  const type = req.headers["content-type"] || "";
+  if (type.includes("application/x-www-form-urlencoded")) {
+    return Object.fromEntries(new URLSearchParams(raw).entries());
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    throw new HttpError(400, "请求体不是合法 JSON");
+  }
+}
+
+function parseCookies(req) {
+  const out = {};
+  for (const part of String(req.headers.cookie || "").split(";")) {
+    const eq = part.indexOf("=");
+    if (eq > 0) out[part.slice(0, eq).trim()] = decodeURIComponent(part.slice(eq + 1).trim());
+  }
+  return out;
+}
+
+function clientIp(req) {
+  // Rate-limit identity must not be client-spoofable. nginx sets
+  // X-Real-IP and X-Forwarded-For to $remote_addr (see
+  // official-site/deploy/nginx-atcode.conf), overwriting anything the
+  // client sent. If a proxy chain ever appends instead, only the LAST
+  // X-Forwarded-For entry was written by our own proxy; earlier entries
+  // are client-supplied and must never be trusted (audit 2026-12-17:
+  // first-entry trust let attackers rotate fake IPs past rate limits).
+  const realIp = String(req.headers["x-real-ip"] || "").trim();
+  if (realIp) return realIp;
+  const forwarded = String(req.headers["x-forwarded-for"] || "")
+    .split(",").map((part) => part.trim()).filter(Boolean);
+  if (forwarded.length) return forwarded[forwarded.length - 1];
+  return req.socket.remoteAddress || "unknown";
+}
+
+// In-process rate limiter (single-instance deployment; resets on restart).
+const rateBuckets = new Map();
+function rateLimited(key, max, windowMs) {
+  const now = Date.now();
+  const recent = (rateBuckets.get(key) || []).filter((at) => now - at < windowMs);
+  if (recent.length >= max) { rateBuckets.set(key, recent); return true; }
+  recent.push(now);
+  rateBuckets.set(key, recent);
+  if (rateBuckets.size > 10000) {
+    for (const [other, attempts] of rateBuckets) {
+      if (!attempts.some((at) => now - at < windowMs)) rateBuckets.delete(other);
+    }
+  }
+  return false;
+}
+
+// Failure-only throttling (login): successes never consume the budget,
+// and a success clears prior failures for that identity.
+function failureCount(key, windowMs) {
+  const now = Date.now();
+  const recent = (rateBuckets.get(key) || []).filter((at) => now - at < windowMs);
+  rateBuckets.set(key, recent);
+  return recent.length;
+}
+function recordFailure(key) {
+  const recent = rateBuckets.get(key) || [];
+  recent.push(Date.now());
+  rateBuckets.set(key, recent);
+}
+function clearFailures(key) {
+  rateBuckets.delete(key);
+}
+
+// ---------------------------------------------------------------- auth
+
+function createSession(userId) {
+  const token = crypto.randomBytes(32).toString("base64url");
+  const session = {
+    id: id("ses"),
+    tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
+    csrfToken: crypto.randomBytes(24).toString("base64url"),
+    userId,
+    createdAt: nowIso(),
+    expiresAt: new Date(Date.now() + SESSION_TTL_MS).toISOString(),
+  };
+  db.sessions.push(session);
+  return { token, session };
+}
+
+function sessionCookie(req, token, maxAgeSeconds) {
+  const secure = String(req.headers["x-forwarded-proto"] || "").split(",")[0].trim() === "https" ? "; Secure" : "";
+  return `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+}
+
+function currentSession(req) {
+  const token = parseCookies(req)[SESSION_COOKIE];
+  if (!token) return null;
+  const tokenHash = crypto.createHash("sha256").update(token).digest("hex");
+  const session = db.sessions.find((s) => timingEq(s.tokenHash, tokenHash));
+  if (!session || Date.parse(session.expiresAt) < Date.now()) return null;
+  const user = db.users.find((u) => u.id === session.userId);
+  if (!user) return null;
+  return { session, user };
+}
+
+function requireAuth(req) {
+  const auth = currentSession(req);
+  if (!auth) throw new HttpError(401, "请先登录");
+  return auth;
+}
+
+function requireCsrf(req, auth) {
+  if (!timingEq(req.headers["x-csrf-token"] || "", auth.session.csrfToken)) {
+    throw new HttpError(403, "CSRF 校验失败，请刷新页面后重试");
+  }
+}
+
+function publicUser(user) {
+  return { id: user.id, email: user.email, orgId: user.orgId, role: user.role || "owner", createdAt: user.createdAt };
+}
+
+function orderForOrg(orgId) {
+  return db.orders.find((o) => o.orgId === orgId) || null;
+}
+
+// S8 expiry reminders: in-console notifications at 30/7/1 days before
+// expiry (no SMTP configured => no email is faked). Idempotent per
+// (expiry, threshold); swept on renewal reads.
+function sweepRenewalReminders(order) {
+  if (!order) return false;
+  const renewal = publicRenewal(order);
+  if (!renewal?.expiresAt || renewal.expired) return false;
+  if (!Array.isArray(order.renewal.remindersSent)) order.renewal.remindersSent = [];
+  let changed = false;
+  for (const reminder of renewal.reminders) {
+    const key = `${renewal.expiresAt}:${reminder.daysBefore}`;
+    if (!reminder.due || order.renewal.remindersSent.includes(key)) continue;
+    order.renewal.remindersSent.push(key);
+    notify(order.orgId, "renewal", "服务即将到期",
+      `服务将于 ${renewal.expiresAt.slice(0, 10)} 到期（剩余 ${renewal.daysRemaining} 天），请在控制台提交续费申请（价格待定，服务方确认后生效）。`);
+    changed = true;
+  }
+  return changed;
+}
+
+function mePayload(auth) {
+  const org = db.orgs.find((o) => o.id === auth.user.orgId) || null;
+  return {
+    user: publicUser(auth.user),
+    organization: org ? { id: org.id, name: org.name, createdAt: org.createdAt, accountType: org.accountType || "enterprise", siteType: org.siteType || "enterprise-site" } : null,
+    order: entitlementView(auth.user.orgId),
+    csrfToken: auth.session.csrfToken,
+  };
+}
+
+// S0 order / entitlement. No fake payment: the package structure and the
+// activation gate are recorded, price stays explicitly undecided.
+function createOrder(orgId, userId) {
+  const order = {
+    id: id("ord"),
+    orgId,
+    userId,
+    status: "active_trial",
+    package: {
+      name: "SiteAtlas 全自动托管服务包",
+      items: [
+        { key: "website", label: "官网自动生成与发布", included: true },
+        { key: "hosting", label: "全自动托管 + 站点后台账号", included: true },
+        { key: "inquiry", label: "询盘收件箱", included: true },
+        { key: "geo", label: "GEO 监测与报告", included: false, status: "待开通" },
+      ],
+    },
+    priceStatus: "待定/开通后确认",
+    entitlement: defaultEntitlement(),
+    activationGate: {
+      required: true,
+      status: "pending_confirmation",
+      label: "激活门：价格与开通条件确认后正式激活；当前为自助体验开通，无在线支付",
+      blocking: false,
+    },
+    createdAt: nowIso(),
+  };
+  db.orders.push(order);
+  return order;
+}
+
+
+// ---- S0 entitlement / quota / cost cap (gpt-6.3 P0) ----
+function defaultEntitlement(start = new Date()) {
+  const termDays = Math.max(1, Number(process.env.HOSTING_TERM_DAYS) || 365);
+  return {
+    sitesLimit: Math.max(1, Number(process.env.SITES_LIMIT) || 3),
+    generationsPerMonth: Math.max(1, Number(process.env.GENERATIONS_PER_MONTH) || 30),
+    hostingTermDays: termDays,
+    startsAt: start.toISOString(),
+    expiresAt: new Date(start.getTime() + termDays * 86400000).toISOString(),
+    expiryPolicy: "到期后站点保持在线 30 天宽限期，期间可导出/续约；宽限期后下线，素材与询盘保留 90 天可取回。生成与发布在到期后暂停。",
+    graceDays: 30,
+  };
+}
+function ensureEntitlement(order) {
+  if (!order) return null;
+  if (!order.entitlement) order.entitlement = defaultEntitlement(new Date(order.createdAt || Date.now()));
+  return order.entitlement;
+}
+function entitlementView(orgId) {
+  const order = orderForOrg(orgId);
+  if (!order) return null;
+  const ent = ensureEntitlement(order);
+  const month = nowIso().slice(0, 7);
+  const used = db.usageEvents.filter((e) => e.orgId === orgId && e.type === "generation" && e.at.startsWith(month)).length;
+  const sitesUsed = db.projects.filter((pr) => pr.orgId === orgId).length;
+  const expired = Date.parse(ent.expiresAt) < Date.now();
+  return { ...order, entitlement: ent, usage: {
+    sitesUsed, sitesLimit: ent.sitesLimit,
+    generationsUsedThisMonth: used, generationsPerMonth: ent.generationsPerMonth,
+    generationsRemaining: Math.max(0, ent.generationsPerMonth - used),
+    expired, expiresAt: ent.expiresAt,
+  } };
+}
+function requireOwner(auth) {
+  if ((auth.user.role || "owner") !== "owner") throw new HttpError(403, "该操作需要组织所有者权限");
+}
+
+// Server SKU selection (src/sku-catalog.js): the catalog's prices are
+// null / 待定 by design (pricing is an open decision). Selecting a SKU
+// only records the choice on the org's order as an unpriced draft
+// intent — no payment, no provisioning, never a bill.
+const SKU_PRICE_NOTE = "价格待定/开通后确认";
+function skuCatalogView(orgId) {
+  const order = orderForOrg(orgId);
+  return {
+    skus: listSkus().map((sku) => ({ ...sku, priceNote: SKU_PRICE_NOTE })),
+    priceNote: SKU_PRICE_NOTE,
+    selection: order?.skuSelection || null,
+  };
+}
+async function handleSkus(req, res) {
+  const auth = requireAuth(req);
+  if (req.method === "GET") return sendJson(res, 200, skuCatalogView(auth.user.orgId));
+  throw new HttpError(405, "方法不支持");
+}
+async function handleSkuSelection(req, res) {
+  const auth = requireAuth(req);
+  if (req.method !== "PUT" && req.method !== "POST") throw new HttpError(405, "方法不支持");
+  requireCsrf(req, auth);
+  requireOwner(auth);
+  const body = await readBody(req);
+  let sku;
+  try {
+    sku = getSku(str(body?.skuId, 80));
+  } catch {
+    throw new HttpError(400, "未知的服务器规格");
+  }
+  const region = str(body?.region, 40) || null;
+  if (region !== null && !sku.regions.includes(region)) {
+    throw new HttpError(400, `该规格不提供所选地域（${region}）`);
+  }
+  const projectId = str(body?.projectId, 80) || null;
+  if (projectId && !db.projects.some((p) => p.id === projectId && p.orgId === auth.user.orgId)) {
+    throw new HttpError(404, "项目不存在");
+  }
+  let order = orderForOrg(auth.user.orgId);
+  if (!order) order = createOrder(auth.user.orgId, auth.user.id);
+  order.skuSelection = {
+    skuId: sku.id, skuName: sku.name, tier: sku.tier, region, projectId,
+    status: "selected_unpriced",
+    pricing: { status: "unpriced", amount: null, currency: null, priceStatus: sku.priceStatus },
+    priceNote: SKU_PRICE_NOTE,
+    note: "仅记录规格选择，不产生支付、不开通服务器；价格与开通条件确认后再正式开通。",
+    selectedAt: nowIso(), selectedBy: auth.user.email,
+  };
+  await persist();
+  return sendJson(res, 200, { selection: order.skuSelection, ...skuCatalogView(auth.user.orgId) });
+}
+// Any input mutation after confirmation invalidates the confirmation
+// explicitly (not only implicitly via hash mismatch at publish).
+function invalidateConfirmation(project, actor, reason) {
+  if (project.review?.state === "confirmed"
+      && project.review.confirmedVersionHash !== materialsHash(project)) {
+    project.review = { state: "invalidated", comment: reason || "材料已变更，旧确认失效，请重新生成并确认",
+      at: nowIso(), by: actor || null, previousConfirmedVersionHash: project.review.confirmedVersionHash || null };
+    if (!project.publish) project.status = "ready";
+    auditSiteContent(project, { actor, action: "preview.confirm.invalidated", fields: ["review"], source: "version-binding" });
+  }
+}
+function idempotencyLookup(orgId, action, key) {
+  if (!key) return null;
+  return db.idempotency.find((r) => r.orgId === orgId && r.action === action && r.key === key) || null;
+}
+function idempotencyStore(orgId, action, key, resourceId) {
+  if (!key) return;
+  db.idempotency.push({ id: id("idem"), orgId, action, key, resourceId, at: nowIso() });
+  if (db.idempotency.length > 2000) db.idempotency = db.idempotency.slice(-2000);
+}
+const idempotencyKeyOf = (req, body) => str(req.headers["idempotency-key"] || body?.idempotencyKey, 200);
+
+// ---------------------------------------------------------------- projects & materials
+
+function emptyMaterials() {
+  return {
+    company: { name: "", intro: "", contactEmail: "", phone: "", address: "" },
+    brand: { logoText: "", primaryColor: "" },
+    products: [],
+    audience: "",
+    sellingPoints: [],
+    forbiddenContent: "",
+    // Authorization levels: internalNotes are AI-understanding only,
+    // never public evidence; products/assets carry visibility too.
+    internalNotes: "",
+    pages: { homeHeroTitle: "", homeHeroIntro: "", aboutIntro: "" },
+  };
+}
+
+function sanitizeMaterials(input) {
+  const src = input && typeof input === "object" ? input : {};
+  const company = src.company && typeof src.company === "object" ? src.company : {};
+  const brand = src.brand && typeof src.brand === "object" ? src.brand : {};
+  const products = Array.isArray(src.products) ? src.products.slice(0, MAX_PRODUCTS) : [];
+  return {
+    company: {
+      name: str(company.name, 200),
+      intro: str(company.intro, 4000),
+      contactEmail: str(company.contactEmail, 200),
+      phone: str(company.phone, 60),
+      address: str(company.address, 300),
+    },
+    brand: {
+      logoText: str(brand.logoText, 80),
+      primaryColor: isHexColor(brand.primaryColor) ? brand.primaryColor.toLowerCase() : "",
+    },
+    products: products.map((product) => {
+      const p = product && typeof product === "object" ? product : {};
+      const specs = Array.isArray(p.specs) ? p.specs.slice(0, 20) : [];
+      return {
+        name: str(p.name, 200),
+        description: str(p.description, 2000),
+        specs: specs.map((spec) => ({
+          label: str(spec?.label, 120),
+          value: str(spec?.value, 300),
+        })).filter((spec) => spec.label || spec.value),
+        imageAlt: str(p.imageAlt, 200),
+        assetId: str(p.assetId, 80),
+        imageKind: ["real", "virtual"].includes(p.imageKind) ? p.imageKind : "",
+        visibility: p.visibility === "internal" ? "internal" : "public",
+        id: str(p.id, 80),
+      };
+    }).filter((p) => p.name || p.description),
+    audience: str(src.audience, 1000),
+    sellingPoints: (Array.isArray(src.sellingPoints) ? src.sellingPoints : [])
+      .map((point) => str(point, 300)).filter(Boolean).slice(0, 10),
+    forbiddenContent: str(src.forbiddenContent, 2000),
+    internalNotes: str(src.internalNotes, 8000),
+    pages: {
+      homeHeroTitle: str(src.pages?.homeHeroTitle, 200),
+      homeHeroIntro: str(src.pages?.homeHeroIntro, 2000),
+      aboutIntro: str(src.pages?.aboutIntro, 4000),
+    },
+  };
+}
+
+
+// ---------------------------------------------------------------- site content (per-site admin)
+//
+// Shared multi-tenant console service (not Payload per site: the
+// production host has 1.8 GiB RAM). Each project carries structured
+// site content with draft / published states:
+//
+//   project.siteContent = {
+//     draft, draftRevision, draftUpdatedAt, draftUpdatedBy,
+//     published, publishedRevision, publishedAt,
+//     proposals: [agent proposals awaiting customer confirmation],
+//     audit: [{at, actor, action, fields, source}],
+//   }
+//
+// `materials` remains the generation input and mirrors the DRAFT (so
+// the existing materials/generation flow is unchanged); the published
+// snapshot + published HTML/assets are only replaced by the existing
+// confirm -> fail-closed publish gates. Draft edits therefore never
+// touch the live site. Legacy projects are migrated from materials
+// (and, when already published, the draft is recorded as the
+// published snapshot) on load / first use.
+
+function sanitizeSiteContent(input, project) {
+  const src = input && typeof input === "object" ? input : {};
+  const pages = src.pages && typeof src.pages === "object" ? src.pages : {};
+  const home = pages.home && typeof pages.home === "object" ? pages.home : {};
+  const about = pages.about && typeof pages.about === "object" ? pages.about : {};
+  const contact = src.contact && typeof src.contact === "object" ? src.contact : {};
+  const assets = Array.isArray(project?.assets) ? project.assets : [];
+  const products = (Array.isArray(src.products) ? src.products.slice(0, MAX_PRODUCTS) : [])
+    .map((product, index) => {
+      const p = product && typeof product === "object" ? product : {};
+      const imageAssetId = str(p.imageAssetId ?? p.assetId, 80);
+      const asset = assets.find((a) => a.id === imageAssetId) || null;
+      let imageKind = ["real", "virtual"].includes(p.imageKind) ? p.imageKind : "";
+      if (!imageKind && asset) imageKind = asset.kind === "virtual" ? "virtual" : "real";
+      return {
+        id: str(p.id, 80) || `prod_${index + 1}`,
+        name: str(p.name, 200),
+        description: str(p.description, 2000),
+        specs: (Array.isArray(p.specs) ? p.specs.slice(0, 20) : [])
+          .map((spec) => ({ label: str(spec?.label, 120), value: str(spec?.value, 300) }))
+          .filter((spec) => spec.label || spec.value),
+        // Only assets that belong to this project may be referenced.
+        imageAssetId: asset ? asset.id : "",
+        imageKind,
+        visibility: p.visibility === "internal" ? "internal" : "public",
+        imageAlt: str(p.imageAlt, 200),
+      };
+    })
+    .filter((p) => p.name || p.description);
+  return {
+    companyName: str(src.companyName, 200),
+    brandLogoText: str(src.brandLogoText, 80),
+    audience: str(src.audience, 1000),
+    sellingPoints: (Array.isArray(src.sellingPoints) ? src.sellingPoints : [])
+      .map((point) => str(point, 300)).filter(Boolean).slice(0, 10),
+    forbiddenContent: str(src.forbiddenContent, 2000),
+    pages: {
+      home: {
+        heroTitle: str(home.heroTitle, 200),
+        heroIntro: str(home.heroIntro, 2000),
+      },
+      about: { intro: str(about.intro, 4000) },
+    },
+    contact: {
+      email: str(contact.email, 200),
+      phone: str(contact.phone, 60),
+      address: str(contact.address, 300),
+    },
+    products,
+  };
+}
+
+function contentFromMaterials(materials, project, existingDraft = null) {
+  const m = sanitizeMaterials(materials || {});
+  const pages = materials?.pages && typeof materials.pages === "object" ? materials.pages : null;
+  const previousProducts = existingDraft?.products || [];
+  return sanitizeSiteContent({
+    companyName: m.company.name,
+    brandLogoText: m.brand.logoText,
+    audience: m.audience,
+    sellingPoints: m.sellingPoints,
+    forbiddenContent: m.forbiddenContent,
+    pages: {
+      home: {
+        heroTitle: pages ? str(pages.homeHeroTitle, 200) : (existingDraft?.pages?.home?.heroTitle || ""),
+        heroIntro: pages ? str(pages.homeHeroIntro, 2000) : (existingDraft?.pages?.home?.heroIntro || ""),
+      },
+      about: { intro: (pages && str(pages.aboutIntro, 4000)) || m.company.intro },
+    },
+    contact: {
+      email: m.company.contactEmail, phone: m.company.phone, address: m.company.address,
+    },
+    products: m.products.map((product, index) => {
+      const previous = previousProducts.find((p) => product.assetId && p.imageAssetId === product.assetId)
+        || previousProducts.find((p) => p.name && p.name === product.name)
+        || previousProducts[index];
+      return {
+        id: previous?.id || `prod_${index + 1}`,
+        name: product.name,
+        description: product.description,
+        specs: product.specs,
+        imageAssetId: product.assetId,
+        // Materials payloads from older clients carry no imageKind:
+        // preserve the draft's provenance instead of silently
+        // relabeling a virtual image as real.
+        // A changed asset in the materials center adopts that
+        // asset's provenance; an unchanged one preserves the draft's.
+        imageKind: ["real", "virtual"].includes(product.imageKind)
+          ? product.imageKind
+          : (product.assetId && previous && product.assetId !== previous.imageAssetId
+            ? ((project.assets || []).find((a) => a.id === product.assetId)?.kind || "real")
+            : (previous?.imageKind || "")),
+        imageAlt: product.imageAlt,
+        visibility: product.visibility,
+      };
+    }),
+  }, project);
+}
+
+function materialsFromContent(content, baseMaterials = {}, project = null) {
+  const base = sanitizeMaterials(baseMaterials || {});
+  const materials = {
+    company: {
+      name: content.companyName,
+      intro: content.pages.about.intro,
+      contactEmail: content.contact.email,
+      phone: content.contact.phone,
+      address: content.contact.address,
+    },
+    brand: { logoText: content.brandLogoText, primaryColor: base.brand.primaryColor },
+    products: content.products.map((product) => ({
+      name: product.name,
+      description: product.description,
+      specs: product.specs,
+      imageAlt: product.imageAlt,
+      assetId: product.imageAssetId,
+      imageKind: product.imageKind,
+      visibility: product.visibility || "public",
+      id: product.id,
+    })),
+    audience: content.audience,
+    sellingPoints: content.sellingPoints,
+    forbiddenContent: content.forbiddenContent,
+    internalNotes: base.internalNotes || "",
+    pages: {
+      homeHeroTitle: content.pages.home.heroTitle,
+      homeHeroIntro: content.pages.home.heroIntro,
+      aboutIntro: content.pages.about.intro,
+    },
+  };
+  // CMS publish-intent summary as generation input (server-derived
+  // only; absent entirely when the CMS has nothing publish-intent).
+  const cmsSummary = project ? cmsMaterialsSummary(project) : null;
+  if (cmsSummary) materials.cms = cmsSummary;
+  return materials;
+}
+
+function diffFieldPaths(before, after, prefix = "", out = []) {
+  if (JSON.stringify(before) === JSON.stringify(after)) return out;
+  const bothObjects = before && after && typeof before === "object" && typeof after === "object"
+    && Array.isArray(before) === Array.isArray(after);
+  if (!bothObjects) {
+    out.push(prefix || "(root)");
+    return out;
+  }
+  const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+  for (const key of keys) {
+    const pathKey = Array.isArray(before) ? `${prefix}[${key}]` : (prefix ? `${prefix}.${key}` : key);
+    diffFieldPaths(before[key], after[key], pathKey, out);
+    if (out.length >= 60) return out;
+  }
+  return out;
+}
+
+function auditSiteContent(project, { actor, action, fields = [], source }) {
+  const sc = ensureSiteContent(project);
+  sc.audit.push({
+    id: id("aud"), at: nowIso(), actor: actor || "system",
+    action, fields: fields.slice(0, 60), source: source || action,
+  });
+  if (sc.audit.length > 300) sc.audit = sc.audit.slice(-300);
+}
+
+function ensureSiteContent(project) {
+  const existing = project.siteContent;
+  if (existing && typeof existing === "object" && existing.draft && typeof existing.draft === "object") {
+    existing.draft = sanitizeSiteContent(existing.draft, project);
+    if (existing.published) existing.published = sanitizeSiteContent(existing.published, project);
+    if (!Number.isFinite(existing.draftRevision)) existing.draftRevision = 1;
+    if (!Number.isFinite(existing.publishedRevision)) existing.publishedRevision = existing.published ? 1 : 0;
+    if (!Array.isArray(existing.proposals)) existing.proposals = [];
+    if (!Array.isArray(existing.audit)) existing.audit = [];
+    return existing;
+  }
+  const draft = contentFromMaterials(project.materials || emptyMaterials(), project);
+  project.siteContent = {
+    draft,
+    draftRevision: 1,
+    draftUpdatedAt: project.updatedAt || nowIso(),
+    draftUpdatedBy: null,
+    // A legacy already-published site was generated from these
+    // materials; record that as its published snapshot.
+    published: project.publish ? structuredClone(draft) : null,
+    publishedRevision: project.publish ? 1 : 0,
+    publishedAt: project.publish?.publishedAt || null,
+    proposals: [],
+    audit: [{
+      id: id("aud"), at: nowIso(), actor: "system",
+      action: "site-content.migrate", fields: [], source: "migration",
+    }],
+  };
+  return project.siteContent;
+}
+
+function siteContentSummary(project) {
+  const sc = ensureSiteContent(project);
+  return {
+    draftRevision: sc.draftRevision,
+    publishedRevision: sc.publishedRevision,
+    draftUpdatedAt: sc.draftUpdatedAt,
+    publishedAt: sc.publishedAt,
+    hasUnpublishedChanges: !sc.published
+      || JSON.stringify(sc.draft) !== JSON.stringify(sc.published)
+      || cmsHasUnpublishedChanges(project),
+    pendingProposals: sc.proposals.filter((p) => p.state === "pending").length,
+  };
+}
+
+// Apply a new draft content (admin edit / agent-proposal confirm /
+// materials sync). Materials mirror the draft for generation; the
+// published snapshot and live files are untouched.
+function applyDraftContent(project, content, { actor, source, action = "draft.update" }) {
+  const sc = ensureSiteContent(project);
+  if (!Array.isArray(project.deletedProducts)) project.deletedProducts = [];
+  const next = sanitizeSiteContent(content, project);
+  // Deleted-product tombstones: a product the customer deleted must
+  // never resurrect from old materials / agent proposals / regeneration.
+  // Explicit restore removes the tombstone first (restore endpoint).
+  next.products = next.products.filter((prod) => !project.deletedProducts.some(
+    (t) => (t.id && prod.id === t.id) || (t.name && prod.name === t.name)));
+  for (const before of sc.draft.products) {
+    if (before.name && !next.products.some((prod) => prod.id === before.id || prod.name === before.name)
+        && !project.deletedProducts.some((t) => t.name === before.name)) {
+      project.deletedProducts.push({ id: before.id, name: before.name, deletedAt: nowIso(), deletedBy: actor || null });
+    }
+  }
+  const fields = diffFieldPaths(sc.draft, next);
+  sc.draft = next;
+  sc.draftRevision += 1;
+  sc.draftUpdatedAt = nowIso();
+  sc.draftUpdatedBy = actor || null;
+  project.materials = materialsFromContent(next, project.materials, project);
+  project.updatedAt = nowIso();
+  auditSiteContent(project, { actor, action, fields, source });
+  invalidateConfirmation(project, actor, "草稿内容已变更，旧确认失效，请重新生成并确认");
+  return { content: next, fields, draftRevision: sc.draftRevision };
+}
+
+function syncDraftFromMaterials(project, actor) {
+  const sc = ensureSiteContent(project);
+  const next = contentFromMaterials(project.materials, project, sc.draft);
+  if (JSON.stringify(next) === JSON.stringify(sc.draft)) {
+    // Still normalize materials (pages/imageKind round-trip).
+    project.materials = materialsFromContent(sc.draft, project.materials, project);
+    return { fields: [] };
+  }
+  return applyDraftContent(project, next, { actor, source: "materials", action: "draft.sync-from-materials" });
+}
+
+// ---------------------------------------------------------- agent proposals
+//
+// The agent only ever creates a PROPOSAL. Confirming applies it to the
+// draft; publishing still requires generate -> preview -> customer
+// confirm -> fail-closed gates, and there is no agent publish path.
+
+function proposalSafetyProblems(project, proposed, instruction, proposedCms = null) {
+  const sc = ensureSiteContent(project);
+  const sourceText = `${JSON.stringify(sc.draft)}\n${JSON.stringify(ensureCms(project))}\n${instruction}`.toLowerCase();
+  // IDs/timestamps are system metadata, not customer-facing facts.
+  const stripMeta = (v) => JSON.stringify(v).replace(/"(?:id|createdAt|updatedAt|imageAssetId|coverAssetId|assetId|faviconAssetId|columnId)":"[^"]*"/g, "").replace(/"sort":-?\d+/g, "");
+  const proposedText = `${stripMeta(proposed)}\n${proposedCms ? stripMeta(proposedCms) : ""}`.toLowerCase();
+  const problems = [];
+  for (const token of new Set(proposedText.match(/\d+(?:[.,]\d+)?%?/g) || [])) {
+    if (!sourceText.includes(token.replace(/%$/, ""))) {
+      problems.push(`数字 ${token} 不在现有资料或指令中`);
+    }
+  }
+  for (const word of PRICE_CERT_WORDS) {
+    if (proposedText.includes(word) && !sourceText.includes(word)) {
+      problems.push(`价格/认证表述「${word}」不在现有资料或指令中`);
+    }
+  }
+  const forbidden = (sc.draft.forbiddenContent || "")
+    .split(/[\n,，;；、]/).map((term) => term.trim())
+    .filter((term) => term && term !== "无" && term.length >= 2);
+  for (const term of forbidden) {
+    if (proposedText.includes(term.toLowerCase())) problems.push(`包含客户禁止内容「${term}」`);
+  }
+  return problems;
+}
+
+// Deterministic fallback: reorganize existing facts or apply text the
+// customer explicitly supplied in the instruction; anything requiring
+// facts we do not have is marked needs_material, never invented.
+function deterministicProposal(project, instruction) {
+  const sc = ensureSiteContent(project);
+  const content = structuredClone(sc.draft);
+  const needsMaterial = [];
+  const changes = [];
+  const text = instruction.trim();
+  const afterColon = (pattern) => {
+    const match = text.match(pattern);
+    return match ? match[1].trim().replace(/[。；;]$/, "") : "";
+  };
+
+  const heroTitle = afterColon(/(?:首页标题|主标题|hero\s*title)[^:：\n]*[:：]\s*(.+)/i)
+    || afterColon(/(?:首页标题|主标题)(?:改成|改为|换成|设为)\s*(.+)/);
+  if (heroTitle) { content.pages.home.heroTitle = heroTitle; changes.push("更新首页标题"); }
+
+  const heroIntro = afterColon(/(?:首页介绍|首页简介|hero\s*intro)[^:：\n]*[:：]\s*(.+)/i)
+    || afterColon(/(?:首页介绍|首页简介)(?:改成|改为|换成|设为)\s*(.+)/);
+  if (heroIntro) { content.pages.home.heroIntro = heroIntro; changes.push("更新首页介绍"); }
+
+  const aboutIntro = afterColon(/(?:关于我们介绍|关于介绍|公司简介|公司介绍)[^:：\n]*[:：]\s*(.+)/)
+    || afterColon(/(?:关于我们介绍|关于介绍|公司简介|公司介绍)(?:改成|改为|换成|设为)\s*(.+)/);
+  if (aboutIntro) { content.pages.about.intro = aboutIntro; changes.push("更新关于我们介绍"); }
+
+  if (/邮箱|email/i.test(text)) {
+    const email = text.match(/[^\s@，。；;]+@[^\s@，。；;]+\.[^\s@，。；;]+/);
+    if (email) { content.contact.email = email[0]; changes.push("更新联系邮箱"); }
+  }
+  if (/电话|phone/i.test(text)) {
+    const phone = text.match(/(?:\+?\d[\d\s-]{6,}\d)/);
+    if (phone) { content.contact.phone = phone[0].trim(); changes.push("更新联系电话"); }
+  }
+  const address = afterColon(/(?:公司地址|联系地址|地址)[^:：\n]*[:：]\s*(.+)/);
+  if (address && /地址/.test(text)) { content.contact.address = address; changes.push("更新联系地址"); }
+
+  for (const product of content.products) {
+    if (!product.name || !text.includes(product.name)) continue;
+    const description = afterColon(new RegExp(`${product.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}[^:：\\n]*(?:介绍|描述)[^:：\\n]*[:：]\\s*(.+)`));
+    if (description) { product.description = description; changes.push(`更新产品「${product.name}」介绍`); }
+  }
+
+  if (/整理|优化|润色|卖点|优势/.test(text)) {
+    const deduped = [...new Set(content.sellingPoints.map((point) => point.trim()).filter(Boolean))];
+    if (deduped.length !== content.sellingPoints.length) {
+      content.sellingPoints = deduped;
+      changes.push("整理卖点（去重）");
+    }
+    if (!content.pages.home.heroIntro && content.pages.about.intro) {
+      const firstSentence = content.pages.about.intro.split(/[。！？.!?]/).map((part) => part.trim()).filter(Boolean)[0];
+      if (firstSentence) {
+        content.pages.home.heroIntro = firstSentence;
+        changes.push("用公司简介首句补首页介绍");
+      }
+    }
+    if (!content.sellingPoints.length) needsMaterial.push("卖点资料未提供，请补充 3–5 条真实卖点");
+    if (!content.pages.about.intro) needsMaterial.push("公司简介未提供，请补充公司介绍材料");
+  }
+
+  if (/价格|报价|认证|证书|资质|price|certif/i.test(text)
+      && !/价格|报价|认证|证书|资质|price|certif/i.test(JSON.stringify(sc.draft))) {
+    needsMaterial.push("价格/认证资料未提供：请先在后台补充真实价格或认证材料，助手不会编造");
+  }
+  if (/照片|图片|实拍/.test(text) && content.products.some((p) => p.imageKind === "virtual" || !p.imageAssetId)) {
+    needsMaterial.push("真实产品照片未提供：请在产品图片处上传实拍图，虚拟图将保留「虚拟产品仅供浏览」标注直至替换");
+  }
+  if (!changes.length && !needsMaterial.length) {
+    needsMaterial.push("指令未对应到可直接修改的字段，请补充具体文案或材料（例如：把首页标题改成：……）");
+  }
+  return {
+    content,
+    summary: changes.length
+      ? `已根据现有资料与您的指令拟定草稿修改：${changes.join("、")}。确认后仅写入草稿，不会直接发布。`
+      : "未做推测性修改：所需材料不足，已列出待补充项。确认后仅写入草稿，不会直接发布。",
+    needsMaterial,
+  };
+}
+
+// Build a previewable operations proposal from any source. Applies
+// ops to clones, sanitizes, evidence-checks; never mutates the draft.
+function operationsProposal(project, operations, { summary, needsMaterial = [], source, instruction }) {
+  const sc = ensureSiteContent(project);
+  const cms = ensureCms(project);
+  const applied = applyOperations(
+    { content: sc.draft, cms, style: project.style }, operations,
+    { newId: (prefix) => id(prefix) });
+  const content = sanitizeSiteContent(applied.content, project);
+  // Image provenance is customer-controlled: existing products keep
+  // their image + kind unless the op explicitly set a new asset.
+  content.products.forEach((product) => {
+    const before = sc.draft.products.find((x) => x.id === product.id);
+    const opSetImage = operations.some((op) => (op.type === "product.add" && op.product?.name === product.name && op.product?.imageAssetId)
+      || (op.type === "product.update" && (op.id === product.id || op.name === before?.name) && op.fields?.imageAssetId));
+    if (before && !opSetImage) {
+      product.imageAssetId = before.imageAssetId;
+      product.imageKind = before.imageKind;
+    }
+    if (product.imageAssetId) {
+      const asset = project.assets.find((a) => a.id === product.imageAssetId);
+      if (asset) product.imageKind = asset.kind === "virtual" ? "virtual" : "real";
+      else { product.imageAssetId = ""; product.imageKind = ""; }
+    }
+  });
+  const cmsDraft = sanitizeCms(applied.cms);
+  const problems = proposalSafetyProblems(project, content, instruction, cmsDraft);
+  const priorText = `${JSON.stringify(sc.draft)}\n${JSON.stringify(cms)}`.toLowerCase();
+  const nextText = `${JSON.stringify(content)}\n${JSON.stringify(cmsDraft)}`.toLowerCase();
+  if (PRICE_CERT_WORDS.some((w) => nextText.includes(w) && !priorText.includes(w))) {
+    needsMaterial = [...needsMaterial,
+      "含价格/认证表述：请确认有真实材料支撑（证照/报价单），发布门禁会按材料核查，无材料将被拦截"];
+  }
+  return {
+    content, cmsDraft, stylePreset: applied.style !== project.style ? applied.style : null,
+    operations, diff: applied.diff, skipped: applied.skipped,
+    summary, needsMaterial: [...needsMaterial, ...applied.skipped],
+    problems, source,
+  };
+}
+
+async function buildAgentProposal(project, instruction) {
+  const sc = ensureSiteContent(project);
+  const cms = ensureCms(project);
+  const chat = buildModelChat();
+  if (chat) {
+    try {
+      const reply = await chat({
+        system: "You are a website operations assistant. You only draft content changes for customer confirmation; you never publish. Use ONLY facts in the current draft/CMS or the customer instruction. Never invent prices, certifications, numbers, cases or photos. If facts are missing, list them in needsMaterial. Reply with JSON only.",
+        prompt: [
+          "TASK: SITE-ADMIN-AGENT-OPS",
+          `Customer instruction: ${instruction}`,
+          "Current draft content JSON:", JSON.stringify(sc.draft),
+          "Current CMS JSON:", JSON.stringify(cms),
+          `Style presets: ${Object.keys(STYLE_PRESETS).join(", ")}`,
+          'Reply JSON only: {"summary":"中文摘要","needsMaterial":["待补充材料"],"operations":[...]}',
+          'Operation types: {"type":"content.set","path":"pages.home.heroTitle|pages.home.heroIntro|pages.about.intro|companyName|audience|contact.email|contact.phone|contact.address","value":"..."}',
+          '{"type":"sellingPoints.set","value":["..."]}',
+          '{"type":"product.add","product":{"name":"","description":"","specs":[{"label":"","value":""}]}}',
+          '{"type":"product.update","name":"现有产品名","fields":{"description":"","specs":[]}}',
+          '{"type":"product.delete","name":"产品名"}',
+          '{"type":"cms.add","collection":"articles|columns|tags|links|banners","item":{...}}',
+          '{"type":"cms.update","collection":"banners","id":"...","fields":{"title":""}}',
+          '{"type":"cms.delete","collection":"articles","id":"..."}',
+          '{"type":"cms.settings","fields":{"seoTitle":"","seoDescription":""}}',
+          '{"type":"style.set","preset":"modern|minimal|industrial|classic|retail|tech|corporate|clay|catalog|nameplate|frost|vista|gallery"}',
+        ].join("\n"),
+        json: true,
+      });
+      const start = String(reply).indexOf("{");
+      const end = String(reply).lastIndexOf("}");
+      const parsed = start >= 0 && end > start ? JSON.parse(String(reply).slice(start, end + 1)) : null;
+      const operations = sanitizeOperations(parsed?.operations, { stylePresets: STYLE_PRESETS });
+      if (operations.length) {
+        const built = operationsProposal(project, operations, {
+          summary: str(parsed.summary, 500) || "已拟定草稿修改，确认后仅写入草稿，不会直接发布。",
+          needsMaterial: (Array.isArray(parsed.needsMaterial) ? parsed.needsMaterial : [])
+            .map((item) => str(item, 300)).filter(Boolean).slice(0, 10),
+          source: "agent-model", instruction,
+        });
+        if (!built.problems.length) return built;
+      }
+      // Legacy/full-content model replies still work as a proposal.
+      if (parsed?.content && typeof parsed.content === "object") {
+        const proposed = sanitizeSiteContent(parsed.content, project);
+        proposed.products.forEach((product) => {
+          const before = sc.draft.products.find((x) => x.id === product.id);
+          if (before) { product.imageAssetId = before.imageAssetId; product.imageKind = before.imageKind; }
+        });
+        if (!proposalSafetyProblems(project, proposed, instruction).length) {
+          return {
+            content: proposed, cmsDraft: structuredClone(cms), stylePreset: null,
+            operations: [], skipped: [],
+            diff: diffFieldPaths(sc.draft, proposed).map((path) => ({ label: `修改 ${path}`, before: "", after: "" })),
+            summary: str(parsed.summary, 500) || "已拟定草稿修改，确认后仅写入草稿，不会直接发布。",
+            needsMaterial: (Array.isArray(parsed.needsMaterial) ? parsed.needsMaterial : [])
+              .map((item) => str(item, 300)).filter(Boolean).slice(0, 10),
+            problems: [], source: "agent-model",
+          };
+        }
+      }
+    } catch { /* fall through to deterministic parsing */ }
+  }
+  const parsed = parseInstruction(instruction, { products: sc.draft.products, banners: cms.banners });
+  const operations = sanitizeOperations(parsed.operations, { stylePresets: STYLE_PRESETS });
+  if (operations.length) {
+    const built = operationsProposal(project, operations, {
+      summary: `已按指令拟定 ${operations.length} 项草稿修改：${operations.map((op) => op.label).join("、")}。确认后仅写入草稿，不会直接发布。`,
+      needsMaterial: parsed.needsMaterial, source: "agent-deterministic", instruction,
+    });
+    if (!built.problems.length) return built;
+    return { ...built, operations: [], diff: [],
+      content: structuredClone(sc.draft), cmsDraft: structuredClone(cms), stylePreset: null,
+      summary: "指令包含无法核实的价格/认证/数字，已拦截，未做修改。",
+      needsMaterial: [...parsed.needsMaterial, ...built.problems] };
+  }
+  // Organize/polish fallback over existing facts.
+  const legacy = deterministicProposal(project, instruction);
+  return {
+    content: legacy.content, cmsDraft: structuredClone(cms), stylePreset: null,
+    operations: [], diff: diffFieldPaths(sc.draft, legacy.content)
+      .map((path) => ({ label: `整理 ${path}`, before: "", after: "" })),
+    skipped: [], summary: legacy.summary,
+    needsMaterial: [...parsed.needsMaterial, ...legacy.needsMaterial],
+    problems: [], source: "agent-deterministic",
+  };
+}
+
+
+
+// Explicit completeness gaps (CUSTOMER-MATERIALS-CHECKLIST categories).
+// Missing material is surfaced, never silently filled in.
+function completeness(project) {
+  const m = project.materials;
+  const gaps = [];
+  const checks = [];
+  const check = (code, label, ok, severity = "required") => {
+    checks.push({ code, label, ok, severity });
+    if (!ok) gaps.push({ code, label, severity });
+  };
+  check("company_name", "缺公司名称", Boolean(m.company.name));
+  check("company_intro", "缺公司简介", Boolean(m.company.intro));
+  check("contact", "缺联系方式（邮箱或电话）", Boolean(m.company.contactEmail || m.company.phone));
+  check("address", "缺公司地址", Boolean(m.company.address), "recommended");
+  check("brand", "缺品牌标识文字（Logo 文字）", Boolean(m.brand.logoText), "recommended");
+  check("products", "缺产品/服务清单", m.products.length > 0);
+  for (const product of m.products) {
+    if (!product.description) gaps.push({ code: "product_description", label: `产品「${product.name || "未命名"}」缺介绍`, severity: "recommended" });
+  }
+  check("product_images", "缺产品图片", project.assets.length > 0, "recommended");
+  check("audience", "缺目标客户说明", Boolean(m.audience), "recommended");
+  check("selling_points", "缺卖点（建议 3–5 条）", m.sellingPoints.length > 0, "recommended");
+  check("forbidden_content", "缺禁止内容说明（如无禁忌请填写「无」）", Boolean(m.forbiddenContent), "recommended");
+  const requiredTotal = checks.filter((c) => c.severity === "required").length;
+  const requiredOk = checks.filter((c) => c.severity === "required" && c.ok).length;
+  const total = checks.length;
+  const okCount = checks.filter((c) => c.ok).length;
+  return {
+    gaps,
+    checks,
+    percent: total ? Math.round((okCount / total) * 100) : 0,
+    requiredComplete: requiredOk === requiredTotal,
+    checklist: materialsChecklist(project),
+  };
+}
+
+// L-1 客户资料清单 (docs/CUSTOMER-MATERIALS-CHECKLIST.md) mapped into the
+// console. Per-item status is derived from the project's real materials
+// where the console has a field for it ("provided" / "missing"); items
+// with no console field yet (证照、案例、评价等) are honestly "manual"
+// (线下提供/待确认) — never marked provided, never invented, and not
+// counted in the completeness percent above.
+function materialsChecklist(project) {
+  const m = project.materials || {};
+  const company = m.company || {};
+  const brand = m.brand || {};
+  const products = Array.isArray(m.products) ? m.products : [];
+  const assets = Array.isArray(project.assets) ? project.assets : [];
+  const forbidden = Array.isArray(m.forbiddenContent)
+    ? m.forbiddenContent.join("\n") : String(m.forbiddenContent || "");
+  const skuSelection = orderForOrg(project.orgId)?.skuSelection || null;
+  const item = (code, label, status, hint) => ({ code, label, status, hint });
+  const derived = (ok) => (ok ? "provided" : "missing");
+  const manual = "manual";
+  return [
+    { section: "一、公司基本信息", items: [
+      item("company_name", "公司全称（与营业执照一致）及简称/品牌名", derived(Boolean(company.name)), "在下方「公司信息」填写公司名称"),
+      item("company_intro", "公司简介（300～500 字或要点）", derived(Boolean(company.intro)), "在下方「公司信息」填写公司简介"),
+      item("contact", "联系方式（电话、邮箱、微信或公众号）", derived(Boolean(company.contactEmail || company.phone)), "在下方「公司信息」填写邮箱或电话"),
+      item("address", "公司地址（多地点注明对外展示的）", derived(Boolean(company.address)), "在下方「公司信息」填写公司地址"),
+    ] },
+    { section: "二、品牌资产", items: [
+      item("logo", "公司 Logo（优先矢量文件，其次高清透明 PNG）", derived(Boolean(brand.logoText) || assets.length > 0), "填写品牌文字，或在「图片素材」上传 Logo 图片；矢量原文件请线下提供"),
+      item("brand_color", "品牌色（色值或已有宣传物料）", derived(Boolean(brand.primaryColor || project.style)), "选择网站风格例子即可，配色随风格确定"),
+      item("brand_materials", "已有视觉物料（宣传册、画册、名片、门店照片等）", derived(assets.length > 0), "在「图片素材」上传"),
+    ] },
+    { section: "三、资质证照", items: [
+      item("business_license", "营业执照（扫描件或清晰照片）", manual, "控制台暂未开通证照上传，请按清单线下提供；不要在此填写证照号码"),
+      item("industry_license", "行业许可证或资质证书", manual, "视行业而定，请线下提供原件扫描件"),
+      item("honors", "荣誉证书、认证标志（如需展示）", manual, "如需展示请线下提供，展示内容以证照原件为准"),
+    ] },
+    { section: "四、产品 / 服务资料", items: [
+      item("product_list", "产品或服务的完整清单（名称、分类）", derived(products.length > 0), "在下方「产品与服务」逐项添加"),
+      item("product_intro", "每项产品 / 服务的介绍（卖点、参数、价格区间如需展示）",
+        derived(products.length > 0 && products.every((p) => p.description)), "为每项产品填写介绍与规格参数"),
+      item("product_images", "产品图片（每项 2～5 张原图）", derived(assets.length > 0), "在「图片素材」上传原图，避免微信压缩图"),
+    ] },
+    { section: "五、案例与客户评价", items: [
+      item("cases", "典型客户案例（注明客户名称是否可公开）", manual, "控制台暂无案例录入，请线下提供并注明公开范围"),
+      item("testimonials", "客户评价或推荐语（注明是否可署名）", manual, "请提供原文并注明署名意愿，线下确认"),
+      item("partner_logos", "合作伙伴 Logo（如需展示）", manual, "如需展示请线下提供 Logo 文件"),
+    ] },
+    { section: "六、已有账号与资产", items: [
+      item("domain", "域名（服务商与交接方式）", derived(Boolean(project.domain?.domain)), "在「发布与托管」绑定自有域名；没有也可先用平台地址"),
+      item("existing_site", "现有网站（网址、是否迁移旧站内容）", manual, "如有旧站请线下告知网址与迁移需求"),
+      item("server", "服务器 / 主机（已有或选择规格）", derived(Boolean(skuSelection)), "在「服务器规格」选择规格（价格待定/开通后确认）；已有服务器请线下告知"),
+    ] },
+    { section: "七、内容口径", items: [
+      item("selling_points", "想重点突出的卖点（建议 3～5 条）", derived((m.sellingPoints || []).length > 0), "在下方「目标客户与卖点」填写"),
+      item("forbidden_content", "禁止出现的内容（说法、承诺、敏感词）", derived(Boolean(forbidden.trim())), "在下方填写；如无禁忌请填写「无」"),
+      item("copy_style", "希望的文案风格（可选）", derived(Boolean(project.style)), "选择网站风格例子作为风格口径，特殊要求线下确认"),
+    ] },
+    { section: "八、对接人与确认流程", items: [
+      item("contact_person", "指定对接人（姓名、电话、微信或邮箱）", manual, "以注册账号为默认对接人；更换对接人请线下告知"),
+      item("confirmation", "确认方式（关键页面先确认再推进）", derived(project.review?.state === "confirmed" || Boolean(project.publish?.publishedAt)), "在「生成与预览」预览并确认网站"),
+      item("approval_flow", "内部审批流程（如需负责人确认）", manual, "如有固定审批流程请提前线下告知"),
+    ] },
+  ];
+}
+
+
+// Self-service recovery view: insufficient materials, generation
+// failure and visual-gate rejection must each give the customer a
+// concrete next step without contacting an admin.
+function recoveryView(project) {
+  const gaps = completeness(project);
+  const lastJob = db.jobs.filter((j) => j.projectId === project.id).at(-1) || null;
+  const rejects = (project.visualRejects || []).length;
+  const actions = [];
+  if (!gaps.requiredComplete) actions.push({ code: "fill_required_materials", label: "补齐必填资料后重新生成（缺口已逐项列出，缺失内容只会显示待补充，不会编造）", gaps: gaps.gaps.filter((g) => g.severity === "required") });
+  else if (gaps.gaps.length) actions.push({ code: "fill_recommended_materials", label: "可先生成安全草稿；补齐推荐资料可提升完整度", gaps: gaps.gaps });
+  if (lastJob?.state === "failed") actions.push({ code: "retry_generation", label: "生成失败可直接重试；若为资料问题先按缺口补齐", error: lastJob.error, failure: lastJob.failure || null });
+  if (rejects >= 3) actions.push({ code: "visual_gate_repeated_reject", label: "视觉评审已连续拒绝 3 次：请更换风格预设或补充产品图片/卖点后重新生成，系统不会降阈值放行", visualRejects: rejects });
+  else if (rejects > 0) actions.push({ code: "visual_gate_reject", label: `视觉评审已拒绝 ${rejects} 次，可按评审意见补资料后重新生成（上限 3 次后需调整风格/资料）`, visualRejects: rejects });
+  if (project.takedown?.state === "active") actions.push({ code: "takedown_appeal", label: "站点因投诉被下架，可提交主体证明申诉", reason: project.takedown.reason });
+  return { gaps: gaps.gaps, requiredComplete: gaps.requiredComplete, completenessPercent: gaps.percent,
+    visualRejects: rejects, lastJobState: lastJob?.state || null, actions };
+}
+function classifyFailure(error) {
+  const msg = String(error?.message || error || "");
+  if (/视觉评审/.test(msg)) return { code: "visual_gate", retryable: true, next: "按评审意见补图片/卖点或更换风格后重新生成" };
+  if (/质量门禁|证据|禁止内容/.test(msg)) return { code: "qa_gate", retryable: true, next: "按门禁明细修正资料后重新生成" };
+  if (/模型|超时|timeout/i.test(msg)) return { code: "model_unavailable", retryable: true, next: "模型暂时不可用，可直接重试（备用中转会自动切换）" };
+  if (/配额|上限|到期/.test(msg)) return { code: "quota", retryable: false, next: "查看服务权益与用量，等待下月额度或续约" };
+  return { code: "generation_failed", retryable: true, next: "可直接重试；资料缺口见恢复清单" };
+}
+
+function publicProject(project) {
+  return {
+    id: project.id,
+    orgId: project.orgId,
+    name: project.name,
+    slug: project.slug,
+    language: project.language,
+    style: project.style,
+    colors: project.colors,
+    materials: project.materials,
+    assets: project.assets,
+    status: project.status,
+    review: project.review,
+    publish: project.publish,
+    generatedAt: project.generatedAt,
+    generatedVersion: project.generatedVersion || null,
+    materialsChangedSinceGeneration: Boolean(project.generatedVersion)
+      && project.generatedVersion.hash !== materialsHash(project),
+    lastJobId: project.lastJobId,
+    siteUrl: project.publish ? sitePublicUrl(project.slug) : null,
+    siteAdminUrl: `/sites/${project.slug}/admin`,
+    siteContent: siteContentSummary(project),
+    rollbackAvailable: Boolean(project.publish?.previous)
+      && fs.existsSync(publishedPreviousDir(project.slug)),
+    completeness: completeness(project),
+    deletedProducts: project.deletedProducts || [],
+    failedPreview: project.failedPreview || null,
+    lastJob: (() => { const j = db.jobs.filter((x) => x.projectId === project.id).at(-1);
+      return j ? { id: j.id, state: j.state, error: j.error || null, finishedAt: j.finishedAt || null } : null; })(),
+    takedown: project.takedown || null,
+    recovery: recoveryView(project),
+    domain: publicDomain(project.domain || null),
+    renewal: publicRenewal(orderForOrg(project.orgId)),
+    createdAt: project.createdAt,
+    updatedAt: project.updatedAt,
+  };
+}
+
+// Tenant isolation: a project of another org is indistinguishable from
+// a missing one.
+function ownProject(auth, projectId) {
+  const project = db.projects.find((p) => p.id === projectId && p.orgId === auth.user.orgId);
+  if (!project) throw new HttpError(404, "项目不存在");
+  ensureCms(project);
+  return project;
+}
+
+
+// Style presets chosen visually by customers (mini hero preview cards in
+// console). Server is authoritative: a known preset determines theme colors,
+// so generated sites always use a designed palette, never raw picker values.
+const STYLE_PRESETS = {
+  modern:     { primary: "#2457a7", surface: "#f4f7fb", text: "#172b4d" },
+  minimal:    { primary: "#087e75", surface: "#f5f8f6", text: "#18332f" },
+  industrial: { primary: "#b84d16", surface: "#f5f1eb", text: "#2e2924" },
+  classic:    { primary: "#1f3a5f", surface: "#f6f4ef", text: "#23272e" },
+  retail:     { primary: "#a92748", surface: "#fff5f1", text: "#3b2025" },
+  tech:       { primary: "#57c7b5", surface: "#15212b", text: "#f3f7fa" },
+  // AUX-learned dynamic corporate: full-bleed banner hero + motion
+  // system in the generator; palette is a generic deep corporate blue.
+  corporate:  { primary: "#0b4f8a", surface: "#f4f7fa", text: "#14212e" },
+  // Preset pipeline batch 1 (2026-12-21): specs rewritten from
+  // superdesign-prompts (CC0) / awesome-web-prompts (MIT); see
+  // library/prompt-sources/manifest.json and docs/preset-pipeline.md.
+  clay:       { primary: "#91452e", surface: "#fbf6ee", text: "#30261f" },
+  catalog:    { primary: "#171717", surface: "#ffffff", text: "#202020" },
+  nameplate:  { primary: "#2b3025", surface: "#ffeea6", text: "#20231d" },
+  frost:      { primary: "#5845a8", surface: "#f0ecff", text: "#252239" },
+  vista:      { primary: "#40543e", surface: "#f5f6f2", text: "#242b25" },
+  // 画廊拼贴 (2026-12-21): original scroll-collage hero, light gallery palette.
+  gallery:    { primary: "#705a48", surface: "#f5f2ec", text: "#252420" },
+};
+
+function validateProjectFields(input, { partial = false } = {}) {
+  const out = {};
+  if (!partial || input.name !== undefined) {
+    out.name = str(input.name, 120);
+    if (!out.name) throw new HttpError(400, "项目名称不能为空");
+  }
+  if (!partial || input.slug !== undefined) {
+    out.slug = str(input.slug, 63).toLowerCase();
+    if (!isSlug(out.slug)) throw new HttpError(400, "站点地址（slug）只能包含小写字母、数字和连字符，且不能使用保留词");
+  }
+  if (!partial || input.language !== undefined) {
+    out.language = input.language === "en" ? "en" : "zh";
+  }
+  if (!partial || input.style !== undefined) {
+    out.style = str(input.style, 60) || "modern";
+  }
+  if (!partial || input.colors !== undefined) {
+    const colors = input.colors && typeof input.colors === "object" ? input.colors : {};
+    out.colors = {
+      primary: isHexColor(colors.primary) ? colors.primary.toLowerCase() : "#14532d",
+      surface: isHexColor(colors.surface) ? colors.surface.toLowerCase() : "#faf5eb",
+      text: isHexColor(colors.text) ? colors.text.toLowerCase() : "#1c2a21",
+    };
+    for (const key of ["primary", "surface", "text"]) {
+      if (colors[key] !== undefined && colors[key] !== "" && !isHexColor(colors[key])) {
+        throw new HttpError(400, `颜色 ${key} 必须是 #rrggbb 格式`);
+      }
+    }
+  }
+  // Known preset wins over any client-sent colors (designed palette).
+  const preset = STYLE_PRESETS[out.style ?? input.style];
+  if (preset && (!partial || input.style !== undefined || input.colors !== undefined)) {
+    out.colors = { ...preset };
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------- QA gates
+
+const PRICE_CERT_WORDS = [
+  "price", "pricing", "certified", "certification", "certificate", "iso 9001", "ce certified",
+  "价格", "报价", "认证", "证书", "资质证书",
+];
+
+function stripTags(html) {
+  return html.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
+}
+
+function runQa(project, pages) {
+  const checks = [];
+  const add = (key, label, ok, detail = "") => checks.push({ key, label, status: ok ? "pass" : "fail", detail });
+
+  // Internal links resolve to generated pages (assets checked on disk).
+  const broken = [];
+  for (const [page, html] of Object.entries(pages)) {
+    for (const match of html.matchAll(/href="\.\/([^"#?]*)"/g)) {
+      const target = match[1] === "" ? "home" : match[1];
+      if (!PAGES.includes(target)) broken.push(`${page} -> ${match[1]}`);
+    }
+    for (const match of html.matchAll(/src="assets\/([^"]+)"/g)) {
+      if (!project.assets.some((a) => a.fileName === match[1])) broken.push(`${page} -> assets/${match[1]}`);
+    }
+  }
+  add("internal_links", "站内链接可达", broken.length === 0, broken.join("; "));
+
+  add("inquiry_form", "询盘表单存在且指向本站询盘接口",
+    pages.contact.includes(`action="/api/sites/${project.slug}/inquiry"`)
+    && pages.contact.includes('name="email"') && pages.contact.includes('name="consent"'));
+
+  const metaMissing = PAGES.filter((page) => !/<title>[^<]+<\/title>/.test(pages[page])
+    || !/<meta name="description" content="[^"]+"/.test(pages[page]));
+  add("meta", "每页 title 与 meta description 齐全", metaMissing.length === 0, metaMissing.join(", "));
+
+  // No verbatim long-paragraph repetition across pages. Template chrome
+  // (footer note, Pending-panel explanation) repeats by design and is
+  // not customer content, so it is excluded from the scan.
+  const seen = new Map();
+  const repeated = [];
+  for (const [page, html] of Object.entries(pages)) {
+    const contentHtml = html
+      .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
+      .replace(/<div class="sp-pending-panel">[\s\S]*?<\/div>/gi, " ");
+    for (const match of contentHtml.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)) {
+      const text = stripTags(match[1]);
+      if (text.length < 40) continue;
+      if (seen.has(text) && seen.get(text) !== page) repeated.push(text.slice(0, 40));
+      else seen.set(text, page);
+    }
+  }
+  add("no_repetition", "跨页无整段逐字重复", repeated.length === 0, repeated.join("; "));
+
+  // Price / certification words only when the customer supplied them.
+  const materialsText = JSON.stringify(project.materials).toLowerCase();
+  const allText = PAGES.map((page) => stripTags(pages[page])).join(" ").toLowerCase();
+  const invented = PRICE_CERT_WORDS.filter((word) => allText.includes(word) && !materialsText.includes(word));
+  add("evidence_red_line", "无材料外价格/认证表述", invented.length === 0, invented.join(", "));
+
+  // Customer-declared forbidden content must not appear. "无" means none.
+  const forbidden = project.materials.forbiddenContent
+    .split(/[\n,，;；、]/).map((term) => term.trim()).filter((term) => term && term !== "无" && term.length >= 2);
+  const forbiddenHits = forbidden.filter((term) => allText.includes(term.toLowerCase()));
+  add("forbidden_content", "未出现客户声明的禁止内容", forbiddenHits.length === 0, forbiddenHits.join(", "));
+
+  // Final-artifact evidence red line: title/meta/OG/alt/JSON-LD/
+  // counters/images/deleted/internal leakage (gpt-6.3 P0).
+  const artifactProblems = finalArtifactProblems(project, pages);
+  add("final_artifact_evidence", "最终成品证据红线（含 SEO/结构化数据/图片标注）",
+    artifactProblems.length === 0, artifactProblems.join("; "));
+
+  return checks;
+}
+
+async function visualReviewGate(project, pages) {
+  const url = process.env.VISUAL_REVIEW_URL;
+  if (!url) {
+    // Honest empty state: not configured is NOT a pass.
+    return { state: "not_configured", note: "未配置视觉评审服务（VISUAL_REVIEW_URL），本次未执行视觉评审，不视为通过。" };
+  }
+  try {
+    // Send the exact staged HTML plus referenced customer images as
+    // data URIs. The reviewer renders screenshots from this payload;
+    // it never fetches preview URLs (which are authenticated and not
+    // yet swapped in) and never sees console credentials.
+    const assets = {};
+    const mime = { ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp" };
+    let assetBytes = 0;
+    for (const asset of project.assets || []) {
+      const referenced = PAGES.some((page) => pages[page].includes(`assets/${asset.fileName}`));
+      if (!referenced) continue;
+      const data = await fsp.readFile(path.join(projectAssetsDir(project.id), asset.fileName));
+      assetBytes += data.length;
+      if (assetBytes > 12 * 1024 * 1024) throw new Error("客户图片总量超过视觉评审上限（12MB）");
+      assets[asset.fileName] = `data:${mime[path.extname(asset.fileName).toLowerCase()] || "application/octet-stream"};base64,${data.toString("base64")}`;
+    }
+    const timeoutMs = Math.min(300000, Math.max(15000, Number(process.env.VISUAL_REVIEW_TIMEOUT_MS) || 240000));
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        ...(process.env.VISUAL_REVIEW_TOKEN ? { authorization: `Bearer ${process.env.VISUAL_REVIEW_TOKEN}` } : {}),
+      },
+      body: JSON.stringify({
+        projectId: project.id, slug: project.slug, pages: PAGES, pagesHtml: pages, assets,
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const body = await response.json().catch(() => ({}));
+    const detail = {
+      ...(body.scores && typeof body.scores === "object" ? { scores: body.scores } : {}),
+      ...(Number.isFinite(body.overall) ? { overall: body.overall } : {}),
+      ...(Array.isArray(body.findings) ? { findings: body.findings.slice(0, 12) } : {}),
+      ...(Number.isFinite(body.screenshots) ? { screenshots: body.screenshots } : {}),
+    };
+    // Fail closed: only an explicit pass===true on an OK response passes.
+    // A malformed/empty/unexpected body is a failure, never a pass
+    // (audit 2026-12-17). not_configured policy is unchanged.
+    if (!response.ok || body.pass !== true) {
+      return { state: "failed", note: str(body.message, 500) || `视觉评审未通过（HTTP ${response.status}，响应未明确 pass）`, ...detail };
+    }
+    return { state: "passed", note: str(body.message, 500) || "视觉评审通过", ...detail };
+  } catch (error) {
+    return { state: "failed", note: `视觉评审服务调用失败：${error.message}` };
+  }
+}
+
+
+// ---------------------------------------------------------------- delivery pipeline wiring
+
+// Model chat for the delivery core, built from env only:
+// MODEL_API_URL (OpenAI-compatible base or full /chat/completions URL)
+// + MODEL_API_KEY + MODEL_NAME, optional FALLBACK_MODEL_API_URL/KEY/NAME
+// failover on funds/429/5xx/timeout. None configured -> null, and the
+// pipeline must report modelCopy not_configured (never a fake pass).
+// The key is only ever sent as the Authorization header: never logged,
+// never persisted, never echoed in errors.
+// chat(input) accepts "prompt", {prompt, system?, images?} or
+// {messages, temperature?, maxTokens?, responseFormat?/json?} and
+// resolves to the reply text (same convention as src/visual-review.js).
+function buildModelChat(env = process.env) {
+  const providers = providersFromEnv(env);
+  if (!providers.length) return null;
+  const timeoutMs = Math.min(300000, Math.max(1000, Number(env.MODEL_TIMEOUT_MS) || 120000));
+  async function chat(input = {}) {
+    let messages;
+    let options = {};
+    if (typeof input === "string") {
+      messages = [{ role: "user", content: input }];
+    } else if (Array.isArray(input)) {
+      messages = input;
+    } else if (input && typeof input === "object") {
+      options = input;
+      if (Array.isArray(input.messages) && input.messages.length) {
+        messages = input.messages.map((m) => ({ role: str(m?.role, 20) || "user", content: m?.content ?? "" }));
+      } else {
+        messages = [];
+        if (input.system) messages.push({ role: "system", content: String(input.system) });
+        messages.push({ role: "user", content: String(input.prompt ?? "") });
+      }
+      const images = Array.isArray(input.images) ? input.images : [];
+      if (images.length) {
+        const parts = images.map((image) => ({
+          type: "image_url",
+          image_url: { url: typeof image === "string" ? image : (image?.dataUri || image?.url || "") },
+        })).filter((part) => part.image_url.url);
+        const lastUser = [...messages].reverse().find((m) => m.role === "user");
+        if (lastUser && parts.length) {
+          lastUser.content = [
+            ...(typeof lastUser.content === "string" && lastUser.content
+              ? [{ type: "text", text: lastUser.content }] : []),
+            ...parts,
+          ];
+        }
+      }
+    } else {
+      messages = [{ role: "user", content: String(input ?? "") }];
+    }
+    const baseBody = { messages };
+    if (Number.isFinite(options.temperature)) baseBody.temperature = options.temperature;
+    const maxTokens = options.maxTokens ?? options.max_tokens;
+    if (Number.isFinite(maxTokens)) baseBody.max_tokens = maxTokens;
+    const responseFormat = options.responseFormat ?? options.response_format
+      ?? (options.json ? { type: "json_object" } : undefined);
+    if (responseFormat) baseBody.response_format = responseFormat;
+    try {
+      const { value } = await callWithFallback(providers, async (provider) => {
+        const response = await fetch(provider.endpoint, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${provider.apiKey}` },
+          body: JSON.stringify({ ...baseBody, model: provider.model }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        if (!response.ok) throw new ModelHttpError(response.status);
+        const payload = await response.json().catch(() => null);
+        const content = payload?.choices?.[0]?.message?.content ?? payload?.output_text;
+        const text = typeof content === "string" ? content
+          : Array.isArray(content)
+            ? content.map((part) => (typeof part === "string" ? part : part?.text || "")).join("")
+            : "";
+        if (!text.trim()) throw new Error("empty_model_reply");
+        return text;
+      });
+      return value;
+    } catch (error) {
+      if (error instanceof ModelHttpError) throw new Error(`模型服务请求失败（HTTP ${error.status}）`);
+      throw new Error(error?.name === "TimeoutError" || error?.name === "AbortError"
+        ? "模型服务请求超时" : "模型服务不可用");
+    }
+  }
+  chat.model = providers[0].model;
+  chat.providers = providers.map((p) => p.label);
+  return chat;
+}
+
+// Normalize the delivery report into a bounded, persistable summary.
+// The pipeline owns the exact shapes; the console only relies on
+// state strings for gates and counts/refs for display, and fails
+// closed (state "unknown", never "passed") on anything unexpected.
+function gateSummary(value) {
+  let state = "unknown";
+  let note = "";
+  if (typeof value === "string") {
+    state = value;
+  } else if (value && typeof value === "object") {
+    state = str(value.state || value.status, 40)
+      || (value.passed === true || value.ok === true || value.deliverable === true ? "passed"
+        : value.passed === false || value.ok === false || value.deliverable === false ? "failed" : "unknown");
+    note = str(value.note || value.message || value.detail || value.reason, 500);
+  }
+  const normalized = { pass: "passed", ok: "passed", fail: "failed" }[state.toLowerCase()]
+    || state.toLowerCase();
+  return { state: normalized, ...(note ? { note } : {}) };
+}
+
+function refList(value, keys) {
+  const items = Array.isArray(value) ? value
+    : value && typeof value === "object"
+      ? (value.refs || value.items || value.sources || value.list
+        || Object.values(value).flatMap((entry) => (Array.isArray(entry) ? entry : [entry])))
+      : [];
+  if (!Array.isArray(items)) return [];
+  return items.slice(0, 100).map((item) => {
+    if (typeof item === "string" || typeof item === "number") return String(item).slice(0, 200);
+    if (item && typeof item === "object") {
+      for (const key of keys) {
+        if (item[key]) return String(item[key]).slice(0, 200);
+      }
+    }
+    return "";
+  }).filter(Boolean);
+}
+
+function deliverySummary(report) {
+  const src = report && typeof report === "object" ? report : {};
+  const evidenceRefs = refList(src.evidence, ["ref", "id", "source", "label", "title"]);
+  const evidenceCount = Array.isArray(src.evidence) ? src.evidence.length
+    : Number.isFinite(src.evidence?.count) ? src.evidence.count
+    : evidenceRefs.length;
+  const componentsUsed = refList(src.componentsUsed, ["id", "componentId", "name", "component"]);
+  const libraryVersion = typeof src.libraryVersion === "string" || typeof src.libraryVersion === "number"
+    ? String(src.libraryVersion).slice(0, 100)
+    : str(src.libraryVersion?.version || src.libraryVersion?.id, 100) || null;
+  const stages = (Array.isArray(src.stages) ? src.stages : []).slice(0, 50).map((stage) => {
+    if (typeof stage === "string") return { stage };
+    if (stage && typeof stage === "object") {
+      return {
+        stage: str(stage.stage || stage.name || stage.state, 60),
+        ...(str(stage.message || stage.label || stage.detail, 300)
+          ? { message: str(stage.message || stage.label || stage.detail, 300) } : {}),
+      };
+    }
+    return { stage: "" };
+  }).filter((stage) => stage.stage);
+  return {
+    evidenceCount,
+    evidenceRefs,
+    componentsUsed,
+    componentsCount: componentsUsed.length,
+    libraryVersion,
+    review: gateSummary(src.review),
+    modelCopy: gateSummary(src.modelCopy),
+    stages,
+  };
+}
+
+// Publish gates, fail-closed: visual review AND delivery review AND
+// model copy must all have actually passed for this exact generated
+// version. not_configured is a blocker with a clear reason, never a
+// pass. Preview/confirm are unaffected.
+function publishGateBlockers(project) {
+  const delivery = project.generatedVersion?.delivery;
+  if (!delivery) {
+    return ["当前版本不是由交付流水线生成（或生成于发布门禁上线前），请重新生成后再发布"];
+  }
+  const blockers = [];
+  const visual = delivery.visualReview?.state || "unknown";
+  if (visual !== "passed") {
+    blockers.push(visual === "not_configured"
+      ? "视觉评审未配置（VISUAL_REVIEW_URL），未执行，不视为通过"
+      : `视觉评审未通过（状态：${visual}${delivery.visualReview?.note ? `，${delivery.visualReview.note}` : ""}）`);
+  }
+  const review = delivery.review?.state || "unknown";
+  if (review !== "passed") {
+    blockers.push(`交付评审未通过（状态：${review}${delivery.review?.note ? `，${delivery.review.note}` : ""}）`);
+  }
+  const modelCopy = delivery.modelCopy?.state || "unknown";
+  if (modelCopy !== "passed") {
+    blockers.push(modelCopy === "not_configured"
+      ? "模型文案未配置（MODEL_API_URL / MODEL_API_KEY / MODEL_NAME），未生成模型文案，不视为通过"
+      : `模型文案未通过校验（状态：${modelCopy}${delivery.modelCopy?.note ? `，${delivery.modelCopy.note}` : ""}）`);
+  }
+  return blockers;
+}
+
+const PIPELINE_STAGE_LABELS = {
+  evidence: "整理客户资料证据",
+  planning: "规划站点结构",
+  components: "从组件库选择组件",
+  generating: "生成页面与文案",
+  review: "交付评审",
+  qa: "质量门禁",
+};
+
+// Component feedback loop: record desensitized per-build component
+// usage + review findings. Customer identifiers are passed ONLY as a
+// deny-list for redaction; they are never stored. Feedback failures
+// must never break a customer's generation.
+function recordFeedbackForBuild(project, job, report, visualReview, qaPassed) {
+  try {
+    const m = project.materials || {};
+    const denyTerms = [
+      project.name, project.slug, m.company?.name, m.company?.contactEmail,
+      m.company?.phone, m.company?.address, m.brand?.logoText,
+      ...(m.products || []).map((prod) => prod.name),
+      ...(project.assets || []).flatMap((a) => [a.originalName, a.fileName]),
+    ].filter(Boolean);
+    recordBuildFeedback(db.componentFeedback, {
+      jobId: job.id,
+      libraryVersion: report?.libraryVersion || null,
+      style: project.style,
+      componentsUsed: report?.componentsUsed || [],
+      visualState: visualReview?.state || "unknown",
+      visualOverall: visualReview?.overall,
+      visualScores: visualReview?.scores,
+      visualFindings: visualReview?.findings || [],
+      reviewState: report?.review?.state || report?.review?.status || "unknown",
+      reviewFindings: report?.review?.findings || [],
+      qaPassed,
+      denyTerms,
+    });
+  } catch (error) {
+    console.error("[console] component feedback record failed:", error.message);
+  }
+}
+
+// GEO local mirror file (legacy 独角兽GEO sync target). Present file
+// is whitelist-summarized, never echoed raw; absent file falls back to
+// the project GEO module mirror / labelled demo fixture
+// (src/geo-console.js geoMirrorForReport).
+function readGeoMirror(projectId) {
+  try {
+    const raw = JSON.parse(fs.readFileSync(
+      path.join(DATA_DIR, "geo-mirror", `${projectId}.json`), "utf8"));
+    return {
+      syncedAt: typeof raw.syncedAt === "string" ? raw.syncedAt : null,
+      brandMentions: Number.isFinite(raw.brandMentions) ? raw.brandMentions : null,
+      citations: Number.isFinite(raw.citations) ? raw.citations : null,
+      queries: Number.isFinite(raw.queries) ? raw.queries : null,
+      demo: raw.demo === true,
+      source: typeof raw.source === "string" ? raw.source : "unicorn",
+      label: raw.demo === true ? GEO_DEMO_LABEL : null,
+    };
+  } catch {
+    return null;
+  }
+}
+
+// Admin gate for the component-feedback review queue and renewal
+// confirmation: explicit ADMIN_EMAILS allowlist; unconfigured means
+// the queue is honestly unavailable, not open to every customer.
+function requireAdmin(req) {
+  const auth = requireAuth(req);
+  const admins = String(process.env.ADMIN_EMAILS || "")
+    .split(",").map((e) => e.trim().toLowerCase()).filter(Boolean);
+  if (!admins.length) {
+    throw new HttpError(403, "未配置管理员（ADMIN_EMAILS），该功能暂不可用");
+  }
+  if (!admins.includes(auth.user.email.toLowerCase())) {
+    throw new HttpError(403, "需要管理员权限");
+  }
+  return auth;
+}
+
+async function handleAdmin(req, res, segments) {
+  const auth = requireAdmin(req);
+  const method = req.method;
+  // /api/admin/component-feedback
+  if (segments[0] === "component-feedback" && segments.length === 1 && method === "GET") {
+    return sendJson(res, 200, {
+      queue: [...db.componentFeedback.queue].reverse(),
+      summary: componentQualitySummary(db.componentFeedback),
+      overlay: db.componentFeedback.overlay,
+      buildsRecorded: db.componentFeedback.builds.length,
+    });
+  }
+  // /api/admin/component-feedback/:id/approve|reject
+  if (segments[0] === "component-feedback" && segments.length === 3
+      && ["approve", "reject"].includes(segments[2]) && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const result = decideFeedback(db.componentFeedback, segments[1], {
+      approve: segments[2] === "approve",
+      by: auth.user.email,
+      note: str(body.note, 1000),
+      componentId: str(body.componentId, 120) || undefined,
+      qualityFlag: str(body.qualityFlag, 60) || undefined,
+    });
+    if (!result.ok) throw new HttpError(409, result.error);
+    await persist();
+    return sendJson(res, 200, result);
+  }
+  // /api/admin/component-feedback/overlay/:componentId/clear
+  if (segments[0] === "component-feedback" && segments[1] === "overlay"
+      && segments.length === 4 && segments[3] === "clear" && method === "POST") {
+    requireCsrf(req, auth);
+    const result = clearOverlay(db.componentFeedback, segments[2], { by: auth.user.email });
+    if (!result.ok) throw new HttpError(404, result.error);
+    await persist();
+    return sendJson(res, 200, result);
+  }
+  // /api/admin/renewals — pending queue across orgs (S8 ops surface)
+  if (segments[0] === "renewals" && segments.length === 1 && method === "GET") {
+    const pending = db.orders
+      .map((order) => ({ orgId: order.orgId, renewal: publicRenewal(order) }))
+      .filter((row) => row.renewal?.pendingRequest);
+    return sendJson(res, 200, { pending });
+  }
+  // /api/admin/renewals/:orgId/confirm|reject
+  if (segments[0] === "renewals" && segments.length === 3
+      && ["confirm", "reject"].includes(segments[2]) && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req).catch(() => ({}));
+    const order = orderForOrg(segments[1]);
+    if (!order) throw new HttpError(404, "订单不存在");
+    if (segments[2] === "reject") {
+      const result = rejectRenewal(order, { by: auth.user.email, reason: str(body.reason, 500) });
+      if (!result.ok) throw new HttpError(409, result.error);
+      notify(order.orgId, "renewal", "续费申请未确认", result.record.rejectReason);
+      recordMetric("manual_intervention", { orgId: order.orgId, action: "renewal_reject" });
+      await persist();
+      return sendJson(res, 200, result);
+    }
+    const result = confirmRenewal(order, {
+      by: auth.user.email, termsNote: str(body.termsNote, 500),
+    });
+    if (!result.ok) throw new HttpError(409, result.error);
+    // S8: the entitlement expiry that gates generation/publish must
+    // move with the confirmed renewal, or a paid-up customer stays
+    // blocked as "expired" (previously these two dates were disjoint).
+    const ent = ensureEntitlement(order);
+    if (result.renewal.expiresAt
+      && Date.parse(result.renewal.expiresAt) > Date.parse(ent.expiresAt || 0)) {
+      ent.expiresAt = result.renewal.expiresAt;
+    }
+    notify(order.orgId, "renewal", "续费已确认",
+      `服务已续期至 ${result.renewal.expiresAt?.slice(0, 10) || ""}。`);
+    recordMetric("manual_intervention", { orgId: order.orgId, action: "renewal_confirm" });
+    await persist();
+    return sendJson(res, 200, result);
+  }
+  if (segments[0] === "metrics" && segments.length === 1 && method === "GET") {
+    return sendJson(res, 200, { metrics: commercialMetrics() });
+  }
+  // /api/admin/metrics/events — record real 单站成本/人工时间/干预 events
+  // from actual bills / operator timing (P-5归集到站点). No estimates:
+  // until recorded, costPerSite/humanMinutesPerSite stay null.
+  if (segments[0] === "metrics" && segments[1] === "events"
+      && segments.length === 2 && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const validated = validateMetricEventInput(body);
+    if (!validated.ok) throw new HttpError(400, validated.error);
+    const project = db.projects.find((pr) => pr.id === validated.event.projectId);
+    if (!project) throw new HttpError(404, "项目不存在");
+    const { type, ...fields } = validated.event;
+    recordMetric(type, { ...fields, orgId: project.orgId, cohort: cohortOf(project) });
+    await persist();
+    return sendJson(res, 201, { ok: true, metrics: commercialMetrics() });
+  }
+  throw new HttpError(404, "接口不存在");
+}
+
+// ---------------------------------------------------------------- SEO module
+//
+// project.seo = {
+//   keywords: [..],                       // customer-configured targets
+//   pageMeta: { "/": {title, metaDescription, h1, canonical, ogTitle,
+//               ogDescription, ogUrl, ogType, structuredData, lang,
+//               viewport, imageAlts:[{src,alt}]}, ... },
+//   sitemapUrls: [..] | null, robotsTxt: string | null,
+//   pendingFixes: {id, at, by, source, auditScore, fixes:[op]} | null,
+//   lastAudit: {at, score, summary, source, pageCount, keyword,
+//               checks:[{id,label,status}]} | null,
+//   lastFixes: {at, by, count, applied:[op+appliedTo], skipped:[..]} | null,
+// }
+// Confirm-to-draft semantics: fixes are previewed into pendingFixes
+// first and only written to the draft store (pageMeta / asset alt /
+// draft product imageAlt) when the customer confirms via apply. The
+// live site is never touched here; draft SEO enters materialsHash, so
+// publish still requires regenerate -> preview -> confirm -> the
+// unchanged fail-closed publish gates, and writeSeoArtifacts applies
+// pageMeta to the publish staging copy only.
+// Keyword rankings are never faked: the Search Console provider
+// reports not_connected with null ranking fields until really wired.
+
+function sanitizeSeoFix(op) {
+  const src = op && typeof op === "object" ? op : {};
+  const field = str(src.field, 60);
+  if (!SEO_FIX_FIELDS.has(field)) return null;
+  const page = src.page === null || src.page === undefined
+    ? null : str(src.page, 200) || null;
+  const cleanValue = (value) => {
+    if (typeof value === "string") return value.slice(0, 4000);
+    if (Array.isArray(value)) {
+      return value.map((v) => str(v, 1000)).filter(Boolean).slice(0, 100);
+    }
+    if (value && typeof value === "object") {
+      const out = {};
+      for (const key of ["@context", "@type", "name", "url", "description"]) {
+        if (typeof value[key] === "string") out[key] = value[key].slice(0, 500);
+      }
+      return Object.keys(out).length ? out : null;
+    }
+    return null;
+  };
+  const after = cleanValue(src.after);
+  if (after === null || after === "" || (Array.isArray(after) && !after.length)) return null;
+  return {
+    type: "seo_fix", field, page,
+    before: cleanValue(src.before),
+    after,
+    reason: str(src.reason, 500),
+    ...(Array.isArray(src.appliedTo)
+      ? { appliedTo: src.appliedTo.map((v) => str(v, 200)).filter(Boolean).slice(0, 10) }
+      : {}),
+  };
+}
+
+function sanitizeSeo(input, project) {
+  const src = input && typeof input === "object" && !Array.isArray(input) ? input : {};
+  // First touch: seed target keywords from the CMS settings the
+  // customer already filled in the site backend (never invented).
+  // An explicitly saved empty list stays empty (no re-seeding).
+  const keywords = Array.isArray(src.keywords) || typeof src.keywords === "string"
+    ? normalizeKeywords(src.keywords)
+    : normalizeKeywords(project?.cms?.settings?.seoKeywords || []);
+  const pageMeta = {};
+  const rawMeta = src.pageMeta && typeof src.pageMeta === "object" ? src.pageMeta : {};
+  for (const [rawPath, rawEntry] of Object.entries(rawMeta).slice(0, 50)) {
+    const pagePath = str(rawPath, 200);
+    if (!/^\/[A-Za-z0-9._\-/]*$/.test(pagePath)) continue;
+    const entry = rawEntry && typeof rawEntry === "object" ? rawEntry : {};
+    const clean = {};
+    for (const [field, cap] of Object.entries(SEO_PAGE_META_CAPS)) {
+      const value = str(entry[field], cap);
+      if (value) clean[field] = value;
+    }
+    if (entry.structuredData && typeof entry.structuredData === "object") {
+      const ld = {};
+      for (const key of ["@context", "@type", "name", "url", "description"]) {
+        if (typeof entry.structuredData[key] === "string") {
+          ld[key] = entry.structuredData[key].slice(0, 500);
+        }
+      }
+      if (ld["@type"]) clean.structuredData = ld;
+    }
+    if (Array.isArray(entry.imageAlts)) {
+      const alts = entry.imageAlts.slice(0, 50).map((item) => ({
+        src: str(item?.src, 1000), alt: str(item?.alt, 200),
+      })).filter((item) => item.src && item.alt);
+      if (alts.length) clean.imageAlts = alts;
+    }
+    if (Object.keys(clean).length) pageMeta[pagePath] = clean;
+  }
+  const fixesOf = (value) => (Array.isArray(value) ? value : [])
+    .map(sanitizeSeoFix).filter(Boolean).slice(0, 100);
+  const pending = src.pendingFixes && typeof src.pendingFixes === "object"
+    ? {
+        id: str(src.pendingFixes.id, 80) || null,
+        at: str(src.pendingFixes.at, 40) || null,
+        by: str(src.pendingFixes.by, 200) || null,
+        source: str(src.pendingFixes.source, 40) || null,
+        auditScore: Number.isFinite(src.pendingFixes.auditScore)
+          ? src.pendingFixes.auditScore : null,
+        fixes: fixesOf(src.pendingFixes.fixes),
+      }
+    : null;
+  const lastFixes = src.lastFixes && typeof src.lastFixes === "object"
+    ? {
+        at: str(src.lastFixes.at, 40) || null,
+        by: str(src.lastFixes.by, 200) || null,
+        count: Number.isFinite(src.lastFixes.count) ? src.lastFixes.count : 0,
+        applied: fixesOf(src.lastFixes.applied),
+        skipped: (Array.isArray(src.lastFixes.skipped) ? src.lastFixes.skipped : [])
+          .slice(0, 100).map((item) => ({
+            field: str(item?.field, 60), page: str(item?.page, 200) || null,
+            reason: str(item?.reason, 300),
+          })),
+      }
+    : null;
+  const lastAudit = src.lastAudit && typeof src.lastAudit === "object"
+    ? {
+        at: str(src.lastAudit.at, 40) || null,
+        by: str(src.lastAudit.by, 200) || null,
+        score: Number.isFinite(src.lastAudit.score) ? src.lastAudit.score : null,
+        summary: src.lastAudit.summary && typeof src.lastAudit.summary === "object"
+          ? {
+              pass: Number(src.lastAudit.summary.pass) || 0,
+              warn: Number(src.lastAudit.summary.warn) || 0,
+              fail: Number(src.lastAudit.summary.fail) || 0,
+              total: Number(src.lastAudit.summary.total) || 0,
+            }
+          : null,
+        source: str(src.lastAudit.source, 40) || null,
+        pageCount: Number.isFinite(src.lastAudit.pageCount) ? src.lastAudit.pageCount : 0,
+        keyword: str(src.lastAudit.keyword, 100) || null,
+        checks: (Array.isArray(src.lastAudit.checks) ? src.lastAudit.checks : [])
+          .slice(0, 60).map((check) => ({
+            id: str(check?.id, 80), label: str(check?.label, 120),
+            status: ["pass", "warn", "fail"].includes(check?.status) ? check.status : "warn",
+          })),
+      }
+    : null;
+  return {
+    keywords,
+    pageMeta,
+    sitemapUrls: Array.isArray(src.sitemapUrls)
+      ? src.sitemapUrls.map((u) => str(u, 1000)).filter(Boolean).slice(0, 100)
+      : null,
+    robotsTxt: typeof src.robotsTxt === "string" && src.robotsTxt.trim()
+      ? src.robotsTxt.slice(0, 4000) : null,
+    pendingFixes: pending,
+    lastAudit,
+    lastFixes,
+  };
+}
+
+// Migration / normalization, identity-stable like ensureCms.
+function ensureSeo(project) {
+  const sanitized = sanitizeSeo(project.seo, project);
+  if (project.seo && typeof project.seo === "object" && !Array.isArray(project.seo)) {
+    Object.assign(project.seo, sanitized);
+  } else {
+    project.seo = sanitized;
+  }
+  return project.seo;
+}
+
+// Hash input: null when no draft SEO fix has been confirmed, so
+// pre-SEO generated/confirmed versions keep their exact legacy hash.
+function seoDraftForHash(project) {
+  const seo = sanitizeSeo(project?.seo, project);
+  const draft = {};
+  if (Object.keys(seo.pageMeta).length) draft.pageMeta = seo.pageMeta;
+  if (seo.sitemapUrls?.length) draft.sitemapUrls = seo.sitemapUrls;
+  if (seo.robotsTxt) draft.robotsTxt = seo.robotsTxt;
+  return Object.keys(draft).length ? draft : null;
+}
+
+const seoSiteUrl = (project) => siteBaseUrl(project.slug);
+
+// Read the pages to audit: the published copy when the site is live,
+// otherwise the generated preview. Sitemap/robots come from the same
+// directory when they exist there (publish writes them; a generated
+// preview honestly has none yet).
+function readSeoSiteFiles(project) {
+  const candidates = [];
+  if (project.publish) candidates.push({ source: "published", dir: publishedDir(project.slug) });
+  candidates.push({ source: "generated", dir: projectGeneratedDir(project.id) });
+  for (const { source, dir } of candidates) {
+    let entries = [];
+    try { entries = fs.readdirSync(dir); } catch { continue; }
+    const known = PAGES.map((page) => PAGE_FILES[page]).filter((f) => entries.includes(f));
+    const extra = entries
+      .filter((f) => /\.html?$/i.test(f) && !known.includes(f))
+      .sort().slice(0, 45);
+    const files = [...known, ...extra];
+    if (!files.length) continue;
+    const readCapped = (file, cap) => {
+      try {
+        const fd = fs.openSync(path.join(dir, file), "r");
+        try {
+          const size = Math.min(fs.fstatSync(fd).size, cap);
+          const buffer = Buffer.alloc(size);
+          fs.readSync(fd, buffer, 0, size, 0);
+          return buffer.toString("utf8");
+        } finally { fs.closeSync(fd); }
+      } catch { return null; }
+    };
+    const pages = files.map((file) => ({
+      path: file === "index.html" ? "/" : `/${file}`,
+      html: readCapped(file, 5_000_000) || "",
+    }));
+    return {
+      source,
+      pages,
+      sitemap: entries.includes("sitemap.xml") ? readCapped("sitemap.xml", 2_000_000) : null,
+      robots: entries.includes("robots.txt") ? readCapped("robots.txt", 200_000) : null,
+    };
+  }
+  return { source: "none", pages: [], sitemap: null, robots: null };
+}
+
+function runSeoAudit(project) {
+  const seo = ensureSeo(project);
+  const siteUrl = seoSiteUrl(project);
+  const files = readSeoSiteFiles(project);
+  const audit = auditSite({
+    pages: files.pages,
+    sitemap: files.sitemap,
+    robots: files.robots,
+    siteUrl,
+    keywords: seo.keywords,
+  });
+  return { seo, siteUrl, source: files.source, audit };
+}
+
+// suggestFixes() reads a flat materials shape; adapt the console's
+// nested materials + the real publish URL (project.publish.url is a
+// relative path and must never be treated as the site origin).
+function seoSuggestProjectView(project, seo, siteUrl) {
+  const materials = project.materials || {};
+  return {
+    name: project.name,
+    siteUrl,
+    locale: project.language === "en" ? "en" : "zh-CN",
+    materials: {
+      companyName: materials.company?.name || project.name || "",
+      description: materials.company?.intro || materials.pages?.aboutIntro || "",
+      keywords: seo.keywords,
+    },
+    seo: { keywords: seo.keywords },
+  };
+}
+
+async function seoOverview(project, precomputed = null) {
+  const { seo, siteUrl, source, audit } = precomputed || runSeoAudit(project);
+  const provider = createKeywordProvider(process.env);
+  const rankings = await provider.getRankings(seo.keywords);
+  return {
+    ok: true,
+    source,
+    sourceLabel: source === "published" ? "已发布站点"
+      : source === "generated" ? "生成预览（尚未发布）" : "尚未生成页面",
+    siteUrl,
+    audit,
+    score: audit.score,
+    summary: audit.summary,
+    checks: audit.checks,
+    pages: audit.pages,
+    config: { keywords: seo.keywords },
+    keywords: seo.keywords,
+    keywordProvider: {
+      status: provider.status,
+      provider: provider.provider,
+      configured: provider.configured,
+      missing: provider.missing,
+      siteUrl: provider.siteUrl,
+      note: provider.note,
+      rankings: rankings.rankings,
+    },
+    pageMeta: seo.pageMeta,
+    draft: {
+      pageMeta: seo.pageMeta,
+      sitemapUrls: seo.sitemapUrls,
+      robotsTxt: seo.robotsTxt,
+      note: "已确认的修复保存在草稿中，重新生成、预览确认并发布后生效；已发布站点不会被直接修改。发布时会自动生成 sitemap.xml 与 robots.txt。",
+    },
+    pendingFixes: seo.pendingFixes,
+    lastAudit: seo.lastAudit,
+    lastFixes: seo.lastFixes,
+  };
+}
+
+const seoFixKey = (op) => JSON.stringify([op.field, op.page ?? null, op.after]);
+const seoImageSrcOf = (op) => {
+  const match = /^图片\s+(\S+)\s+缺少 alt/.exec(op.reason || "");
+  return match ? match[1] : null;
+};
+const seoBaseName = (value) => {
+  const raw = String(value || "").split(/[?#]/)[0].split("/").pop() || "";
+  try { return decodeURIComponent(raw); } catch { return raw; }
+};
+
+// A fix already confirmed into the draft store is not suggested again,
+// even though the generated preview HTML only picks it up at publish.
+function seoFixAlreadyApplied(project, seo, op) {
+  if (op.field === "sitemap") {
+    return JSON.stringify(seo.sitemapUrls) === JSON.stringify(op.after);
+  }
+  if (op.field === "robots") return seo.robotsTxt === op.after;
+  const meta = op.page ? seo.pageMeta[op.page] : null;
+  if (op.field === "imageAlt") {
+    const src = seoImageSrcOf(op);
+    if (meta?.imageAlts?.some((item) => item.alt === op.after
+      && (!src || seoBaseName(item.src) === seoBaseName(src)))) return true;
+    const asset = (project.assets || []).find(
+      (a) => src && seoBaseName(a.fileName) === seoBaseName(src));
+    return Boolean(asset && asset.alt === op.after);
+  }
+  if (!meta) return false;
+  return JSON.stringify(meta[op.field] ?? null) === JSON.stringify(op.after);
+}
+
+// Write confirmed fixes into the draft store only. Returns what was
+// applied (with where it landed) and what was skipped and why.
+function applySeoFixes(project, seo, ops, actor) {
+  const applied = [];
+  const skipped = [];
+  const sc = ensureSiteContent(project);
+  const draft = structuredClone(sc.draft);
+  let draftChanged = false;
+  for (const rawOp of ops) {
+    const op = sanitizeSeoFix(rawOp);
+    if (!op) {
+      skipped.push({ field: str(rawOp?.field, 60), page: rawOp?.page ?? null, reason: "修复项格式不受支持，未应用" });
+      continue;
+    }
+    const appliedTo = [];
+    if (op.field === "sitemap") {
+      seo.sitemapUrls = Array.isArray(op.after) ? op.after : [op.after];
+      appliedTo.push("草稿 sitemap 清单（发布时生成 sitemap.xml）");
+    } else if (op.field === "robots") {
+      seo.robotsTxt = String(op.after);
+      appliedTo.push("草稿 robots.txt（发布时写入）");
+    } else if (op.field === "imageAlt") {
+      const src = seoImageSrcOf(op);
+      if (op.page) {
+        const meta = seo.pageMeta[op.page] || (seo.pageMeta[op.page] = {});
+        meta.imageAlts = Array.isArray(meta.imageAlts) ? meta.imageAlts : [];
+        const existing = meta.imageAlts.find(
+          (item) => seoBaseName(item.src) === seoBaseName(src || ""));
+        if (existing) existing.alt = op.after;
+        else meta.imageAlts.push({ src: src || "", alt: op.after });
+        appliedTo.push(`草稿页面图片 Alt（${op.page}）`);
+      }
+      const asset = (project.assets || []).find(
+        (a) => src && seoBaseName(a.fileName) === seoBaseName(src));
+      if (asset && !asset.alt) {
+        asset.alt = op.after;
+        appliedTo.push("图片库 Alt 文本");
+      }
+      if (asset) {
+        for (const product of draft.products) {
+          if (product.imageAssetId === asset.id && !product.imageAlt) {
+            product.imageAlt = op.after;
+            draftChanged = true;
+            appliedTo.push(`草稿产品「${product.name}」图片 Alt`);
+          }
+        }
+      }
+    } else if (op.page) {
+      const meta = seo.pageMeta[op.page] || (seo.pageMeta[op.page] = {});
+      meta[op.field] = structuredClone(op.after);
+      appliedTo.push(`草稿页面 SEO（${op.page}）`);
+    }
+    if (appliedTo.length) applied.push({ ...op, appliedTo });
+    else skipped.push({ field: op.field, page: op.page, reason: "没有可映射的草稿字段，未应用" });
+  }
+  if (draftChanged) {
+    applyDraftContent(project, draft, {
+      actor, source: "seo", action: "draft.seo-image-alt",
+    });
+  }
+  return { applied, skipped };
+}
+
+// ---------------------------------------------------------------- generation jobs
+
+const jobQueue = [];
+let jobRunning = false;
+
+function jobLog(job, state, message) {
+  job.state = state;
+  job.updatedAt = nowIso();
+  job.log.push({ at: nowIso(), state, message });
+}
+
+const tick = () => new Promise((resolve) => setTimeout(resolve, 15));
+
+async function processJob(job) {
+  const project = db.projects.find((p) => p.id === job.projectId);
+  if (!project) {
+    jobLog(job, "failed", "项目已被删除，生成取消。");
+    job.error = "项目已被删除";
+    job.finishedAt = nowIso();
+    await persist();
+    return;
+  }
+  const dir = projectGeneratedDir(project.id);
+  const stagingDir = `${dir}.staging-${job.id}`;
+  try {
+    job.startedAt = nowIso();
+    // Snapshot the exact inputs this generation is bound to; edits made
+    // while the pipeline runs change the live hash and therefore block
+    // confirm/publish until a regeneration (version binding).
+    const snapshot = structuredClone(project);
+    const gaps = completeness(snapshot);
+    const versionHash = materialsHash(snapshot);
+    jobLog(job, "evidence",
+      `整理客户资料证据（资料完整度 ${gaps.percent}%，缺口 ${gaps.gaps.length} 项将以 Pending 呈现，绝不编造）…`);
+    await persist(); await tick();
+
+    // Pipeline stage callbacks drive job state/log. Accept
+    // onStage("planning"), onStage("planning", "msg") and
+    // onStage({stage, message}) so the console tracks the delivery
+    // core without coupling to one exact call shape.
+    const onStage = async (...args) => {
+      let stage = "";
+      let message = "";
+      if (typeof args[0] === "string") {
+        stage = args[0];
+        message = typeof args[1] === "string" ? args[1] : "";
+      } else if (args[0] && typeof args[0] === "object") {
+        stage = str(args[0].stage || args[0].name || args[0].state, 60);
+        message = str(args[0].message || args[0].label || args[0].detail, 500);
+      }
+      if (!stage) return;
+      const known = Object.hasOwn(PIPELINE_STAGE_LABELS, stage);
+      const state = known ? stage : job.state;
+      const text = message || (known ? `${PIPELINE_STAGE_LABELS[stage]}…` : stage);
+      const last = job.log.at(-1);
+      if (last && last.state === state && last.message === text) return;
+      jobLog(job, state, text);
+      await persist();
+    };
+
+    const chat = buildModelChat();
+    const result = await runDeliveryPipeline({ project: snapshot, chat, onStage, componentOverlay: db.componentFeedback.overlay });
+    const pages = result?.pages;
+    const missing = PAGES.filter((page) => typeof pages?.[page] !== "string" || !pages[page].trim());
+    if (missing.length) {
+      throw new Error(`交付流水线未返回完整页面（缺：${missing.join(", ")}），请重试或联系服务方。`);
+    }
+    const delivery = deliverySummary(result.report);
+
+    // Stage to a temp dir; the live preview/confirmed version is only
+    // swapped in after every QA gate passes. A QA-failed generation
+    // leaves the previous preview byte-for-byte intact.
+    await fsp.rm(stagingDir, { recursive: true, force: true });
+    await fsp.mkdir(stagingDir, { recursive: true });
+    for (const page of PAGES) {
+      await fsp.writeFile(path.join(stagingDir, PAGE_FILES[page]), pages[page], "utf8");
+    }
+
+    jobLog(job, "qa", "执行质量门禁：链接、表单、Meta、重复段落、证据红线、视觉评审…");
+    await persist(); await tick();
+
+    const checks = runQa(snapshot, pages);
+    const visualReview = await visualReviewGate(snapshot, pages);
+    if (visualReview.state === "failed") {
+      if (!Array.isArray(project.visualRejects)) project.visualRejects = [];
+      project.visualRejects.push({ hash: versionHash, at: nowIso(), note: visualReview.note || "" });
+      project.visualRejects = project.visualRejects.slice(-10);
+    } else if (visualReview.state === "passed") {
+      project.visualRejects = [];
+    }
+    const gateCheck = (key, label, gate) => ({
+      key,
+      label,
+      status: gate.state === "passed" ? "pass" : gate.state === "not_configured" ? "not_configured" : "fail",
+      detail: gate.note || (gate.state === "passed" ? "已通过"
+        : gate.state === "not_configured" ? "未配置，未执行，不视为通过；可预览确认，但发布将被拦截。"
+        : `状态：${gate.state}；可预览确认，但发布将被拦截。`),
+    });
+    checks.push(gateCheck("visual_review", "视觉评审", visualReview));
+    checks.push(gateCheck("delivery_review", "交付评审", delivery.review));
+    checks.push(gateCheck("model_copy", "模型文案", delivery.modelCopy));
+    job.report = {
+      checks, visualReview, delivery,
+      evidenceCount: delivery.evidenceCount,
+      componentsUsed: delivery.componentsUsed,
+      libraryVersion: delivery.libraryVersion,
+      gaps: gaps.gaps, completenessPercent: gaps.percent, pages: PAGES, versionHash,
+    };
+    // Console QA + visual review fail the generation (nothing swaps
+    // into preview). Delivery-review / model-copy states do not: the
+    // customer may preview and confirm, but publish stays blocked
+    // until every gate has actually passed (publishGateBlockers).
+    const failed = checks.filter((c) => c.status === "fail"
+      && !["delivery_review", "model_copy"].includes(c.key));
+    recordFeedbackForBuild(snapshot, job, result.report, visualReview, failed.length === 0);
+    if (failed.length) {
+      // Keep the QA-failed build as a clearly-marked failed preview so
+      // the customer can see what failed; confirm/publish stay blocked
+      // because generatedVersion is untouched (qaPassed gate).
+      const failedDir = projectFailedDir(project.id);
+      await fsp.rm(failedDir, { recursive: true, force: true });
+      await fsp.rename(stagingDir, failedDir).catch(() => {});
+      project.failedPreview = { jobId: job.id, at: nowIso(), hash: versionHash,
+        note: failed.map((c) => c.label).join("；") };
+      recordMetric("generation_finished", { jobId: job.id, projectId: project.id,
+        orgId: project.orgId, cohort: cohortOf(project), state: "failed",
+        qaPassed: false, visualOverall: visualReview.overall ?? null,
+        durationMs: Date.now() - Date.parse(job.startedAt || job.createdAt) });
+      job.metricRecorded = true;
+      throw new Error(`质量门禁未通过：${failed.map((c) => `${c.label}${c.detail ? `（${c.detail}）` : ""}`).join("；")}。请修正资料后重新生成。`);
+    }
+
+    // QA passed: swap staging into place (rename old aside first so the
+    // preview never observes a half-written directory).
+    const retiredDir = `${dir}.retired-${job.id}`;
+    await fsp.rm(retiredDir, { recursive: true, force: true });
+    if (fs.existsSync(dir)) await fsp.rename(dir, retiredDir);
+    await fsp.rename(stagingDir, dir);
+    await fsp.rm(retiredDir, { recursive: true, force: true });
+
+    project.generatedAt = nowIso();
+    project.generatedVersion = {
+      hash: versionHash, generatedAt: project.generatedAt, jobId: job.id, qaPassed: true,
+      delivery: { ...delivery, visualReview },
+    };
+    project.review = { state: "pending", comment: "", at: null, by: null };
+    project.status = "ready";
+    auditSiteContent(project, {
+      actor: job.createdBy || "system", action: "generation.ready",
+      fields: ["generatedVersion"], source: "generation",
+    });
+    project.updatedAt = nowIso();
+    const blockers = publishGateBlockers(project);
+    jobLog(job, "ready", blockers.length
+      ? `生成完成，等待客户确认（发布门禁未满足：${blockers.join("；")}）。`
+      : "生成完成，等待客户确认（发布门禁已全部通过）。");
+    job.finishedAt = nowIso();
+    project.failedPreview = null;
+    await fsp.rm(projectFailedDir(project.id), { recursive: true, force: true }).catch(() => {});
+    recordMetric("generation_finished", { jobId: job.id, projectId: project.id,
+      orgId: project.orgId, cohort: cohortOf(project), state: "ready",
+      qaPassed: true, visualOverall: visualReview.overall ?? null,
+      durationMs: Date.now() - Date.parse(job.startedAt || job.createdAt) });
+    job.metricRecorded = true;
+    await persist();
+  } catch (error) {
+    // Failed builds feed the component loop too (desensitized).
+    if (error.report?.componentsUsed?.length) {
+      recordFeedbackForBuild(project, job, error.report, null, false);
+    }
+    await fsp.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+    job.error = error.message;
+    job.failure = classifyFailure(error);
+    job.recovery = recoveryView(project);
+    if (!job.metricRecorded) {
+      recordMetric("generation_finished", { jobId: job.id, projectId: project.id,
+        orgId: project.orgId, cohort: cohortOf(project), state: "failed",
+        qaPassed: false, visualOverall: null,
+        durationMs: job.startedAt ? Date.now() - Date.parse(job.startedAt) : null });
+      job.metricRecorded = true;
+    }
+    jobLog(job, "failed", `${error.message}（下一步：${job.failure.next}）`);
+    job.finishedAt = nowIso();
+    if (project.status === "generating") {
+      project.status = project.publish ? "published"
+        : project.review?.state === "confirmed" ? "confirmed"
+        : project.generatedAt ? "ready" : "draft";
+    }
+    project.updatedAt = nowIso();
+    await persist();
+  }
+}
+
+function enqueueJob(job) {
+  jobQueue.push(job);
+  if (jobRunning) return;
+  jobRunning = true;
+  (async () => {
+    while (jobQueue.length) {
+      const next = jobQueue.shift();
+      await processJob(next);
+    }
+    jobRunning = false;
+  })().catch((error) => { jobRunning = false; console.error("[console] job queue error:", error); });
+}
+
+function publicJob(job) {
+  return {
+    id: job.id, projectId: job.projectId, state: job.state, log: job.log,
+    report: job.report, error: job.error, failure: job.failure || null, recovery: job.recovery || null, idempotencyKey: job.idempotencyKey || null,
+    createdAt: job.createdAt, updatedAt: job.updatedAt,
+    startedAt: job.startedAt, finishedAt: job.finishedAt,
+  };
+}
+
+// ---------------------------------------------------------------- API handlers
+
+async function handleAuth(req, res, action) {
+  if (action === "me") {
+    return sendJson(res, 200, mePayload(requireAuth(req)));
+  }
+  if (action === "logout") {
+    const auth = requireAuth(req);
+    requireCsrf(req, auth);
+    db.sessions = db.sessions.filter((s) => s.id !== auth.session.id);
+    await persist();
+    return sendJson(res, 200, { ok: true }, { "set-cookie": sessionCookie(req, "", 0) });
+  }
+  if (rateLimited(`auth:${clientIp(req)}`, 30, 10 * 60 * 1000)) {
+    throw new HttpError(429, "尝试过于频繁，请稍后再试");
+  }
+  const body = await readBody(req);
+  const email = str(body.email, 200).toLowerCase();
+  const password = typeof body.password === "string" ? body.password : "";
+
+  if (action === "forgot") {
+    // Always generic 200: never confirm account existence.
+    if (isEmail(email) && !rateLimited(`forgot:${email}`, 3, 60 * 60 * 1000)) {
+      const user = db.users.find((u) => u.email === email);
+      if (user) {
+        const token = crypto.randomBytes(32).toString("base64url");
+        db.passwordResets = db.passwordResets.filter((r) => r.userId !== user.id);
+        db.passwordResets.push({ id: id("rst"), userId: user.id,
+          tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
+          expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(), usedAt: null, createdAt: nowIso() });
+        await persist();
+        await sendMail({ to: email, subject: "SiteAtlas 密码重置",
+          text: `您好，点击链接在 1 小时内重置密码：${PUBLIC_BASE}/console?reset=${token}\n如非本人操作请忽略。` });
+      }
+    }
+    return sendJson(res, 200, { ok: true, message: "如该邮箱已注册，重置链接已发送（邮件通道未配置时请联系管理员）。" });
+  }
+  if (action === "reset") {
+    const token = str(body.token, 200);
+    if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) throw new HttpError(400, "密码至少 8 位");
+    const hash = crypto.createHash("sha256").update(token).digest("hex");
+    const rec = db.passwordResets.find((r) => timingEq(r.tokenHash, hash) && !r.usedAt && r.expiresAt > nowIso());
+    if (!rec) throw new HttpError(400, "重置链接无效或已过期，请重新申请");
+    const user = db.users.find((u) => u.id === rec.userId);
+    if (!user) throw new HttpError(400, "重置链接无效或已过期，请重新申请");
+    user.passwordHash = await hashPassword(password);
+    rec.usedAt = nowIso();
+    db.sessions = db.sessions.filter((x) => x.userId !== user.id);
+    await persist();
+    return sendJson(res, 200, { ok: true });
+  }
+  if (!isEmail(email)) throw new HttpError(400, "邮箱格式不正确");
+
+  if (action === "register") {
+    // 账户类型：个人 / 企业（旧客户端不传时按企业兼容）。
+    const accountType = body.accountType === "personal" ? "personal" : "enterprise";
+    // 建站类型：生成流程据此走不同导向（外贸站=多语言+询盘导向）。
+    const SITE_TYPES = ["enterprise-site", "foreign-trade", "personal-brand", "other"];
+    const siteType = SITE_TYPES.includes(body.siteType)
+      ? body.siteType
+      : accountType === "personal" ? "personal-brand" : "enterprise-site";
+    const companyName = str(body.companyName ?? body.displayName, 200);
+    if (!companyName) throw new HttpError(400, accountType === "personal" ? "姓名或品牌名不能为空" : "公司名称不能为空");
+    if (password.length < 8) throw new HttpError(400, "密码至少 8 位");
+    if (password.length > MAX_PASSWORD_LENGTH) throw new HttpError(400, `密码不能超过 ${MAX_PASSWORD_LENGTH} 位`);
+    // Neutral wording: do not confirm whether the email is registered.
+    // (Full enumeration resistance needs an email-verification flow,
+    // which does not exist yet; status stays 409 so the UI can guide
+    // the user to login instead of dead-ending.)
+    if (db.users.some((u) => u.email === email)) throw new HttpError(409, "该邮箱无法用于注册，请直接登录或换一个邮箱");
+    // Impersonation guard: registrant declares authority to represent
+    // the named organization; complaints can take the site down.
+    if (body.identityDeclaration !== true && body.authorizedRepresentative !== true) {
+      throw new HttpError(400, accountType === "personal" ? "请声明您为本人或有权使用该品牌建站（主体声明）" : "请声明您有权代表该组织建站（主体声明）");
+    }
+    const org = { id: id("org"), name: companyName, ownerUserId: null, createdAt: nowIso(),
+      accountType, siteType,
+      identityDeclaration: { declaredAt: nowIso(), byEmail: email, statement: accountType === "personal" ? "注册人声明为本人或有权使用该品牌建站" : "注册人声明有权代表该组织建站" } };
+    const user = { id: id("usr"), email, passwordHash: await hashPassword(password), orgId: org.id, role: "owner", createdAt: nowIso() };
+    org.ownerUserId = user.id;
+    db.orgs.push(org);
+    db.users.push(user);
+    createOrder(org.id, user.id);
+    const { token, session } = createSession(user.id);
+    await persist();
+    return sendJson(res, 201, mePayload({ session, user }), { "set-cookie": sessionCookie(req, token, SESSION_TTL_MS / 1000) });
+  }
+
+  // login: per-email failure throttling on top of the per-IP limit, so
+  // rotating IPs cannot brute-force one account.
+  const failKey = `login-fail:${email}`;
+  if (failureCount(failKey, 15 * 60 * 1000) >= 10) {
+    throw new HttpError(429, "登录失败次数过多，请 15 分钟后再试");
+  }
+  const user = db.users.find((u) => u.email === email);
+  // Unknown user / overlong password still run a full scrypt against a
+  // dummy hash: same work, same message, no timing enumeration.
+  const passwordOk = user && password.length <= MAX_PASSWORD_LENGTH
+    ? await verifyPassword(password, user.passwordHash)
+    : await verifyPassword(password.slice(0, MAX_PASSWORD_LENGTH), DUMMY_PASSWORD_HASH);
+  if (!user || !passwordOk) {
+    recordFailure(failKey);
+    throw new HttpError(401, "邮箱或密码不正确");
+  }
+  clearFailures(failKey);
+  const { token, session } = createSession(user.id);
+  await persist();
+  return sendJson(res, 200, mePayload({ session, user }), { "set-cookie": sessionCookie(req, token, SESSION_TTL_MS / 1000) });
+}
+
+async function handleProjects(req, res, segments, url) {
+  const auth = requireAuth(req);
+  const method = req.method;
+
+  if (segments.length === 0) {
+    if (method === "GET") {
+      const projects = db.projects.filter((p) => p.orgId === auth.user.orgId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      return sendJson(res, 200, { projects: projects.map(publicProject), order: orderForOrg(auth.user.orgId) });
+    }
+    if (method === "POST") {
+      requireCsrf(req, auth);
+      const body = await readBody(req);
+      const idemKey = idempotencyKeyOf(req, body);
+      const replay = idempotencyLookup(auth.user.orgId, "project.create", idemKey);
+      if (replay) {
+        const existing = db.projects.find((pr) => pr.id === replay.resourceId && pr.orgId === auth.user.orgId);
+        if (existing) return sendJson(res, 200, { project: publicProject(existing), idempotentReplay: true });
+      }
+      const ent = entitlementView(auth.user.orgId);
+      if (ent && ent.usage.sitesUsed >= ent.usage.sitesLimit) {
+        throw new HttpError(403, `已达服务权益站点上限（${ent.usage.sitesLimit} 个），请升级/续约后再建站`);
+      }
+      const fields = validateProjectFields(body);
+      if (db.projects.some((p) => p.slug === fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
+      const orgForProject = db.orgs.find((o) => o.id === auth.user.orgId);
+      const project = {
+        id: id("prj"), orgId: auth.user.orgId, ...fields,
+        accountType: orgForProject?.accountType || "enterprise",
+        siteType: ["enterprise-site", "foreign-trade", "personal-brand", "other"].includes(body.siteType)
+          ? body.siteType : (orgForProject?.siteType || "enterprise-site"),
+        materials: emptyMaterials(), assets: [],
+        status: "draft",
+        review: { state: "none", comment: "", at: null, by: null },
+        publish: null, generatedAt: null, generatedVersion: null, lastJobId: null,
+        createdAt: nowIso(), updatedAt: nowIso(),
+      };
+      // Prefill company name from the organization (customer-supplied at S0).
+      const org = db.orgs.find((o) => o.id === auth.user.orgId);
+      if (org) project.materials.company.name = org.name;
+      project.deletedProducts = []; project.visualRejects = []; project.takedown = null;
+      ensureSiteContent(project);
+      ensureCms(project);
+      db.projects.push(project);
+      idempotencyStore(auth.user.orgId, "project.create", idemKey, project.id);
+      await persist();
+      return sendJson(res, 201, { project: publicProject(project) });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  const project = ownProject(auth, segments[0]);
+  const sub = segments[1];
+
+  if (!sub) {
+    if (method === "GET") return sendJson(res, 200, { project: publicProject(project) });
+    if (method === "PATCH") {
+      requireCsrf(req, auth);
+      const fields = validateProjectFields(await readBody(req), { partial: true });
+      if (fields.slug && fields.slug !== project.slug) {
+        if (project.publish) throw new HttpError(409, "站点已发布，不能修改站点地址（请先下线）");
+        if (db.projects.some((p) => p.id !== project.id && p.slug === fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
+      }
+      Object.assign(project, fields, { updatedAt: nowIso() });
+      invalidateConfirmation(project, auth.user.email, "项目设置已变更，旧确认失效");
+      await persist();
+      return sendJson(res, 200, { project: publicProject(project) });
+    }
+    if (method === "DELETE") {
+      requireCsrf(req, auth);
+      requireOwner(auth);
+      await fsp.rm(projectGeneratedDir(project.id), { recursive: true, force: true });
+      const generatedParent = path.join(DATA_DIR, "generated");
+      for (const entry of await fsp.readdir(generatedParent).catch(() => [])) {
+        if (entry.startsWith(`${project.id}.staging-`) || entry.startsWith(`${project.id}.retired-`)) {
+          await fsp.rm(path.join(generatedParent, entry), { recursive: true, force: true });
+        }
+      }
+      await fsp.rm(projectAssetsDir(project.id), { recursive: true, force: true });
+      if (project.publish) {
+        await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
+        await fsp.rm(publishedPreviousDir(project.slug), { recursive: true, force: true });
+      }
+      db.projects = db.projects.filter((p) => p.id !== project.id);
+      db.jobs = db.jobs.filter((j) => j.projectId !== project.id);
+      db.leads = db.leads.filter((l) => l.projectId !== project.id);
+      await persist();
+      return sendJson(res, 200, { ok: true });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  if (sub === "materials" && (method === "PUT" || method === "PATCH")) {
+    requireCsrf(req, auth);
+    const body = await readBody(req, 512 * 1024);
+    project.materials = sanitizeMaterials(body?.materials && typeof body.materials === "object" ? body.materials : body);
+    const preset = STYLE_PRESETS[body?.stylePreset];
+    if (preset) {
+      project.style = body.stylePreset;
+      project.colors = { ...preset };
+      project.materials.brand.primaryColor = preset.primary;
+    }
+    syncDraftFromMaterials(project, auth.user.email);
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project), completeness: completeness(project) });
+  }
+  if ((sub === "completeness" || sub === "gaps") && method === "GET") {
+    return sendJson(res, 200, completeness(project));
+  }
+
+  if (sub === "assets") {
+    if (method === "GET" && segments.length === 2) return sendJson(res, 200, { assets: project.assets });
+    if (method === "POST" && segments.length === 2) {
+      requireCsrf(req, auth);
+      const asset = await uploadAsset(project, await readBody(req, 4 * 1024 * 1024));
+      project.updatedAt = nowIso();
+      invalidateConfirmation(project, auth.user.email, "图片已变更，旧确认失效");
+      await persist();
+      return sendJson(res, 201, { asset });
+    }
+    if (method === "PATCH" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const asset = project.assets.find((a) => a.id === segments[2]);
+      if (!asset) throw new HttpError(404, "图片不存在");
+      const body = await readBody(req);
+      if (body.visibility) asset.visibility = body.visibility === "internal" ? "internal" : "public";
+      if (body.provenance && typeof body.provenance === "object") {
+        const prov = { ...(asset.provenance || {}),
+          source: ["customer_upload", "ai_generated", "public_web", "licensed"].includes(body.provenance.source) ? body.provenance.source : (asset.provenance?.source || "customer_upload"),
+          license: str(body.provenance.license, 200), sourceUrl: str(body.provenance.sourceUrl, 500),
+          rightsConfirmed: body.provenance.rightsConfirmed === true, recordedAt: nowIso() };
+        if (prov.source === "public_web" && !(prov.license && prov.sourceUrl && prov.rightsConfirmed)) {
+          throw new HttpError(400, "网络图片必须记录许可证、来源链接并确认使用权");
+        }
+        asset.provenance = prov;
+      }
+      if (body.alt !== undefined) asset.alt = str(body.alt, 200);
+      invalidateConfirmation(project, auth.user.email, "图片来源/可见性已变更，旧确认失效");
+      await persist();
+      return sendJson(res, 200, { asset });
+    }
+    if (method === "DELETE" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const asset = project.assets.find((a) => a.id === segments[2]);
+      if (!asset) throw new HttpError(404, "图片不存在");
+      const blocker = assetReferenceBlocker(project, asset);
+      if (blocker) throw new HttpError(409, blocker);
+      await fsp.rm(path.join(projectAssetsDir(project.id), asset.fileName), { force: true });
+      project.assets = project.assets.filter((a) => a.id !== asset.id);
+      project.updatedAt = nowIso();
+      auditSiteContent(project, {
+        actor: auth.user.email, action: "asset.delete",
+        fields: [`assets.${asset.id}`], source: "console",
+      });
+      invalidateConfirmation(project, auth.user.email, "图片已删除，旧确认失效");
+      await persist();
+      return sendJson(res, 200, { ok: true });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  if (sub === "recovery" && method === "GET") {
+    return sendJson(res, 200, { recovery: recoveryView(project), entitlement: entitlementView(auth.user.orgId)?.usage || null });
+  }
+  if (sub === "restore-product" && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const name = str(body.name, 200);
+    project.deletedProducts = (project.deletedProducts || []).filter((t) => t.name !== name && t.id !== str(body.id, 80));
+    auditSiteContent(project, { actor: auth.user.email, action: "product.restore", fields: ["deletedProducts"], source: "console" });
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+  if (sub === "appeal" && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const statement = str(body.statement, 2000);
+    if (!statement) throw new HttpError(400, "请填写申诉说明与主体证明");
+    if (project.takedown?.state === "active") {
+      project.takedown = { ...project.takedown, state: "appealed", appeal: { statement, by: auth.user.email, at: nowIso() } };
+      notify(project.orgId, "takedown_appeal", "下架申诉已提交", statement.slice(0, 120), project.id);
+    }
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+  if (sub === "generate") {
+    if (method === "POST") {
+      requireCsrf(req, auth);
+      const body = await readBody(req).catch(() => ({}));
+      const idemKey = idempotencyKeyOf(req, body);
+      const replay = idempotencyLookup(auth.user.orgId, `generate:${project.id}`, idemKey);
+      if (replay) {
+        const existingJob = db.jobs.find((j) => j.id === replay.resourceId && j.orgId === auth.user.orgId);
+        if (existingJob) return sendJson(res, 200, { job: publicJob(existingJob), idempotentReplay: true });
+      }
+      if (project.takedown?.state === "active") throw new HttpError(403, "站点因投诉下架中，申诉处理前不能生成/发布");
+      const ent = entitlementView(auth.user.orgId);
+      if (ent?.usage.expired) throw new HttpError(403, "服务已到期，生成已暂停；站点在宽限期内保持在线，请续约");
+      if (ent && ent.usage.generationsRemaining <= 0) {
+        throw new HttpError(429, `本月生成配额已用完（${ent.usage.generationsPerMonth} 次），费用上限保护已生效，下月自动恢复`);
+      }
+      const running = db.jobs.find((j) => j.projectId === project.id && !["ready", "failed"].includes(j.state));
+      if (running) return sendJson(res, 200, { job: publicJob(running), idempotentReplay: true });
+      const job = {
+        id: id("job"), projectId: project.id, orgId: project.orgId,
+        state: "queued", log: [], report: null, error: null, createdBy: auth.user.email,
+        idempotencyKey: idemKey || null, costUnits: 1,
+        createdAt: nowIso(), updatedAt: nowIso(), startedAt: null, finishedAt: null,
+      };
+      db.usageEvents.push({ id: id("use"), orgId: project.orgId, projectId: project.id, type: "generation", units: 1, jobId: job.id, at: nowIso() });
+      idempotencyStore(auth.user.orgId, `generate:${project.id}`, idemKey, job.id);
+      jobLog(job, "queued", "生成任务已排队。");
+      db.jobs.push(job);
+      project.status = "generating";
+      project.lastJobId = job.id;
+      project.updatedAt = nowIso();
+      await persist();
+      enqueueJob(job);
+      return sendJson(res, 202, { job: publicJob(job) });
+    }
+    if (method === "GET") {
+      const job = db.jobs.filter((j) => j.projectId === project.id).at(-1);
+      return sendJson(res, 200, { job: job ? publicJob(job) : null });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  if (sub === "confirm" && method === "POST") {
+    requireCsrf(req, auth);
+    if (!project.generatedAt || !project.generatedVersion) throw new HttpError(409, "尚未生成站点，不能确认");
+    if (!project.generatedVersion.qaPassed) throw new HttpError(409, "当前生成版本未通过质量门禁，不能确认，请重新生成");
+    if (project.generatedVersion.hash !== materialsHash(project)) {
+      throw new HttpError(409, "材料已在生成后变更，请重新生成并预览后再确认");
+    }
+    const body = await readBody(req);
+    project.review = {
+      state: "confirmed", comment: str(body.comment, 1000), at: nowIso(), by: auth.user.email,
+      confirmedVersionHash: project.generatedVersion.hash,
+      confirmedGeneratedAt: project.generatedVersion.generatedAt,
+    };
+    if (!project.publish) project.status = "confirmed";
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "preview.confirm",
+      fields: ["review"], source: "console",
+    });
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+  if (sub === "reject" && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const comment = str(body.comment, 1000);
+    if (!comment) throw new HttpError(400, "退回时请填写修改意见");
+    project.review = { state: "rejected", comment, at: nowIso(), by: auth.user.email };
+    if (!project.publish) project.status = "rejected";
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+
+  if (sub === "publish" && method === "POST") {
+    requireCsrf(req, auth);
+    requireOwner(auth);
+    if (project.takedown?.state === "active") throw new HttpError(403, "站点因投诉下架中，不能发布");
+    const entPub = entitlementView(auth.user.orgId);
+    if (entPub?.usage.expired) throw new HttpError(403, "服务已到期，发布已暂停，请续约");
+    const unprovenanced = (project.assets || []).filter((a) => a.visibility !== "internal"
+      && !(a.provenance?.source && (a.provenance.source !== "public_web"
+        || (a.provenance.license && a.provenance.sourceUrl && a.provenance.rightsConfirmed))));
+    if (unprovenanced.length) throw new HttpError(409, "有图片缺版权来源记录，请先补齐图片来源/许可再发布");
+    if (project.review.state !== "confirmed") throw new HttpError(409, "请先预览并确认站点，再发布");
+    if (!project.generatedVersion?.qaPassed) throw new HttpError(409, "当前生成版本未通过质量门禁，不能发布，请重新生成");
+    if (project.review.confirmedVersionHash !== project.generatedVersion.hash
+        || project.generatedVersion.hash !== materialsHash(project)) {
+      throw new HttpError(409, "材料已在生成/确认后变更，请重新生成、预览并确认后再发布");
+    }
+    // Fail-closed publish gates: visual + delivery review + model copy
+    // must all have passed for this version. Preview/confirm above are
+    // unaffected; only publishing is blocked, with the exact reasons.
+    const blockers = publishGateBlockers(project);
+    if (blockers.length) {
+      throw new HttpError(409,
+        `发布门禁未满足：${blockers.join("；")}。预览与确认不受影响；补齐配置后请重新生成、确认再发布。`);
+    }
+    await emitModuleEvent("ready", project, { actor: auth.user.email });
+    const generatedDir = projectGeneratedDir(project.id);
+    for (const page of PAGES) {
+      if (!fs.existsSync(path.join(generatedDir, PAGE_FILES[page]))) {
+        throw new HttpError(409, "生成文件不完整，请重新生成后再发布");
+      }
+    }
+    // Atomic publish: stage the new version beside the live one, move
+    // the live version to <slug>.previous (rollback target), then swap
+    // the staged version in. Visitors never see a half-copied site,
+    // and a failed swap restores the previous live version.
+    const dir = publishedDir(project.slug);
+    const previousDir = publishedPreviousDir(project.slug);
+    const stagingDir = path.join(DATA_DIR, "published", `${project.slug}.staging-${crypto.randomBytes(6).toString("hex")}`);
+    await fsp.rm(stagingDir, { recursive: true, force: true });
+    await fsp.mkdir(stagingDir, { recursive: true });
+    try {
+      for (const page of PAGES) {
+        await fsp.copyFile(path.join(generatedDir, PAGE_FILES[page]), path.join(stagingDir, PAGE_FILES[page]));
+      }
+      await writeSeoArtifacts(stagingDir, project, { applyDraftSeo: true });
+    } catch (error) {
+      await fsp.rm(stagingDir, { recursive: true, force: true });
+      throw error;
+    }
+    const hadLive = fs.existsSync(dir);
+    const previousPublish = hadLive && project.publish
+      ? {
+          publishedAt: project.publish.publishedAt,
+          versionHash: project.publish.versionHash || null,
+          snapshot: project.publish.snapshot || null,
+        }
+      : null;
+    if (hadLive) {
+      await fsp.rm(previousDir, { recursive: true, force: true });
+      await fsp.rename(dir, previousDir);
+    } else {
+      await fsp.rm(previousDir, { recursive: true, force: true });
+    }
+    try {
+      await fsp.rename(stagingDir, dir);
+    } catch (error) {
+      if (hadLive && fs.existsSync(previousDir)) await fsp.rename(previousDir, dir).catch(() => {});
+      await fsp.rm(stagingDir, { recursive: true, force: true });
+      throw error;
+    }
+    const siteContent = ensureSiteContent(project);
+    const snapshot = {
+      content: structuredClone(siteContent.draft),
+      cms: structuredClone(ensureCms(project)),
+      draftRevision: siteContent.draftRevision,
+      assetFileNames: (project.assets || []).map((a) => a.fileName),
+      versionHash: project.generatedVersion.hash,
+      publishedAt: nowIso(),
+    };
+    siteContent.published = structuredClone(snapshot.content);
+    siteContent.publishedRevision = snapshot.draftRevision;
+    siteContent.publishedAt = snapshot.publishedAt;
+    project.cmsPublished = structuredClone(snapshot.cms);
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "site.publish",
+      fields: ["published"], source: "console",
+    });
+    project.publish = {
+      publishedAt: snapshot.publishedAt,
+      url: sitePublicUrl(project.slug),
+      versionHash: project.generatedVersion.hash,
+      snapshot,
+      previous: previousPublish,
+      siteAdmin: {
+        username: auth.user.email,
+        role: "site-admin",
+        provisionedAt: project.publish?.siteAdmin?.provisionedAt || nowIso(),
+      },
+    };
+    project.status = "published";
+    project.updatedAt = nowIso();
+    recordMetric("published", { projectId: project.id, orgId: project.orgId, cohort: cohortOf(project) });
+    await emitModuleEvent("geo", project);
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+  if (sub === "rollback" && method === "POST") {
+    requireCsrf(req, auth);
+    requireOwner(auth);
+    const dir = publishedDir(project.slug);
+    const previousDir = publishedPreviousDir(project.slug);
+    if (!project.publish?.previous || !fs.existsSync(previousDir) || !fs.existsSync(dir)) {
+      throw new HttpError(409, "没有可回滚的上一版本");
+    }
+    // Swap live <-> previous atomically; rolling back again returns to
+    // the version that was live before, so rollback is reversible.
+    const swapDir = path.join(DATA_DIR, "published", `${project.slug}.rollback-${crypto.randomBytes(6).toString("hex")}`);
+    await fsp.rename(dir, swapDir);
+    try {
+      await fsp.rename(previousDir, dir);
+    } catch (error) {
+      await fsp.rename(swapDir, dir).catch(() => {});
+      throw error;
+    }
+    await fsp.rename(swapDir, previousDir);
+    const current = project.publish;
+    project.publish = {
+      ...current,
+      publishedAt: current.previous.publishedAt,
+      versionHash: current.previous.versionHash || null,
+      snapshot: current.previous.snapshot || null,
+      previous: {
+        publishedAt: current.publishedAt,
+        versionHash: current.versionHash || null,
+        snapshot: current.snapshot || null,
+      },
+      rolledBackAt: nowIso(),
+    };
+    const rolledContent = ensureSiteContent(project);
+    if (project.publish.snapshot) {
+      // Legacy snapshot without CMS: published CMS is unknown -> null,
+      // so a non-empty draft CMS honestly reads as unpublished.
+      project.cmsPublished = project.publish.snapshot.cms
+        ? sanitizeCms(structuredClone(project.publish.snapshot.cms)) : null;
+    }
+    if (project.publish.snapshot?.content) {
+      rolledContent.published = structuredClone(project.publish.snapshot.content);
+      rolledContent.publishedRevision = project.publish.snapshot.draftRevision || rolledContent.publishedRevision;
+      rolledContent.publishedAt = project.publish.publishedAt;
+    }
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "site.rollback",
+      fields: ["published"], source: "console",
+    });
+    project.status = "published";
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+  if (sub === "unpublish" && method === "POST") {
+    requireCsrf(req, auth);
+    requireOwner(auth);
+    await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
+    await fsp.rm(publishedPreviousDir(project.slug), { recursive: true, force: true });
+    project.publish = null;
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "site.unpublish",
+      fields: ["published"], source: "console",
+    });
+    project.status = project.review.state === "confirmed" ? "confirmed" : (project.generatedAt ? "ready" : "draft");
+    project.updatedAt = nowIso();
+    await persist();
+    return sendJson(res, 200, { project: publicProject(project) });
+  }
+
+  if (sub === "health" && method === "GET") {
+    const files = {};
+    for (const page of PAGES) {
+      files[page] = project.publish
+        ? fs.existsSync(path.join(publishedDir(project.slug), PAGE_FILES[page]))
+        : false;
+    }
+    const leads = db.leads.filter((l) => l.projectId === project.id);
+    const allFilesOk = Object.values(files).every(Boolean);
+    return sendJson(res, 200, {
+      status: !project.publish ? "not_published" : allFilesOk ? "live" : "degraded",
+      published: Boolean(project.publish),
+      url: project.publish ? sitePublicUrl(project.slug) : null,
+      files,
+      assetsCount: project.assets.length,
+      leadsCount: leads.length,
+      lastInquiryAt: leads.length ? leads.at(-1).createdAt : null,
+      checkedAt: nowIso(),
+    });
+  }
+
+  if (sub === "leads" && method === "GET") {
+    const leads = db.leads.filter((l) => l.projectId === project.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return sendJson(res, 200, { leads });
+  }
+
+  if (sub === "domain") {
+    if (method === "GET" && segments.length === 2) {
+      return sendJson(res, 200, { domain: publicDomain(project.domain || null) });
+    }
+    if ((method === "PUT" || method === "POST") && segments.length === 2) {
+      requireCsrf(req, auth);
+      const body = await readBody(req);
+      const normalized = normalizeDomain(body.domain);
+      if (!normalized.ok) throw new HttpError(400, normalized.error);
+      const taken = db.projects.some((p) => p.id !== project.id
+        && p.domain?.domain === normalized.domain);
+      if (taken) throw new HttpError(409, "该域名已被其他项目绑定");
+      if (project.domain?.domain !== normalized.domain) {
+        project.domain = newDomainBinding(normalized.domain, {
+          targetHost: str(process.env.CUSTOM_DOMAIN_TARGET, 253) || "atcode.asia",
+        });
+      }
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, { domain: publicDomain(project.domain) });
+    }
+    if (method === "POST" && segments[2] === "verify") {
+      requireCsrf(req, auth);
+      if (!project.domain) throw new HttpError(409, "尚未绑定域名");
+      const result = await verifyDomainBinding(project.domain, {
+        resolveTxt,
+        routingEnabled: process.env.CUSTOM_DOMAIN_ROUTING_ENABLED === "1",
+      });
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, { verified: result.verified, domain: publicDomain(project.domain) });
+    }
+    if (method === "DELETE" && segments.length === 2) {
+      requireCsrf(req, auth);
+      project.domain = null;
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, { ok: true, domain: null });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  if (sub === "export" && method === "GET") {
+    // Customer data export (JSON; images base64-embedded, bounded).
+    const MAX_EXPORT_ASSET_BYTES = 16 * 1024 * 1024;
+    let used = 0;
+    const assetFiles = [];
+    for (const asset of project.assets || []) {
+      try {
+        const data = await fsp.readFile(path.join(projectAssetsDir(project.id), asset.fileName));
+        if (used + data.length > MAX_EXPORT_ASSET_BYTES) {
+          assetFiles.push({ id: asset.id, omitted: "图片总量超过导出上限（16MB），未包含此文件" });
+        } else {
+          used += data.length;
+          assetFiles.push({ id: asset.id, base64: data.toString("base64") });
+        }
+      } catch {
+        assetFiles.push({ id: asset.id, omitted: "文件缺失，未包含" });
+      }
+    }
+    const bundle = buildExportBundle({
+      project,
+      leads: db.leads.filter((l) => l.projectId === project.id),
+      order: orderForOrg(project.orgId),
+      assetFiles,
+    });
+    return sendJson(res, 200, bundle, {
+      "content-disposition": `attachment; filename="siteatlas-export-${project.slug}.json"`,
+    });
+  }
+
+  if (sub === "reports" && method === "GET") {
+    if (!Array.isArray(project.monthlyReports)) project.monthlyReports = [];
+    return sendJson(res, 200, { reports: project.monthlyReports });
+  }
+
+  if (sub === "report" && (method === "GET" || method === "POST")) {
+    if (method === "POST") requireCsrf(req, auth);
+    const filesOk = project.publish && PAGES.every((page) =>
+      fs.existsSync(path.join(publishedDir(project.slug), PAGE_FILES[page])));
+    const report = monthlyReport({
+      project,
+      leads: db.leads.filter((l) => l.projectId === project.id),
+      jobs: db.jobs.filter((j) => j.projectId === project.id),
+      order: orderForOrg(project.orgId),
+      health: {
+        status: !project.publish ? "not_published" : filesOk ? "live" : "degraded",
+        checkedAt: nowIso(),
+      },
+      geoMirror: readGeoMirror(project.id) || geoMirrorForReport(project, process.env),
+      // Strict body parse on POST: a malformed/oversized body must
+      // 4xx, never silently freeze the default month.
+      month: url.searchParams.get("month")
+        || (method === "POST" ? str((await readBody(req)).month, 7) : undefined),
+    });
+    // SEO section from a fresh audit of the published/generated pages.
+    // No pages yet => honest not_available, never a fabricated score.
+    const seoRun = runSeoAudit(project);
+    report.seo = seoReportSection(
+      seoRun.audit.pages.length ? seoRun.audit : null, report.month);
+    report.seo.source = seoRun.source;
+    if (!Array.isArray(project.monthlyReports)) project.monthlyReports = [];
+    if (method === "POST") {
+      // G-15/G-16: freeze this month's snapshot; re-freezing returns
+      // the existing immutable snapshot, never overwrites it.
+      const { report: frozen, created } = freezeMonthlyReport(project.monthlyReports, report);
+      if (created) {
+        recordMetric("monthly_report_frozen", {
+          projectId: project.id, orgId: project.orgId,
+          cohort: cohortOf(project), month: frozen.month,
+          geoDemo: frozen.geo?.demo === true,
+        });
+        project.updatedAt = nowIso();
+        await persist();
+      }
+      return sendJson(res, created ? 201 : 200, { report: frozen, created });
+    }
+    const frozen = project.monthlyReports.find((r) => r.month === report.month);
+    if (frozen) return sendJson(res, 200, { report: frozen, frozen: true });
+    return sendJson(res, 200, { report });
+  }
+
+  if (sub === "renewal") {
+    let order = orderForOrg(project.orgId);
+    if (!order) { order = createOrder(project.orgId, auth.user.id); await persist(); }
+    if (method === "GET") {
+      if (sweepRenewalReminders(order)) await persist();
+      return sendJson(res, 200, { renewal: publicRenewal(order) });
+    }
+    if (method === "POST") {
+      requireCsrf(req, auth);
+      const body = await readBody(req);
+      const result = requestRenewal(order, { months: body.months, by: auth.user.email });
+      if (!result.ok) throw new HttpError(409, result.error);
+      notify(project.orgId, "renewal", "续费申请已提交",
+        `${result.record.months} 个月续费申请等待服务方确认（价格待定，确认后生效）。`, project.id);
+      recordMetric("renewal_requested", {
+        projectId: project.id, orgId: project.orgId,
+        cohort: cohortOf(project), months: result.record.months,
+      });
+      await persist();
+      return sendJson(res, 201, result);
+    }
+    if (method === "DELETE") {
+      requireCsrf(req, auth);
+      const result = cancelRenewal(order, { by: auth.user.email });
+      if (!result.ok) throw new HttpError(409, result.error);
+      recordMetric("renewal_cancelled", {
+        projectId: project.id, orgId: project.orgId, cohort: cohortOf(project),
+      });
+      await persist();
+      return sendJson(res, 200, result);
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  if (sub === "geo") {
+    // GEO module (src/geo-console.js): config, demo/live sync, points
+    // ledger, article drafts (customer publishes, 我们不代发), monthly
+    // GEO report. Without a 独角兽GEO key everything is labelled demo.
+    const hadGeo = Boolean(project.geo);
+    const geo = ensureGeo(project, process.env);
+    if (method === "GET" && segments.length === 2) {
+      const overview = geoOverview(project, process.env);
+      if (!hadGeo) await persist();
+      return sendJson(res, 200, overview);
+    }
+    if (method === "PUT" && segments[2] === "config" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const body = await readBody(req);
+      const input = body?.config && typeof body.config === "object" ? body.config : body;
+      const config = normalizeGeoConfig({ ...geo.config, ...input }, project);
+      if (!config.brandName) throw new HttpError(400, "请填写品牌名");
+      if (!config.questions.length) throw new HttpError(400, "请至少填写一个监测问题");
+      geo.config = config;
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, {
+        config, estimate: geoEstimate(config),
+        overview: geoOverview(project, process.env),
+      });
+    }
+    if (method === "POST" && segments[2] === "sync" && segments.length === 3) {
+      requireCsrf(req, auth);
+      let result;
+      try {
+        result = await syncGeo(project, { env: process.env });
+      } catch (error) {
+        throw new HttpError(error.code === "GEO_BRAND_NOT_FOUND" ? 409 : 502,
+          str(error.message, 300) || "GEO 同步失败");
+      }
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, {
+        ok: true, mode: result.mode, demo: result.demo,
+        label: result.mirror.label || null,
+        mirror: result.mirror, ledgerEntry: result.ledgerEntry,
+        overview: geoOverview(project, process.env),
+      });
+    }
+    if (segments[2] === "articles" && segments.length === 3) {
+      if (method === "GET") {
+        return sendJson(res, 200, {
+          articles: geo.articles, publishing: "customer",
+          note: "我们不代发：草稿由客户审核后自行发布到对应平台账号",
+        });
+      }
+      if (method === "POST") {
+        requireCsrf(req, auth);
+        const body = await readBody(req).catch(() => ({}));
+        const drafts = await generateArticleDrafts(project, {
+          topic: str(body.topic, 200), chat: buildModelChat(), env: process.env,
+        });
+        project.updatedAt = nowIso();
+        await persist();
+        return sendJson(res, 201, {
+          drafts, articles: geo.articles, publishing: "customer",
+          note: "我们不代发：草稿由客户审核后自行发布到对应平台账号",
+        });
+      }
+    }
+    if (segments[2] === "report" && segments.length === 3 && method === "POST") {
+      requireCsrf(req, auth);
+      const body = await readBody(req).catch(() => ({}));
+      const report = buildGeoReport(project, str(body.month, 7), process.env);
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 201, { report, reports: geo.reports });
+    }
+    if (segments[2] === "reports" && segments.length === 3 && method === "GET") {
+      return sendJson(res, 200, { reports: geo.reports });
+    }
+    if (segments[2] === "ledger" && segments.length === 3 && method === "GET") {
+      return sendJson(res, 200, {
+        ledger: [...geo.ledger].reverse(),
+        summary: geoLedgerSummary(project, process.env),
+        estimate: geoEstimate(geo.config),
+      });
+    }
+    throw new HttpError(404, "接口不存在");
+  }
+
+  if (sub === "seo") {
+    // SEO module (src/seo-console.js): audit of the published /
+    // generated pages, keyword config, one-click fixes with
+    // preview -> confirm-to-draft semantics, content checker.
+    // Search Console is not connected: rankings stay null, never faked.
+    const hadSeo = Boolean(project.seo);
+    const seo = ensureSeo(project);
+    if (method === "GET" && segments.length === 2) {
+      const overview = await seoOverview(project);
+      if (!hadSeo) await persist();
+      return sendJson(res, 200, overview);
+    }
+    if (method === "PUT" && segments[2] === "config" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const body = await readBody(req);
+      const raw = body?.keywords !== undefined ? body.keywords : body?.config?.keywords;
+      if (!Array.isArray(raw) && typeof raw !== "string") {
+        throw new HttpError(400, "请提供 keywords 数组（可为空数组清空）");
+      }
+      seo.keywords = normalizeKeywords(raw);
+      project.updatedAt = nowIso();
+      auditSiteContent(project, {
+        actor: auth.user.email, action: "seo.config",
+        fields: ["seo.keywords"], source: "console",
+      });
+      await persist();
+      return sendJson(res, 200, await seoOverview(project));
+    }
+    if (method === "POST" && segments[2] === "audit" && segments.length === 3) {
+      requireCsrf(req, auth);
+      await readBody(req).catch(() => ({}));
+      const run = runSeoAudit(project);
+      seo.lastAudit = {
+        at: nowIso(),
+        by: auth.user.email,
+        score: run.audit.score,
+        summary: run.audit.summary,
+        source: run.source,
+        pageCount: run.audit.pages.length,
+        keyword: run.audit.keyword,
+        checks: run.audit.checks.map((check) => ({
+          id: check.id, label: check.label, status: check.status,
+        })),
+      };
+      project.updatedAt = nowIso();
+      await persist();
+      return sendJson(res, 200, await seoOverview(project, run));
+    }
+    if (method === "POST" && segments[2] === "content-check" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const body = await readBody(req, 512 * 1024);
+      const title = str(body.title, 500);
+      const contentBody = typeof body.body === "string" ? body.body.slice(0, 100_000) : "";
+      if (!title && !contentBody.trim()) {
+        throw new HttpError(400, "请填写要检查的标题或正文");
+      }
+      const result = contentSeoCheck({
+        title,
+        body: contentBody,
+        keyword: body.keyword === undefined ? seo.keywords[0] : body.keyword,
+      });
+      return sendJson(res, 200, { ok: true, ...result });
+    }
+    if (method === "POST" && segments[2] === "fixes" && segments[3] === "preview"
+        && segments.length === 4) {
+      requireCsrf(req, auth);
+      await readBody(req).catch(() => ({}));
+      const run = runSeoAudit(project);
+      const suggested = suggestFixes(
+        run.audit, seoSuggestProjectView(project, seo, run.siteUrl));
+      const fixes = suggested.filter((op) => !seoFixAlreadyApplied(project, seo, op));
+      seo.pendingFixes = {
+        id: id("seofix"),
+        at: nowIso(),
+        by: auth.user.email,
+        source: run.source,
+        auditScore: run.audit.score,
+        fixes,
+      };
+      project.updatedAt = nowIso();
+      await persist();
+      const overview = await seoOverview(project, run);
+      return sendJson(res, 200, {
+        ...overview,
+        fixes,
+        alreadyApplied: suggested.length - fixes.length,
+        note: fixes.length
+          ? "以下修复仅为预览，尚未写入草稿；确认后应用到草稿，重新生成并发布后生效。"
+          : "没有可自动修复的项目（或已确认的修复已在草稿中）。",
+      });
+    }
+    if (method === "POST" && segments[2] === "fixes" && segments[3] === "apply"
+        && segments.length === 4) {
+      requireCsrf(req, auth);
+      const body = await readBody(req).catch(() => ({}));
+      const requested = Array.isArray(body.fixes) ? body.fixes : null;
+      // Explicit empty selection cancels the stored preview.
+      if (requested && requested.length === 0 && seo.pendingFixes) {
+        seo.pendingFixes = null;
+        project.updatedAt = nowIso();
+        await persist();
+        const overview = await seoOverview(project);
+        return sendJson(res, 200, {
+          ...overview, cancelled: true, applied: [], skipped: [],
+          note: "已取消修复预览，草稿未做任何修改。",
+        });
+      }
+      let candidates = null;
+      const unmatched = [];
+      const selectFrom = (pool) => {
+        if (!requested) return pool;
+        const byKey = new Map(pool.map((op) => [seoFixKey(op), op]));
+        const selected = [];
+        for (const item of requested) {
+          const clean = sanitizeSeoFix(item);
+          const hit = clean ? byKey.get(seoFixKey(clean)) : null;
+          if (hit && !selected.includes(hit)) selected.push(hit);
+          else unmatched.push({
+            field: str(item?.field, 60), page: item?.page ?? null,
+            reason: "不在已预览的修复清单中，未应用",
+          });
+        }
+        return selected;
+      };
+      if (seo.pendingFixes) {
+        candidates = selectFrom(seo.pendingFixes.fixes);
+      } else if (requested?.length) {
+        // Explicitly confirmed selection without a stored preview:
+        // only ops the engine itself suggests right now may apply,
+        // never arbitrary client-supplied values.
+        const run = runSeoAudit(project);
+        const pool = suggestFixes(run.audit, seoSuggestProjectView(project, seo, run.siteUrl))
+          .filter((op) => !seoFixAlreadyApplied(project, seo, op));
+        candidates = selectFrom(pool);
+        if (!candidates.length) {
+          throw new HttpError(409, "所选修复不在当前可修复清单中，请先点击「一键修复」预览");
+        }
+      } else {
+        throw new HttpError(409, "请先点击「一键修复」预览修复清单，确认后再应用");
+      }
+      if (!candidates.length) {
+        seo.pendingFixes = null;
+        project.updatedAt = nowIso();
+        await persist();
+        const overview = await seoOverview(project);
+        return sendJson(res, 200, {
+          ...overview, cancelled: false, applied: [], skipped: unmatched,
+          note: "没有可应用的修复，草稿未做修改。",
+        });
+      }
+      const { applied, skipped } = applySeoFixes(project, seo, candidates, auth.user.email);
+      seo.lastFixes = {
+        at: nowIso(),
+        by: auth.user.email,
+        count: applied.length,
+        applied,
+        skipped: [...skipped, ...unmatched],
+      };
+      seo.pendingFixes = null;
+      project.updatedAt = nowIso();
+      auditSiteContent(project, {
+        actor: auth.user.email, action: "seo.fixes.apply",
+        fields: applied.map((op) => `seo.${op.field}${op.page ? `@${op.page}` : ""}`),
+        source: "console",
+      });
+      // Draft SEO is a publish input (materialsHash): any previous
+      // confirmation no longer covers the site until regenerate +
+      // re-confirm. Publish gates themselves are unchanged.
+      invalidateConfirmation(project, auth.user.email,
+        "SEO 修复已应用到草稿，旧确认失效，请重新生成并确认");
+      await persist();
+      const overview = await seoOverview(project);
+      return sendJson(res, 200, {
+        ...overview,
+        cancelled: false,
+        applied,
+        skipped: [...skipped, ...unmatched],
+        note: "修复已应用到草稿（已发布站点未被直接修改）。请重新生成、预览确认后再发布，发布后生效。",
+      });
+    }
+    throw new HttpError(404, "接口不存在");
+  }
+
+  throw new HttpError(404, "接口不存在");
+}
+
+function detectImage(buffer) {
+  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return { ext: "png", contentType: "image/png" };
+  }
+  if (buffer.length >= 3 && buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { ext: "jpg", contentType: "image/jpeg" };
+  }
+  if (buffer.length >= 12 && buffer.subarray(0, 4).toString("ascii") === "RIFF" && buffer.subarray(8, 12).toString("ascii") === "WEBP") {
+    return { ext: "webp", contentType: "image/webp" };
+  }
+  return null;
+}
+
+
+// ---------------------------------------------------------------- per-site admin
+//
+// /sites/<slug>/admin + /api/sites/<slug>/admin/* — a distinct
+// per-site backend surface on the shared multi-tenant console
+// service. Login is the existing console account; a slug owned by
+// another organization is indistinguishable from a missing one (404).
+// All mutations require CSRF. Generate / confirm / publish delegate
+// to the existing project handlers so the delivery pipeline and
+// fail-closed publish gates are exactly the console's.
+
+function ownProjectBySlug(auth, slug) {
+  const project = db.projects.find((p) => p.slug === slug && p.orgId === auth.user.orgId);
+  if (!project) throw new HttpError(404, "站点不存在");
+  ensureSiteContent(project);
+  ensureCms(project);
+  return project;
+}
+
+// Why an asset cannot be deleted yet (null = deletable). The live
+// site must not lose an image to a draft-side delete, and draft /
+// published CMS references (banner, article cover, favicon) must be
+// unlinked first instead of silently orphaning.
+function assetReferenceBlocker(project, asset) {
+  const sc = ensureSiteContent(project);
+  const cms = ensureCms(project);
+  const publishedFiles = project.publish?.snapshot?.assetFileNames || [];
+  if (publishedFiles.includes(asset.fileName)
+      || sc.published?.products?.some((prod) => prod.imageAssetId === asset.id)) {
+    return "该图片正在已发布站点中使用，不能删除；请先在站点后台替换图片并重新发布";
+  }
+  const cmsRefs = [
+    ...cms.banners.filter((b) => b.assetId === asset.id).map((b) => `横幅「${b.title || b.id}」`),
+    ...cms.articles.filter((a) => a.coverAssetId === asset.id).map((a) => `文章「${a.title || a.id}」封面`),
+    ...(cms.settings.faviconAssetId === asset.id ? ["站点图标（favicon）"] : []),
+    ...((project.cmsPublished?.banners || []).filter((b) => b.assetId === asset.id)
+      .map((b) => `已发布横幅「${b.title || b.id}」`)),
+    ...((project.cmsPublished?.articles || []).filter((a) => a.coverAssetId === asset.id)
+      .map((a) => `已发布文章「${a.title || a.id}」封面`)),
+  ];
+  if (cmsRefs.length) {
+    return `该图片被站点后台内容引用（${cmsRefs.join("、")}），请先解除引用再删除`;
+  }
+  return null;
+}
+
+function siteAdminStats(project) {
+  const sc = ensureSiteContent(project);
+  const cms = ensureCms(project);
+  const leads = db.leads.filter((l) => l.projectId === project.id).map(normalizeLead);
+  const leadCount = (status) => leads.filter((l) => l.status === status).length;
+  const month = nowIso().slice(0, 7);
+  const generationEvents = db.usageEvents
+    .filter((e) => e.projectId === project.id && e.type === "generation");
+  const entitlement = entitlementView(project.orgId)?.usage || null;
+  const notifications = db.notifications.filter((n) => n.orgId === project.orgId);
+  const projectNotifications = notifications.filter((n) => n.projectId === project.id);
+  const visibleCount = (items) => items.filter((i) => i.visible).length;
+  return {
+    leads: {
+      total: leads.length,
+      unread: leadCount("new"),
+      new: leadCount("new"), read: leadCount("read"),
+      replied: leadCount("replied"), archived: leadCount("archived"),
+      lastInquiryAt: leads.length
+        ? leads.map((l) => l.createdAt).sort().at(-1) : null,
+    },
+    proposals: {
+      total: sc.proposals.length,
+      pending: sc.proposals.filter((x) => x.state === "pending").length,
+      confirmed: sc.proposals.filter((x) => x.state === "confirmed").length,
+      rejected: sc.proposals.filter((x) => x.state === "rejected").length,
+    },
+    // Approvals are derived from agent proposals (single source).
+    approvals: {
+      total: sc.proposals.length,
+      pending: sc.proposals.filter((x) => x.state === "pending").length,
+    },
+    generation: {
+      total: generationEvents.length,
+      thisMonth: generationEvents.filter((e) => String(e.at).startsWith(month)).length,
+      lastGeneratedAt: project.generatedAt || null,
+      // Org-level quota (shared across the org's sites).
+      orgUsedThisMonth: entitlement?.generationsUsedThisMonth ?? null,
+      orgLimitPerMonth: entitlement?.generationsPerMonth ?? null,
+      orgRemainingThisMonth: entitlement?.generationsRemaining ?? null,
+    },
+    assets: {
+      total: project.assets.length,
+      public: project.assets.filter((a) => a.visibility !== "internal").length,
+      internal: project.assets.filter((a) => a.visibility === "internal").length,
+      real: project.assets.filter((a) => a.kind !== "virtual").length,
+      virtual: project.assets.filter((a) => a.kind === "virtual").length,
+    },
+    articles: {
+      total: cms.articles.length,
+      published: cms.articles.filter((a) => a.status === "published").length,
+      draft: cms.articles.filter((a) => a.status === "draft").length,
+    },
+    columns: { total: cms.columns.length, visible: visibleCount(cms.columns) },
+    tags: { total: cms.tags.length },
+    links: { total: cms.links.length, visible: visibleCount(cms.links) },
+    banners: { total: cms.banners.length, visible: visibleCount(cms.banners) },
+    notifications: {
+      projectUnread: projectNotifications.filter((n) => !n.readAt).length,
+      orgUnread: notifications.filter((n) => !n.readAt).length,
+    },
+    completenessPercent: completeness(project).percent,
+    published: Boolean(project.publish),
+    hasUnpublishedChanges: siteContentSummary(project).hasUnpublishedChanges,
+  };
+}
+
+// Approval queue view derived from agent proposals (lightweight: the
+// full proposal incl. proposed content stays in `proposals`).
+function siteAdminApprovals(project) {
+  return ensureSiteContent(project).proposals.slice(-20).reverse().map((proposal) => ({
+    id: proposal.id,
+    type: "agent_proposal",
+    state: proposal.state,
+    summary: proposal.summary,
+    instruction: proposal.instruction,
+    needsMaterial: proposal.needsMaterial || [],
+    baseDraftRevision: proposal.baseDraftRevision,
+    createdBy: proposal.createdBy,
+    createdAt: proposal.createdAt,
+    decidedBy: proposal.decidedBy,
+    decidedAt: proposal.decidedAt,
+  }));
+}
+
+function siteAdminPayload(project, auth = null) {
+  const sc = ensureSiteContent(project);
+  const leads = db.leads.filter((l) => l.projectId === project.id)
+    .map(normalizeLead)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const cms = ensureCms(project);
+  const isOwner = auth ? (auth.user.role || "owner") === "owner" : null;
+  return {
+    site: {
+      projectId: project.id,
+      name: project.name,
+      slug: project.slug,
+      status: project.status,
+      language: project.language,
+      style: project.style,
+      stylePreset: project.style,
+      colors: project.colors,
+      siteUrl: project.publish ? sitePublicUrl(project.slug) : null,
+      adminUrl: `/sites/${project.slug}/admin`,
+      review: project.review,
+      publish: project.publish
+        ? { publishedAt: project.publish.publishedAt, url: project.publish.url, versionHash: project.publish.versionHash || null }
+        : null,
+      generatedAt: project.generatedAt,
+      materialsChangedSinceGeneration: Boolean(project.generatedVersion)
+        && project.generatedVersion.hash !== materialsHash(project),
+      rollbackAvailable: Boolean(project.publish?.previous)
+        && fs.existsSync(publishedPreviousDir(project.slug)),
+    },
+    draft: sc.draft,
+    published: sc.published,
+    draftRevision: sc.draftRevision,
+    publishedRevision: sc.publishedRevision,
+    draftUpdatedAt: sc.draftUpdatedAt,
+    draftUpdatedBy: sc.draftUpdatedBy,
+    publishedAt: sc.publishedAt,
+    hasUnpublishedChanges: siteContentSummary(project).hasUnpublishedChanges,
+    proposals: sc.proposals.slice(-20).reverse(),
+    approvals: siteAdminApprovals(project),
+    audit: sc.audit.slice(-50).reverse(),
+    leads,
+    assets: project.assets,
+    completeness: completeness(project),
+    // CMS draft + last published snapshot + dashboard aggregates.
+    cms,
+    cmsPublished: project.cmsPublished,
+    cmsHasUnpublishedChanges: cmsHasUnpublishedChanges(project),
+    stylePresets: STYLE_PRESETS,
+    members: db.users.filter((u) => u.orgId === project.orgId).map(publicUser),
+    currentUser: auth ? publicUser(auth.user) : null,
+    permissions: auth ? {
+      isOwner,
+      canEditContent: true,
+      canManageSettings: isOwner,
+      canManageMembers: isOwner,
+      canPublish: isOwner,
+    } : null,
+    notifications: db.notifications
+      .filter((n) => n.orgId === project.orgId && n.projectId === project.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 20),
+    stats: siteAdminStats(project),
+  };
+}
+
+async function uploadAsset(project, body) {
+  if (project.assets.length >= MAX_ASSETS_PER_PROJECT) {
+    throw new HttpError(400, `图片最多 ${MAX_ASSETS_PER_PROJECT} 张`);
+  }
+  const buffer = Buffer.from(String(body.dataBase64 || ""), "base64");
+  if (!buffer.length) throw new HttpError(400, "图片数据为空");
+  if (buffer.length > MAX_ASSET_BYTES) throw new HttpError(413, "图片不能超过 2MB");
+  const kind = detectImage(buffer);
+  if (!kind) throw new HttpError(400, "仅支持 PNG / JPG / WebP 图片（不支持 SVG）");
+  const assetId = id("ast");
+  const fileName = `${assetId}.${kind.ext}`;
+  await fsp.mkdir(projectAssetsDir(project.id), { recursive: true });
+  await fsp.writeFile(path.join(projectAssetsDir(project.id), fileName), buffer);
+  const assetKind = body.kind === "virtual" ? "virtual" : "real";
+  // Copyright provenance: source + license + rights confirmation.
+  // Public-web imagery without a license can never be published.
+  const provIn = body.provenance && typeof body.provenance === "object" ? body.provenance : {};
+  const provenance = {
+    source: ["customer_upload", "ai_generated", "public_web", "licensed"].includes(provIn.source)
+      ? provIn.source : (assetKind === "virtual" ? "ai_generated" : "customer_upload"),
+    license: str(provIn.license, 200),
+    sourceUrl: str(provIn.sourceUrl, 500),
+    rightsConfirmed: provIn.rightsConfirmed === true,
+    recordedAt: nowIso(),
+  };
+  if (provenance.source === "public_web" && !(provenance.license && provenance.sourceUrl && provenance.rightsConfirmed)) {
+    throw new HttpError(400, "网络图片必须记录许可证、来源链接并确认使用权，否则不能用于公开站点");
+  }
+  const asset = {
+    id: assetId, fileName,
+    originalName: str(body.fileName, 200),
+    contentType: kind.contentType, size: buffer.length,
+    alt: str(body.alt, 200),
+    kind: assetKind,
+    visibility: body.visibility === "internal" ? "internal" : "public",
+    provenance,
+    createdAt: nowIso(),
+  };
+  project.assets.push(asset);
+  return asset;
+}
+
+
+// ---------------------------------------------------------- CMS API validation
+//
+// Strict layer over the tolerant sanitizers: create/update reject
+// invalid references, duplicate slugs/tag names and unsafe URLs with
+// 400/409 instead of silently coercing them.
+
+function cmsCollectionOf(name) {
+  const collection = CMS_COLLECTION_ALIASES[name] || name;
+  return CMS_COLLECTIONS[collection] ? collection : null;
+}
+function isValidCmsUrl(value) {
+  return /^https?:\/\/[^\s]+$/i.test(value)
+    || /^mailto:[^\s@]+@[^\s@]+$/i.test(value)
+    || /^tel:[+0-9()\-\s]+$/i.test(value)
+    || /^\/(?!\/)[^\s]*$/.test(value)
+    || /^#[^\s]*$/.test(value);
+}
+function cmsSlugify(text) {
+  return String(text || "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60)
+    .replace(/-+$/g, "");
+}
+function validateCmsRawBody(collection, body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
+    throw new HttpError(400, "请求体必须是 JSON 对象");
+  }
+  if (body.sort !== undefined && !Number.isFinite(Number(body.sort))) {
+    throw new HttpError(400, "sort 必须是数字");
+  }
+  if (body.visible !== undefined
+      && ![true, false, 0, 1, "true", "false", "0", "1"].includes(body.visible)) {
+    throw new HttpError(400, "visible 必须是布尔值");
+  }
+  if (collection === "articles" && body.status !== undefined
+      && !["draft", "published", "published-in-draft", "ready"].includes(body.status)) {
+    throw new HttpError(400, "文章 status 只能是 draft 或 published（published 表示待随站点发布）");
+  }
+  if (collection === "articles" && body.tags !== undefined
+      && !Array.isArray(body.tags) && typeof body.tags !== "string") {
+    throw new HttpError(400, "tags 必须是字符串数组");
+  }
+}
+function validateCmsItem(project, collection, item, excludeId = null) {
+  const cms = ensureCms(project);
+  const others = cms[collection].filter((x) => x.id !== excludeId);
+  const assetExists = (assetId) => project.assets.some((a) => a.id === assetId);
+  if (collection === "articles") {
+    if (!item.title) throw new HttpError(400, "文章标题不能为空");
+    if (item.slug && !isCmsSlug(item.slug)) {
+      throw new HttpError(400, "文章 slug 只能包含小写字母、数字和连字符");
+    }
+    if (item.slug && others.some((x) => x.slug === item.slug)) {
+      throw new HttpError(409, `文章 slug「${item.slug}」已被占用`);
+    }
+    if (item.columnId && !cms.columns.some((c) => c.id === item.columnId)) {
+      throw new HttpError(400, "所属栏目不存在，请先创建栏目或清空 columnId");
+    }
+    if (item.coverAssetId && !assetExists(item.coverAssetId)) {
+      throw new HttpError(400, "封面图片不存在（coverAssetId 不是本站素材）");
+    }
+  }
+  if (collection === "columns") {
+    if (!item.name) throw new HttpError(400, "栏目名称不能为空");
+    if (item.slug && !isCmsSlug(item.slug)) {
+      throw new HttpError(400, "栏目 slug 只能包含小写字母、数字和连字符");
+    }
+    if (item.slug && others.some((x) => x.slug === item.slug)) {
+      throw new HttpError(409, `栏目 slug「${item.slug}」已被占用`);
+    }
+  }
+  if (collection === "tags") {
+    if (!item.name) throw new HttpError(400, "标签名称不能为空");
+    if (others.some((x) => x.name.toLowerCase() === item.name.toLowerCase())) {
+      throw new HttpError(409, `标签「${item.name}」已存在`);
+    }
+  }
+  if (collection === "links") {
+    if (!item.name) throw new HttpError(400, "链接名称不能为空");
+    if (!item.url || !isValidCmsUrl(item.url)) {
+      throw new HttpError(400, "链接 url 必须是 http(s)://、mailto:、tel:、站内路径（/…）或锚点（#…）");
+    }
+  }
+  if (collection === "banners") {
+    if (!item.title) throw new HttpError(400, "横幅标题不能为空");
+    if (item.assetId && !assetExists(item.assetId)) {
+      throw new HttpError(400, "横幅图片不存在（assetId 不是本站素材）");
+    }
+    if (item.linkUrl && !isValidCmsUrl(item.linkUrl)) {
+      throw new HttpError(400, "横幅 linkUrl 必须是 http(s)://、站内路径（/…）或锚点（#…）");
+    }
+  }
+}
+// Auto-slug for articles/columns when the client omits slug: ascii
+// slugify of the title/name, else derived from the item id; made
+// unique with a numeric suffix instead of failing the create.
+function assignAutoCmsSlug(project, collection, item) {
+  if (!["articles", "columns"].includes(collection) || item.slug) return;
+  const base = cmsSlugify(item.title || item.name)
+    || `${collection.slice(0, -1)}-${item.id.split("_").at(-1).toLowerCase()}`;
+  const taken = new Set(ensureCms(project)[collection]
+    .filter((x) => x.id !== item.id).map((x) => x.slug));
+  item.slug = base;
+  for (let n = 2; taken.has(item.slug); n += 1) item.slug = `${base}-${n}`;
+}
+function unwrapCmsBody(body, collection) {
+  if (!body || typeof body !== "object") return {};
+  const singular = collection ? collection.slice(0, -1) : null;
+  for (const key of ["item", "data", singular, collection]) {
+    if (key && body[key] && typeof body[key] === "object" && !Array.isArray(body[key])) {
+      return body[key];
+    }
+  }
+  return body;
+}
+
+async function handleSiteAdmin(req, res, slug, segments, url) {
+  const auth = requireAuth(req);
+  const project = ownProjectBySlug(auth, slug);
+  const method = req.method;
+  const sc = ensureSiteContent(project);
+
+  if (segments.length === 0 && method === "GET") {
+    return sendJson(res, 200, siteAdminPayload(project, auth));
+  }
+
+  // Flow actions reuse the console handlers (same pipeline + gates).
+  if (segments.length === 1 && ["generate", "confirm", "publish", "rollback", "unpublish"].includes(segments[0])
+      && method === "POST") {
+    return handleProjects(req, res, [project.id, segments[0]], url);
+  }
+
+  if (segments[0] === "draft" && segments.length === 1 && (method === "PUT" || method === "PATCH")) {
+    requireCsrf(req, auth);
+    const body = await readBody(req, 512 * 1024);
+    const content = body?.content && typeof body.content === "object" ? body.content : body;
+    const result = applyDraftContent(project, content, {
+      actor: auth.user.email, source: "site-admin", action: "draft.update",
+    });
+    await persist();
+    return sendJson(res, 200, { ...siteAdminPayload(project, auth), changedFields: result.fields });
+  }
+
+  if (segments[0] === "assets" && segments.length === 1 && method === "POST") {
+    requireCsrf(req, auth);
+    const asset = await uploadAsset(project, await readBody(req, 4 * 1024 * 1024));
+    project.updatedAt = nowIso();
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "asset.upload",
+      fields: [`assets.${asset.id}`], source: "site-admin",
+    });
+    await persist();
+    return sendJson(res, 201, { asset, ...siteAdminPayload(project, auth) });
+  }
+
+  // Replace (or set) a product image in the DRAFT. Accepts an
+  // existing assetId or a fresh upload; kind real removes the
+  // virtual label on next generation, kind virtual keeps it.
+  if (segments[0] === "products" && segments.length === 3 && segments[2] === "image" && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req, 4 * 1024 * 1024);
+    const draft = structuredClone(sc.draft);
+    const product = draft.products.find((p) => p.id === segments[1]);
+    if (!product) throw new HttpError(404, "产品不存在");
+    let asset = null;
+    if (body.dataBase64) {
+      asset = await uploadAsset(project, body);
+    } else if (body.assetId) {
+      asset = project.assets.find((a) => a.id === str(body.assetId, 80)) || null;
+      if (!asset) throw new HttpError(404, "图片不存在");
+    }
+    if (asset) {
+      product.imageAssetId = asset.id;
+      product.imageAlt = str(body.alt, 200) || product.imageAlt || asset.alt || product.name;
+    }
+    product.imageKind = ["real", "virtual"].includes(body.kind)
+      ? body.kind
+      : (asset ? (asset.kind === "virtual" ? "virtual" : "real") : product.imageKind);
+    if (asset && ["real", "virtual"].includes(body.kind)) asset.kind = body.kind;
+    const result = applyDraftContent(project, draft, {
+      actor: auth.user.email, source: "site-admin", action: "product.image.replace",
+    });
+    await persist();
+    return sendJson(res, 200, { asset, ...siteAdminPayload(project, auth), changedFields: result.fields });
+  }
+
+  if (segments[0] === "leads" && segments.length === 1 && method === "GET") {
+    const leads = db.leads.filter((l) => l.projectId === project.id)
+      .map(normalizeLead)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    return sendJson(res, 200, { leads });
+  }
+
+  if (segments[0] === "audit" && segments.length === 1 && method === "GET") {
+    return sendJson(res, 200, { audit: sc.audit.slice(-100).reverse() });
+  }
+
+  if (segments[0] === "stats" && segments.length === 1 && method === "GET") {
+    return sendJson(res, 200, { stats: siteAdminStats(project) });
+  }
+
+  if (segments[0] === "members" && segments.length === 1 && method === "GET") {
+    const isOwner = (auth.user.role || "owner") === "owner";
+    return sendJson(res, 200, {
+      members: db.users.filter((u) => u.orgId === project.orgId).map(publicUser),
+      currentUser: publicUser(auth.user),
+      permissions: {
+        isOwner, canEditContent: true, canManageSettings: isOwner,
+        canManageMembers: isOwner, canPublish: isOwner,
+      },
+    });
+  }
+
+  if (segments[0] === "approvals" && segments.length === 1 && method === "GET") {
+    return sendJson(res, 200, {
+      approvals: siteAdminApprovals(project),
+      stats: siteAdminStats(project).approvals,
+    });
+  }
+
+  if (segments[0] === "notifications" && segments.length === 1 && method === "GET") {
+    const notifications = db.notifications
+      .filter((n) => n.orgId === project.orgId && n.projectId === project.id)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50);
+    return sendJson(res, 200, {
+      notifications,
+      unread: notifications.filter((n) => !n.readAt).length,
+    });
+  }
+  if (segments[0] === "notifications" && segments[1] === "read"
+      && segments.length === 2 && method === "POST") {
+    requireCsrf(req, auth);
+    for (const n of db.notifications) {
+      if (n.orgId === project.orgId && n.projectId === project.id && !n.readAt) {
+        n.readAt = nowIso();
+      }
+    }
+    await persist();
+    return sendJson(res, 200, { ok: true, ...siteAdminPayload(project, auth) });
+  }
+
+  // Lead workflow status. Not a generation input: no confirmation
+  // invalidation, but audited with a per-lead history trail.
+  if (segments[0] === "leads" && segments.length === 3 && segments[2] === "status"
+      && ["POST", "PUT", "PATCH"].includes(method)) {
+    requireCsrf(req, auth);
+    const lead = db.leads.find((l) => l.id === segments[1] && l.projectId === project.id);
+    if (!lead) throw new HttpError(404, "询盘不存在");
+    const body = await readBody(req);
+    const status = str(body.status, 20);
+    if (!LEAD_STATUSES.includes(status)) {
+      throw new HttpError(400, `询盘 status 只能是 ${LEAD_STATUSES.join(" / ")}`);
+    }
+    normalizeLead(lead);
+    lead.status = status;
+    if (body.note !== undefined) lead.note = str(body.note, 1000);
+    lead.statusUpdatedAt = nowIso();
+    lead.statusUpdatedBy = auth.user.email;
+    lead.statusHistory.push({
+      status, note: lead.note, at: lead.statusUpdatedAt, by: auth.user.email,
+    });
+    if (lead.statusHistory.length > 50) lead.statusHistory = lead.statusHistory.slice(-50);
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "lead.status",
+      fields: [`leads.${lead.id}.status`], source: "site-admin",
+    });
+    await persist();
+    return sendJson(res, 200, { lead, ...siteAdminPayload(project, auth) });
+  }
+
+  if (segments[0] === "assets" && segments.length === 2 && method === "DELETE") {
+    requireCsrf(req, auth);
+    const asset = project.assets.find((a) => a.id === segments[1]);
+    if (!asset) throw new HttpError(404, "图片不存在");
+    const blocker = assetReferenceBlocker(project, asset);
+    if (blocker) throw new HttpError(409, blocker);
+    await fsp.rm(path.join(projectAssetsDir(project.id), asset.fileName), { force: true });
+    project.assets = project.assets.filter((a) => a.id !== asset.id);
+    project.updatedAt = nowIso();
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "asset.delete",
+      fields: [`assets.${asset.id}`], source: "site-admin",
+    });
+    invalidateConfirmation(project, auth.user.email, "图片已删除，旧确认失效");
+    await persist();
+    return sendJson(res, 200, { ok: true, deletedAssetId: asset.id, ...siteAdminPayload(project, auth) });
+  }
+
+  // Style preset switch: server-authoritative palette (client colors
+  // are never accepted here). Owner-only, like other site settings.
+  if (segments[0] === "style" && segments.length === 1
+      && ["PUT", "PATCH", "POST"].includes(method)) {
+    requireCsrf(req, auth);
+    requireOwner(auth);
+    const body = await readBody(req);
+    const stylePreset = str(body.stylePreset ?? body.style ?? body.preset, 60);
+    const preset = STYLE_PRESETS[stylePreset];
+    if (!preset) {
+      throw new HttpError(400, `未知风格预设，可选：${Object.keys(STYLE_PRESETS).join(" / ")}`);
+    }
+    project.style = stylePreset;
+    project.colors = { ...preset };
+    if (project.materials?.brand) project.materials.brand.primaryColor = preset.primary;
+    project.updatedAt = nowIso();
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "style.update",
+      fields: ["style", "colors"], source: "site-admin",
+    });
+    invalidateConfirmation(project, auth.user.email, "站点风格已变更，旧确认失效，请重新生成并确认");
+    await persist();
+    return sendJson(res, 200, {
+      style: { stylePreset: project.style, colors: project.colors },
+      ...siteAdminPayload(project, auth),
+    });
+  }
+
+  // ------------------------------------------------ CMS bridge API
+  // Members may edit content collections; site settings and agent
+  // config are owner-only. Every mutation is CSRF-checked, audited,
+  // hash-bound and confirmation-invalidating via applyCmsChange.
+  if (segments[0] === "cms") {
+    const cms = ensureCms(project);
+    if (segments.length === 1 && method === "GET") {
+      return sendJson(res, 200, {
+        cms, cmsPublished: project.cmsPublished,
+        cmsHasUnpublishedChanges: cmsHasUnpublishedChanges(project),
+        approvals: siteAdminApprovals(project),
+        stats: siteAdminStats(project),
+      });
+    }
+    if (segments.length === 2 && segments[1] === "settings"
+        && ["PUT", "PATCH"].includes(method)) {
+      requireCsrf(req, auth);
+      requireOwner(auth);
+      const body = await readBody(req, 512 * 1024);
+      const input = body.settings && typeof body.settings === "object" ? body.settings : body;
+      if (input.contactVisibility !== undefined
+          && typeof input.contactVisibility !== "object"
+          && !["public", "hidden"].includes(input.contactVisibility)) {
+        throw new HttpError(400, "contactVisibility 必须是 {email,phone,address} 布尔对象或 public/hidden");
+      }
+      const before = structuredClone(cms.settings);
+      const merged = {
+        ...before, ...input,
+        contactVisibility: (input.contactVisibility
+            && typeof input.contactVisibility === "object")
+          ? { ...before.contactVisibility, ...input.contactVisibility }
+          : (input.contactVisibility ?? before.contactVisibility),
+      };
+      const next = sanitizeCmsSettings(merged);
+      if (next.faviconAssetId
+          && !project.assets.some((a) => a.id === next.faviconAssetId)) {
+        throw new HttpError(400, "站点图标不存在（faviconAssetId 不是本站素材）");
+      }
+      cms.settings = next;
+      applyCmsChange(project, {
+        actor: auth.user.email, action: "cms.settings.update",
+        fields: diffFieldPaths(before, next, "cms.settings"),
+      });
+      await persist();
+      return sendJson(res, 200, { settings: cms.settings, ...siteAdminPayload(project, auth) });
+    }
+    if (segments.length === 2 && ["agent-config", "agentConfig"].includes(segments[1])
+        && ["PUT", "PATCH"].includes(method)) {
+      requireCsrf(req, auth);
+      requireOwner(auth);
+      const body = await readBody(req, 512 * 1024);
+      const input = (body.agentConfig && typeof body.agentConfig === "object")
+        ? body.agentConfig : body;
+      for (const key of ["enabled", "autoDraft"]) {
+        if (input[key] !== undefined
+            && ![true, false, 0, 1, "true", "false", "0", "1"].includes(input[key])) {
+          throw new HttpError(400, `${key} 必须是布尔值`);
+        }
+      }
+      if (input.forbiddenTopics !== undefined
+          && !Array.isArray(input.forbiddenTopics)
+          && typeof input.forbiddenTopics !== "string") {
+        throw new HttpError(400, "forbiddenTopics 必须是字符串数组");
+      }
+      const before = structuredClone(cms.agentConfig);
+      cms.agentConfig = sanitizeCmsAgentConfig({ ...before, ...input });
+      applyCmsChange(project, {
+        actor: auth.user.email, action: "cms.agent-config.update",
+        fields: diffFieldPaths(before, cms.agentConfig, "cms.agentConfig"),
+      });
+      await persist();
+      return sendJson(res, 200, { agentConfig: cms.agentConfig, ...siteAdminPayload(project, auth) });
+    }
+    const collection = segments.length >= 2 ? cmsCollectionOf(segments[1]) : null;
+    if (!collection) throw new HttpError(404, "CMS 集合不存在（articles/columns/tags/links/banners）");
+    const meta = CMS_COLLECTIONS[collection];
+    if (segments.length === 2 && method === "GET") {
+      let items = [...cms[collection]];
+      const q = str(url.searchParams.get("q"), 200).toLowerCase();
+      if (collection === "articles") {
+        const status = url.searchParams.get("status");
+        const columnId = url.searchParams.get("columnId");
+        if (status) items = items.filter((a) => a.status === status);
+        if (columnId) items = items.filter((a) => a.columnId === columnId);
+      }
+      if (["columns", "links", "banners"].includes(collection)) {
+        items.sort(cmsBySort);
+        const visible = url.searchParams.get("visible");
+        if (visible !== null) items = items.filter((i) => i.visible === (visible !== "false"));
+      }
+      if (q) {
+        items = items.filter((item) => JSON.stringify(item).toLowerCase().includes(q));
+      }
+      const total = items.length;
+      const limit = Number(url.searchParams.get("limit"));
+      const offset = Math.max(0, Number(url.searchParams.get("offset")) || 0);
+      if (Number.isFinite(limit) && limit > 0) {
+        items = items.slice(offset, offset + Math.min(500, Math.trunc(limit)));
+      } else if (offset) {
+        items = items.slice(offset);
+      }
+      return sendJson(res, 200, { collection, items, total });
+    }
+    if (segments.length === 3 && method === "GET") {
+      const item = cms[collection].find((x) => x.id === segments[2]);
+      if (!item) throw new HttpError(404, `${meta.label}不存在`);
+      return sendJson(res, 200, { collection, item });
+    }
+    if (segments.length === 2 && method === "POST") {
+      requireCsrf(req, auth);
+      if (cms[collection].length >= meta.limit) {
+        throw new HttpError(400, `${meta.label}最多 ${meta.limit} 条`);
+      }
+      const input = unwrapCmsBody(await readBody(req, 512 * 1024), collection);
+      validateCmsRawBody(collection, input);
+      const seenIds = new Set(cms[collection].map((x) => x.id));
+      const item = sanitizeCmsItem(collection,
+        { ...input, id: undefined, createdAt: undefined, updatedAt: undefined }, seenIds);
+      assignAutoCmsSlug(project, collection, item);
+      validateCmsItem(project, collection, item);
+      cms[collection].push(item);
+      applyCmsChange(project, {
+        actor: auth.user.email, action: `cms.${collection}.create`,
+        fields: [`cms.${collection}.${item.id}`],
+      });
+      await persist();
+      return sendJson(res, 201, { collection, item, ...siteAdminPayload(project, auth) });
+    }
+    if (segments.length === 3 && ["PUT", "PATCH"].includes(method)) {
+      requireCsrf(req, auth);
+      const index = cms[collection].findIndex((x) => x.id === segments[2]);
+      if (index < 0) throw new HttpError(404, `${meta.label}不存在`);
+      const existing = cms[collection][index];
+      const input = unwrapCmsBody(await readBody(req, 512 * 1024), collection);
+      validateCmsRawBody(collection, input);
+      const seenIds = new Set(cms[collection]
+        .filter((x) => x.id !== existing.id).map((x) => x.id));
+      // Partial update: merge over the stored item; id/createdAt are
+      // server-managed and cannot be overwritten by the client.
+      const item = sanitizeCmsItem(collection, {
+        ...existing, ...input, id: existing.id, createdAt: existing.createdAt,
+      }, seenIds);
+      assignAutoCmsSlug(project, collection, item);
+      validateCmsItem(project, collection, item, existing.id);
+      item.updatedAt = nowIso();
+      cms[collection][index] = item;
+      applyCmsChange(project, {
+        actor: auth.user.email, action: `cms.${collection}.update`,
+        fields: diffFieldPaths(existing, item, `cms.${collection}.${item.id}`),
+      });
+      await persist();
+      return sendJson(res, 200, { collection, item, ...siteAdminPayload(project, auth) });
+    }
+    if (segments.length === 3 && method === "DELETE") {
+      requireCsrf(req, auth);
+      const item = cms[collection].find((x) => x.id === segments[2]);
+      if (!item) throw new HttpError(404, `${meta.label}不存在`);
+      if (collection === "columns") {
+        const referencing = cms.articles.filter((a) => a.columnId === item.id).length;
+        if (referencing) {
+          throw new HttpError(409, `该栏目下还有 ${referencing} 篇文章，请先移动或删除文章再删栏目`);
+        }
+      }
+      cms[collection] = cms[collection].filter((x) => x.id !== item.id);
+      const fields = [`cms.${collection}.${item.id}`];
+      if (collection === "tags") {
+        // Unlink the tag name from articles instead of orphaning it.
+        let cascaded = false;
+        for (const article of cms.articles) {
+          const nextTags = article.tags.filter(
+            (t) => t.toLowerCase() !== item.name.toLowerCase());
+          if (nextTags.length !== article.tags.length) {
+            article.tags = nextTags;
+            article.updatedAt = nowIso();
+            cascaded = true;
+          }
+        }
+        if (cascaded) fields.push("cms.articles");
+      }
+      applyCmsChange(project, {
+        actor: auth.user.email, action: `cms.${collection}.delete`, fields,
+      });
+      await persist();
+      return sendJson(res, 200, {
+        ok: true, collection, deletedId: item.id, ...siteAdminPayload(project, auth),
+      });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  // ---- AI assistant: NL ops / bulk import / batch, all proposals ----
+  const saveProposal = async (built, { kind, instruction, importItems = null, actor }) => {
+    const proposal = {
+      id: id("prop"), kind, instruction,
+      summary: built.summary, needsMaterial: built.needsMaterial,
+      content: sanitizeSiteContent(built.content, project),
+      cmsDraft: built.cmsDraft ? sanitizeCms(built.cmsDraft) : null,
+      stylePreset: built.stylePreset || null,
+      operations: built.operations || [], diff: built.diff || [],
+      importItems, state: "pending", source: built.source,
+      baseDraftRevision: sc.draftRevision,
+      baseCmsHash: crypto.createHash("sha256").update(JSON.stringify(ensureCms(project))).digest("hex"),
+      createdBy: actor, createdAt: nowIso(), decidedBy: null, decidedAt: null,
+      undoSnapshot: null, undoneAt: null,
+    };
+    sc.proposals.push(proposal);
+    if (sc.proposals.length > 50) sc.proposals = sc.proposals.slice(-50);
+    auditSiteContent(project, {
+      actor, action: `agent.${kind}.proposal.create`,
+      fields: (built.diff || []).map((d) => d.label).slice(0, 60), source: built.source,
+    });
+    await persist();
+    return proposal;
+  };
+
+  if (segments[0] === "agent" && segments.length === 1 && method === "POST") {
+    requireCsrf(req, auth);
+    if (rateLimited(`site-agent:${auth.user.id}:${slug}`, 20, 10 * 60 * 1000)) {
+      throw new HttpError(429, "助手请求过于频繁，请稍后再试");
+    }
+    const body = await readBody(req);
+    const instruction = str(body.instruction, 4000);
+    if (!instruction) throw new HttpError(400, "请填写给助手的指令");
+    const built = await buildAgentProposal(project, instruction);
+    const proposal = await saveProposal(built, { kind: "nl", instruction, actor: auth.user.email });
+    return sendJson(res, 201, { proposal, ...siteAdminPayload(project, auth) });
+  }
+
+  // Bulk import: many images + text files. Images enter the media
+  // library (provenance recorded); text is extracted (txt/md/csv/docx),
+  // clustered into products/articles/pages, images matched, and the
+  // result is an editable preview proposal — nothing writes the draft
+  // until the customer confirms the preview table.
+  if (segments[0] === "agent" && segments[1] === "import" && segments.length === 2 && method === "POST") {
+    requireCsrf(req, auth);
+    if (rateLimited(`site-agent-import:${auth.user.id}:${slug}`, 10, 10 * 60 * 1000)) {
+      throw new HttpError(429, "导入请求过于频繁，请稍后再试");
+    }
+    const body = await readBody(req, 32 * 1024 * 1024);
+    const files = Array.isArray(body.files) ? body.files.slice(0, 60) : [];
+    const pastedText = typeof body.text === "string" ? body.text.slice(0, 200000) : "";
+    if (!files.length && !pastedText.trim()) throw new HttpError(400, "请上传图片/文本文件，或粘贴产品资料");
+    const images = [];
+    const texts = [];
+    const fileErrors = [];
+    for (const file of files) {
+      const fileName = str(file.fileName, 200) || "未命名文件";
+      try {
+        if (file.kind === "image" || /\.(png|jpe?g|webp)$/i.test(fileName)) {
+          const asset = await uploadAsset(project, {
+            dataBase64: file.dataBase64, fileName,
+            kind: file.imageKind === "virtual" ? "virtual" : "real",
+            alt: str(file.alt, 200),
+            provenance: file.provenance && typeof file.provenance === "object" ? file.provenance : undefined,
+          });
+          images.push({ id: asset.id, fileName: asset.originalName || fileName, kind: asset.kind });
+        } else {
+          const buffer = Buffer.from(String(file.dataBase64 || ""), "base64");
+          if (buffer.length > 5 * 1024 * 1024) throw new Error("文本文件不能超过 5MB");
+          const text = typeof file.text === "string" && file.text
+            ? file.text.slice(0, 200000) : extractTextFile(fileName, buffer);
+          texts.push({ fileName, text });
+        }
+      } catch (error) {
+        fileErrors.push(`${fileName}：${error.message}`);
+      }
+    }
+    if (pastedText.trim()) texts.push({ fileName: "粘贴文本", text: pastedText });
+    let items = texts.flatMap(({ fileName, text }) => clusterImportText(text, fileName));
+    const sourceText = texts.map(({ text }) => text).join("\n");
+    // Model clustering enhancement (facts only from imported text).
+    const chat = buildModelChat();
+    if (chat && sourceText.trim()) {
+      try {
+        const reply = await chat({
+          system: "You cluster customer-imported material into website products/articles. Use ONLY facts in the imported text. Never invent prices, certifications, numbers or specs. Reply JSON only.",
+          prompt: [
+            "TASK: SITE-ADMIN-IMPORT",
+            `Instruction: ${str(body.instruction, 1000) || "把导入资料整理成产品和文章"}`,
+            `Image files: ${images.map((i) => i.fileName).join(", ") || "无"}`,
+            "Imported text:", sourceText.slice(0, 60000),
+            'Reply JSON only: {"items":[{"type":"product|article|page","name":"","description":"","body":"","specs":[{"label":"","value":""}],"imageFileName":""}]}',
+          ].join("\n"),
+          json: true,
+        });
+        const start = String(reply).indexOf("{");
+        const end = String(reply).lastIndexOf("}");
+        const parsed = start >= 0 && end > start ? JSON.parse(String(reply).slice(start, end + 1)) : null;
+        const modelItems = (Array.isArray(parsed?.items) ? parsed.items : [])
+          .filter((item) => str(item.name, 200))
+          .map((item) => ({
+            type: ["article", "page"].includes(item.type) ? item.type : "product",
+            name: str(item.name, 200), description: str(item.description, 2000),
+            body: typeof item.body === "string" ? item.body.slice(0, 50000) : "",
+            specs: Array.isArray(item.specs) ? item.specs : [],
+            imageFileName: str(item.imageFileName, 200), sourceFile: "AI 整理",
+          }));
+        if (modelItems.length) items = modelItems;
+      } catch { /* deterministic clustering stands */ }
+    }
+    items = matchImportImages(items.slice(0, 60), images);
+    const needsMaterial = [...fileErrors];
+    for (const item of items) {
+      if (item.type === "product" && !item.description) needsMaterial.push(`产品「${item.name}」缺介绍`);
+      if (item.type === "product" && !item.imageAssetId) needsMaterial.push(`产品「${item.name}」未匹配到图片（可留空或补传）`);
+    }
+    if (!items.length) needsMaterial.push("未能从导入资料识别出产品/文章，请检查格式（产品名称：…，或 CSV 含名称列，或用 --- 分隔）");
+    const operations = sanitizeOperations(importItemsToOperations(items), { stylePresets: STYLE_PRESETS });
+    const built = operationsProposal(project, operations, {
+      summary: `批量导入预览：识别 ${items.length} 项（产品 ${items.filter((i) => i.type === "product").length}、文章 ${items.filter((i) => i.type === "article").length}），图片 ${images.length} 张已进媒体库。预览表可编辑，确认后才写入草稿。`,
+      needsMaterial, source: chat && sourceText.trim() ? "agent-import-model" : "agent-import",
+      instruction: `${str(body.instruction, 1000)}\n${sourceText}`,
+    });
+    if (built.problems.length) {
+      built.needsMaterial = [...built.needsMaterial, ...built.problems];
+      built.summary += "（含无法核实的价格/认证/数字，确认前请在预览表中删改）";
+    }
+    const proposal = await saveProposal(built, {
+      kind: "import", instruction: str(body.instruction, 1000) || "批量导入",
+      importItems: items, actor: auth.user.email,
+    });
+    return sendJson(res, 201, { proposal, importedImages: images, ...siteAdminPayload(project, auth) });
+  }
+
+  // Batch operations: explicit ops or a preset, as one proposal.
+  if (segments[0] === "agent" && segments[1] === "batch" && segments.length === 2 && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req, 512 * 1024);
+    const cms = ensureCms(project);
+    let operations = sanitizeOperations(body.operations, { stylePresets: STYLE_PRESETS });
+    const preset = str(body.preset, 60);
+    if (!operations.length && preset) {
+      const presets = {
+        "hide-banners": cms.banners.filter((b) => b.visible)
+          .map((b) => ({ type: "cms.update", collection: "banners", id: b.id, name: b.title, fields: { visible: false } })),
+        "show-banners": cms.banners.filter((b) => !b.visible)
+          .map((b) => ({ type: "cms.update", collection: "banners", id: b.id, name: b.title, fields: { visible: true } })),
+        "hide-links": cms.links.filter((l) => l.visible)
+          .map((l) => ({ type: "cms.update", collection: "links", id: l.id, name: l.name, fields: { visible: false } })),
+        "show-links": cms.links.filter((l) => !l.visible)
+          .map((l) => ({ type: "cms.update", collection: "links", id: l.id, name: l.name, fields: { visible: true } })),
+        "delete-draft-articles": cms.articles.filter((a) => a.status === "draft")
+          .map((a) => ({ type: "cms.delete", collection: "articles", id: a.id, name: a.title })),
+        "publish-articles": cms.articles.filter((a) => a.status === "draft")
+          .map((a) => ({ type: "cms.update", collection: "articles", id: a.id, name: a.title, fields: { status: "published" } })),
+      };
+      operations = sanitizeOperations(presets[preset] || [], { stylePresets: STYLE_PRESETS });
+      // cms.update sanitizer drops visible/status unless sent — they are sent above.
+      if (!presets[preset]) throw new HttpError(400, `未知批量操作，可选：${Object.keys(presets).join(" / ")}`);
+    }
+    if (!operations.length) throw new HttpError(400, "没有可执行的批量操作（目标为空或操作无效）");
+    const built = operationsProposal(project, operations, {
+      summary: `批量操作预览：共 ${operations.length} 项。确认后整批写入草稿，可撤销。`,
+      needsMaterial: [], source: "agent-batch",
+      instruction: JSON.stringify(operations),
+    });
+    const proposal = await saveProposal(built, {
+      kind: "batch", instruction: preset || "批量操作", actor: auth.user.email,
+    });
+    return sendJson(res, 201, { proposal, ...siteAdminPayload(project, auth) });
+  }
+
+  // Edit an import preview table before confirming.
+  if (segments[0] === "agent" && segments[1] === "proposals" && segments.length === 4
+      && segments[3] === "import-items" && ["PUT", "PATCH"].includes(method)) {
+    requireCsrf(req, auth);
+    const proposal = sc.proposals.find((p) => p.id === segments[2]);
+    if (!proposal) throw new HttpError(404, "助手提案不存在");
+    if (proposal.state !== "pending" || proposal.kind !== "import") {
+      throw new HttpError(409, "只有待确认的导入预览可编辑");
+    }
+    const body = await readBody(req, 512 * 1024);
+    const items = (Array.isArray(body.items) ? body.items : []).slice(0, 60)
+      .filter((item) => str(item.name, 200))
+      .map((item) => {
+        const asset = project.assets.find((a) => a.id === str(item.imageAssetId, 80));
+        return {
+          type: ["article", "page"].includes(item.type) ? item.type : "product",
+          name: str(item.name, 200), description: str(item.description, 2000),
+          body: typeof item.body === "string" ? item.body.slice(0, 50000) : "",
+          specs: Array.isArray(item.specs) ? item.specs : String(item.specs || ""),
+          imageAssetId: asset ? asset.id : "",
+          imageKind: asset ? (asset.kind === "virtual" ? "virtual" : "real") : "",
+          imageFileName: asset ? (asset.originalName || asset.fileName) : "",
+          sourceFile: str(item.sourceFile, 200),
+        };
+      });
+    const operations = sanitizeOperations(importItemsToOperations(items), { stylePresets: STYLE_PRESETS });
+    const built = operationsProposal(project, operations, {
+      summary: proposal.summary, needsMaterial: proposal.needsMaterial,
+      source: proposal.source, instruction: JSON.stringify(items),
+    });
+    proposal.importItems = items;
+    proposal.operations = built.operations;
+    proposal.diff = built.diff;
+    proposal.content = sanitizeSiteContent(built.content, project);
+    proposal.cmsDraft = built.cmsDraft ? sanitizeCms(built.cmsDraft) : null;
+    auditSiteContent(project, {
+      actor: auth.user.email, action: "agent.import.preview.edit",
+      fields: items.map((i) => i.name).slice(0, 60), source: "site-admin",
+    });
+    await persist();
+    return sendJson(res, 200, { proposal, ...siteAdminPayload(project, auth) });
+  }
+
+  if (segments[0] === "agent" && segments[1] === "proposals" && segments.length === 4 && method === "POST") {
+    requireCsrf(req, auth);
+    const proposal = sc.proposals.find((p) => p.id === segments[2]);
+    if (!proposal) throw new HttpError(404, "助手提案不存在");
+    if (segments[3] === "undo") {
+      if (proposal.state !== "confirmed" || !proposal.undoSnapshot || proposal.undoneAt) {
+        throw new HttpError(409, "该提案不可撤销（未确认或已撤销）");
+      }
+      if (proposal.confirmedDraftRevision !== sc.draftRevision) {
+        throw new HttpError(409, "草稿已在确认后变更，不能直接撤销，请手动调整");
+      }
+      const snap = proposal.undoSnapshot;
+      project.cms = sanitizeCms(structuredClone(snap.cms));
+      if (snap.style && STYLE_PRESETS[snap.style]) {
+        project.style = snap.style;
+        project.colors = { ...STYLE_PRESETS[snap.style] };
+      }
+      applyDraftContent(project, snap.content, {
+        actor: auth.user.email, source: "agent-undo", action: "agent.proposal.undo",
+      });
+      patchCmsMaterials(project);
+      proposal.undoneAt = nowIso();
+      proposal.undoneBy = auth.user.email;
+      await persist();
+      return sendJson(res, 200, { proposal, ...siteAdminPayload(project, auth) });
+    }
+    if (proposal.state !== "pending") throw new HttpError(409, "该提案已处理");
+    if (segments[3] === "confirm") {
+      if (proposal.baseDraftRevision !== sc.draftRevision) {
+        throw new HttpError(409, "草稿已在提案生成后变更，请让助手重新拟定");
+      }
+      // Applies to the DRAFT only (content + CMS + style). Publishing
+      // still needs generate -> preview -> customer confirm -> gates.
+      proposal.undoSnapshot = {
+        content: structuredClone(sc.draft),
+        cms: structuredClone(ensureCms(project)),
+        style: project.style,
+      };
+      if (proposal.cmsDraft) project.cms = sanitizeCms(structuredClone(proposal.cmsDraft));
+      if (proposal.stylePreset && STYLE_PRESETS[proposal.stylePreset]) {
+        requireOwner(auth);
+        project.style = proposal.stylePreset;
+        project.colors = { ...STYLE_PRESETS[proposal.stylePreset] };
+        if (project.materials?.brand) project.materials.brand.primaryColor = project.colors.primary;
+      }
+      const result = applyDraftContent(project, proposal.content, {
+        actor: auth.user.email, source: "agent-confirm", action: "agent.proposal.confirm",
+      });
+      patchCmsMaterials(project);
+      invalidateConfirmation(project, auth.user.email, "AI 助手提案已写入草稿，旧确认失效，请重新生成并确认");
+      proposal.state = "confirmed";
+      proposal.decidedBy = auth.user.email;
+      proposal.decidedAt = nowIso();
+      proposal.confirmedDraftRevision = sc.draftRevision;
+      await persist();
+      return sendJson(res, 200, { proposal, ...siteAdminPayload(project, auth), changedFields: result.fields });
+    }
+    if (segments[3] === "reject") {
+      proposal.state = "rejected";
+      proposal.content = null; // discarded
+      proposal.cmsDraft = null;
+      proposal.decidedBy = auth.user.email;
+      proposal.decidedAt = nowIso();
+      auditSiteContent(project, {
+        actor: auth.user.email, action: "agent.proposal.reject",
+        fields: [], source: "agent-confirm",
+      });
+      await persist();
+      return sendJson(res, 200, { proposal, ...siteAdminPayload(project, auth) });
+    }
+  }
+
+  throw new HttpError(404, "接口不存在");
+}
+
+async function handleSiteAdminPage(req, res, slug) {
+  const auth = currentSession(req);
+  if (!auth) {
+    res.writeHead(302, { location: `/console?next=${encodeURIComponent(`/sites/${slug}/admin`)}` });
+    return res.end();
+  }
+  // Other tenant / unknown slug: 404, never the admin surface.
+  ownProjectBySlug(auth, slug);
+  return serveFile(res, path.join(PUBLIC_DIR, "site-admin.html"));
+}
+
+
+
+// Org members: owner invites members into the same org; members can
+// edit/generate/confirm but cannot publish/delete/invite.
+async function handleMembers(req, res, segments) {
+  const auth = requireAuth(req);
+  if (segments.length === 0 && req.method === "GET") {
+    const members = db.users.filter((u) => u.orgId === auth.user.orgId).map(publicUser);
+    return sendJson(res, 200, { members });
+  }
+  if (segments.length === 0 && req.method === "POST") {
+    requireCsrf(req, auth); requireOwner(auth);
+    const body = await readBody(req);
+    const email = str(body.email, 200).toLowerCase();
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!isEmail(email)) throw new HttpError(400, "邮箱格式不正确");
+    if (password.length < 8 || password.length > MAX_PASSWORD_LENGTH) throw new HttpError(400, "密码至少 8 位");
+    if (db.users.some((u) => u.email === email)) throw new HttpError(409, "该邮箱无法用于注册");
+    const member = { id: id("usr"), email, passwordHash: await hashPassword(password),
+      orgId: auth.user.orgId, role: "member", createdAt: nowIso(), invitedBy: auth.user.email };
+    db.users.push(member);
+    await persist();
+    return sendJson(res, 201, { member: publicUser(member) });
+  }
+  if (segments.length === 1 && req.method === "DELETE") {
+    requireCsrf(req, auth); requireOwner(auth);
+    const member = db.users.find((u) => u.id === segments[0] && u.orgId === auth.user.orgId);
+    if (!member) throw new HttpError(404, "成员不存在");
+    if (member.role === "owner") throw new HttpError(409, "不能移除组织所有者");
+    db.users = db.users.filter((u) => u.id !== member.id);
+    db.sessions = db.sessions.filter((x) => x.userId !== member.id);
+    await persist();
+    return sendJson(res, 200, { ok: true });
+  }
+  throw new HttpError(405, "方法不支持");
+}
+
+// Impersonation complaint + platform takedown flow.
+async function handleComplaint(req, res, slug) {
+  if (rateLimited(`complaint:${slug}:${clientIp(req)}`, 5, 60 * 60 * 1000)) throw new HttpError(429, "提交过于频繁");
+  const project = db.projects.find((pr) => pr.slug === slug);
+  if (!project) throw new HttpError(404, "站点不存在");
+  const body = await readBody(req);
+  const complaint = { id: id("cmp"), projectId: project.id, slug,
+    complainant: str(body.complainant, 200), contact: str(body.contact, 200),
+    reason: str(body.reason, 2000), evidenceUrl: str(body.evidenceUrl, 500),
+    state: "open", createdAt: nowIso() };
+  if (!complaint.complainant || !complaint.contact || !complaint.reason) {
+    throw new HttpError(400, "请填写投诉人、联系方式与投诉理由");
+  }
+  db.complaints.push(complaint);
+  notify(project.orgId, "complaint", "收到站点投诉", complaint.reason.slice(0, 120), project.id);
+  await persist();
+  return sendJson(res, 201, { ok: true, complaintId: complaint.id, message: "投诉已受理，平台核实后可下架站点" });
+}
+async function handlePlatformTakedown(req, res, slug, action) {
+  const token = process.env.PLATFORM_ADMIN_TOKEN;
+  if (!token) throw new HttpError(503, "平台管理员通道未配置（PLATFORM_ADMIN_TOKEN）");
+  if (!timingEq(req.headers["x-platform-token"] || "", token)) throw new HttpError(403, "平台令牌无效");
+  const project = db.projects.find((pr) => pr.slug === slug);
+  if (!project) throw new HttpError(404, "站点不存在");
+  const body = await readBody(req);
+  if (action === "takedown") {
+    await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
+    await fsp.rm(publishedPreviousDir(project.slug), { recursive: true, force: true });
+    project.publish = null;
+    project.takedown = { state: "active", reason: str(body.reason, 1000) || "主体投诉核实下架", at: nowIso(), by: "platform" };
+    project.status = "draft";
+    notify(project.orgId, "takedown", "站点已被下架", project.takedown.reason, project.id);
+  } else if (action === "restore") {
+    project.takedown = { ...(project.takedown || {}), state: "restored", restoredAt: nowIso(), restoreReason: str(body.reason, 1000) };
+    notify(project.orgId, "takedown", "站点下架已解除", "可重新生成、确认并发布", project.id);
+  } else throw new HttpError(404, "接口不存在");
+  recordMetric("manual_intervention", { projectId: project.id, orgId: project.orgId, cohort: cohortOf(project), action });
+  await persist();
+  return sendJson(res, 200, { ok: true, slug, takedown: project.takedown });
+}
+
+// ---------------------------------------------------------------- public inquiry endpoints
+
+async function handleSiteInquiry(req, res, slug) {
+  if (rateLimited(`inquiry:${slug}:${clientIp(req)}`, 10, 10 * 60 * 1000)) {
+    throw new HttpError(429, "提交过于频繁，请稍后再试");
+  }
+  const project = db.projects.find((p) => p.slug === slug && p.publish);
+  if (!project) throw new HttpError(404, "站点不存在或尚未发布");
+  const body = await readBody(req);
+  const lead = {
+    id: id("lead"),
+    projectId: project.id,
+    slug,
+    company: str(body.company ?? body.companyName, 200),
+    contactPerson: str(body.contactPerson, 120),
+    email: str(body.email, 200),
+    countryRegion: str(body.countryRegion, 120),
+    productLine: str(body.productLine, 200),
+    message: str(body.message, 4000),
+    consent: truthy(body.consent),
+    status: "new", note: "", statusHistory: [],
+    createdAt: nowIso(),
+  };
+  const wantsJson = String(req.headers.accept || "").includes("application/json")
+    || String(req.headers["content-type"] || "").includes("application/json");
+  if (!isEmail(lead.email) || !lead.message || !lead.consent) {
+    if (wantsJson) throw new HttpError(400, "请填写有效邮箱、留言，并勾选同意");
+    return redirectBackToForm(req, res, "error");
+  }
+  db.leads.push(lead);
+  notify(project.orgId, "inquiry", "收到新询盘", `${lead.company || lead.email}：${lead.message.slice(0, 120)}`, project.id);
+  await persist();
+  const owner = db.users.find((u) => u.orgId === project.orgId);
+  if (owner) sendMail({ to: owner.email, subject: `【SiteAtlas】${project.name} 收到新询盘`,
+    text: `公司：${lead.company}\n联系人：${lead.contactPerson}\n邮箱：${lead.email}\n留言：${lead.message}\n查看：${PUBLIC_BASE}/console` }).catch(() => {});
+  if (wantsJson) return sendJson(res, 201, { ok: true, leadId: lead.id });
+  return redirectBackToForm(req, res, "received");
+}
+
+function redirectBackToForm(req, res, state) {
+  let pathname = "/contact";
+  try {
+    const referer = new URL(req.headers.referer || "");
+    if (referer.host === req.headers.host) pathname = referer.pathname;
+  } catch { /* keep fallback */ }
+  res.writeHead(303, { location: `${pathname}?inquiry=${state}#contact` });
+  res.end();
+}
+
+// Official-site inquiry compatibility: appends JSONL in the data dir so
+// the existing official site keeps working unchanged.
+async function handleOfficialInquiry(req, res) {
+  if (rateLimited(`official-inquiry:${clientIp(req)}`, 10, 10 * 60 * 1000)) {
+    throw new HttpError(429, "提交过于频繁，请稍后再试");
+  }
+  const body = await readBody(req);
+  if (str(body.websiteUrl, 500)) {
+    return sendJson(res, 200, { ok: true }); // honeypot: drop silently
+  }
+  const record = {
+    company: str(body.company, 200),
+    contactPerson: str(body.contactPerson, 120),
+    contact: str(body.contact, 200),
+    need: str(body.need, 1000),
+    message: str(body.message, 4000),
+    consent: truthy(body.consent),
+    receivedAt: nowIso(),
+  };
+  if (!record.company || !record.contact || !(record.need || record.message) || !record.consent) {
+    throw new HttpError(400, "请填写公司、联系方式、需求，并勾选同意");
+  }
+  await fsp.appendFile(OFFICIAL_INQUIRIES_FILE, `${JSON.stringify(record)}\n`, { encoding: "utf8", mode: 0o600 });
+  return sendJson(res, 201, { ok: true });
+}
+
+// ---------------------------------------------------------------- static / preview / published
+
+const CONTENT_TYPES = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".png": "image/png", ".jpg": "image/jpeg", ".webp": "image/webp",
+  ".json": "application/json; charset=utf-8",
+};
+
+async function serveFile(res, filePath, cacheControl = "no-cache") {
+  const data = await fsp.readFile(filePath);
+  res.writeHead(200, {
+    "content-type": CONTENT_TYPES[path.extname(filePath).toLowerCase()] || "application/octet-stream",
+    "cache-control": cacheControl,
+  });
+  res.end(data);
+}
+
+async function handleConsoleStatic(req, res, pathname) {
+  const rel = pathname.replace(/^\/console\/?/, "");
+  if (rel && !rel.includes("/")) {
+    const filePath = path.join(PUBLIC_DIR, rel);
+    if (filePath.startsWith(PUBLIC_DIR) && fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+      return serveFile(res, filePath);
+    }
+  }
+  return serveFile(res, path.join(PUBLIC_DIR, "index.html"));
+}
+
+async function handlePreview(req, res, segments) {
+  const auth = requireAuth(req);
+  const project = ownProject(auth, segments[0]);
+  if (segments[1] === "assets" && segments[2]) {
+    const asset = project.assets.find((a) => a.fileName === segments[2]);
+    if (!asset) throw new HttpError(404, "图片不存在");
+    return serveFile(res, path.join(projectAssetsDir(project.id), asset.fileName), "private, max-age=300");
+  }
+  const page = !segments[1] || segments[1] === "index" ? "home" : segments[1].replace(/\.html$/, "");
+  if (!PAGES.includes(page)) throw new HttpError(404, "页面不存在");
+  const wantFailed = new URL(req.url, "http://localhost").searchParams.get("failed") === "1";
+  const filePath = path.join(projectGeneratedDir(project.id), PAGE_FILES[page]);
+  const failedPath = path.join(projectFailedDir(project.id), PAGE_FILES[page]);
+  if (wantFailed || !fs.existsSync(filePath)) {
+    if (fs.existsSync(failedPath)) {
+      const html = await fsp.readFile(failedPath, "utf8");
+      const banner = `<div style="position:sticky;top:0;z-index:999;background:#7a2e0e;color:#fff;padding:12px 20px;font-family:system-ui;font-size:14px">质量门禁未通过的预览（不可确认/发布）：${escHtml(project.failedPreview?.note || "请查看生成报告")}。修正资料后重新生成。</div>`;
+      return sendHtml(res, 200, html.replace(/<body[^>]*>/i, (m) => m + banner));
+    }
+  }
+  if (!fs.existsSync(filePath)) {
+    return sendHtml(res, 404, "<!doctype html><meta charset=utf-8><title>尚未生成</title><p style=\"font-family:system-ui;padding:32px\">尚未生成站点，请先在材料中心补齐资料并点击生成。</p>");
+  }
+  return serveFile(res, filePath);
+}
+
+async function handlePublishedSite(req, res, segments) {
+  const slug = segments[0];
+  const project = db.projects.find((p) => p.slug === slug && p.publish);
+  if (!project) throw new HttpError(404, "站点不存在或尚未发布");
+  if (segments[1] === "assets" && segments[2]) {
+    const asset = project.assets.find((a) => a.fileName === segments[2]);
+    // Draft-only uploads are not public: only assets captured in the
+    // published snapshot are served (legacy publishes without a
+    // snapshot keep the previous behavior).
+    const snapshotFiles = project.publish?.snapshot?.assetFileNames;
+    if (!asset || (Array.isArray(snapshotFiles) && !snapshotFiles.includes(asset.fileName))) {
+      throw new HttpError(404, "图片不存在");
+    }
+    return serveFile(res, path.join(projectAssetsDir(project.id), asset.fileName), "public, max-age=3600");
+  }
+  if (segments[1] === "sitemap.xml" || segments[1] === "robots.txt") {
+    const f = path.join(publishedDir(slug), segments[1]);
+    if (!fs.existsSync(f)) await writeSeoArtifacts(publishedDir(slug), project);
+    res.writeHead(200, { "content-type": segments[1].endsWith(".xml") ? "application/xml; charset=utf-8" : "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" });
+    return res.end(await fsp.readFile(f));
+  }
+  const page = !segments[1] || segments[1] === "index" ? "home" : segments[1].replace(/\.html$/, "");
+  if (!PAGES.includes(page)) throw new HttpError(404, "页面不存在");
+  const filePath = path.join(publishedDir(slug), PAGE_FILES[page]);
+  if (!fs.existsSync(filePath)) throw new HttpError(404, "页面不存在");
+  return serveFile(res, filePath, "public, max-age=60");
+}
+
+// ---------------------------------------------------------------- router
+
+async function route(req, res) {
+  const url = new URL(req.url, "http://localhost");
+  const pathname = decodeURIComponent(url.pathname);
+  const segments = pathname.split("/").filter(Boolean);
+  applySecurityHeaders(req, res, pathname);
+
+  if (pathname === "/healthz") return sendJson(res, 200, { ok: true, service: "siteatlas-console" });
+
+  // Subdomain form: <slug>.<SITE_DOMAIN> serves the published site at
+  // the root. The inquiry form posts to /api/sites/<slug>/inquiry
+  // (absolute path in generated HTML), so that one API route is let
+  // through for the matching slug; admin/console live on the main
+  // domain (session cookie) and redirect there.
+  const hostSlug = hostSiteSlug(req);
+  if (hostSlug) {
+    if (segments[0] === "api") {
+      if (segments[1] === "sites" && segments[2] === hostSlug && segments[3] === "inquiry" && req.method === "POST") {
+        return handleSiteInquiry(req, res, hostSlug);
+      }
+      throw new HttpError(404, "接口不存在");
+    }
+    if (segments[0] === "admin") {
+      res.writeHead(302, { location: `${PUBLIC_BASE}/sites/${hostSlug}/admin` });
+      return res.end();
+    }
+    if (segments[0] === "console") {
+      res.writeHead(302, { location: `${PUBLIC_BASE}${pathname}` });
+      return res.end();
+    }
+    if (segments[0] === "sites" && segments[1] === hostSlug) {
+      const rest = segments.slice(2).join("/");
+      res.writeHead(302, { location: `/${rest}${url.search || ""}` });
+      return res.end();
+    }
+    return handlePublishedSite(req, res, [hostSlug, ...segments]);
+  }
+
+  if (pathname === "/") {
+    res.writeHead(302, { location: "/console" });
+    return res.end();
+  }
+
+  if (segments[0] === "api") {
+    if (segments[1] === "auth" && ["register", "login", "logout", "me", "forgot", "reset"].includes(segments[2])) {
+      if (segments[2] === "me" && req.method !== "GET") throw new HttpError(405, "方法不支持");
+      if (segments[2] !== "me" && req.method !== "POST") throw new HttpError(405, "方法不支持");
+      return handleAuth(req, res, segments[2]);
+    }
+    if (segments[1] === "notifications") {
+      const auth = requireAuth(req);
+      if (req.method === "GET") {
+        const list = db.notifications.filter((n) => n.orgId === auth.user.orgId)
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 50);
+        return sendJson(res, 200, { notifications: list, unread: list.filter((n) => !n.readAt).length });
+      }
+      if (req.method === "POST" && segments[2] === "read") {
+        requireCsrf(req, auth);
+        for (const n of db.notifications) if (n.orgId === auth.user.orgId && !n.readAt) n.readAt = nowIso();
+        await persist();
+        return sendJson(res, 200, { ok: true });
+      }
+      throw new HttpError(405, "方法不支持");
+    }
+    if (segments[1] === "admin") return handleAdmin(req, res, segments.slice(2));
+    if (segments[1] === "skus" && segments.length === 2) return handleSkus(req, res);
+    if (segments[1] === "org" && segments[2] === "sku-selection" && segments.length === 3) {
+      return handleSkuSelection(req, res);
+    }
+    if (segments[1] === "projects") return handleProjects(req, res, segments.slice(2), url);
+    if (segments[1] === "org" && segments[2] === "members") return handleMembers(req, res, segments.slice(3));
+    if (segments[1] === "org" && segments[2] === "entitlement" && req.method === "GET") {
+      const auth = requireAuth(req);
+      return sendJson(res, 200, { order: entitlementView(auth.user.orgId) });
+    }
+    if (segments[1] === "sites" && segments[2] && segments[3] === "complaint" && req.method === "POST") {
+      return handleComplaint(req, res, segments[2]);
+    }
+    if (segments[1] === "platform" && segments[2] === "metrics" && req.method === "GET") {
+      const token = process.env.PLATFORM_ADMIN_TOKEN;
+      if (!token) throw new HttpError(503, "平台管理员通道未配置（PLATFORM_ADMIN_TOKEN）");
+      if (!timingEq(req.headers["x-platform-token"] || "", token)) throw new HttpError(403, "平台令牌无效");
+      return sendJson(res, 200, { metrics: commercialMetrics() });
+    }
+    if (segments[1] === "platform" && segments[2] === "sites" && segments[3] && req.method === "POST") {
+      return handlePlatformTakedown(req, res, segments[3], segments[4]);
+    }
+    if (segments[1] === "jobs" && segments[2] && req.method === "GET") {
+      const auth = requireAuth(req);
+      const job = db.jobs.find((j) => j.id === segments[2] && j.orgId === auth.user.orgId);
+      if (!job) throw new HttpError(404, "任务不存在");
+      return sendJson(res, 200, { job: publicJob(job) });
+    }
+    if (segments[1] === "sites" && segments[2] && segments[3] === "inquiry" && req.method === "POST") {
+      return handleSiteInquiry(req, res, segments[2]);
+    }
+    if (segments[1] === "sites" && segments[2] && segments[3] === "admin") {
+      return handleSiteAdmin(req, res, segments[2], segments.slice(4), url);
+    }
+    if (segments[1] === "inquiry" && req.method === "POST") return handleOfficialInquiry(req, res);
+    throw new HttpError(404, "接口不存在");
+  }
+
+  if (segments[0] === "console" && segments[1] === "preview" && segments[2]) {
+    return handlePreview(req, res, segments.slice(2));
+  }
+  if (segments[0] === "console") return handleConsoleStatic(req, res, pathname);
+  if (segments[0] === "sites" && segments[1] && segments[2] === "admin" && segments.length === 3) {
+    return handleSiteAdminPage(req, res, segments[1]);
+  }
+  if (segments[0] === "sites" && segments[1]) return handlePublishedSite(req, res, segments.slice(1));
+
+  throw new HttpError(404, "页面不存在");
+}
+
+const server = http.createServer((req, res) => {
+  route(req, res).catch((error) => {
+    if (res.headersSent) return res.end();
+    const status = error instanceof HttpError ? error.status : 500;
+    if (status >= 500) console.error("[console] request failed:", error);
+    sendJson(res, status, { ok: false, error: error.message || "服务器错误" });
+  });
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(JSON.stringify({ event: "listening", service: "siteatlas-console", host: HOST, port: server.address().port, dataDir: DATA_DIR }));
+});
