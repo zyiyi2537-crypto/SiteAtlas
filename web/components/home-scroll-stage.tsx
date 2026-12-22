@@ -415,9 +415,9 @@ function HeroBackground({
     if (!animated) return "none";
 
     const t = smoothstep(value, 0.05, 0.85);
-    const scale = mix(1, mobile ? 1.035 : 1.055, t);
+    const scale = mix(1, 1.015, t);
 
-    return `translateY(${-1.8 * t}svh) scale(${scale})`;
+    return `translateY(${-1.2 * t}svh) scale(${scale})`;
   });
 
   const syncPlayback = useCallback(() => {
@@ -511,11 +511,9 @@ function HeroBackground({
               onError={() => setFailed(true)}
               className="absolute inset-0 h-full w-full object-center"
               style={{
-                objectFit: mobile ? "contain" : "cover",
-                // 方块拼装区下移，避开标题与要点行，不与文案重叠
-                transform: mobile
-                  ? "translateY(14svh) scale(.96)"
-                  : "translateY(11svh) scale(.93)",
+                // contain 全帧可见不裁切：拼装区完整落在首屏内，
+                // 每块下落全程可见；帧底色与页面底色一致，无黑边感
+                objectFit: "contain",
               }}
             />
           )}
@@ -1271,7 +1269,7 @@ const STAGE_CSS = `
   min-height: var(--sa-peek);
   align-items: flex-start;
   justify-content: center;
-  padding: calc(var(--sa-nav) + 2.5svh) 64px 28px;
+  padding: calc(var(--sa-nav) + 1.2svh) 64px 28px;
   text-align: center;
 }
 
@@ -1293,7 +1291,7 @@ const STAGE_CSS = `
   background-color: #f5f5f7;
   background-image: url("/hero-poster.jpg");
   background-position: center;
-  background-size: cover;
+  background-size: contain;
   background-repeat: no-repeat;
   transform-origin: center;
 }
@@ -1354,9 +1352,9 @@ const STAGE_CSS = `
 }
 
 .sa-eyebrow {
-  margin: 0 0 16px;
+  margin: 0 0 10px;
   color: #0071e3;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 550;
   line-height: 1.5;
   letter-spacing: .045em;
@@ -1365,7 +1363,7 @@ const STAGE_CSS = `
 .sa-hero-title {
   margin: 0;
   color: #1d1d1f;
-  font-size: clamp(56px, min(6.875vw, 11svh), 100px);
+  font-size: clamp(44px, min(5.2vw, 7.6svh), 68px);
   font-weight: 680;
   line-height: 1.12;
   letter-spacing: -.03em;
@@ -1379,9 +1377,9 @@ const STAGE_CSS = `
 
 .sa-hero-description {
   max-width: 900px;
-  margin: 24px auto 0;
+  margin: 16px auto 0;
   color: #6e6e73;
-  font-size: 19px;
+  font-size: 17px;
   font-weight: 400;
   line-height: 1.55;
   letter-spacing: -.01em;
@@ -1389,7 +1387,7 @@ const STAGE_CSS = `
 }
 
 .sa-hero-actions {
-  margin-top: 28px;
+  margin-top: 20px;
 }
 
 .sa-hero-actions:focus-within {
@@ -1457,8 +1455,8 @@ const STAGE_CSS = `
   gap: 8px 28px;
   width: fit-content;
   max-width: 100%;
-  margin: 18px auto 0;
-  padding: 9px 20px;
+  margin: 14px auto 0;
+  padding: 8px 18px;
   border: 1px solid rgba(29, 29, 31, .06);
   border-radius: 999px;
   background: rgba(245, 245, 247, .78);
@@ -2292,20 +2290,20 @@ const STAGE_CSS = `
   }
 
   .sa-hero-title {
-    font-size: clamp(28px, 10.2564vw, 68px);
+    font-size: clamp(30px, 8.6vw, 38px);
     line-height: 1.12;
     letter-spacing: -.03em;
   }
 
   .sa-hero-description {
     max-width: 350px;
-    margin-top: 18px;
-    font-size: 16px;
+    margin-top: 12px;
+    font-size: 15px;
     line-height: 1.55;
   }
 
   .sa-hero-actions {
-    margin-top: 22px;
+    margin-top: 16px;
   }
 
   .sa-action-row {
@@ -2329,7 +2327,7 @@ const STAGE_CSS = `
 
   .sa-points {
     gap: 7px 12px;
-    margin-top: 16px;
+    margin-top: 12px;
     font-size: 12px;
   }
 
