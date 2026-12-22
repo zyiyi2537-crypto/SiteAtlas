@@ -101,4 +101,30 @@ ls -1t "$DEST"/siteatlas-*.tar.gz 2>/dev/null | tail -n "+$((KEEP + 1))" | while
   rm -f "$old" "$old.sha256"
 done
 
+# --- offsite copy (env-reserved, client-side encrypted) ---
+# Config: /etc/siteatlas/offsite-backup.env (0600, owner-filled; see
+# ops/OFFSITE-BACKUP.md). Exit 3 from the CLI = nothing configured at
+# all: honest pending, log it, do not fail the local backup. Partial
+# config or an upload failure DOES fail this run so the monitor alerts;
+# the local archive above is kept either way.
+OFFSITE_CLI="${SITEATLAS_OFFSITE_CLI:-/opt/siteatlas/scripts/offsite-backup.mjs}"
+if [ "$FAIL" -ne 0 ]; then
+  # Never commit an incomplete archive offsite: a manifest would make
+  # it look like a usable backup. Local copy stays for forensics.
+  log "offsite upload skipped: local collection already failed"
+elif [ -f "$OFFSITE_CLI" ] && command -v node >/dev/null 2>&1; then
+  node "$OFFSITE_CLI" upload "$ARCHIVE"
+  OFFSITE_RC=$?
+  case "$OFFSITE_RC" in
+    0) log "offsite upload ok" ;;
+    3) log "offsite backup pending: not configured (see ops/OFFSITE-BACKUP.md)" ;;
+    *) log "ERROR offsite upload failed (rc=$OFFSITE_RC), local archive kept"; FAIL=1 ;;
+  esac
+else
+  # A missing CLI/node is a deployment fault, not "not configured":
+  # fail loudly so the monitor alerts instead of silently staying local.
+  log "ERROR offsite CLI not available at $OFFSITE_CLI (or node missing)"
+  FAIL=1
+fi
+
 exit "$FAIL"
