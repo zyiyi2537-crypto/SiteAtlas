@@ -1,0 +1,42 @@
+{
+  "note": "Jojocode gpt-6.3-astra streaming reasoning_effort=max calls; usage verbatim from relay.",
+  "model": "gpt-6.3-astra",
+  "reasoningEffort": "max",
+  "streaming": true,
+  "calls": [
+    {
+      "purpose": "diff-review",
+      "at": "2026-12-22T17:49:10.485993+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 9376,
+        "completion_tokens": 10672,
+        "total_tokens": 20048,
+        "completion_tokens_details": {
+          "reasoning_tokens": 9927
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 792,
+      "latencySeconds": 201.5,
+      "error": null
+    },
+    {
+      "purpose": "diff-review-2",
+      "at": "2026-12-22T17:57:03.936620+00:00",
+      "ok": true,
+      "usage": null,
+      "finishReason": null,
+      "chunks": 4,
+      "latencySeconds": 297.3,
+      "error": null
+    }
+  ],
+  "totals": {
+    "calls": 2,
+    "promptTokens": 9376,
+    "completionTokens": 10672,
+    "reasoningTokens": 9927,
+    "totalTokens": 20048
+  }
+}

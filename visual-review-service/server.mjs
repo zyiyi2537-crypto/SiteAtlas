@@ -24,6 +24,22 @@
 // - /healthz reports rubric version + chromium/model/token presence
 //   (booleans only) and is 503 when the service cannot actually
 //   review, so a deploy smoke cannot go green on a broken image.
+//
+// 2026-12-23 payload fix (burn10/visual-payload, external blind
+// round 5): with complete materials the model still returned
+// all-5 scores and one finding — "The screenshot images were not
+// available to inspect" — while small images and 12x1MB noise PNGs
+// were verifiably visible through the same relay. The suspect is
+// the payload shape: 12 full-height PNGs (mobile ~292px wide but
+// several thousand px tall) get dropped/downscaled model-side.
+// Model-bound shots are now JPEG (q72) with capped output size
+// (<=1024 wide, <=2400 tall, mobile width floor 240px), under a
+// 6MiB base64 budget enforced by re-capturing at lower
+// scale/quality tiers instead of failing. Motion frame-diff still
+// uses internal PNG frames that never reach the model. A verdict
+// that admits the images were unseen retries once on a reduced
+// set, then fails closed as a review-infrastructure failure —
+// default scores are never reported as a quality conclusion.
 
 import http from "node:http";
 import fs from "node:fs";
@@ -39,6 +55,8 @@ import {
   visualReviewPrompt,
   parseVisualVerdict,
   visualVerdictPassed,
+  visualVerdictImagesUnseen,
+  visualTextImagesUnseen,
 } from "../src/visual-review.js";
 import { providersFromEnv, callWithFallback, ModelHttpError, modelEndpoint } from "../src/model-fallback.js";
 import { assessHeroFrames, MOTION_PROBE_EXPRESSION } from "../src/hero-motion.js";
@@ -51,6 +69,118 @@ const VIEWPORTS = Object.freeze({
   desktop: { name: "desktop", width: 1440, height: 1000, scale: 0.5, mobile: false },
   mobile: { name: "mobile", width: 390, height: 844, scale: 0.75, mobile: true },
 });
+
+// Model-bound screenshot payload budget (burn10). Output caps keep
+// every image inside dimensions vision models actually ingest;
+// the mobile width floor keeps 390px layouts readable even when a
+// very tall page would otherwise shrink to a sliver (height may
+// then exceed the 2400 cap, bounded by the absolute ceiling).
+// Total base64 budget is enforced by capture tiers: over budget
+// re-captures at lower scale/quality instead of failing; only a
+// payload still above the hard cap at the lowest tier (or from an
+// injected capture) fails closed as a true anomaly.
+export const MODEL_IMAGE_MAX_WIDTH = 1024;
+export const MODEL_IMAGE_MAX_HEIGHT = 2400;
+export const MODEL_IMAGE_MOBILE_MIN_WIDTH = 240;
+export const MODEL_IMAGE_ABSOLUTE_MAX_HEIGHT = 4096;
+export const MODEL_PAYLOAD_BUDGET_BYTES = 6 * 1024 * 1024;
+export const MODEL_PAYLOAD_HARD_CAP_BYTES = 12 * 1024 * 1024;
+const HERO_PAYLOAD_RESERVE_BYTES = 1024 * 1024;
+export const CAPTURE_TIERS = Object.freeze([
+  Object.freeze({ scaleMul: 1, quality: 72 }),
+  Object.freeze({ scaleMul: 0.75, quality: 64 }),
+  Object.freeze({ scaleMul: 0.55, quality: 56 }),
+  Object.freeze({ scaleMul: 0.4, quality: 48 }),
+]);
+
+// Output scale relative to CSS pixels for one model-bound shot.
+// Never upscales past 1:1 CSS; tier degradation multiplies down
+// (and may go below the mobile floor — budget wins at that point).
+export function modelImageOutputScale({ width, height, viewport = "desktop", tier = CAPTURE_TIERS[0] } = {}) {
+  let scale = Math.min(1, MODEL_IMAGE_MAX_WIDTH / width, MODEL_IMAGE_MAX_HEIGHT / height);
+  if (viewport === "mobile") {
+    scale = Math.max(scale, Math.min(
+      MODEL_IMAGE_MOBILE_MIN_WIDTH / width,
+      MODEL_IMAGE_ABSOLUTE_MAX_HEIGHT / height,
+    ));
+  }
+  return scale * tier.scaleMul;
+}
+
+// CDP Page.captureScreenshot params for a model-bound JPEG. Clip
+// scale composes with the emulated deviceScaleFactor, so divide
+// the desired CSS-relative output scale by it.
+export function modelScreenshotParams({ width, height, viewport = "desktop", deviceScaleFactor = 1, tier = CAPTURE_TIERS[0] } = {}) {
+  const outputScale = modelImageOutputScale({ width, height, viewport, tier });
+  return {
+    format: "jpeg",
+    quality: tier.quality,
+    captureBeyondViewport: true,
+    clip: { x: 0, y: 0, width, height, scale: outputScale / deviceScaleFactor },
+    outputWidth: Math.max(1, Math.round(width * outputScale)),
+    outputHeight: Math.max(1, Math.round(height * outputScale)),
+    outputScale,
+  };
+}
+
+export function shotsBase64Bytes(shots) {
+  return (shots || []).reduce((sum, shot) => sum + (shot.dataUri?.length || 0), 0);
+}
+
+// Non-sensitive payload diagnostics: sizes and counts only, never
+// image content or credentials.
+export function payloadDiagnostics(shots, { tierIndex = null, retries = 0 } = {}) {
+  const totalBase64Bytes = shotsBase64Bytes(shots);
+  return {
+    totalBase64Bytes,
+    budgetBytes: MODEL_PAYLOAD_BUDGET_BYTES,
+    overBudget: totalBase64Bytes > MODEL_PAYLOAD_BUDGET_BYTES,
+    ...(tierIndex === null ? {} : { captureTier: tierIndex }),
+    retries,
+    shots: (shots || []).map((shot) => ({
+      route: shot.route,
+      viewport: shot.viewport,
+      kind: shot.kind || "full-page",
+      bytes: shot.bytes ?? null,
+      base64Bytes: shot.dataUri?.length || 0,
+      width: shot.width ?? null,
+      height: shot.height ?? null,
+      format: shot.format ?? null,
+    })),
+  };
+}
+
+// Capture full-page shots under the payload budget: if a tier's
+// shots exceed the budget, re-capture at the next lower
+// scale/quality tier rather than failing the review. Returns the
+// lowest tier's shots even if still over (the handler's hard cap
+// decides true anomalies); captureTier is injected for tests.
+export async function captureWithPayloadBudget({
+  captureTier,
+  budgetBytes = MODEL_PAYLOAD_BUDGET_BYTES - HERO_PAYLOAD_RESERVE_BYTES,
+  tiers = CAPTURE_TIERS,
+} = {}) {
+  for (let tierIndex = 0; tierIndex < tiers.length; tierIndex += 1) {
+    const shots = await captureTier(tiers[tierIndex], tierIndex);
+    const totalBase64Bytes = shotsBase64Bytes(shots);
+    if (totalBase64Bytes <= budgetBytes || tierIndex === tiers.length - 1) {
+      return { shots, tier: tiers[tierIndex], tierIndex, totalBase64Bytes, attempts: tierIndex + 1 };
+    }
+  }
+  throw new Error("capture tiers exhausted"); // unreachable: loop always returns
+}
+
+// Reduced evidence set for the images-unseen retry: home first
+// viewport + full page on both viewports, other pages desktop
+// full-page only (8 of 12 images, no tall mobile pages but home).
+export function reducedShotSet(shots) {
+  return (shots || []).filter((shot) => {
+    const kind = shot.kind || "full-page";
+    if (kind === "hero-first-viewport") return true;
+    if (shot.route === "/") return true;
+    return shot.viewport === "desktop";
+  });
+}
 
 function timingEq(a, b) {
   const ba = Buffer.from(String(a ?? ""));
@@ -185,6 +315,75 @@ async function capturePng(cdp, clip) {
   return png;
 }
 
+// Actual pixel dimensions from the JPEG SOF segment, so
+// diagnostics report measured size, not the requested size.
+export function jpegDimensions(buffer) {
+  if (!buffer || buffer.length < 4 || buffer[0] !== 0xff || buffer[1] !== 0xd8) return null;
+  let offset = 2;
+  while (offset + 4 <= buffer.length) {
+    if (buffer[offset] !== 0xff) return null;
+    const marker = buffer[offset + 1];
+    if (marker === 0xd9 || marker === 0xda) return null; // EOI / SOS before SOF
+    const length = buffer.readUInt16BE(offset + 2);
+    if (length < 2 || offset + 2 + length > buffer.length) return null;
+    // SOF0/1/2 carry dimensions; exclude DHT(C4)/JPG(C8)/DAC(CC).
+    if (marker >= 0xc0 && marker <= 0xcf && ![0xc4, 0xc8, 0xcc].includes(marker)) {
+      if (length < 7) return null;
+      return {
+        height: buffer.readUInt16BE(offset + 5),
+        width: buffer.readUInt16BE(offset + 7),
+      };
+    }
+    offset += 2 + length;
+  }
+  return null;
+}
+
+// One model-bound JPEG shot (full-page or hero first viewport).
+// Motion frame-diff frames stay PNG via capturePng and never reach
+// the model; only this compressed copy is sent. If Chromium's
+// clip-scale/deviceScaleFactor composition yields dimensions off
+// the requested output, re-capture once with a corrected clip
+// scale so the caps hold on measured pixels, not assumptions.
+export async function captureModelImage(cdp, { width, height, viewport, deviceScaleFactor, tier }) {
+  const params = modelScreenshotParams({ width, height, viewport, deviceScaleFactor, tier });
+  let clipScale = params.clip.scale;
+  for (let attempt = 0; attempt < 2; attempt += 1) {
+    const shot = await cdp.call("Page.captureScreenshot", {
+      format: params.format,
+      quality: params.quality,
+      captureBeyondViewport: params.captureBeyondViewport,
+      clip: { ...params.clip, scale: clipScale },
+    });
+    const jpeg = Buffer.from(shot.data || "", "base64");
+    const dims = jpegDimensions(jpeg);
+    if (jpeg.length < 256 || !dims) {
+      throw new Error("screenshot is not a valid JPEG");
+    }
+    const offBy = Math.max(
+      Math.abs(dims.width - params.outputWidth) / params.outputWidth,
+      Math.abs(dims.height - params.outputHeight) / params.outputHeight,
+    );
+    if (offBy > 0.02 && attempt === 1) {
+      throw new Error(
+        `screenshot dimensions ${dims.width}x${dims.height} do not match requested ${params.outputWidth}x${params.outputHeight} after scale correction (fail closed)`);
+    }
+    if (offBy <= 0.02) {
+      return {
+        buffer: jpeg,
+        bytes: jpeg.length,
+        width: dims.width,
+        height: dims.height,
+        format: "jpeg",
+        quality: params.quality,
+        scale: params.outputScale,
+      };
+    }
+    clipScale *= params.outputWidth / dims.width;
+  }
+  throw new Error("screenshot capture failed"); // unreachable
+}
+
 async function navigateAndSettle(cdp, fileUrl, settleMs) {
   const loaded = cdp.waitEvent("Page.loadEventFired");
   await cdp.call("Page.navigate", { url: fileUrl });
@@ -256,44 +455,66 @@ export async function captureScreenshots(pagesHtml, assets, {
         call.catch(() => {});
       });
       await cdp.call("Fetch.enable", { patterns: [{ urlPattern: "*" }] });
-      const shots = [];
       const motion = [];
+      const htmlPaths = {};
       for (const page of PAGES) {
-        const htmlPath = path.join(dir, `${page}.html`);
-        await fsp.writeFile(htmlPath, sandboxHtml(pagesHtml[page], assets), "utf8");
-        // Desktop AND mobile full-page for every page: mobile is a
-        // scored rubric dimension, so every page needs the evidence.
-        for (const variant of [VIEWPORTS.desktop, VIEWPORTS.mobile]) {
-          await cdp.call("Emulation.setDeviceMetricsOverride", {
-            width: variant.width,
-            height: variant.height,
-            deviceScaleFactor: variant.scale,
-            mobile: variant.mobile,
-          });
-          await cdp.call("Emulation.setEmulatedMedia", {
-            features: [{ name: "prefers-reduced-motion", value: "reduce" }],
-          });
-          await navigateAndSettle(cdp, `file://${htmlPath}`, 250);
-          const scrollHeight = await evaluate(cdp,
-            "Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)");
-          if (Number(scrollHeight) > 12000) {
-            throw new Error(`${page}/${variant.name} page height ${Math.ceil(scrollHeight)}px exceeds 12000px capture limit; unreviewed tail must not pass (fail closed)`);
-          }
-          const contentHeight = Math.max(variant.height, Math.ceil(scrollHeight || variant.height));
-          const png = await capturePng(cdp, { x: 0, y: 0, width: variant.width, height: contentHeight });
-          shots.push({
-            route: page === "home" ? "/" : `/${page}`,
-            viewport: variant.name,
-            kind: "full-page",
-            dataUri: `data:image/png;base64,${png.toString("base64")}`,
-          });
-        }
+        htmlPaths[page] = path.join(dir, `${page}.html`);
+        await fsp.writeFile(htmlPaths[page], sandboxHtml(pagesHtml[page], assets), "utf8");
       }
+      // Desktop AND mobile full-page for every page: mobile is a
+      // scored rubric dimension, so every page needs the evidence.
+      // Model-bound shots are capped JPEGs under a base64 budget;
+      // over budget re-captures at a lower scale/quality tier.
+      const captureFullPageTier = async (tier) => {
+        const tierShots = [];
+        for (const page of PAGES) {
+          for (const variant of [VIEWPORTS.desktop, VIEWPORTS.mobile]) {
+            await cdp.call("Emulation.setDeviceMetricsOverride", {
+              width: variant.width,
+              height: variant.height,
+              deviceScaleFactor: variant.scale,
+              mobile: variant.mobile,
+            });
+            await cdp.call("Emulation.setEmulatedMedia", {
+              features: [{ name: "prefers-reduced-motion", value: "reduce" }],
+            });
+            await navigateAndSettle(cdp, `file://${htmlPaths[page]}`, 250);
+            const scrollHeight = await evaluate(cdp,
+              "Math.max(document.documentElement.scrollHeight, document.body ? document.body.scrollHeight : 0)");
+            if (Number(scrollHeight) > 12000) {
+              throw new Error(`${page}/${variant.name} page height ${Math.ceil(scrollHeight)}px exceeds 12000px capture limit; unreviewed tail must not pass (fail closed)`);
+            }
+            const contentHeight = Math.max(variant.height, Math.ceil(scrollHeight || variant.height));
+            const image = await captureModelImage(cdp, {
+              width: variant.width,
+              height: contentHeight,
+              viewport: variant.name,
+              deviceScaleFactor: variant.scale,
+              tier,
+            });
+            tierShots.push({
+              route: page === "home" ? "/" : `/${page}`,
+              viewport: variant.name,
+              kind: "full-page",
+              dataUri: `data:image/jpeg;base64,${image.buffer.toString("base64")}`,
+              bytes: image.bytes,
+              width: image.width,
+              height: image.height,
+              format: image.format,
+              quality: image.quality,
+              scale: image.scale,
+            });
+          }
+        }
+        return tierShots;
+      };
+      const heroShots = [];
       // Hero motion probe (home first viewport, desktop + mobile):
-      // motion allowed, two frames ~1s apart, deterministic diff.
-      // Frame A doubles as the labeled hero shot the model scores —
-      // it shows the hero as a visitor with motion enabled sees it,
-      // not the reduced-motion freeze.
+      // motion allowed, two frames ~1s apart, deterministic diff on
+      // internal PNG frames. The labeled hero shot the model scores
+      // is a capped JPEG captured after the PNG frames — same
+      // motion-enabled first viewport a visitor sees, compressed
+      // like every other model-bound image.
       const probePath = path.join(dir, "home-motion.html");
       await fsp.writeFile(probePath, sandboxHtml(pagesHtml.home, assets, { motionProbe: true }), "utf8");
       for (const variant of [VIEWPORTS.desktop, VIEWPORTS.mobile]) {
@@ -320,6 +541,15 @@ export async function captureScreenshots(pagesHtml, assets, {
         const frameB = await capturePng(cdp, null);
         await new Promise((resolve) => setTimeout(resolve, Math.round(motionFrameGapMs * 0.55)));
         const frameC = await capturePng(cdp, null);
+        // Model-bound hero JPEG after the PNG frames, so its
+        // capture cannot perturb the A/B/C frame-diff timing.
+        const heroImage = await captureModelImage(cdp, {
+          width: variant.width,
+          height: variant.height,
+          viewport: variant.name,
+          deviceScaleFactor: variant.scale,
+          tier: CAPTURE_TIERS[0],
+        });
         const declaredAfter = await evaluate(cdp, MOTION_PROBE_EXPRESSION);
         if (declaredAfter?.href !== declaredBefore?.href || blockedNavigations.length) {
           throw new Error("hero motion probe page attempted external navigation; frames untrusted (fail closed)");
@@ -336,14 +566,35 @@ export async function captureScreenshots(pagesHtml, assets, {
           viewportHeight: variant.height,
         });
         motion.push({ ...entry, videos: declaredAfter?.videos || [] });
-        shots.push({
+        heroShots.push({
           route: "/",
           viewport: variant.name,
           kind: "hero-first-viewport",
-          dataUri: `data:image/png;base64,${frameA.toString("base64")}`,
+          dataUri: `data:image/jpeg;base64,${heroImage.buffer.toString("base64")}`,
+          bytes: heroImage.bytes,
+          width: heroImage.width,
+          height: heroImage.height,
+          format: heroImage.format,
+          quality: heroImage.quality,
+          scale: heroImage.scale,
         });
       }
-      return { shots, motion };
+      // Full-page budget is exact, not estimated: hero bytes are
+      // already known, so the tier degradation targets the real
+      // remaining budget and the total stays within 6MiB unless
+      // even the lowest tier cannot fit (handler hard cap then
+      // decides). Hero shots stay at top quality — they are the
+      // most-scored frames and small by construction.
+      const budgeted = await captureWithPayloadBudget({
+        captureTier: captureFullPageTier,
+        budgetBytes: Math.max(0, MODEL_PAYLOAD_BUDGET_BYTES - shotsBase64Bytes(heroShots)),
+      });
+      const shots = [...budgeted.shots, ...heroShots];
+      return {
+        shots,
+        motion,
+        payload: payloadDiagnostics(shots, { tierIndex: budgeted.tierIndex }),
+      };
     } finally {
       cdp.close();
     }
@@ -354,7 +605,7 @@ export async function captureScreenshots(pagesHtml, assets, {
   }
 }
 
-export async function callVisionModel(shots, env = process.env, fetchImpl = fetch, motion = null) {
+export async function callVisionModel(shots, env = process.env, fetchImpl = fetch, motion = null, { timeoutMs: timeoutOverrideMs = null } = {}) {
   const providers = providersFromEnv(env, {
     modelVar: "VISUAL_REVIEW_MODEL",
     fallbackModelVar: "FALLBACK_VISUAL_REVIEW_MODEL",
@@ -364,7 +615,11 @@ export async function callVisionModel(shots, env = process.env, fetchImpl = fetc
   // Default budget: body (<=15s) + capture (<=75s) + model (<=105s)
   // = 195s, inside the console gate's 240s timeout with margin for
   // upload, failover and response writing.
-  const timeoutMs = Math.min(300000, Math.max(10000, Number(env.VISUAL_REVIEW_MODEL_TIMEOUT_MS) || 105000));
+  // timeoutOverrideMs lets the images-unseen retry fit inside the
+  // request deadline left after the first attempt.
+  const timeoutMs = timeoutOverrideMs
+    ? Math.min(300000, Math.max(5000, timeoutOverrideMs))
+    : Math.min(300000, Math.max(10000, Number(env.VISUAL_REVIEW_MODEL_TIMEOUT_MS) || 105000));
   const content = [
     {
       type: "text",
@@ -415,7 +670,7 @@ function withDeadline(promise, ms, label) {
 export function createVisualReviewServer({
   env = process.env,
   capture = captureScreenshots,
-  chat = (shots, motion) => callVisionModel(shots, env, fetch, motion),
+  chat = (shots, motion, options) => callVisionModel(shots, env, fetch, motion, options),
 } = {}) {
   let busy = false;
   const server = http.createServer(async (req, res) => {
@@ -528,13 +783,27 @@ export function createVisualReviewServer({
             screenshots: shots.length,
           });
         }
-        const screenshotBytes = shots.reduce((sum, shot) => sum + (shot.dataUri?.length || 0), 0);
-        if (screenshotBytes > 24 * 1024 * 1024) {
+        // Payload budget is enforced during capture by tier
+        // degradation; the hard cap here only catches a payload
+        // still enormous at the lowest tier (true anomaly).
+        const captureTierIndex = Number.isInteger(captured?.payload?.captureTier)
+          ? captured.payload.captureTier : null;
+        let diagnostics = payloadDiagnostics(shots, { tierIndex: captureTierIndex, retries: 0 });
+        console.log(JSON.stringify({
+          event: "visual_review_payload",
+          totalBase64Bytes: diagnostics.totalBase64Bytes,
+          budgetBytes: diagnostics.budgetBytes,
+          overBudget: diagnostics.overBudget,
+          captureTier: captureTierIndex,
+          shots: diagnostics.shots,
+        }));
+        if (diagnostics.totalBase64Bytes > MODEL_PAYLOAD_HARD_CAP_BYTES) {
           return sendJson(res, 502, {
             pass: false,
-            message: `screenshot evidence too large (${Math.round(screenshotBytes / 1048576)}MB base64); model submission would exceed service memory budget (fail closed)`,
+            message: `screenshot payload ${Math.round(diagnostics.totalBase64Bytes / 1048576)}MB base64 exceeds hard cap even after scale degradation (fail closed)`,
             rubricVersion: VISUAL_RUBRIC_VERSION,
             screenshots: shots.length,
+            diagnostics,
           });
         }
         if (remainingMs() <= 5000) {
@@ -547,33 +816,119 @@ export function createVisualReviewServer({
           });
         }
         const motionFailed = motion.filter((entry) => entry.pass === false);
+        const reviewRoutes = [...new Set(shots.map((shot) => shot.route))];
+        // Both attempts share the request deadline: neither may
+        // run past the configured model budget or the time left.
+        const modelBudgetMs = Math.min(300000,
+          Math.max(10000, Number(env.VISUAL_REVIEW_MODEL_TIMEOUT_MS) || 105000));
+        const attemptTimeoutMs = () => Math.max(5000,
+          Math.min(modelBudgetMs, remainingMs() - 5000));
         let verdict = null;
+        let firstText = null;
         try {
-          verdict = parseVisualVerdict(await chat(shots, motion),
-          { routes: [...new Set(shots.map((shot) => shot.route))] });
+          firstText = await chat(shots, motion, { timeoutMs: attemptTimeoutMs() });
+          verdict = parseVisualVerdict(firstText, { routes: reviewRoutes });
         } catch {
           verdict = null;
         }
-        if (!verdict) {
+        // Images-unseen sanity: the model admitted it could not
+        // inspect the screenshots (parsed verdict, or raw text
+        // that never became JSON), or returned a default uniform
+        // scorecard. Retry once on the reduced set within the
+        // remaining deadline; still unseen is an infrastructure
+        // failure, never a quality conclusion from default scores.
+        // The reduced set can produce quality findings, but it
+        // cannot PASS the gate: four mobile pages were not judged,
+        // and a partial manifest must not publish (evidence
+        // completeness, same rule as the capture manifest check).
+        let retries = 0;
+        let reducedEvidence = false;
+        let submittedShots = shots;
+        const firstUnseen = verdict
+          ? visualVerdictImagesUnseen(verdict)
+          : visualTextImagesUnseen(firstText);
+        if (!verdict && !firstUnseen) {
           return sendJson(res, 502, {
             pass: false,
             message: "vision model verdict unavailable or unparsable (fail closed)",
             rubricVersion: VISUAL_RUBRIC_VERSION,
             motion,
             screenshots: shots.length,
+            diagnostics,
           });
         }
-        const pass = visualVerdictPassed(verdict) && !motionFailed.length;
+        if (firstUnseen) {
+          const retryShots = reducedShotSet(shots);
+          let retryVerdict = null;
+          let retryOutcome = "not_attempted_deadline";
+          if (remainingMs() > 20000 && retryShots.length && retryShots.length < shots.length) {
+            retries = 1;
+            try {
+              const retryText = await chat(retryShots, motion, { timeoutMs: attemptTimeoutMs() });
+              retryVerdict = parseVisualVerdict(retryText, { routes: reviewRoutes });
+              retryOutcome = !retryVerdict
+                ? (visualTextImagesUnseen(retryText) ? "still_unseen" : "unparsable")
+                : (visualVerdictImagesUnseen(retryVerdict) ? "still_unseen" : "usable");
+            } catch {
+              retryVerdict = null;
+              retryOutcome = "call_failed";
+            }
+          }
+          diagnostics = {
+            ...payloadDiagnostics(shots, { tierIndex: captureTierIndex, retries }),
+            retryShots: retryShots.length,
+            retryBase64Bytes: shotsBase64Bytes(retryShots),
+            retryOutcome,
+          };
+          console.log(JSON.stringify({
+            event: "visual_review_images_unseen",
+            retries,
+            retryShots: retryShots.length,
+            retryBase64Bytes: diagnostics.retryBase64Bytes,
+            retryOutcome,
+          }));
+          if (!retryVerdict || visualVerdictImagesUnseen(retryVerdict)) {
+            const outcomeText = {
+              not_attempted_deadline: "剩余时限不足，未能重试",
+              still_unseen: "精简集重试后仍不可见",
+              unparsable: "精简集重试回复无法解析",
+              call_failed: "精简集重试调用失败",
+            }[retryOutcome];
+            return sendJson(res, 502, {
+              pass: false,
+              message: `视觉评审基础设施问题：模型未能查看截图图片（${outcomeText}），本次不作质量结论（fail closed）`,
+              findings: [{
+                severity: "high",
+                route: "/",
+                message: `Visual review infrastructure failure (${retryOutcome}): model could not inspect the screenshot images; no quality verdict was produced.`,
+              }],
+              rubricVersion: VISUAL_RUBRIC_VERSION,
+              motion,
+              screenshots: shots.length,
+              diagnostics,
+            });
+          }
+          verdict = retryVerdict;
+          reducedEvidence = true;
+          submittedShots = retryShots;
+        }
+        const verdictPassed = visualVerdictPassed(verdict) && !motionFailed.length;
+        const pass = verdictPassed && !reducedEvidence;
         const scoreLine = Object.entries(verdict.scores)
           .map(([key, value]) => `${key} ${value}/10`).join(", ");
         const motionLine = motion.map((e) => `${e.viewport}=${e.state}`).join(", ");
         return sendJson(res, 200, {
           pass,
-          message: `视觉评审 overall ${verdict.overall}/10 (${scoreLine}), deliverable=${verdict.deliverable}, hero-motion ${motionLine}${pass ? "" : "，未达发布阈值"}${motionFailed.length ? `；首屏动效证据未通过：${motionFailed.map((e) => e.message).join(" ")}` : ""}`,
+          message: `视觉评审 overall ${verdict.overall}/10 (${scoreLine}), deliverable=${verdict.deliverable}, hero-motion ${motionLine}${pass ? "" : "，未达发布阈值"}${motionFailed.length ? `；首屏动效证据未通过：${motionFailed.map((e) => e.message).join(" ")}` : ""}${reducedEvidence ? (verdictPassed ? "（首轮图片不可见，精简集重试达标但证据不完整，不放行；需完整集复评）" : "（首轮图片不可见，精简集重试评审）") : ""}`,
           scores: verdict.scores,
           overall: verdict.overall,
           deliverable: verdict.deliverable,
           findings: [
+            ...(reducedEvidence && verdictPassed ? [{
+              severity: "high",
+              route: "/",
+              message: "Reduced-evidence retry (8 of 12 screenshots) scored above threshold, but four mobile pages were not judged; publish requires a full-set review.",
+            }] : []),
             ...motionFailed.map((entry) => ({
               severity: "high",
               route: "/",
@@ -583,8 +938,10 @@ export function createVisualReviewServer({
           ].slice(0, 12),
           screenshots: shots.length,
           shotManifest: shots.map(({ route, viewport, kind }) => ({ route, viewport, kind: kind || "full-page" })),
+          submittedShotManifest: submittedShots.map(({ route, viewport, kind }) => ({ route, viewport, kind: kind || "full-page" })),
           motion,
           rubricVersion: VISUAL_RUBRIC_VERSION,
+          diagnostics: { ...diagnostics, retries, reducedEvidence },
         });
       } finally {
         busy = false;
