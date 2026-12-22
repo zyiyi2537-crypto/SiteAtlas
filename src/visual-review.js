@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+
 // Screenshot-based visual acceptance gate (2026-12-16 quality
 // upgrade). The structural QA profile passed a Lanfeng site the
 // customer judged undeliverable: no check ever looked at the render.
@@ -128,50 +130,94 @@ export function visualVerdictPassed(verdict) {
 
 // Build a QA checker for QualityAdapter's checkers seam. `chat` is an
 // injected async function ({prompt, images}) => text, where images are
-// {route, viewport, dataUri}. Screenshots come from QA observations;
-// a verdict that cannot be obtained or parsed FAILS closed. Optional
-// `motion` evidence (assessMotion results) is a hard gate on top of
-// the model verdict, never a substitute for it.
+// {route, viewport, kind, dataUri}. Screenshots come from QA
+// observations plus labeled hero first-viewport shots; a verdict that
+// cannot be obtained or parsed FAILS closed. Motion evidence
+// (assessMotion results) is a hard gate on top of the model verdict,
+// never a substitute for it. Evidence is per-run: QualityAdapter
+// passes the probe results from THIS candidate's inspect() as
+// `motion`/`heroShots` at call time. The constructor `motion` remains
+// only as a fallback for direct callers — wiring a checker once at
+// server start with no motion (the round-1 QA bug) now works because
+// each run supplies its own evidence.
 export function createVisualReviewChecker({ chat, readScreenshot, motion = null } = {}) {
   if (typeof chat !== "function" || typeof readScreenshot !== "function") {
     throw new Error("visual review checker requires chat and readScreenshot functions");
   }
-  return async ({ observations = [], routes = [] } = {}) => {
-    const shots = observations.filter((item) => item.screenshot);
+  return async (input = {}) => {
+    const { observations = [], routes = [], heroShots = [] } = input;
+    // Property presence, not nullishness: a run explicitly supplying
+    // no motion (null/[]) must fail, never borrow constructor evidence.
+    const runMotion = Object.hasOwn(input, "motion") ? input.motion : undefined;
+    const viewportLabel = (viewport) => (typeof viewport === "string"
+      ? viewport
+      : viewport && Number.isInteger(viewport.width)
+        ? `${viewport.width}x${viewport.height}`
+        : "unknown");
+    const shots = [
+      ...observations.filter((item) => item.screenshot),
+      ...(Array.isArray(heroShots) ? heroShots.filter((item) => item?.screenshot) : []),
+    ];
     if (!shots.length) return { passed: false, details: "visual-review: no screenshots captured", findings: [{ severity: "high", route: null, message: "QA captured no screenshots; visual acceptance cannot pass." }] };
     const images = [];
     try {
       for (const shot of shots) {
         const dataUri = await readScreenshot(shot.screenshot);
-        if (dataUri) images.push({ route: shot.route, viewport: shot.viewport, kind: shot.kind || "full-page", dataUri });
+        // Every supplied screenshot is required evidence: silently
+        // dropping an unreadable hero frame and judging the rest is
+        // how incomplete evidence passes.
+        if (typeof dataUri !== "string" || !dataUri.startsWith("data:image/")) {
+          throw new Error(`screenshot unreadable: ${shot.route} ${viewportLabel(shot.viewport)}`);
+        }
+        images.push({
+          route: shot.route, viewport: viewportLabel(shot.viewport),
+          kind: shot.kind || "full-page", dataUri,
+          sha256: crypto.createHash("sha256").update(dataUri).digest("hex"),
+        });
       }
     } catch {
       return { passed: false, details: "visual-review: screenshots unreadable (fail closed)", findings: [{ severity: "high", route: null, message: "QA screenshots could not be read for visual review." }] };
     }
     if (!images.length) return { passed: false, details: "visual-review: screenshots unreadable", findings: [{ severity: "high", route: null, message: "QA screenshots could not be read for visual review." }] };
-    const motionEntries = motion ? (Array.isArray(motion) ? motion : [motion]) : [];
+    const effectiveMotion = runMotion !== undefined ? runMotion : motion;
+    const motionEntries = effectiveMotion ? (Array.isArray(effectiveMotion) ? effectiveMotion : [effectiveMotion]) : [];
     // Motion evidence is required, not optional: a checker wired
     // without it cannot pass a site whose hero motion is unverified.
     // Callers must supply explicit desktop+mobile assessMotion
     // results (not_applicable is a valid explicit result for a
     // static hero; absence is not).
-    const motionViewports = new Set(motionEntries.map((entry) => entry?.viewport));
-    const motionComplete = ["desktop", "mobile"].every((v) => motionViewports.has(v))
-      && motionEntries.every((entry) => entry && typeof entry.pass === "boolean");
+    // Strict shape: exactly one desktop + one mobile record, known
+    // state, pass consistent with state, and not_applicable only for
+    // an observed zero-declaration probe. Malformed/duplicated/
+    // self-contradictory evidence is incomplete evidence.
+    const motionViewports = motionEntries.map((entry) => entry?.viewport);
+    const declaredTotal = (entry) => ["video", "canvas", "cssAnimations", "dataMotion"]
+      .reduce((sum, key) => sum + (Number(entry?.declared?.[key]) || 0), 0);
+    const motionComplete = motionEntries.length === 2
+      && ["desktop", "mobile"].every((v) => motionViewports.filter((x) => x === v).length === 1)
+      && motionEntries.every((entry) => entry && typeof entry.pass === "boolean"
+        && typeof entry.message === "string" && entry.message
+        && (entry.pass
+          ? ["moving", "not_applicable"].includes(entry.state)
+          : ["static", "blank", "unverified"].includes(entry.state))
+        && (entry.state !== "not_applicable" || declaredTotal(entry) === 0));
     if (!motionComplete) {
       return { passed: false, details: "visual-review: hero motion evidence missing or incomplete (fail closed)", findings: [{ severity: "high", route: null, message: "Desktop+mobile hero motion evidence was not supplied; visual acceptance cannot pass." }], motion: motionEntries, rubricVersion: VISUAL_RUBRIC_VERSION };
     }
     const motionFailed = motionEntries.filter((entry) => entry.pass === false);
     let verdict = null;
     try {
+      // Hero shots may cover "/" even when caller routes omit it;
+      // findings on that route are legitimate, not parse failures.
+      const reviewRoutes = [...new Set([...routes, ...images.map((image) => image.route).filter(Boolean)])];
       verdict = parseVisualVerdict(await chat({
         prompt: visualReviewPrompt({
-          routes,
+          routes: reviewRoutes,
           motion: motionEntries.length ? motionEntries : null,
           shots: images.map(({ route, viewport, kind }) => ({ route, viewport, kind })),
         }),
         images,
-      }), { routes: routes.length ? routes : null });
+      }), { routes: reviewRoutes.length ? reviewRoutes : null });
     } catch { verdict = null; }
     if (!verdict) {
       return { passed: false, details: "visual-review: model verdict unavailable or unparsable (fail closed)", findings: [{ severity: "high", route: null, message: "Screenshot visual review produced no valid verdict; acceptance fails closed." }] };
@@ -196,6 +242,8 @@ export function createVisualReviewChecker({ chat, readScreenshot, motion = null 
       ].slice(0, 12),
       motion: motionEntries,
       rubricVersion: VISUAL_RUBRIC_VERSION,
+      // Digests of the exact images judged, signed into the QA report.
+      screenshots: images.map(({ route, viewport, kind, sha256 }) => ({ route, viewport, kind, sha256 })),
     };
   };
 }

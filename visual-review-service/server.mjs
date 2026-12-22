@@ -41,7 +41,7 @@ import {
   visualVerdictPassed,
 } from "../src/visual-review.js";
 import { providersFromEnv, callWithFallback, ModelHttpError, modelEndpoint } from "../src/model-fallback.js";
-import { assessMotion, frameDifference } from "./frame-diff.mjs";
+import { assessHeroFrames, MOTION_PROBE_EXPRESSION } from "../src/hero-motion.js";
 export { modelEndpoint };
 
 const PAGES = ["home", "about", "products", "factory-quality", "contact"];
@@ -171,73 +171,6 @@ async function evaluate(cdp, expression) {
   if (result.exceptionDetails) throw new Error("page evaluation failed");
   return result.result?.value;
 }
-
-// What motion does the first viewport declare? Counted in-page so a
-// hero below the fold or a footer marquee does not force the gate.
-const MOTION_PROBE_EXPRESSION = `(() => {
-  const vh = window.innerHeight || 0;
-  const inFirstViewport = (el) => {
-    const r = el.getBoundingClientRect();
-    return r.width > 0 && r.height > 0 && r.top < vh && r.bottom > 0;
-  };
-  const displayed = (el) => {
-    const style = getComputedStyle(el);
-    return style.display !== "none" && style.visibility !== "hidden"
-      && Number(style.opacity) > 0.05;
-  };
-  // A displayed but zero-sized/hidden-by-layout hero video is declared
-  // motion that renders nothing — it must fail, not read as static.
-  // display:none (a deliberate responsive fallback) is not counted.
-  const count = (selector) => [...document.querySelectorAll(selector)]
-    .filter((el) => displayed(el) && el.getBoundingClientRect().top < vh).length;
-  let cssAnimations = 0;
-  try {
-    cssAnimations = document.getAnimations().filter((a) =>
-      a.playState === "running" && a.effect && a.effect.target && inFirstViewport(a.effect.target)).length;
-  } catch {}
-  const videos = [...document.querySelectorAll("video")].filter((el) => displayed(el) && el.getBoundingClientRect().top < vh)
-    .map((v) => ({ paused: v.paused, readyState: v.readyState, currentTime: v.currentTime }));
-  // Union rect of declared-motion elements intersecting the viewport:
-  // frame difference is measured inside this region, so an unrelated
-  // animated widget cannot supply the motion evidence for a frozen
-  // hero, and a blank hero panel is judged on its own pixels.
-  const rects = [];
-  const collect = (el) => {
-    if (!displayed(el)) return;
-    const r = el.getBoundingClientRect();
-    const x = Math.max(0, r.left), y = Math.max(0, r.top);
-    const width = Math.min(window.innerWidth, r.right) - x;
-    const height = Math.min(vh, r.bottom) - y;
-    if (width > 0 && height > 0) rects.push({ x, y, width, height });
-  };
-  document.querySelectorAll("video, canvas, [data-motion]").forEach(collect);
-  try {
-    document.getAnimations().forEach((a) => {
-      if (a.playState === "running" && a.effect && a.effect.target) collect(a.effect.target);
-    });
-  } catch {}
-  const region = rects.length ? {
-    x: Math.min(...rects.map((r) => r.x)),
-    y: Math.min(...rects.map((r) => r.y)),
-    width: Math.max(...rects.map((r) => r.x + r.width)) - Math.min(...rects.map((r) => r.x)),
-    height: Math.max(...rects.map((r) => r.y + r.height)) - Math.min(...rects.map((r) => r.y)),
-  } : null;
-  // Headless autoplay: nudge muted hero videos to play so a video that
-  // would move for a visitor is not judged frozen by policy alone.
-  document.querySelectorAll("video").forEach((v) => {
-    try { v.muted = true; const p = v.play(); if (p) p.catch(() => {}); } catch {}
-  });
-  return {
-    video: count("video"),
-    canvas: count("canvas"),
-    dataMotion: count("[data-motion]"),
-    cssAnimations,
-    videos,
-    region,
-    reducedMotion: window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-    href: location.href,
-  };
-})()`;
 
 async function capturePng(cdp, clip) {
   const shot = await cdp.call("Page.captureScreenshot", {
@@ -394,57 +327,15 @@ export async function captureScreenshots(pagesHtml, assets, {
         if (declaredBefore?.reducedMotion) {
           throw new Error("hero motion probe still in reduced-motion mode; motion unverifiable (fail closed)");
         }
-        const declared = {
-          video: declaredBefore?.video || 0,
-          canvas: declaredBefore?.canvas || 0,
-          dataMotion: declaredBefore?.dataMotion || 0,
-          cssAnimations: declaredBefore?.cssAnimations || 0,
-        };
-        const declaredCount = Object.values(declared).reduce((a, b) => a + b, 0);
-        // Declared motion with no visible region (zero-size, opacity 0,
-        // off-viewport) is invisible motion: diff stays null and
-        // assessMotion fails it closed.
-        const cssRegion = declaredCount && declaredBefore?.region ? declaredBefore.region : null;
-        let diff = null;
-        let diffError = null;
-        try {
-          // Scale CSS region to PNG pixels (deviceScaleFactor < 1).
-          const pngWidth = frameA.readUInt32BE(16);
-          const scaleFactor = pngWidth / variant.width;
-          // Pad the region: an animated element's trajectory leaves
-          // its probe-time rect (and can exit a 390px viewport).
-          const padX = Math.max(40, variant.width * 0.1);
-          const padY = Math.max(40, variant.height * 0.05);
-          // A sliver region (animated element mostly off-viewport at
-          // probe time) cannot carry the evidence; fall back to the
-          // whole first viewport for that case.
-          const regionUsable = cssRegion
-            && (cssRegion.width * cssRegion.height) >= variant.width * variant.height * 0.02;
-          const region = regionUsable ? {
-            x: (cssRegion.x - padX) * scaleFactor, y: (cssRegion.y - padY) * scaleFactor,
-            width: (cssRegion.width + padX * 2) * scaleFactor,
-            height: (cssRegion.height + padY * 2) * scaleFactor,
-          } : null;
-          const pairs = declaredCount && !cssRegion
-            ? []
-            : [frameDifference(frameA, frameB, { region }), frameDifference(frameA, frameC, { region })];
-          if (pairs.length) {
-            diff = pairs.reduce((best, pair) => (pair.changedRatio > best.changedRatio ? pair : best));
-            diff.pairs = pairs.map((pair) => ({
-              changedRatio: pair.changedRatio, changedPixels: pair.changedPixels,
-            }));
-          }
-        } catch (error) {
-          diffError = error.message;
-        }
-        const assessed = assessMotion({ declared, diff });
-        motion.push({
+        const entry = assessHeroFrames({
           viewport: variant.name,
-          ...assessed,
-          ...(diff?.pairs ? { pairs: diff.pairs } : {}),
-          ...(diffError ? { diffError } : {}),
-          videos: declaredAfter?.videos || [],
+          declared: declaredBefore,
+          region: declaredBefore?.region || null,
+          frames: [frameA, frameB, frameC],
+          viewportWidth: variant.width,
+          viewportHeight: variant.height,
         });
+        motion.push({ ...entry, videos: declaredAfter?.videos || [] });
         shots.push({
           route: "/",
           viewport: variant.name,

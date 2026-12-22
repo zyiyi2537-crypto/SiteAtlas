@@ -1,8 +1,15 @@
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { chromium } from "playwright-core";
 
 import { PolicyError } from "./core.js";
+import {
+  assessHeroFrames,
+  probeDeclaredMotion,
+  selectMotionViewports,
+  unverifiedMotion,
+} from "./hero-motion.js";
 import { findScaffoldText, INQUIRY_FORM_FIELDS } from "./code-generator.js";
 
 const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost"]);
@@ -71,7 +78,13 @@ export function evaluateVisualChecks(observations = []) {
 }
 
 export class PlaywrightPreviewAdapter {
-  constructor({ previews = {}, executablePath = "/usr/bin/google-chrome", artifactRoot } = {}) {
+  constructor({ previews = {}, executablePath = "/usr/bin/google-chrome", artifactRoot, heroMotion = true, motionFrameGapMs = 1000 } = {}) {
+    // Hero motion evidence (burn2/qa-motion): the visual-review
+    // checker requires desktop+mobile assessMotion entries and fails
+    // closed without them, so inspect() produces them by default.
+    // Opting out is explicit and leaves the checker fail-closed.
+    this.heroMotion = heroMotion !== false;
+    this.motionFrameGapMs = Number.isFinite(motionFrameGapMs) && motionFrameGapMs >= 0 ? motionFrameGapMs : 1000;
     if (!artifactRoot || !path.isAbsolute(artifactRoot)) throw new PolicyError("QA artifact directory must be absolute", "CONFIG_REQUIRED");
     this.artifactRoot = path.resolve(artifactRoot);
     this.executablePath = executablePath;
@@ -83,7 +96,7 @@ export class PlaywrightPreviewAdapter {
     }
   }
 
-  async inspect({ qaPreviewId, candidateHash, routes, locales, viewports, testMode }) {
+  async inspect({ qaPreviewId, candidateHash, routes, locales, viewports, testMode, checks: checkNames = null }) {
     const preview = this.previews.get(qaPreviewId);
     if (!preview) throw new PolicyError("QA preview ID is not registered", "RESOURCE_NOT_FOUND");
     if (preview.expiresAt && preview.expiresAt <= Date.now()) throw new PolicyError("QA preview session has expired", "RESOURCE_NOT_FOUND");
@@ -96,14 +109,12 @@ export class PlaywrightPreviewAdapter {
     const origin = new URL(baseUrl).origin;
     const browser = await chromium.launch({ executablePath: this.executablePath, headless: true });
     const observations = [];
+    let motion = [];
+    let heroShots = [];
     try {
       await fs.mkdir(this.artifactRoot, { recursive: true });
       for (const route of routes) for (const viewport of viewports) {
-        const context = await browser.newContext({ viewport, serviceWorkers: "block", acceptDownloads: false });
-        await context.route("**/*", (request) => {
-          const url = new URL(request.request().url());
-          return url.origin === origin && ["GET", "HEAD"].includes(request.request().method()) ? request.continue() : request.abort();
-        });
+        const context = await this.#lockedContext(browser, origin, viewport, { reducedMotion: "reduce", deviceScaleFactor: 1 });
         const page = await context.newPage();
         const errors = [];
         page.on("pageerror", (error) => errors.push(error.message));
@@ -158,6 +169,22 @@ export class PlaywrightPreviewAdapter {
         observations.push({ route, viewport, status: response?.status() || 0, finalUrl: page.url(), state, errors, brokenLinks, screenshot });
         await context.close();
       }
+      // Probe only when the visual gate is in scope (direct callers
+      // without a check list get evidence by default); industrial/
+      // saas profiles do not pay the capture cost.
+      if (this.heroMotion && (!Array.isArray(checkNames) || checkNames.includes("visual"))) {
+        if (preview.expiresAt && preview.expiresAt <= Date.now()) {
+          motion = ["desktop", "mobile"].map((name) => unverifiedMotion(name,
+            "QA preview expired before hero motion probe; fail closed."));
+        } else {
+          ({ motion, heroShots } = await this.#probeHeroMotion(browser, origin, qaPreviewId, candidateHash, routes, viewports));
+          if (preview.expiresAt && preview.expiresAt <= Date.now()) {
+            motion = ["desktop", "mobile"].map((name) => unverifiedMotion(name,
+              "QA preview expired during hero motion probe; fail closed."));
+            heroShots = [];
+          }
+        }
+      }
     } finally { await browser.close(); }
     const all = (predicate) => observations.every(predicate);
     const checks = {
@@ -168,7 +195,82 @@ export class PlaywrightPreviewAdapter {
       seo: { passed: all((item) => item.state.title && item.state.description && item.state.heading), details: "Title, description and H1" },
       visual: evaluateVisualChecks(observations),
     };
-    return { checks, observations };
+    return { checks, observations, motion, heroShots };
+  }
+
+  // Origin-locked read-only context: candidate pages can never make
+  // QA fetch external/internal URLs or mutate anything.
+  async #lockedContext(browser, origin, viewport, extra = {}) {
+    const context = await browser.newContext({ viewport, serviceWorkers: "block", acceptDownloads: false, ...extra });
+    await context.route("**/*", (request) => {
+      const url = new URL(request.request().url());
+      return url.origin === origin && ["GET", "HEAD"].includes(request.request().method()) ? request.continue() : request.abort();
+    });
+    return context;
+  }
+
+  // Hero motion probe: home first viewport, desktop + mobile, motion
+  // allowed (reducedMotion no-preference — a frozen-by-emulation hero
+  // would read as static), three frames across two gaps, assessed by
+  // the shared hero-motion module. Frame A is saved as the labeled
+  // hero shot the rubric scores. Every failure is an explicit
+  // unverified entry (fail closed at the checker), never a throw that
+  // would take the structural checks down with it and never an absent
+  // entry that could be mistaken for "not required".
+  async #probeHeroMotion(browser, origin, qaPreviewId, candidateHash, routes, viewports) {
+    const selected = selectMotionViewports(viewports);
+    // Probe the home hero even when the caller's route list omits "/":
+    // the rubric scores the homepage hero regardless. A failed home
+    // load becomes unverified evidence below, never static.
+    const motion = [];
+    const heroShots = [];
+    for (const name of ["desktop", "mobile"]) {
+      const viewport = selected[name];
+      let context = null;
+      try {
+        context = await this.#lockedContext(browser, origin, viewport, { reducedMotion: "no-preference", deviceScaleFactor: 1 });
+        const page = await context.newPage();
+        const response = await page.goto(new URL("/", origin).href, { waitUntil: "domcontentloaded", timeout: 15_000 });
+        if (!response || response.status() !== 200) throw new Error(`home route HTTP ${response?.status() || 0}`);
+        // Settle fonts/reveal states before declaring motion, matching
+        // the visual-review service probe.
+        await page.evaluate(() => Promise.race([
+          document.fonts ? document.fonts.ready : Promise.resolve(),
+          new Promise((r) => setTimeout(r, 1500)),
+        ]).then(() => true)).catch(() => null);
+        await page.waitForTimeout(600);
+        const before = await page.evaluate(probeDeclaredMotion);
+        if (before?.reducedMotion) throw new Error("hero motion probe still in reduced-motion mode; motion unverifiable");
+        const frames = [await page.screenshot({ type: "png" })];
+        await page.waitForTimeout(Math.round(this.motionFrameGapMs * 0.45));
+        frames.push(await page.screenshot({ type: "png" }));
+        await page.waitForTimeout(Math.round(this.motionFrameGapMs * 0.55));
+        frames.push(await page.screenshot({ type: "png" }));
+        const after = await page.evaluate(probeDeclaredMotion);
+        if (after?.href !== before?.href) throw new Error("hero motion probe page navigated away; frames untrusted");
+        const entry = assessHeroFrames({
+          viewport: name,
+          declared: before,
+          region: before?.region || null,
+          frames,
+          viewportWidth: viewport.width,
+          viewportHeight: viewport.height,
+        });
+        motion.push({ ...entry, route: "/", producer: "playwright-hero-motion-v1", frameGapsMs: [Math.round(this.motionFrameGapMs * 0.45), Math.round(this.motionFrameGapMs * 0.55)], videos: after?.videos || [] });
+        // Candidate-bound filename: hero evidence from one candidate
+        // must never be overwritten/read as another's.
+        const shotName = `${qaPreviewId.replace(/[^A-Za-z0-9_-]/g, "_")}-${String(candidateHash).replace(/[^A-Za-z0-9_-]/g, "_").slice(0, 16)}-${crypto.randomUUID().slice(0, 8)}-hero-${name}-${viewport.width}x${viewport.height}.png`;
+        const screenshot = path.join(this.artifactRoot, shotName);
+        await fs.writeFile(screenshot, frames[0]);
+        heroShots.push({ route: "/", viewport: name, viewportSize: viewport, kind: "hero-first-viewport", screenshot, sha256: crypto.createHash("sha256").update(frames[0]).digest("hex") });
+      } catch (error) {
+        motion.push(unverifiedMotion(name,
+          `Hero motion probe (${name}) failed: ${error.message}; fail closed.`));
+      } finally {
+        await context?.close().catch(() => {});
+      }
+    }
+    return { motion, heroShots };
   }
 
   registerPreview({ id, baseUrl, candidateHash, expiresAt } = {}) {

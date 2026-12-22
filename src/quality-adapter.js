@@ -34,7 +34,23 @@ export class QualityAdapter {
       // into the repair loop.
       let result = structural;
       if (checker) {
-        const judged = await checker({ observations: observations?.observations || [], routes, locales, viewports });
+        // Per-run evidence from this candidate's inspect(): hero motion
+        // entries + labeled hero shots ride to the checker here, not
+        // via a checker constructed once at server start (which cannot
+        // know a future candidate's motion and previously supplied
+        // none, failing every configured visual review closed).
+        // A throwing checker is a failed check, not a crashed QA run.
+        let judged = null;
+        try {
+          judged = await checker({
+            observations: observations?.observations || [],
+            routes, locales, viewports,
+            motion: observations?.motion ?? null,
+            heroShots: observations?.heroShots || [],
+          });
+        } catch {
+          judged = { passed: false, details: "checker failed (fail closed)", findings: [{ severity: "high", route: null, message: "Injected QA checker threw; acceptance fails closed." }] };
+        }
         if (!judged || typeof judged.passed !== "boolean") {
           result = { passed: false, details: "check produced no signed result" };
         } else if (structural && typeof structural.passed === "boolean") {
@@ -44,6 +60,9 @@ export class QualityAdapter {
             ...(judged.scores ? { scores: judged.scores } : {}),
             ...(Number.isFinite(judged.overall) ? { overall: judged.overall } : {}),
             ...(Array.isArray(judged.findings) ? { findings: judged.findings } : {}),
+            ...(Array.isArray(judged.motion) ? { motion: judged.motion } : {}),
+            ...(judged.rubricVersion ? { rubricVersion: judged.rubricVersion } : {}),
+            ...(Array.isArray(judged.screenshots) ? { screenshots: judged.screenshots } : {}),
           };
         } else {
           result = judged;
@@ -60,6 +79,12 @@ export class QualityAdapter {
         ...(result.scores ? { scores: result.scores } : {}),
         ...(Number.isFinite(result.overall) ? { overall: result.overall } : {}),
         ...(Array.isArray(result.findings) && result.findings.length ? { findings: result.findings } : {}),
+        // Motion evidence + rubric version are part of the signed
+        // report (reportHash covers results), so a pass cannot later
+        // be detached from the frames that justified it.
+        ...(Array.isArray(result.motion) ? { motion: result.motion } : {}),
+        ...(result.rubricVersion ? { rubricVersion: result.rubricVersion } : {}),
+        ...(Array.isArray(result.screenshots) ? { screenshots: result.screenshots } : {}),
       });
     }
     const passed = results.every((result) => result.passed);
