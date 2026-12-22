@@ -14,6 +14,13 @@
 //   retroactively rewrite the first-delivery outcome.
 
 const finite = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+// Strict numeric input: Number(null)/Number("")/Number(false) are 0
+// and must not pose as a real zero-cost bill event.
+const strictNum = (v) => {
+  if (typeof v === "number") return finite(v);
+  if (typeof v === "string" && v.trim()) return finite(Number(v));
+  return null;
+};
 const ts = (v) => {
   const n = Date.parse(v || "");
   return Number.isFinite(n) ? n : null;
@@ -48,12 +55,12 @@ export function validateMetricEventInput(body = {}) {
   if (!projectId) return { ok: false, error: "projectId 必填（成本/人工必须归集到站点，P-5）" };
   const event = { type, projectId };
   if (type === "model_cost") {
-    const costCny = finite(Number(body.costCny));
+    const costCny = strictNum(body.costCny);
     if (costCny === null || costCny < 0 || costCny > 100000) {
       return { ok: false, error: "costCny 必须是 0–100000 的真实账单金额（元）" };
     }
     event.costCny = Math.round(costCny * 10000) / 10000;
-    const tokens = finite(Number(body.tokens));
+    const tokens = strictNum(body.tokens);
     if (body.tokens !== undefined && body.tokens !== null) {
       if (tokens === null || tokens < 0 || tokens > 1e9) return { ok: false, error: "tokens 不合法" };
       event.tokens = Math.round(tokens);
@@ -61,7 +68,7 @@ export function validateMetricEventInput(body = {}) {
     event.source = typeof body.source === "string" ? body.source.trim().slice(0, 60) : "admin_bill";
   }
   if (type === "human_time") {
-    const minutes = finite(Number(body.minutes));
+    const minutes = strictNum(body.minutes);
     if (minutes === null || minutes <= 0 || minutes > 100000) {
       return { ok: false, error: "minutes 必须是 >0 的真实人工分钟数" };
     }
@@ -77,6 +84,7 @@ export function validateMetricEventInput(body = {}) {
 
 export function computeCommercialMetrics({
   jobs = [], projects = [], users = [], metricEvents = [], generatedAt,
+  metricEventsTruncated = false,
 } = {}) {
   const projectById = new Map(projects.map((p) => [p.id, p]));
   const cohortByProject = new Map(projects.map((p) => [p.id, cohortOfProject(p, users)]));
@@ -183,8 +191,9 @@ export function computeCommercialMetrics({
     testGenerationLatencyP95Ms: percentile(durations.test, 0.95),
     costPerSite: costPerProject.size
       ? round(totalOf(costPerProject) / costPerProject.size) : null,
+    metricEventsTruncated: Boolean(metricEventsTruncated),
     costNote: costPerProject.size
-      ? `已录入真实账单的 ${costPerProject.size} 个客户站平均模型成本（元/站）；未录入站点不计入分母`
+      ? `已录入真实账单的 ${costPerProject.size} 个客户站平均模型成本（元/站）；未录入站点不计入分母${metricEventsTruncated ? "；事件库已截断，历史账单可能不完整" : ""}`
       : "无 model_cost 账单事件，null=未知不编造；经管理员接口按真实账单录入后计算",
     costCoverage: { sitesWithCost: costPerProject.size, customerSites: custTotal },
     humanMinutesPerSite: humanPerProject.size

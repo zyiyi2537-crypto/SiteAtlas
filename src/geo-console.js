@@ -960,7 +960,9 @@ keywords: [...new Set([
 targetQuestion: resolvedTopic,
 note: overview.demo
 ? "引用缺口基于演示数据（未接通独角兽GEO），仅供预览草稿形态"
-: "引用缺口基于最近一次独角兽GEO同步镜像",
+: mirrorData
+? "引用缺口基于最近一次独角兽GEO同步镜像"
+: "尚未同步独角兽GEO，引用缺口不可评估（无数据不等于无引用）",
 };
 const missingMaterial = [
 ...(!facts.companyIntro? ["companyIntro"]: []),

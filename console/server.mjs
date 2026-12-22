@@ -756,12 +756,16 @@ function cohortOf(project) { return cohortOfProject(project, db.users); }
 function recordMetric(type, fields = {}) {
   if (!Array.isArray(db.metricEvents)) db.metricEvents = [];
   db.metricEvents.push({ id: id("met"), type, at: nowIso(), ...fields });
-  if (db.metricEvents.length > 5000) db.metricEvents = db.metricEvents.slice(-5000);
+  if (db.metricEvents.length > 5000) {
+    db.metricEvents = db.metricEvents.slice(-5000);
+    db.metricEventsTruncated = true; // surfaced in metrics, never silent
+  }
 }
 function commercialMetrics() {
   return computeCommercialMetrics({
     jobs: db.jobs, projects: db.projects, users: db.users,
     metricEvents: db.metricEvents,
+    metricEventsTruncated: db.metricEventsTruncated === true,
   });
 }
 const publishedDir = (slug) => path.join(DATA_DIR, "published", slug);
@@ -3691,8 +3695,10 @@ async function handleProjects(req, res, segments, url) {
         checkedAt: nowIso(),
       },
       geoMirror: readGeoMirror(project.id) || geoMirrorForReport(project, process.env),
+      // Strict body parse on POST: a malformed/oversized body must
+      // 4xx, never silently freeze the default month.
       month: url.searchParams.get("month")
-        || (method === "POST" ? str((await readBody(req).catch(() => ({}))).month, 7) : undefined),
+        || (method === "POST" ? str((await readBody(req)).month, 7) : undefined),
     });
     // SEO section from a fresh audit of the published/generated pages.
     // No pages yet => honest not_available, never a fabricated score.

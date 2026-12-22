@@ -84,6 +84,11 @@ test("metrics event validation: whitelisted, bounded, project-scoped", () => {
   assert.equal(validateMetricEventInput({ type: "model_cost", projectId: "p", costCny: -1 }).ok, false);
   assert.equal(validateMetricEventInput({ type: "human_time", projectId: "p", minutes: 0 }).ok, false);
   assert.equal(validateMetricEventInput({ type: "fake", projectId: "p" }).ok, false);
+  // Number(null)/Number("")/Number(false) === 0 must not pose as a bill.
+  for (const bad of [null, "", false, undefined]) {
+    assert.equal(validateMetricEventInput({ type: "model_cost", projectId: "p", costCny: bad }).ok, false);
+  }
+  assert.equal(validateMetricEventInput({ type: "model_cost", projectId: "p", costCny: 0 }).ok, true);
   const v = validateMetricEventInput({ type: "human_time", projectId: "p", minutes: 15, email: "x@y.z" });
   assert.equal(v.ok, true);
   assert.ok(!("email" in v.event)); // no PII passthrough
@@ -219,6 +224,17 @@ test("geo drafts: citation-gap annotation + explicit missing material, draft onl
     assert.ok(!d.body.includes("\n- \n")); // no empty bullets
     assert.match(d.body, /待补充/);
   }
+});
+
+test("geo drafts: key configured but never synced => gap not evaluable", async () => {
+  const project = {
+    id: "prj_g4", name: "示例", slug: "example4",
+    materials: { company: { name: "示例有限公司" }, products: [{ name: "产品A" }] },
+  };
+  ensureGeo(project, { GEO_API_KEY: "k".repeat(32) });
+  const drafts = await generateArticleDrafts(project, { env: { GEO_API_KEY: "k".repeat(32) } });
+  assert.match(drafts[0].citationGap.note, /不可评估/);
+  assert.equal(drafts[0].citationGap.demo, false);
 });
 
 // ---------------------------------------------------------- console routes

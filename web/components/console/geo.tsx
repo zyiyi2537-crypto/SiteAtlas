@@ -1421,7 +1421,7 @@ function GeoPanel({ projectId }: { projectId: string }) {
                 <summary className={SUMMARY}>
                   <strong className='min-w-0 break-words font-semibold'>{valueText(report.month) || '月度报告'}</strong>
                   {Boolean(report.demo) && <Badge variant='warning'>演示</Badge>}
-                  {Boolean(report.createdAt) && (
+                  {Boolean(report.generatedAt || report.createdAt) && (
                     <span className='text-xs leading-5 text-muted-foreground'>{dateText(report.generatedAt || report.createdAt)}</span>
                   )}
                   <ChevronDown className='ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180' aria-hidden='true' />
