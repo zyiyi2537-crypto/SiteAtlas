@@ -404,7 +404,7 @@ const LABELS = {
     pendingBody: "这部分资料尚未提供。如需现在了解，请通过询盘说明您的问题。", pendingBodyFactory: "工厂与品质资料尚未提供。如需了解生产与质检安排，请通过询盘说明您的问题。", pendingBodyAbout: "公司历程与团队资料尚未提供。如需了解公司背景，请通过询盘说明您的问题。",
     photoPending: "产品图片待补充",
     virtualLabel: "虚拟产品仅供浏览",
-    productsTitle: "产品与服务", productsPreviewTitle: "产品一览", productsCatalogTitle: "产品目录",
+    productsTitle: "产品与服务", productLines: "产品线", productsPreviewTitle: "产品一览", productsCatalogTitle: "产品目录",
     sellingPoints: "我们的优势", audience: "服务对象", companyIntroTitle: "公司简介",
     viewCatalog: "查看完整目录",
     specsTitle: "规格参数", specsPending: "规格参数待补充",
@@ -443,7 +443,7 @@ const LABELS = {
     pendingBody: "These details have not been supplied yet. Send an inquiry if you need this information now.", pendingBodyFactory: "Factory and quality details have not been supplied yet. Use the inquiry form to ask about production and quality arrangements.", pendingBodyAbout: "Company history and team details have not been supplied yet. Use the inquiry form to ask about our background.",
     photoPending: "Product photo to be supplied",
     virtualLabel: "Virtual product — for browsing only",
-    productsTitle: "Products & Services", productsPreviewTitle: "Product overview", productsCatalogTitle: "Product catalogue",
+    productsTitle: "Products & Services", productLines: "Product lines", productsPreviewTitle: "Product overview", productsCatalogTitle: "Product catalogue",
     sellingPoints: "Why work with us", audience: "Who we serve", companyIntroTitle: "Company introduction",
     viewCatalog: "View full catalogue",
     specsTitle: "Specifications", specsPending: "Specifications to be supplied",
@@ -1185,7 +1185,7 @@ function renderPages(project, plan, bound, copy) {
 .sp-section[data-role="feature-alt"] .sp-chip { font-size: 1rem; padding: 10px 18px; }
 .sp-section[data-component-kind="archive"] .sp-card { padding: clamp(20px, 4vw, 40px); }
 .sp-section[data-component-kind="media"] .sp-media { aspect-ratio: 16 / 10; }
-.sp-hero[data-component-kind="hero"] .sp-hero-panel img { width: 100%; height: 100%; object-fit: cover; border-radius: 14px; }`;
+.sp-hero[data-component-kind="hero"] .sp-hero-figure img { width: 100%; height: 100%; object-fit: cover; }`;
 
   const nav = DELIVERY_PAGES.map((page) => `<a href="./${page === "home" ? "" : page}">${esc(L[page])}</a>`).join("");
   const companyEvidenceAttr = plan.chromeIds.length
@@ -1201,15 +1201,35 @@ function renderPages(project, plan, bound, copy) {
       + (section.pending ? ' data-pending="true"' : "");
   };
 
+  // Hero visual (burn5): the first viewport must show what the
+  // supplier sells, from evidence only. Customer/virtual product
+  // imagery leads (caption = the matched product name, virtual
+  // assets labeled); with no imagery the panel becomes a product-line
+  // index (supplied names + first supplied spec per line) instead of
+  // an empty gradient; with neither, an honest Pending card. The
+  // sp-hero-panel class stays for preset layout rules.
   const heroPanel = () => {
-    const asset = project.assets[0];
-    if (asset) {
-      const virtualLabel = asset.kind === "virtual"
+    const assets = (Array.isArray(project.assets) ? project.assets : [])
+      .filter((asset) => asset && typeof asset.fileName === "string" && asset.fileName.trim());
+    const productFor = (asset) => m.products.find((prod) => prod.assetId && prod.assetId === asset.id);
+    if (assets.length) {
+      const [main, second] = assets;
+      const caption = productFor(main)?.name || main.alt || "";
+      const virtualChip = (asset) => asset.kind === "virtual"
         ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : "";
-      return `<div class="sp-hero-panel" style="position:relative"><img src="assets/${esc(asset.fileName)}" alt="${esc(asset.alt || companyName)}" loading="lazy">${virtualLabel}</div>`;
+      const secondCard = second
+        ? `<figure class="sp-hero-figure-second"><img src="assets/${esc(second.fileName)}" alt="${esc(second.alt || productFor(second)?.name || companyName)}" loading="lazy" decoding="async">${virtualChip(second)}</figure>`
+        : "";
+      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure"><img src="assets/${esc(main.fileName)}" alt="${esc(main.alt || caption || companyName)}" loading="eager" decoding="async" fetchpriority="high">${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
     }
-    if (m.products.length) return "";
-    return `<div class="sp-hero-panel"><span class="sp-pending-tag">Pending</span><h2 style="margin-top:12px">${esc(L.productsTitle)}</h2><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
+    if (m.products.length) {
+      const rows = m.products.slice(0, 4).map((prod) => {
+        const spec = prod.specs?.[0];
+        return `<li><span class="sp-hero-index-name">${esc(prod.name)}</span>${spec ? `<span class="sp-hero-index-spec">${esc(spec.label)} · ${esc(spec.value)}</span>` : ""}</li>`;
+      }).join("");
+      return `<div class="sp-hero-panel sp-hero-visual"><div class="sp-hero-index"><p class="sp-hero-index-head">${esc(L.productLines || L.productsTitle)}</p><ul>${rows}</ul><a class="sp-hero-index-link" href="./products">${esc(L.viewCatalog)}</a></div></div>`;
+    }
+    return `<div class="sp-hero-panel sp-hero-visual"><div class="sp-hero-index sp-hero-index--pending"><span class="sp-pending-tag">Pending</span><h2>${esc(L.productsTitle)}</h2><p>${esc(L.pendingBody)}</p></div></div>`;
   };
 
   const contactLines = () => {
@@ -1293,14 +1313,19 @@ function renderPages(project, plan, bound, copy) {
             ? `<p class="sp-hero-lede">${esc(L.heroKickers?.about || L.about)}</p>`
             : `<p class="sp-hero-lede"><span class="sp-pending-tag">Pending</span> ${esc(L.introPending)}</p>`;
         const heroTitle = m.pages?.homeHeroTitle || companyName;
-        const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "));
+        const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "), L.productLines);
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
         if (project.style === "gallery") {
           return galleryHero({ project, heroTitle, companyName, heroText, attrs, L });
         }
+        // Eyebrow = supplied audience (first clause if long); with no
+        // audience it is omitted rather than filled with a nav label.
+        const audienceClause = (m.audience || "").split(/[，、；;]/)[0].trim();
+        const eyebrow = audienceClause.length <= (project.language === "en" ? 48 : 28)
+          ? audienceClause : "";
         const marqueeItems = m.products.map((prod) => prod.name).filter(Boolean);
         const marquee = marqueeItems.length >= 5 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name) => `<span class="sp-marquee-item">${esc(name)}</span>`).join("")}</div></div>` : "";        return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
-<div data-reveal-group><span class="sp-eyebrow" data-reveal>${esc(L.home)}</span><h1 class="sp-hero-title" data-reveal>${esc(heroTitle)}</h1>
+<div data-reveal-group>${eyebrow ? `<span class="sp-eyebrow" data-reveal>${esc(eyebrow)}</span>` : ""}<h1 class="sp-hero-title" data-reveal>${esc(heroTitle)}</h1>
 ${lede}
 <div class="sp-hero-actions" data-reveal><a class="sp-button" href="./products">${esc(L.viewProducts)}</a><a class="sp-button sp-button-ghost" href="./contact">${esc(L.sendInquiry)}</a></div>${counterRow}</div>
 ${heroPanel()}

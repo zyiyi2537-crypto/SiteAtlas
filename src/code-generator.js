@@ -133,27 +133,89 @@ img { max-width: 100%; display: block; }
 .sp-band { margin-inline: calc(50% - 50vw); padding-inline: clamp(20px, 5vw, 56px); }
 .sp-band > * { max-width: calc(var(--sp-wrap) - 112px); margin-inline: auto; }
 
-/* ---------- Hero: scene banner ---------- */
+/* ---------- Hero: scene banner ----------
+   Burn5 hero upgrade (calibration: hero 4.5/10 weakest, motion probe
+   32/40 static, empty-gradient findings). Composition: copy column +
+   evidence visual card (product imagery or product-line index).
+   Motion is visible but restrained, three layers, all transform /
+   background-position only: (1) radial glow drifting across the
+   banner, (2) a fine technical grid drifting one cell, (3) Ken Burns
+   on the hero image. Each moves enough pixels within the gate's
+   450ms frame gap to read as motion honestly; the old 24s gradient
+   scale drift changed ~0 pixels and failed closed. Light presets
+   re-tint every layer in presetVariantCss (their dark ::before over
+   a light hero was the dark-on-dark contrast bug). */
 .sp-hero { position: relative; isolation: isolate; overflow: hidden; margin-inline: calc(50% - 50vw); color: var(--sp-cream); background: var(--sp-pine); }
-.sp-hero-banner::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(115deg, var(--sp-pine) 20%, var(--sp-pine-2) 55%, var(--sp-primary) 130%); animation: sp-banner-drift 24s ease-in-out infinite alternate; }
-@keyframes sp-banner-drift { from { transform: scale(1) translateX(0); } to { transform: scale(1.06) translateX(-1%); } }
+.sp-hero-banner::before { content: ""; position: absolute; inset: -12% -6%; z-index: -2; background:
+  radial-gradient(34rem 26rem at 82% 18%, color-mix(in srgb, var(--sp-primary) 78%, white 22%) 0%, transparent 60%),
+  radial-gradient(30rem 22rem at 12% 88%, rgb(201 143 46 / 0.34) 0%, transparent 60%),
+  linear-gradient(115deg, var(--sp-pine) 18%, var(--sp-pine-2) 55%, var(--sp-primary) 135%);
+  animation: sp-banner-drift 13s ease-in-out -6.5s infinite alternate; }
+@keyframes sp-banner-drift { from { transform: translate3d(-3.5%, -2%, 0) scale(1.02); } to { transform: translate3d(3.5%, 2.5%, 0) scale(1.1); } }
+.sp-hero-banner::after { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background-image: linear-gradient(rgb(255 255 255 / 0.09) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.09) 1px, transparent 1px);
+  background-size: 52px 52px;
+  -webkit-mask-image: radial-gradient(120% 90% at 78% 30%, black 30%, transparent 78%);
+  mask-image: radial-gradient(120% 90% at 78% 30%, black 30%, transparent 78%);
+  animation: none; }
+.sp-preset-tech .sp-hero-banner::after, .sp-preset-industrial .sp-hero-banner::after, .sp-preset-modern .sp-hero-banner::after { animation: sp-grid-drift 12s linear infinite; }
+.sp-preset-minimal .sp-hero-banner::after { display: none; }
+@keyframes sp-grid-drift { to { background-position: 52px 52px, 52px 52px; } }
 .sp-hero-media { position: absolute; inset: 0; z-index: -2; overflow: hidden; }
 .sp-hero-media img { width: 100%; height: 100%; object-fit: cover; object-position: 68% 50%; animation: sp-hero-drift 26s ease-in-out infinite alternate; }
 @keyframes sp-hero-drift { from { transform: scale(1.02) translateX(0); } to { transform: scale(1.09) translateX(-1.2%); } }
-.sp-hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(92deg, color-mix(in srgb, var(--sp-pine) 90%, transparent) 0%, color-mix(in srgb, var(--sp-pine) 72%, transparent) 36%, color-mix(in srgb, var(--sp-pine) 22%, transparent) 60%, color-mix(in srgb, var(--sp-pine) 2%, transparent) 100%), linear-gradient(0deg, color-mix(in srgb, var(--sp-pine) 55%, transparent), transparent 42%); }.sp-hero-inner, .sp-hero-grid { max-width: var(--sp-wrap); margin: 0 auto; padding: clamp(72px, 11vw, 132px) clamp(20px, 5vw, 56px) clamp(56px, 8vw, 88px); }
+.sp-hero-shade { position: absolute; inset: 0; z-index: -1; background: linear-gradient(92deg, color-mix(in srgb, var(--sp-pine) 90%, transparent) 0%, color-mix(in srgb, var(--sp-pine) 72%, transparent) 36%, color-mix(in srgb, var(--sp-pine) 22%, transparent) 60%, color-mix(in srgb, var(--sp-pine) 2%, transparent) 100%), linear-gradient(0deg, color-mix(in srgb, var(--sp-pine) 55%, transparent), transparent 42%); }.sp-hero-inner, .sp-hero-grid { max-width: var(--sp-wrap); margin: 0 auto; padding: clamp(64px, 9vw, 112px) clamp(20px, 5vw, 56px) clamp(56px, 8vw, 88px); }
+.sp-hero-grid:has(> .sp-hero-visual) { display: grid; grid-template-columns: minmax(0, 1.04fr) minmax(0, 0.96fr); align-items: center; gap: clamp(36px, 5vw, 72px); }
+.sp-hero-grid > div:first-child { min-width: 0; }
 .sp-hero-compact .sp-hero-inner, .sp-hero-compact > .sp-hero-grid { padding-block: clamp(52px, 7vw, 84px); }
 .sp-hero .sp-eyebrow { color: rgb(247 242 231 / 0.92); letter-spacing: 0.24em; }
-.sp-hero-title { margin-top: 22px; font-size: clamp(2.5rem, 5.6vw, 4.25rem); line-height: 1.12; letter-spacing: -0.02em; max-width: 13em; text-wrap: balance; }
+.sp-hero-title { margin-top: 22px; font-size: clamp(2.5rem, 5.2vw, 4.1rem); line-height: 1.12; letter-spacing: -0.02em; max-width: 13em; text-wrap: balance; }
 .sp-hero-compact .sp-hero-title { font-size: clamp(2.1rem, 4.2vw, 3.25rem); }
 .sp-hero-lede { margin-top: 22px; font-size: clamp(1.0625rem, 1.6vw, 1.1875rem); line-height: 1.75; color: rgb(247 242 231 / 0.95); max-width: 34rem; }
-.sp-hero-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 36px; }
+.sp-hero-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 34px; }
 .sp-hero-lines { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 52px; }
 .sp-hero-lines a { display: inline-flex; align-items: center; gap: 9px; padding: 10px 18px; border-radius: 999px; background: color-mix(in srgb, var(--sp-pine) 42%, transparent); border: 1px solid rgb(247 242 231 / 0.32); -webkit-backdrop-filter: blur(12px) saturate(1.4); backdrop-filter: blur(12px) saturate(1.4); color: var(--sp-cream); text-decoration: none; font-weight: 600; font-size: 0.9375rem; transition: background 0.2s ease, transform 0.2s var(--sp-ease); }
 .sp-hero-lines a::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sp-amber); }
 .sp-hero-lines a:hover { background: color-mix(in srgb, var(--sp-pine) 66%, transparent); transform: translateY(-1px); }
-.sp-hero .sp-virtual-label { position: absolute; right: 18px; bottom: 16px; }
+.sp-hero .sp-virtual-label { position: absolute; right: 14px; bottom: 14px; }
 .sp-virtual-label { display: inline-block; background: rgb(9 26 17 / 0.62); color: #fff; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; padding: 5px 12px; border-radius: 999px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
-.sp-hero-panel, .sp-counter-row, .sp-mechanism { display: none; }
+.sp-mechanism { display: none; }
+
+/* Hero visual card: supplied imagery leads; caption names the
+   product (evidence), virtual assets keep their label on-image. */
+.sp-hero-visual { position: relative; min-width: 0; }
+.sp-hero-figure { position: relative; margin: 0; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--sp-radius); border: 1px solid rgb(255 255 255 / 0.22); box-shadow: var(--sp-shadow-lift); background: color-mix(in srgb, var(--sp-pine) 55%, transparent); }
+.sp-hero-figure img { width: 100%; height: 100%; object-fit: cover; animation: sp-hero-kenburns 14s ease-in-out -7s infinite alternate; will-change: transform; }
+@keyframes sp-hero-kenburns { from { transform: scale(1.01) translate(0, 0); } to { transform: scale(1.09) translate(-1%, 0.8%); } }
+.sp-hero-figure::after, .sp-hero-index::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(105deg, transparent 32%, rgb(255 255 255 / 0.17) 50%, transparent 68%);
+  transform: translateX(-115%); animation: sp-hero-sheen 9s ease-in-out -4.5s infinite alternate; }
+@keyframes sp-hero-sheen { to { transform: translateX(115%); } }
+.sp-hero-index { position: relative; overflow: hidden; }
+.sp-hero-caption { position: absolute; z-index: 2; inset-inline: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 34px 18px 15px; background: linear-gradient(0deg, rgb(6 18 12 / 0.72), transparent); color: #fff; font-weight: 700; font-size: 1rem; }
+.sp-hero-caption .sp-virtual-label { position: static; flex: none; }
+.sp-hero-figure-second { position: absolute; left: -22px; bottom: -22px; width: 28%; aspect-ratio: 4 / 3; margin: 0; overflow: hidden; border-radius: calc(var(--sp-radius) * 0.7); border: 3px solid var(--sp-cream); box-shadow: var(--sp-shadow-lift); }
+.sp-hero-figure-second img { width: 100%; height: 100%; object-fit: cover; }
+.sp-hero-figure-second .sp-virtual-label { right: 8px; bottom: 8px; font-size: 0.625rem; padding: 3px 8px; }
+
+/* Product-line index card (no imagery supplied): names + first spec,
+   evidence only, on a solid card — never a fake photo. */
+.sp-hero-index { border-radius: var(--sp-radius); border: 1px solid rgb(255 255 255 / 0.2); background: color-mix(in srgb, var(--sp-pine) 84%, black); box-shadow: var(--sp-shadow-lift); padding: clamp(24px, 3vw, 36px); color: var(--sp-cream); }
+.sp-hero-index-head { font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.2em; color: rgb(247 242 231 / 0.75); }
+.sp-hero-index ul { list-style: none; margin: 14px 0 0; padding: 0; }
+.sp-hero-index li { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 18px; padding: 15px 0; border-top: 1px solid rgb(255 255 255 / 0.16); }
+.sp-hero-index-name { font-weight: 750; font-size: 1.125rem; }
+.sp-hero-index-spec { color: rgb(247 242 231 / 0.78); font-size: 0.9375rem; font-variant-numeric: tabular-nums; }
+.sp-hero-index-link { display: inline-flex; align-items: center; gap: 7px; margin-top: 18px; font-weight: 700; color: var(--sp-cream); text-decoration: none; }
+.sp-hero-index-link::after { content: "→"; transition: transform 0.2s var(--sp-ease); }
+.sp-hero-index-link:hover::after { transform: translateX(3px); }
+.sp-hero-index--pending h2 { margin-top: 14px; font-size: 1.5rem; }
+.sp-hero-index--pending p { margin-top: 10px; color: rgb(247 242 231 / 0.85); }
+
+/* Evidenced counters under the CTAs (spec strip, hero-local). */
+.sp-counter-row { display: flex; flex-wrap: wrap; gap: 12px 36px; margin-top: 32px; padding-top: 20px; border-top: 1px solid rgb(255 255 255 / 0.18); }
+.sp-counter-value { display: block; font-size: clamp(1.1875rem, 2vw, 1.375rem); font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.sp-counter-label { display: block; margin-top: 3px; font-size: 0.8125rem; font-weight: 600; color: rgb(247 242 231 / 0.72); max-width: 16rem; }
 
 /* Spec strip under hero: evidenced specs only */
 .sp-spec-strip { display: grid; grid-template-columns: repeat(3, 1fr); border-bottom: 1px solid var(--sp-line); }
@@ -409,7 +471,11 @@ html.sp-motion [data-reveal] { opacity: 1; transform: none; }
   .sp-contact-grid, .sp-footer-inner { grid-template-columns: 1fr; }
   .sp-form { grid-template-columns: 1fr; }
   .sp-hero-media img { object-position: 72% 50%; }
-  .sp-hero-shade { background: linear-gradient(180deg, color-mix(in srgb, var(--sp-pine) 62%, transparent) 0%, color-mix(in srgb, var(--sp-pine) 45%, transparent) 42%, color-mix(in srgb, var(--sp-pine) 88%, transparent) 100%); }  .sp-hero-inner, .sp-hero-grid { padding-top: 44px; padding-bottom: 48px; }
+  .sp-hero-shade { background: linear-gradient(180deg, color-mix(in srgb, var(--sp-pine) 62%, transparent) 0%, color-mix(in srgb, var(--sp-pine) 45%, transparent) 42%, color-mix(in srgb, var(--sp-pine) 88%, transparent) 100%); }  .sp-hero-inner, .sp-hero-grid { padding-top: 40px; padding-bottom: 48px; }
+  .sp-hero-grid:has(> .sp-hero-visual) { grid-template-columns: minmax(0, 1fr); gap: 30px; }
+  .sp-hero-figure { aspect-ratio: 16 / 10; }
+  .sp-hero-figure-second { display: none; }
+  .sp-counter-row { gap: 12px 28px; margin-top: 30px; padding-top: 20px; }
   .sp-hero-title { font-size: clamp(2.125rem, 9.5vw, 2.625rem); }
   .sp-hero-lede { margin-top: 16px; font-size: 1rem; line-height: 1.65; }
   .sp-hero-actions { margin-top: 26px; gap: 12px; }
@@ -451,6 +517,7 @@ html.sp-motion [data-reveal] { opacity: 1; transform: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sp-hero-banner::before, .sp-marquee-track { animation: none; }
+  .sp-hero-banner::after, .sp-hero-figure img, .sp-hero-media img, .sp-hero-figure::after, .sp-hero-index::after { animation: none; }
   html { scroll-behavior: auto; }
   html.sp-motion [data-reveal] { opacity: 1; transform: none; transition: none; }
   .sp-card, .sp-media img, .sp-button, .sp-form button, .sp-header-cta, .sp-faq summary::after, .sp-disclosure summary::after, .sp-anchorbar a, .sp-sticky-cta, .sp-card-link::after, .sp-hero-lines a { transition: none; }
@@ -502,7 +569,7 @@ function presetVariantCssRaw(style) {
 .sp-preset-clay .sp-hero-title {
   max-width: 12em;
   margin: 0;
-  font-size: 56px;
+  font-size: clamp(36px, 4.4vw, 52px);
   font-weight: 600;
   line-height: 1.25;
 }
@@ -655,7 +722,7 @@ function presetVariantCssRaw(style) {
 .sp-preset-catalog .sp-hero-title {
   max-width: 1000px;
   margin: 0;
-  font-size: clamp(76px, 7vw, 88px);
+  font-size: clamp(42px, 5.6vw, 66px);
   font-weight: 800;
   line-height: 1.13;
 }
@@ -750,7 +817,7 @@ function presetVariantCssRaw(style) {
 }
 @media (max-width: 767px) {
   .sp-preset-catalog .sp-hero { padding: 48px 0 32px; }
-  .sp-preset-catalog .sp-hero-title { font-size: 38px; }
+  .sp-preset-catalog .sp-hero-title { font-size: 34px; }
   .sp-preset-catalog .sp-section:not(.sp-hero) { padding-block: 24px; }
   .sp-preset-catalog .sp-card {
     grid-template-columns: 76px minmax(0, 1fr);
@@ -810,7 +877,7 @@ function presetVariantCssRaw(style) {
 .sp-preset-nameplate .sp-hero-lede { color: var(--sp-text); }
 .sp-preset-nameplate .sp-hero-title {
   margin: 0;
-  font-size: 52px;
+  font-size: clamp(34px, 4vw, 48px);
   font-weight: 750;
   line-height: 1.2;
 }
@@ -968,7 +1035,7 @@ function presetVariantCssRaw(style) {
 .sp-preset-frost .sp-hero-lede { color: var(--sp-text); }
 .sp-preset-frost .sp-hero-title {
   margin: 0;
-  font-size: 60px;
+  font-size: clamp(38px, 4.6vw, 54px);
   font-weight: 650;
   line-height: 1.18;
 }
@@ -1096,7 +1163,8 @@ function presetVariantCssRaw(style) {
   width: 100%;
   max-width: 1240px;
   margin: 0 auto 32px;
-  aspect-ratio: 8 / 3;
+  aspect-ratio: 21 / 9;
+  max-height: 38vh;
   overflow: hidden;
   border-radius: 0;
 }
@@ -1115,7 +1183,7 @@ function presetVariantCssRaw(style) {
 .sp-preset-vista .sp-hero-lede { color: var(--sp-text); }
 .sp-preset-vista .sp-hero-title {
   margin: 0;
-  font-size: 46px;
+  font-size: 42px;
   font-weight: 500;
   line-height: 1.35;
   letter-spacing: .05em;
@@ -1181,8 +1249,10 @@ function presetVariantCssRaw(style) {
 @media (max-width: 767px) {
   .sp-preset-vista .sp-hero { padding: 24px 0 36px; }
   .sp-preset-vista .sp-hero-panel:has(img) {
-    margin-bottom: 28px;
-    aspect-ratio: 4 / 3;
+    order: 0;
+    margin: 24px auto 0;
+    aspect-ratio: 16 / 10;
+    max-height: 230px;
   }
   .sp-preset-vista .sp-hero-title { font-size: 30px; }
   .sp-preset-vista .sp-section h2 { font-size: 26px; }
@@ -1214,13 +1284,49 @@ export function presetVariantCss(style) {
   const base = presetVariantCssRaw(style);
   const ink = PRESET_REVIEW_FIX[key];
   if (!base || !ink) return base;
+  // Burn5: light presets never disabled the base dark banner layers,
+  // so .sp-hero-banner::before painted a dark gradient over their
+  // light hero and dark title/lede text sat on it (calibration hero
+  // 2-4, "nearly indistinguishable from the dark background"). The
+  // motion layers stay, re-tinted light; the index card, counters
+  // and footer secondary text get light-surface colors to match.
   return `${base}
 .sp-preset-${key} .sp-hero .sp-eyebrow { color: ${ink}; }
 .sp-preset-${key} .sp-hero .sp-button-ghost { color: ${ink} !important; border-color: color-mix(in srgb, ${ink} 55%, transparent); background: transparent; }
 .sp-preset-${key} .sp-hero .sp-button-ghost:hover { background: color-mix(in srgb, ${ink} 8%, transparent); }
 .sp-preset-${key} .sp-hero-grid, .sp-preset-${key} .sp-hero-inner { padding-top: clamp(40px, 6vw, 72px); }
+.sp-preset-${key} .sp-hero-banner::before { background:
+  radial-gradient(42rem 30rem at 82% 12%, color-mix(in srgb, var(--sp-primary) 20%, transparent) 0%, transparent 62%),
+  radial-gradient(30rem 22rem at 10% 92%, rgb(201 143 46 / 0.16) 0%, transparent 60%); }
+.sp-preset-${key} .sp-hero-banner::after { ${["clay", "frost", "vista"].includes(key)
+    ? "display: none;"
+    : "background-image: linear-gradient(rgb(20 24 20 / 0.07) 1px, transparent 1px), linear-gradient(90deg, rgb(20 24 20 / 0.07) 1px, transparent 1px); animation: sp-grid-drift 12s linear infinite;"} }
+.sp-preset-${key} .sp-hero-figure { width: 100%; height: 100%; aspect-ratio: auto; border-color: rgb(20 24 20 / 0.14); }
+.sp-preset-${key} .sp-hero-figure-second { border-color: var(--sp-surface); }
+.sp-preset-${key} .sp-hero-panel:has(.sp-hero-index) { display: block; }
+.sp-preset-${key} .sp-hero-index { background: var(--sp-card); border-color: var(--sp-line); color: var(--sp-text); backdrop-filter: none; }
+.sp-preset-${key} .sp-hero-index-head { color: ${ink}; }
+.sp-preset-${key} .sp-hero-index li { border-top-color: var(--sp-line); }
+.sp-preset-${key} .sp-hero-index-spec { color: var(--sp-muted); }
+.sp-preset-${key} .sp-hero-index-link { color: ${ink}; }
+.sp-preset-${key} .sp-hero-index--pending p { color: var(--sp-muted); }
+.sp-preset-${key} .sp-counter-row { border-top-color: var(--sp-line); }
+.sp-preset-${key} .sp-counter-label { color: var(--sp-muted); }
+.sp-preset-${key} .sp-footer-note, .sp-preset-${key} .sp-footer .sp-nav a { color: color-mix(in srgb, var(--sp-text) 72%, var(--sp-surface)); }
+.sp-preset-${key} .sp-footer-legal { color: color-mix(in srgb, var(--sp-text) 58%, var(--sp-surface)); border-top-color: var(--sp-line); }
+${["catalog", "frost", "vista"].includes(key)
+    ? `.sp-preset-${key} .sp-hero-figure-second { display: none; }` : ""}
+.sp-preset-${key} .sp-hero-index::after { background: linear-gradient(105deg, transparent 32%, color-mix(in srgb, var(--sp-primary) 17%, transparent) 50%, transparent 68%); }
+${{
+    catalog: ".sp-preset-catalog .sp-hero-grid:has(> .sp-hero-visual) { grid-template-columns: minmax(0, 1fr); }",
+    frost: ".sp-preset-frost .sp-hero-grid:has(> .sp-hero-visual) { grid-template-columns: minmax(0, 1fr); justify-items: center; }",
+    vista: ".sp-preset-vista .sp-hero-grid:has(> .sp-hero-visual) { display: flex; flex-direction: column; align-items: stretch; }",
+    clay: ".sp-preset-clay .sp-hero-grid:has(> .sp-hero-visual) { grid-template-columns: minmax(0, 52fr) minmax(0, 48fr); }",
+    nameplate: ".sp-preset-nameplate .sp-hero-grid:has(> .sp-hero-visual) { grid-template-columns: minmax(0, 56fr) minmax(0, 44fr); }",
+  }[key] || ""}
+${key === "frost" ? ".sp-preset-frost .sp-hero-panel:has(.sp-hero-index) { width: min(100%, 860px); margin: 0 auto; text-align: left; }" : ""}
 @media (max-width: 767px) {
-  .sp-preset-${key} .sp-hero-grid, .sp-preset-${key} .sp-hero-inner { padding-top: 36px; padding-bottom: 44px; }
+  .sp-preset-${key} .sp-hero-grid, .sp-preset-${key} .sp-hero-inner { padding-top: 32px; padding-bottom: 40px; }
 }
 `;
 }
@@ -1913,7 +2019,7 @@ export function dynamicMotionScript() {
 // product/spec facts. A number may animate only if it appears in the
 // customer's own materials (product-line count, a numeric spec value);
 // scale claims (revenue, factories, countries) are never synthesized.
-export function evidencedCounters(products = [], evidenceText = "") {
+export function evidencedCounters(products = [], evidenceText = "", productLinesLabel = "Product lines") {
   const counters = [];
   // The line count animates only when the materials themselves state
   // that number (digit or English word) — otherwise the deterministic
@@ -1929,7 +2035,7 @@ export function evidencedCounters(products = [], evidenceText = "") {
   const wordStated = WORDS[products.length]
     && new RegExp(`\\b${WORDS[products.length]}\\b`).test(corpus);
   if (products.length >= 2 && (digitStated || wordStated)) {
-    counters.push({ value: String(products.length), suffix: "", label: "Product lines" });
+    counters.push({ value: String(products.length), suffix: "", label: productLinesLabel });
   }
   for (const product of products) {
     for (const spec of product?.specs || []) {

@@ -85,7 +85,11 @@ test("headings, CTA titles and meta descriptions differ per page", async () => {
 test("home product preview is compact; specs and descriptions live on products page", async () => {
   const { pages } = await runDeliveryPipeline({ project: zhProject() });
   assert.ok(pages.home.includes("精密机架"));
-  assert.ok(!pages.home.includes("冷轧钢板"), "specs not repeated on home");
+  // Burn5: the hero product-line index (no imagery supplied) carries
+  // one evidenced spec per line as first-viewport substance; the
+  // compact preview cards below it still must not repeat specs.
+  const preview = pages.home.split('data-role="product-preview"')[1] || "";
+  assert.ok(!preview.includes("冷轧钢板"), "specs not repeated in home preview cards");
   assert.ok(!pages.home.includes("折弯焊接"), "description not repeated on home");
   assert.ok(pages.products.includes("冷轧钢板"));
   assert.ok(pages.products.includes("折弯焊接"));

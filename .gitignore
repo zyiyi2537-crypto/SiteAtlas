@@ -18,3 +18,7 @@ library/prompt-sources/awesome-web-prompts/
 # Calibration fixture regeneration outputs (hashes in manifest.json bind labels; frames are reproducible via scripts/calibration-fixtures.mjs)
 calibration/visual-review/sites/
 calibration/visual-review/screenshots/
+
+# Burn5 hero subset regeneration outputs (hashes in subset.json/comparison.json)
+calibration/visual-review/burn5-hero/sites/
+calibration/visual-review/burn5-hero/screenshots/

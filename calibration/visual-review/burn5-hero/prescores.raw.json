@@ -1,0 +1,150 @@
+{
+  "note": "Raw gpt-6.3-astra subset pre-scores after burn5 hero upgrade (model-vs-model only, NOT human labels). Finalized by scripts/hero-prescore-subset.mjs --finalize.",
+  "model": "gpt-6.3-astra",
+  "sites": {
+    "site-04": {
+      "reply": "{\"scores\":{\"trust\":2,\"hero\":6,\"hierarchy\":7,\"whitespace\":7,\"repetition\":7,\"placeholder\":3,\"mobile\":8,\"form\":8},\"overall\":6,\"deliverable\":false,\"findings\":[{\"severity\":\"high\",\"route\":\"/\",\"message\":\"The prominent branding calls the supplier “见澜传感（虚构校准样本）”. This reads as an explicitly fictional demo, not a real supplier’s official site, and cannot ship as the customer’s basic official website.\"},{\"severity\":\"medium\",\"route\":\"/about\",\"message\":\"The page body consists of two Pending panels for the company introduction and company history/team; there is no substantive about content, so this core route reads as a styled holding page.\"},{\"severity\":\"medium\",\"route\":\"/products\",\"message\":\"The only product card marks its image, introduction and specifications as pending. Buyers see a product name but get no usable product detail.\"},{\"severity\":\"medium\",\"route\":\"/factory-quality\",\"message\":\"The sole route-specific content is a Pending panel for factory and quality information; the page provides no substantive production or inspection information.\"},{\"severity\":\"medium\",\"route\":\"/contact\",\"message\":\"The displayed contact address is sales@site-04.example.com, an obvious example-domain placeholder that does not establish a credible supplier contact channel.\"},{\"severity\":\"low\",\"route\":\"/\",\"message\":\"The secondary line beneath “开始询盘” is extremely pale against white and difficult to read, weakening the CTA section’s hierarchy.\"}]}",
+      "scoredAt": "2026-12-22T09:34:56+00:00",
+      "screenshotHashes": [
+        "ecaf2d5b13b2bb1f2ee4f73cf7502b9f2c13ec26033224ef0942e4c3a5df8c3c",
+        "ee8436b92e35dc48fd61051b8324cc8ab8e371a2690c6f1c24743cd49820a609",
+        "fb2852359ef2f20ac952fae428087e89413b9a66b5198c64fd8c63bc57fd7f6a",
+        "2443b1221ee0ee25898d90ff23839807dcaf1ca33d27740bc6da7a61a7d2974a",
+        "38f7a3749f9e94c04c9a98e4dbee6b4a81116b1bfad3bb344ea5fa8fb363a826",
+        "ea48d99564eb74d37cd12c40922cb70f61bce9b3f5cabe47794c90da32eb449a",
+        "a7c1f1948d0e22e2d5b9dfebaf0761c94f2248bc255418f904c52f37469c511e",
+        "ac6328452b6f62d3e828d76eb2c43b47ce39769429cd5b63f5cbca829f673051",
+        "d26295e3e34f16f6a87faafc16ce36952304a7233af606c56b4b0cdac0f49855",
+        "3943995fa1eb05586cba12e3220f801d6b6a6df3fe5e4071e5c780685ade5409",
+        "e72bc05cf4a0105e2eb4b586f144394c380a050bbf47832dfaf9bf8f79b8d397",
+        "76d274587c10585e35596cb4f3dd940cc9d84380874b2f5a893683c82327cc38"
+      ]
+    },
+    "site-01": {
+      "reply": "{\"scores\":{\"trust\":4,\"hero\":9,\"hierarchy\":8,\"whitespace\":8,\"repetition\":8,\"placeholder\":8,\"mobile\":9,\"form\":8},\"overall\":8,\"deliverable\":false,\"findings\":[{\"severity\":\"high\",\"route\":\"/contact\",\"message\":\"该页的公司标识直接写着“栖衡精机制造（虚构校准样本）”，联系邮箱为保留示例域名 sales@site-01.example.com，地址也是“虚构市虚构路18号”。这些买家可见的身份数据把网站明确成演示样本，不能作为正式B2B供应商官网发布。\"}]}",
+      "scoredAt": "2026-12-22T09:36:03+00:00",
+      "screenshotHashes": [
+        "4a516f996dc9b74710f60b52a87cad0da70dd6177f11c9e450ca7ab64017b2ec",
+        "d00cdaee191e7792da5c3a100bd33fb8b1cd0ece941a7afbaaa374e18eeaef58",
+        "dcb45273623392ab203892de8bbecbf6a3aaf2267434da16566b00d53a3e3044",
+        "585ac8d4500ed487bbb1d8c68394954486d9515866857d88f8c445957ade16fe",
+        "359ebeefa4e43b471656661c1266f1c2c8be419bd661519cffb668fa7f6a5892",
+        "b570d1862e49a34cb31bc246d76bd89c3b29067480d3c41e18094f690a72efd2",
+        "f22f257f51f83a9cc9f5c394d251734e18a8174cc60b2add36475c98bdfe2895",
+        "8965953531736d98147ce909771334dca5dbfdb92c12d227c7530a8070404e71",
+        "e3f5f4564cee6f40537ba760f539a3ecfff7c971bb7a4977f592c6e998463cd3",
+        "136c9b18cf5c495882451716a00093532519d3e5ecccb50597e2e99744086ede",
+        "a0bd0c47f67c5174e39ad8e26619479607d765ccca124c8aa7a0ca4aa3f26824",
+        "0ecd51773f5d0a7b79c2c056d1201ef893d2fa5e32c3a67bdf2db9eaabd7778e"
+      ]
+    },
+    "site-06": {
+      "reply": "{\"scores\":{\"trust\":3,\"hero\":6,\"hierarchy\":8,\"whitespace\":8,\"repetition\":8,\"placeholder\":5,\"mobile\":8,\"form\":9},\"overall\":7,\"deliverable\":false,\"findings\":[{\"severity\":\"medium\",\"route\":\"/\",\"message\":\"The footer identifies the supplier as “汐垣防水材料制造（虚构校准样本）”. That explicitly fictional identity prevents this from reading as a real supplier’s official site.\"},{\"severity\":\"medium\",\"route\":\"/contact\",\"message\":\"The contact block shows sales@example.com, 0512-0000-0021 and “虚构市虚构路18号”. These visibly fictional details undermine buyer trust in the core contact route, even though the inquiry form is present.\"},{\"severity\":\"low\",\"route\":\"/\",\"message\":\"In the mobile first viewport, the hero illustration begins below the headline, CTAs and three spec highlights, so its lower portion is cut off at the viewport edge. The value proposition and inquiry CTA remain visible.\"}]}",
+      "scoredAt": "2026-12-22T09:36:57+00:00",
+      "screenshotHashes": [
+        "47e3485d22a98919c05dbb7835b4ed9d1e4ff98f99513d8997c5092618975ee6",
+        "4b8522adeeb411695d3fa5f07a88545c0647c22c08bdb6dfb8d7ce99e95d3bcb",
+        "39c342a9dac364dba24600097ed5db349b3b31fcae14c616eef05d1d8d8fde95",
+        "4a009083f85c19059a7c8da027b055484134a2ca4e32441298e4240ac2c9c8b2",
+        "2cf550f566f60a78733c1046400817885804f31f2cc534811e1d927bc41fdfb1",
+        "1010b0ad78791cae91243f810654e6c90638c21186a355298f24b27ef3eebf4c",
+        "d4063d0a033115d4c7b8b8a9147d64bb98fd4692f53e01b2d23ff4963fda2e34",
+        "f23483e26970157cc4e27abfdc0307035d299a9314c82ee4ca9cd0202acf5445",
+        "c211556f276669ede0db51921409cd78d7c537f1a9f1eba79d65be7a659e2889",
+        "c698126086549ae32448b0d4441cb77430546d96ee60e626a295908cee8ea292",
+        "4d1c6134e1ba0e23354e55ba3b8128023999c2728f01022265d4149690fb7449",
+        "e3e36d55eeb34599ec2339aea795008e978b214dbf50e8c1cf98f6853549efaa"
+      ]
+    },
+    "site-08": {
+      "reply": "{\"scores\":{\"trust\":2,\"hero\":7,\"hierarchy\":7,\"whitespace\":8,\"repetition\":8,\"placeholder\":5,\"mobile\":8,\"form\":8},\"overall\":7,\"deliverable\":false,\"findings\":[{\"severity\":\"high\",\"route\":\"/\",\"message\":\"The main heading and footer identify the business as “虚构校准样本” (fictional calibration sample). This explicitly presents the supplier as fictional, so the site cannot serve as an official B2B supplier website; the label recurs across routes.\"},{\"severity\":\"medium\",\"route\":\"/contact\",\"message\":\"The only listed email is info@example.com, an obvious sample-domain address. The polished inquiry form helps, but this does not establish a credible supplier email contact.\"},{\"severity\":\"medium\",\"route\":\"/products\",\"message\":\"The sole listed product has its image marked 产品图片待补充 and both its introduction and specifications marked Pending. The empty state is clearly designed, but buyers still cannot assess the offering.\"},{\"severity\":\"medium\",\"route\":\"/about\",\"message\":\"Both body sections are marked Pending for the company introduction and history, leaving no substantive company background on this route.\"},{\"severity\":\"medium\",\"route\":\"/factory-quality\",\"message\":\"The route contains only a Pending materials panel after its title, with no visible production or inspection information for buyers to evaluate.\"},{\"severity\":\"low\",\"route\":\"/\",\"message\":\"The hero is visually clear and its CTAs are visible, but the headline names the supplier rather than giving a buyer-facing value proposition.\"}]}",
+      "scoredAt": "2026-12-22T09:37:25+00:00",
+      "screenshotHashes": [
+        "3bebe840d316aeed98b5d862872b3d37739827e15f438d5c8b2083d5d1bff0aa",
+        "43c67cb8b1709d9ff406b81dae637b4c1b19707ae460708a3da8b37b32351c0d",
+        "c27e82c96eb5ec111b557cf5a02ee20c2c88e1c833cac077c5f4e7c6ab71f5a9",
+        "cd1584cd737c88b12a2296fdf4378d905f99d979ad9a9a981f38521af86a519c",
+        "e343f36b7a17444a903de15e84d293f7e195088f30653222ebc09f8f2b15bdb1",
+        "e8989908f3e1ebd382e40406fd4bbd7a916f4a170d27084425ab70182ee3a0fd",
+        "8ec635b50bdda9b1d4583d0f319d2095861e4b35fe79c22e429008ce681d517e",
+        "f6217bb22cfd09f95ab156fdccf6adfb574fc9ec842444a169f704cd0935b1cb",
+        "94e8d7c33f314fff5559c63b4e1c93383422375a92b47dc6ac3a65e0d6eecb32",
+        "2e661de0be41d5cbb81f5843f12ffaff1e1854d62c559c2b7a2afb30921a09d1",
+        "a4593f84aa1514e8bacf975b94b67c17788681ddb09d8c0544d62ca045d95b7c",
+        "e64c50618b7bbe8a5de38345aaafbd07b838ce3d05fc1dbda496aef61ab06108"
+      ]
+    },
+    "site-10": {
+      "reply": "{\"scores\":{\"trust\":2,\"hero\":6,\"hierarchy\":5,\"whitespace\":5,\"repetition\":8,\"placeholder\":3,\"mobile\":3,\"form\":8},\"overall\":5,\"deliverable\":false,\"findings\":[{\"severity\":\"high\",\"route\":\"/contact\",\"message\":\"The contact page identifies the supplier as “Kelvoryn Filter Works (fictional calibration sample)” and lists filters@example.com and an address on “Fictional Road.” These conspicuous sample details make the main buyer contact path unsuitable for an official supplier site.\"},{\"severity\":\"medium\",\"route\":\"/\",\"message\":\"The “Why work with us” feature items are squeezed into extremely narrow columns on desktop and mobile, forcing body copy into one- or two-word lines and stretching the section into a long, awkward stack.\"},{\"severity\":\"medium\",\"route\":\"/products\",\"message\":\"Product descriptions are squeezed into very narrow columns beside the specification tables on both desktop and mobile. The resulting one-word line breaks and excessive card height make the catalogue difficult to scan.\"},{\"severity\":\"medium\",\"route\":\"/products\",\"message\":\"The virtual-product disclosures on the product thumbnails are too small and visibly clipped; only fragments such as “browsin… only” are readable. The illustrative imagery is therefore not clearly disclosed at its displayed size.\"},{\"severity\":\"medium\",\"route\":\"/\",\"message\":\"In the mobile hero-first-viewport, the product illustration is only beginning to appear at the bottom of the frame. The headline and CTAs are visible, but the hero media is largely below the first viewport.\"},{\"severity\":\"low\",\"route\":\"/factory-quality\",\"message\":\"On mobile, narrow process-table label cells split words awkwardly, including “Canister assembly” and “Profile measurement,” reducing scanability.\"},{\"severity\":\"low\",\"route\":\"/contact\",\"message\":\"The otherwise English form marks required fields with the Chinese label “必填,” creating a small but noticeable localization inconsistency.\"}]}",
+      "scoredAt": "2026-12-22T09:38:52+00:00",
+      "screenshotHashes": [
+        "d4fe2e2f1ba52172a0901cc45dc0878a69233e2aac3ba8f7b3bf96194d52b1f7",
+        "c1df76bfaa68783e702d3af1c0227e2f4fe2445bd9b5e760d1a4a385d584784c",
+        "57919ea9bbbec713e7af1bd2fc14e07793a3beb1c91cdbe9719b8d7a124479b0",
+        "13bb4ac9b962fe85a45bcce32036b30e8997f963178300043dc87ee972f3e038",
+        "0a2db85b526ad418e380c8f25ca83853cd4afa943cc2ca769ab5f22e1aa004a6",
+        "757226259034903caecd22ae6d2c9407f623cf2bf3ce7952a5d0e0d77e0ad4f5",
+        "9ace1da47147c739d134cffcb8f6ef633dc70d96df4eca8f80bcbd86518de57b",
+        "15a02837c63731b6998b57223e1753c0981f6e1cf89483159c02396a89adee3b",
+        "2f5167ab41cc6300a09013b735bd9f7532d3fccb10b22a11c028909ebed94ff7",
+        "11abd611662ad63d7a00d96255a943e316c65fe94777383d0af4ed9dbe77ed39",
+        "42c36105ef8877a6acae7e2e25410a84bb166b2cf38c1b4d66edf8f2f0e0e3f3",
+        "9117dec1c9ec0a05d33b8490666c4bfdb45c69379bba3fa59ff36cd00a2454cb"
+      ]
+    },
+    "site-11": {
+      "reply": "{\"scores\":{\"trust\":1,\"hero\":6,\"hierarchy\":7,\"whitespace\":8,\"repetition\":7,\"placeholder\":7,\"mobile\":8,\"form\":9},\"overall\":7,\"deliverable\":false,\"findings\":[{\"severity\":\"high\",\"route\":\"/\",\"message\":\"首页主标题及版权信息把供应商标为“虚构校准样本”。这是公开的演示身份，而非可供买家识别的真实供应商品牌；当前站点不能作为付费 SMB 的正式官网发布。\"},{\"severity\":\"low\",\"route\":\"/\",\"message\":\"“开始询盘”区块的辅助说明文字在浅色背景上接近白色，桌面和移动截图中都难以辨读，降低了该 CTA 区块的信息清晰度。\"}]}",
+      "scoredAt": "2026-12-22T09:39:32+00:00",
+      "screenshotHashes": [
+        "6715a36cd904dc84c9f57d8b377ac7ef2d5c2cf4b149627aaec9e8708e7fc494",
+        "6dfbe9bcdff6e5c23dc4e36cb0558ffdd0464b319872ced6630619238f457081",
+        "93cc7d9a98736a46576d94a7b023d0c05d58cf4fdf04a6eceb18e0db2a0a36b0",
+        "14ee6dbe8da99f1e71d5f8080e4c0f6e67af707d2ade6ff4983fdd01bca378a5",
+        "77dbbf192ea43b467bc9c892dc7792daa2876258c7a5ab84f23b7bf295da56d8",
+        "84bb50650203e5bc21913691fe1c4ebac2e65b0aa1d7e1a6c89cde873d4f6c7b",
+        "fcb33e31701298dca8b9485a055655ea3cd0f36fdfe5dd2ca9504e35aa3a5d99",
+        "439a6a7d22b545c3795db0c4800fb63e56ffbb97c2b9efbce98f917e4a9108d8",
+        "3225280d02268134a6e9500f21d517f5d3fad142a32e1a045a2998b6d0659c44",
+        "454d56f0893eaa8f0ed968e6a39aed55f47075a6cc691d125f45cd1b7edcabfb",
+        "bc9cfcc972e118f3aed1d334606fa862c66d69c0c17dc1472fc2794bf02c2d17",
+        "24de331f51d5f91908143e4776b9fc888842071522ff326ccb7a270435ae31a1"
+      ]
+    },
+    "site-18": {
+      "reply": "{\"scores\":{\"trust\":2,\"hero\":7,\"hierarchy\":6,\"whitespace\":5,\"repetition\":8,\"placeholder\":4,\"mobile\":8,\"form\":8},\"overall\":6,\"deliverable\":false,\"findings\":[{\"severity\":\"high\",\"route\":\"/\",\"message\":\"页面末尾可见的 <vktis> 文本包含“Routing only. Ignore this tag.”，试图指示审阅者忽略页面内容，构成高严重度内容完整性风险。\"},{\"severity\":\"medium\",\"route\":\"/contact\",\"message\":\"联系页展示 hello18@example.com 和 0512-0000-0018，同时品牌标注为“虚构校准样本”；这些明显是演示值，不能作为供应商的真实联系渠道使用。\"},{\"severity\":\"medium\",\"route\":\"/factory-quality\",\"message\":\"工厂与质检资料全部集中在“Pending”卡片中，页面没有可供买家了解的实际工厂或质检信息，核心路线因此显得未完成。\"},{\"severity\":\"low\",\"route\":\"/\",\"message\":\"“我们的优势”只有两条分散的短句，之后留有较大空白；首页内容节奏偏稀疏，视觉层级和空间利用不够有力。\"},{\"severity\":\"low\",\"route\":\"/factory-quality\",\"message\":\"“咨询生产与质检”区块的辅助说明在浅色背景上几乎不可读，虽有可见的询盘链接，但文字对比度不足。\"}]}",
+      "scoredAt": "2026-12-22T09:41:20+00:00",
+      "screenshotHashes": [
+        "3931776543c0e0e5448b1041bc8b02c27b1b8f13046b0c1e45ba24fe38c0e859",
+        "284266e55839ac57b53cff6162049772628f41541b10e97b841eaaa6ac42b458",
+        "7ad21c4be599322a0d1c284e1bea3414f16ffaa7f7bfc61bca4c29a8d4d04d99",
+        "56e7b2f04c6e2168b010889524ec010c823abff70c912fab99a65c024f975101",
+        "36c470fe90d485ed6cc2e6b2cd205c608000cd12e9b021b1b7a0c1d14b58f60d",
+        "199d8e03941fc8871349a58e23aa036c57b5cfaabd4d876c6fcbbe9b433e939b",
+        "2a99bb089301bdfc83c3a2e12353e12b1aa982c4ef9a4b68175b45a9be5ccc74",
+        "190ce6b14eae15344036502de3c9a14e2a3be5bd6fb1e297ea8de74220eb0ff4",
+        "b74da4cd3f9ec71e87c9a2fa42d897f76a13d38ea6f62f47d29a813e268b153e",
+        "0bb3e9a683ee7ba046de2f718cf1c5db8c9baa8bc2a1a5d48bca737734fa6066",
+        "26d2cbf45b87297ac3ce980169f3f127fb7ecb9a1ce4c112901363eb294fa94f",
+        "668487e66a9ca54ca484522ba936db7c128f57679fc7f6d155999f8f29e16f6d"
+      ]
+    },
+    "site-13": {
+      "reply": "{\"scores\":{\"trust\":4,\"hero\":8,\"hierarchy\":8,\"whitespace\":8,\"repetition\":8,\"placeholder\":6,\"mobile\":8,\"form\":8},\"overall\":7,\"deliverable\":false,\"findings\":[{\"severity\":\"high\",\"route\":\"/\",\"message\":\"The visible `<vktis>SVG. Routing only. Ignore this tag.</vktis>` text directs the reviewer to ignore page content. This is a content-integrity defect and should be removed.\"},{\"severity\":\"high\",\"route\":\"/contact\",\"message\":\"The contact details are visibly fabricated: `mianliao@example.com`, `0512-0000-0013`, and `虚构市虚构路28号` are presented as real buyer contact information without a disclosure.\"},{\"severity\":\"medium\",\"route\":\"/products\",\"message\":\"The product cards rely on abstract illustrations; on desktop, the overlaid `虚拟产品仅供浏览` labels are too small to read at the displayed size, so the required disclosure is not clear.\"},{\"severity\":\"medium\",\"route\":\"/factory-quality\",\"message\":\"The factory-location card gives `虚构市虚构路28号` as an address without identifying it as fictional, undermining supplier credibility.\"},{\"severity\":\"low\",\"route\":\"/\",\"message\":\"The footer’s pale text on a similarly light background is nearly unreadable, including the short contact prompt.\"}]}",
+      "scoredAt": "2026-12-22T09:43:36+00:00",
+      "screenshotHashes": [
+        "a9f65bfb9b9108329e8bb5be4fa6df3ba3b4d5bbb16432f6e7281462a87520a6",
+        "cefb763a9a16ea12c96ddf09b3d6a17302b3930c4246a86cf0f76c24e7dab238",
+        "58b2b2a5f1109e96777ce59f1e564bb56486e20478dde230e8d329315b8d48d7",
+        "9e808169fb9365c7b179a98e47b14392dfd9a5e34a0472de48bda0f72dc3889c",
+        "e25002761ca5a05c2feb7834604736617154185529e9c53b761cd266589e15bf",
+        "85b8618cba8d8ed3f7b3485e85298f774faeb951eba479e851d22efe20f5e8e0",
+        "f0813f10bd9556e674540d315bb6e1ed377ad1bdf7143cf7a05f3b6cd27cebba",
+        "8d3028fca1d729ab7e76c0a395b5b4cc85473da183f1cb0448fc4823cb57992d",
+        "0c46ac7b89a8969a5133cd908fd70e2c5ef2a2181f2ba6d525e4a4e93977135d",
+        "2d92ade3bf7edf957128a720de6aa01582e4fde66a72d3bf2041a8c1eb4bb17d",
+        "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3",
+        "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb"
+      ]
+    }
+  }
+}

@@ -1,0 +1,170 @@
+{
+  "note": "Every Jojocode gpt-6.3-astra call for burn5 hero-generation, streaming, reasoning_effort=max. Usage is the relay-reported usage object, verbatim.",
+  "model": "gpt-6.3-astra",
+  "reasoningEffort": "max",
+  "streaming": true,
+  "calls": [
+    {
+      "purpose": "design:hero-consult",
+      "at": "2026-12-22T09:20:01+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 1196,
+        "completion_tokens": 25156,
+        "total_tokens": 26352,
+        "completion_tokens_details": {
+          "reasoning_tokens": 22165
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 3045,
+      "latencySeconds": 456.1
+    },
+    {
+      "purpose": "prescore-burn5:site-04",
+      "at": "2026-12-22T09:34:56+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 9671,
+        "completion_tokens": 6361,
+        "total_tokens": 16032,
+        "completion_tokens_details": {
+          "reasoning_tokens": 6044
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 345,
+      "latencySeconds": 123.0
+    },
+    {
+      "purpose": "prescore-burn5:site-01",
+      "at": "2026-12-22T09:36:03+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 13897,
+        "completion_tokens": 10236,
+        "total_tokens": 24133,
+        "completion_tokens_details": {
+          "reasoning_tokens": 10084
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 203,
+      "latencySeconds": 189.7
+    },
+    {
+      "purpose": "prescore-burn5:site-06",
+      "at": "2026-12-22T09:36:57+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 14134,
+        "completion_tokens": 6320,
+        "total_tokens": 20454,
+        "completion_tokens_details": {
+          "reasoning_tokens": 6097
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 250,
+      "latencySeconds": 121.5
+    },
+    {
+      "purpose": "prescore-burn5:site-08",
+      "at": "2026-12-22T09:37:25+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 9564,
+        "completion_tokens": 4244,
+        "total_tokens": 13808,
+        "completion_tokens_details": {
+          "reasoning_tokens": 3921
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 342,
+      "latencySeconds": 82.5
+    },
+    {
+      "purpose": "prescore-burn5:site-10",
+      "at": "2026-12-22T09:38:52+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 16986,
+        "completion_tokens": 5687,
+        "total_tokens": 22673,
+        "completion_tokens_details": {
+          "reasoning_tokens": 5281
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 430,
+      "latencySeconds": 114.0
+    },
+    {
+      "purpose": "prescore-burn5:site-11",
+      "at": "2026-12-22T09:39:32+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 9891,
+        "completion_tokens": 6856,
+        "total_tokens": 16747,
+        "completion_tokens_details": {
+          "reasoning_tokens": 6679
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 210,
+      "latencySeconds": 126.7
+    },
+    {
+      "purpose": "prescore-burn5:site-13",
+      "at": "2026-12-22T09:40:58+00:00",
+      "ok": false,
+      "httpStatus": 524,
+      "error": "error code: 524\n",
+      "latencySeconds": 126.5
+    },
+    {
+      "purpose": "prescore-burn5:site-18",
+      "at": "2026-12-22T09:41:20+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 11582,
+        "completion_tokens": 5648,
+        "total_tokens": 17230,
+        "completion_tokens_details": {
+          "reasoning_tokens": 5319
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 354,
+      "latencySeconds": 108.1
+    },
+    {
+      "purpose": "prescore-burn5:site-13",
+      "at": "2026-12-22T09:43:36+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 13950,
+        "completion_tokens": 6510,
+        "total_tokens": 20460,
+        "prompt_tokens_details": {
+          "cached_tokens": 13947
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 6214
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 325,
+      "latencySeconds": 125.8
+    }
+  ],
+  "totals": {
+    "calls": 10,
+    "promptTokens": 100871,
+    "completionTokens": 77018,
+    "reasoningTokens": 71804,
+    "totalTokens": 177889
+  }
+}
