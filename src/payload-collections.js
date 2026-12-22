@@ -109,6 +109,12 @@ function publicAssetRef(assetsById, assetId) {
     fileName,
     alt: str(asset.alt, 200),
     kind: ["real", "virtual"].includes(asset.kind) ? asset.kind : "",
+    // Perf metadata for width/height attrs + budget audit; null on
+    // legacy assets (unknown, never fabricated).
+    size: Number.isFinite(Number(asset.size)) && Number(asset.size) > 0 ? Math.round(Number(asset.size)) : null,
+    width: Number.isFinite(Number(asset.width)) && Number(asset.width) > 0 ? Math.round(Number(asset.width)) : null,
+    height: Number.isFinite(Number(asset.height)) && Number(asset.height) > 0 ? Math.round(Number(asset.height)) : null,
+    contentType: str(asset.contentType, 60),
   };
 }
 

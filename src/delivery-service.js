@@ -41,6 +41,7 @@ import { PolicyError } from "./core.js";
 import { resolveSiteCaps } from "./site-caps.js";
 import { buildFrontCollections } from "./payload-collections.js";
 import { buildArticleRoutes } from "./article-routes.js";
+import { auditGeneratedSite } from "./perf-budget.js";
 import { overlayScorePenalty } from "./component-feedback.js";
 import { EvidenceStore } from "./evidence.js";
 import {
@@ -186,6 +187,12 @@ function normalizeProject(project) {
       const a = asset && typeof asset === "object" ? asset : {};
       return {
         id: str(a.id, 80), fileName: str(a.fileName, 200), alt: str(a.alt, 200),
+        // Performance metadata recorded at upload (src/perf-budget.js);
+        // absent on legacy assets -> null, audited as unknown, never 0.
+        size: Number.isFinite(Number(a.size)) && Number(a.size) > 0 ? Math.round(Number(a.size)) : null,
+        width: Number.isFinite(Number(a.width)) && Number(a.width) > 0 ? Math.round(Number(a.width)) : null,
+        height: Number.isFinite(Number(a.height)) && Number(a.height) > 0 ? Math.round(Number(a.height)) : null,
+        contentType: str(a.contentType, 60),
         kind: ["real", "virtual"].includes(a.kind) ? a.kind : "",
         visibility: a.visibility === "internal" ? "internal" : "public",
         provenance: a.provenance && typeof a.provenance === "object" ? a.provenance : null,
@@ -1090,6 +1097,22 @@ function pendingMini(L, items) {
   return `<div class="sp-pending-mini"><p class="sp-pending-mini-title"><span class="sp-pending-tag">Pending</span><span>${esc(L.pendingProductTitle)}</span></p><ul>${items.map((item) => `<li><span>${esc(item)}</span><span class="sp-pending-status">${esc(L.pendingStatus)}</span></li>`).join("")}</ul></div>`;
 }
 
+// One <img> shape for every generated image (perf budget, burn7):
+// known intrinsic size is written as width/height so the browser can
+// reserve the box before download (complements the aspect-ratio
+// containers; object-fit:cover still governs cropping). Exactly the
+// LCP image is eager + fetchpriority="high" (pageShell preloads that
+// same file); everything else is lazy + decoding="async". No srcset:
+// no resized variants exist on disk, and inventing URLs would 404.
+function imgTag(asset, { src, alt, lcp = false }) {
+  const dims = asset?.width > 0 && asset?.height > 0
+    ? ` width="${Math.round(asset.width)}" height="${Math.round(asset.height)}"` : "";
+  const priority = lcp
+    ? ' loading="eager" fetchpriority="high"'
+    : ' loading="lazy" decoding="async"';
+  return `<img src="${esc(src)}" alt="${esc(alt)}"${dims}${priority}>`;
+}
+
 function productMedia(project, product, L) {
   const asset = project.assets.find((a) => a.id && a.id === product.assetId)
     || (product.imageAlt ? project.assets.find((a) => a.alt && a.alt === product.imageAlt) : null);
@@ -1100,7 +1123,7 @@ function productMedia(project, product, L) {
   const virtualLabel = kind === "virtual"
     ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : "";
   if (asset) {
-    return `<figure class="sp-media"><img src="assets/${esc(asset.fileName)}" alt="${esc(product.imageAlt || asset.alt || product.name)}" loading="lazy">${virtualLabel}</figure>`;
+    return `<figure class="sp-media">${imgTag(asset, { src: `assets/${asset.fileName}`, alt: product.imageAlt || asset.alt || product.name })}${virtualLabel}</figure>`;
   }
   const mark = esc(String(product.name || "").trim().charAt(0).toUpperCase());
   const placeholderInner = `${mark ? `<span class="sp-image-placeholder-mark" aria-hidden="true">${mark}</span>` : ""}<span class="sp-image-placeholder-note">${esc(L.photoPending)}</span>`;
@@ -1185,7 +1208,7 @@ function galleryHero({ project, heroTitle, companyName, heroText, attrs, L }) {
       : "";
 
     return `<figure class="sp-gallery-card ${tileClass}"${animated ? ' data-sp-gallery-tile=""' : ""}${style}>
-      <img src="assets/${esc(asset.fileName)}" alt="${esc(asset.alt || "")}" loading="${index === 0 ? "eager" : "lazy"}" decoding="async"${index === 0 ? ' fetchpriority="high"' : ""}>
+      ${imgTag(asset, { src: `assets/${asset.fileName}`, alt: asset.alt || "", lcp: index === 0 })}
       ${virtualLabel}
     </figure>`;
   };
@@ -1319,9 +1342,9 @@ a.sp-chip { text-decoration: none; }`;
       const virtualChip = (asset) => asset.kind === "virtual"
         ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : "";
       const secondCard = second
-        ? `<figure class="sp-hero-figure-second"><img src="assets/${esc(second.fileName)}" alt="${esc(second.alt || productFor(second)?.name || companyName)}" loading="lazy" decoding="async">${virtualChip(second)}</figure>`
+        ? `<figure class="sp-hero-figure-second">${imgTag(second, { src: `assets/${second.fileName}`, alt: second.alt || productFor(second)?.name || companyName })}${virtualChip(second)}</figure>`
         : "";
-      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure"><img src="assets/${esc(main.fileName)}" alt="${esc(main.alt || caption || companyName)}" loading="eager" decoding="async" fetchpriority="high">${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
+      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure">${imgTag(main, { src: `assets/${main.fileName}`, alt: main.alt || caption || companyName, lcp: true })}${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
     }
     if (m.products.length) {
       const rows = m.products.slice(0, 4).map((prod) => {
@@ -1506,7 +1529,7 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.specsTitle)}</h2></div>${ledgerTable(L.specsTitle, rows.map((row) => ({ head: `${row.product} · ${row.label}`, body: row.value })))}</section>`;
       }
       case "media":
-        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy">${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media">${imgTag(a, { src: `assets/${a.fileName}`, alt: a.alt || companyName })}${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
       case "content-contact": {
         const facts = [
           ...(visibleContact.email ? [{ label: L.emailLabel, value: visibleContact.email }] : []),
@@ -1519,7 +1542,7 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L)}</div></section>`;
       case "cms-banners": {
         const banners = project.cms.banners.map((b) => {
-          const img = b.image ? `<figure class="sp-media" style="position:relative"><img src="assets/${esc(b.image.fileName)}" alt="${esc(b.image.alt || b.title)}" loading="lazy">${b.image.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+          const img = b.image ? `<figure class="sp-media" style="position:relative">${imgTag(b.image, { src: `assets/${b.image.fileName}`, alt: b.image.alt || b.title })}${b.image.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
           return `<article class="sp-card">${img}<h3>${esc(b.title)}</h3>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ""}${/^https?:\/\//.test(b.linkUrl) ? `<p><a href="${esc(b.linkUrl)}" target="_blank" rel="noopener noreferrer">${esc(b.title)}</a></p>` : ""}</article>`;
         }).join("");
         return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${banners}</div></section>`;
@@ -1537,7 +1560,7 @@ ${heroPanel()}
         const columns = articleRoutes.columns.length
           ? `<p>${articleRoutes.columns.map((c) => `<a class="sp-chip" href=".${esc(c.path)}">${esc(c.name)}</a>`).join(" ")}</p>` : "";
         const articles = articleRoutes.articles.slice(0, 6).map((a) => {
-          const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+          const cover = a.cover ? `<figure class="sp-media" style="position:relative">${imgTag(a.cover, { src: `assets/${a.cover.fileName}`, alt: a.cover.alt || a.title })}${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
           return `<article class="sp-card">${cover}${columnChip(a)}<h3><a href=".${esc(a.path)}">${esc(a.title)}</a></h3>${a.summary ? `<p>${esc(a.summary)}</p>` : ""}${a.tags.length ? `<p>${a.tags.map((t) => `<span class="sp-chip">${esc(t)}</span>`).join(" ")}</p>` : ""}<p><a class="sp-card-link" href=".${esc(a.path)}">${esc(L.readMore)}</a></p></article>`;
         }).join("");
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.articlesTitle)}</h2>${columns}</div><div class="sp-grid" data-reveal-group>${articles}</div>${articleRoutes.index ? `<p style="margin-top:24px"><a class="sp-card-link" href="./articles">${esc(L.viewAllArticles)}</a></p>` : ""}</section>`;
@@ -1555,6 +1578,19 @@ ${heroPanel()}
   const sectionsByPage = new Map(DELIVERY_PAGES.map((page) => [page, []]));
   for (const section of bound.sections) sectionsByPage.get(section.page).push(section);
 
+  // LCP preload derived from the rendered main itself: the single
+  // fetchpriority="high" img (hero / gallery lead / article cover)
+  // is preloaded with the exact same relative path, so preload and
+  // img can never point at different files or depths. No LCP img
+  // (no imagery) -> no preload, nothing wasted.
+  const lcpPreload = (main) => {
+    const match = String(main).match(/<img src="([^"]+)"[^>]*fetchpriority="high"/);
+    if (!match) return "";
+    const type = /\.webp$/i.test(match[1]) ? "image/webp"
+      : /\.png$/i.test(match[1]) ? "image/png"
+      : /\.jpe?g$/i.test(match[1]) ? "image/jpeg" : "";
+    return `\n<link rel="preload" as="image" href="${match[1]}" fetchpriority="high"${type ? ` type="${type}"` : ""}>`;
+  };
   const pageShell = ({ title, description, main, prefix = "./", gallery = false }) => `<!doctype html>
 <html lang="${project.language === "en" ? "en" : "zh-CN"}">
 <head>
@@ -1564,7 +1600,7 @@ ${heroPanel()}
 <meta name="description" content="${esc(description)}">${project.cms?.settings?.seoKeywords ? `
 <meta name="keywords" content="${esc(excerpt(project.cms.settings.seoKeywords, 300))}">` : ""}${project.cms?.settings?.favicon ? `
 <link rel="icon" href="${prefix === "./" ? "" : prefix}assets/${esc(project.cms.settings.favicon.fileName)}">` : ""}
-<style>${css}${roleCss}</style>
+${lcpPreload(main)}\n<style>${css}${roleCss}</style>
 </head>
 <body class="sp-preset-${esc(project.style)}">
 <header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="${prefix}">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${navFor(prefix)}</nav><details class="sp-menu"><summary aria-label="Menu"><span></span></summary><div class="sp-menu-panel">${navFor(prefix)}<a class="sp-menu-cta" href="${prefix}contact">${esc(L.sendInquiry)}</a></div></details></header><main class="sp-main">${main}</main>
@@ -1624,7 +1660,7 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
     const dateLabel = (article) => (article.lastmod
       ? `${L.updatedLabel} ${article.lastmod.slice(0, 10)}` : "");
     const articleCard = (a, prefix) => {
-      const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="${prefix}assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+      const cover = a.cover ? `<figure class="sp-media" style="position:relative">${imgTag(a.cover, { src: `${prefix}assets/${a.cover.fileName}`, alt: a.cover.alt || a.title })}${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
       const column = a.columnName
         ? (a.columnPath
           ? `<p><a class="sp-chip" href="${prefix}${esc(a.columnPath.slice(1))}">${esc(a.columnName)}</a></p>`
@@ -1662,7 +1698,7 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
         .filter((other) => other !== a && a.columnId && other.columnId === a.columnId)
         .slice(0, 3);
       const ids = [...evidenceIdsFor(a), ...related.flatMap(evidenceIdsFor)];
-      const cover = a.cover ? `<figure class="sp-article-cover"><img src="../assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="eager" decoding="async">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+      const cover = a.cover ? `<figure class="sp-article-cover">${imgTag(a.cover, { src: `../assets/${a.cover.fileName}`, alt: a.cover.alt || a.title, lcp: true })}${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
       const meta = [
         a.columnName
           ? (a.columnPath
@@ -2459,6 +2495,11 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
       })),
     },
     repetition,
+    // Static performance budget audit (src/perf-budget.js): measured
+    // bytes/LCP hints + graded findings. Warnings (oversized legacy
+    // images, non-WebP) never block generation; the console QA gate
+    // fails only on severity:"fail" contract violations.
+    performance: auditGeneratedSite({ pages, extraPages, assets: project.assets }),
     recovery: pendingRecovery(plan, project.language),
   };
   if (findings.length) {
