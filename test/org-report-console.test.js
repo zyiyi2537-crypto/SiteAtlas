@@ -227,4 +227,26 @@ test("generation usage auto-collected as token-only events (mock provider)", asy
   assert.equal(metrics.totalGenerationTokens, 18 * events.length);
   assert.equal(metrics.sample.generationUsageEvents, events.length);
   assert.equal(metrics.costPerSite, null); // tokens never pose as cost
+
+  // Admin bill covering a generation event, then an idempotent
+  // retry: replay must return the original bill, not trip the
+  // already-covered check its own first submission created.
+  const bill = {
+    type: "model_cost", projectId: project.id, costCny: 5,
+    idempotencyKey: "bill-cover-001",
+    relatedUsageEventIds: [events[0].id],
+  };
+  const billed = await alice.post("/api/admin/metrics/events", bill);
+  assert.equal(billed.status, 201, billed.text);
+  const billReplay = await alice.post("/api/admin/metrics/events", bill);
+  assert.equal(billReplay.status, 200, billReplay.text);
+  assert.equal(billReplay.json.idempotentReplay, true);
+  assert.equal(billReplay.json.metrics.costPerSite, 5);
+  assert.equal(billReplay.json.metrics.totalGenerationTokens, 18 * events.length);
+  // A second bill claiming the same generation event is refused.
+  const doubleCover = await alice.post("/api/admin/metrics/events", {
+    type: "model_cost", projectId: project.id, costCny: 5,
+    relatedUsageEventIds: [events[0].id],
+  });
+  assert.equal(doubleCover.status, 409);
 });

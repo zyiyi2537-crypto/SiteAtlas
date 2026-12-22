@@ -2513,25 +2513,6 @@ async function handleAdmin(req, res, segments) {
     const project = db.projects.find((pr) => pr.id === validated.event.projectId);
     if (!project) throw new HttpError(404, "项目不存在");
     const { type, ...fields } = validated.event;
-    // Related usage must be this project's own generation events,
-    // each covered by at most one admin bill — otherwise two bills
-    // could claim the same calls and double-count cost.
-    if (fields.relatedUsageEventIds?.length) {
-      const alreadyCovered = new Set(db.metricEvents
-        .filter((e) => e.type === "model_cost" && e.origin !== "generation")
-        .flatMap((e) => e.relatedUsageEventIds || []));
-      for (const relatedId of fields.relatedUsageEventIds) {
-        const target = db.metricEvents.find((e) => e.id === relatedId);
-        if (!target || target.origin !== "generation"
-          || target.projectId !== project.id) {
-          throw new HttpError(400,
-            `relatedUsageEventIds 包含不存在或不属于该项目的 generation 事件：${relatedId}`);
-        }
-        if (alreadyCovered.has(relatedId)) {
-          throw new HttpError(409, `generation 事件已被其他账单覆盖：${relatedId}`);
-        }
-      }
-    }
     // Admin bill retry dedupe via the tombstone ledger (survives
     // metric-event truncation): same key + same payload replays,
     // same key + different payload is a conflict, never a silent
@@ -2555,6 +2536,25 @@ async function handleAdmin(req, res, segments) {
           event: { id: existing?.id || tombstone.eventId, type },
           metrics: commercialMetrics(),
         });
+      }
+    }
+    // Related usage must be this project's own generation events,
+    // each covered by at most one admin bill — otherwise two bills
+    // could claim the same calls and double-count cost.
+    if (fields.relatedUsageEventIds?.length) {
+      const alreadyCovered = new Set(db.metricEvents
+        .filter((e) => e.type === "model_cost" && e.origin !== "generation")
+        .flatMap((e) => e.relatedUsageEventIds || []));
+      for (const relatedId of fields.relatedUsageEventIds) {
+        const target = db.metricEvents.find((e) => e.id === relatedId);
+        if (!target || target.origin !== "generation"
+          || target.projectId !== project.id) {
+          throw new HttpError(400,
+            `relatedUsageEventIds 包含不存在或不属于该项目的 generation 事件：${relatedId}`);
+        }
+        if (alreadyCovered.has(relatedId)) {
+          throw new HttpError(409, `generation 事件已被其他账单覆盖：${relatedId}`);
+        }
       }
     }
     const event = recordMetric(type, {
