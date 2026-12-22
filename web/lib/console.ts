@@ -30,6 +30,9 @@ export type Project = {
     url?: string;
     slug?: string;
   } | null;
+  // Server-resolved caps (project.limits > env > 12/20); UI display
+  // only — the server re-checks every write.
+  limits?: { maxProducts?: number; maxAssets?: number };
   [k: string]: unknown;
 };
 

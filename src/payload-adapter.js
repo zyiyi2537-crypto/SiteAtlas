@@ -1,8 +1,46 @@
 import crypto from "node:crypto";
 
 import { PolicyError } from "./core.js";
+import { PAYLOAD_COLLECTIONS, assertTenantDoc } from "./payload-collections.js";
 
-const ALLOWED_OPERATIONS = new Set(["upsert_page", "upsert_global", "upsert_media_ref", "upsert_form"]);
+const ALLOWED_OPERATIONS = new Set(["upsert_page", "upsert_global", "upsert_media_ref", "upsert_form", "upsert_cms"]);
+
+// Trusted tenant context (burn5): identity comes from the server-side
+// caller (run/project record), never from operation data. Operation
+// data may omit the stamp (adapter injects it) but a stamp that
+// disagrees with the trusted context is refused.
+export function resolveTenantContext({ tenant, tenantId, projectId, siteSlug } = {}) {
+  const scope = {
+    tenantId: tenant?.tenantId || tenantId || "",
+    projectId: tenant?.projectId || projectId || "",
+    siteSlug: tenant?.siteSlug || siteSlug || "",
+  };
+  if (typeof scope.tenantId !== "string" || !scope.tenantId || scope.tenantId.length > 128
+    || typeof scope.projectId !== "string" || !scope.projectId || scope.projectId.length > 128) {
+    throw new PolicyError("Trusted tenant context (tenantId + projectId) is required for Payload writes", "TENANT_SCOPE_MISMATCH");
+  }
+  return Object.freeze(scope);
+}
+
+function stampOperation(operation, scope) {
+  const data = operation.data || {};
+  if ((data.tenantId !== undefined && data.tenantId !== scope.tenantId)
+    || (data.projectId !== undefined && data.projectId !== scope.projectId)) {
+    throw new PolicyError(
+      `Tenant scope mismatch on ${operation.collection} operation: data is stamped for another tenant/project`,
+      "TENANT_SCOPE_MISMATCH",
+    );
+  }
+  return {
+    ...operation,
+    data: {
+      ...data,
+      tenantId: scope.tenantId,
+      projectId: scope.projectId,
+      ...(scope.siteSlug ? { siteSlug: scope.siteSlug } : {}),
+    },
+  };
+}
 const ALLOWED_LOCALES = new Set(["zh-CN", "en", "en-US", "ja", "de", "fr"]);
 
 function assertPublicHost(url) {
@@ -34,7 +72,7 @@ function payloadFieldsMatch(actual, expected) {
 }
 
 export class PayloadHttpSandboxBackend {
-  constructor({ baseUrl, token, fetchImpl = globalThis.fetch, allowLocalSandbox = false, requestTimeoutMs = 5000, allowedCollections = ["pages", "posts", "media", "categories", "forms", "globals"] } = {}) {
+  constructor({ baseUrl, token, fetchImpl = globalThis.fetch, allowLocalSandbox = false, requestTimeoutMs = 5000, allowedCollections = PAYLOAD_COLLECTIONS } = {}) {
     if (!baseUrl || !token || typeof fetchImpl !== "function") throw new PolicyError("Payload sandbox URL, token and fetch are required", "CONFIG_REQUIRED");
     const parsed = new URL(baseUrl);
     if (parsed.username || parsed.password || parsed.search || parsed.hash) throw new PolicyError("Payload sandbox URL cannot contain credentials, query or fragment", "POLICY_DENIED");
@@ -68,10 +106,14 @@ export class PayloadHttpSandboxBackend {
     }
   }
 
-  async apply({ candidateId, candidateHash, expectedCmsSnapshot, operations, requestHash, designDraftId, designHash, designMappings }) {
+  async apply({ candidateId, candidateHash, expectedCmsSnapshot, operations, requestHash, designDraftId, designHash, designMappings, tenant, tenantId, projectId, siteSlug }) {
+    const scope = resolveTenantContext({ tenant, tenantId, projectId, siteSlug });
     const records = [];
-    for (const [operationIndex, operation] of operations.entries()) {
-      if (!this.allowedCollections.has(operation.collection)) throw new PolicyError(`Payload collection is not allowed: ${operation.collection}`, "POLICY_DENIED");
+    for (const [operationIndex, rawOperation] of operations.entries()) {
+      if (!this.allowedCollections.has(rawOperation.collection)) throw new PolicyError(`Payload collection is not allowed: ${rawOperation.collection}`, "POLICY_DENIED");
+      // Backend re-stamps/verifies even if the adapter was bypassed;
+      // readback below must carry the same tenant fields.
+      const operation = stampOperation(rawOperation, scope);
       const endpoint = `${this.baseUrl}/api/${encodeURIComponent(operation.collection)}`;
       const headers = {
         authorization: `Bearer ${this.token}`,
@@ -102,6 +144,7 @@ export class PayloadHttpSandboxBackend {
       if (!readbackResponse.ok) throw new PolicyError(`Payload sandbox draft could not be read back: HTTP ${readbackResponse.status}`, "CMS_INVALID_RECEIPT");
       const readbackResult = await readbackResponse.json();
       const document = readbackResult?.doc || readbackResult;
+      assertTenantDoc(document, scope, `${operation.collection} readback`);
       if (String(document?.id) !== String(recordId) || document?._status !== "draft" || !payloadFieldsMatch(document, { ...operation.data, _status: "draft" })) {
         throw new PolicyError("Payload sandbox readback differs from the submitted draft", "CMS_INVALID_RECEIPT");
       }
@@ -142,12 +185,12 @@ function isValidDesignMappings(value, designDraftId, designHash) {
   return true;
 }
 
-export function computePayloadRequestHash({ candidateId, candidateHash, expectedCmsSnapshot, pageOperations = [], environment = "sandbox", designDraftId, designHash, designMappings } = {}) {
-  return hash({ candidateId, candidateHash: candidateHash || null, expectedCmsSnapshot, pageOperations, environment, designDraftId: designDraftId || null, designHash: designHash || null, designMappings: designMappings || null });
+export function computePayloadRequestHash({ candidateId, candidateHash, expectedCmsSnapshot, pageOperations = [], environment = "sandbox", designDraftId, designHash, designMappings, tenant, tenantId, projectId } = {}) {
+  return hash({ candidateId, candidateHash: candidateHash || null, expectedCmsSnapshot, pageOperations, environment, designDraftId: designDraftId || null, designHash: designHash || null, designMappings: designMappings || null, tenantId: tenant?.tenantId || tenantId || null, projectId: tenant?.projectId || projectId || null });
 }
 
 export class PayloadSandboxAdapter {
-  constructor({ backend, allowedCollections = ["pages", "posts", "media", "categories", "forms", "globals"] } = {}) {
+  constructor({ backend, allowedCollections = PAYLOAD_COLLECTIONS } = {}) {
     if (!backend || typeof backend.apply !== "function") throw new PolicyError("Payload sandbox backend is required", "CONFIG_REQUIRED");
     this.backend = backend;
     this.allowedCollections = new Set(allowedCollections);
@@ -161,7 +204,8 @@ export class PayloadSandboxAdapter {
     return { state: ["connected", "rejected", "unreachable"].includes(result?.state) ? result.state : "unreachable" };
   }
 
-  async createDraft({ candidateId, candidateHash, expectedCmsSnapshot, pageOperations = [], idempotencyKey, environment = "sandbox", designDraftId, designHash, designMappings } = {}) {
+  async createDraft({ candidateId, candidateHash, expectedCmsSnapshot, pageOperations = [], idempotencyKey, environment = "sandbox", designDraftId, designHash, designMappings, tenant, tenantId, projectId, siteSlug } = {}) {
+    const scope = resolveTenantContext({ tenant, tenantId, projectId, siteSlug });
     if (!candidateId || !expectedCmsSnapshot) throw new PolicyError("candidate_id and expected CMS snapshot are required", "INVALID_INPUT");
     if (!idempotencyKey || typeof idempotencyKey !== "string") throw new PolicyError("idempotency_key is required", "INVALID_INPUT");
     if (environment !== "sandbox") throw new PolicyError("Payload writes are limited to the sandbox environment", "POLICY_DENIED");
@@ -178,7 +222,7 @@ export class PayloadSandboxAdapter {
     } else {
       designMappings = null;
     }
-    const requestHash = computePayloadRequestHash({ candidateId, candidateHash, expectedCmsSnapshot, pageOperations, environment, designDraftId, designHash, designMappings });
+    const requestHash = computePayloadRequestHash({ candidateId, candidateHash, expectedCmsSnapshot, pageOperations, environment, designDraftId, designHash, designMappings, tenant: scope });
     const previous = this.receipts.get(idempotencyKey);
     if (previous) {
       if (previous.requestHash !== requestHash) throw new PolicyError("Idempotency key was reused with different input", "IDEMPOTENCY_CONFLICT");
@@ -189,13 +233,16 @@ export class PayloadSandboxAdapter {
       if (pending.requestHash !== requestHash) throw new PolicyError("Idempotency key was reused with different input", "IDEMPOTENCY_CONFLICT");
       return pending.promise;
     }
-    this.validateOperations(pageOperations);
-    const intent = { candidateId, candidateHash: candidateHash || null, expectedCmsSnapshot, operations: pageOperations, requestHash, designDraftId: designDraftId || null, designHash: designHash || null, designMappings };
+    this.validateOperations(pageOperations, scope);
+    const operations = pageOperations.map((operation) => stampOperation(operation, scope));
+    const intent = { candidateId, candidateHash: candidateHash || null, expectedCmsSnapshot, operations, requestHash, designDraftId: designDraftId || null, designHash: designHash || null, designMappings, tenant: scope };
     const promise = (async () => {
       const result = await this.backend.apply(intent);
       if (!result || typeof result.snapshotId !== "string") throw new PolicyError("Payload backend returned no snapshot receipt", "UNKNOWN_RESULT");
       const receipt = Object.freeze({
         candidateId,
+        tenantId: scope.tenantId,
+        projectId: scope.projectId,
         candidateHash: candidateHash || null,
         designDraftId: designDraftId || null,
         designHash: designHash || null,
@@ -217,7 +264,7 @@ export class PayloadSandboxAdapter {
     finally { if (this.pending.get(idempotencyKey)?.promise === promise) this.pending.delete(idempotencyKey); }
   }
 
-  validateOperations(operations) {
+  validateOperations(operations, scope = null) {
     if (!Array.isArray(operations) || operations.length > 100) throw new PolicyError("Payload operations must be a bounded array", "INVALID_INPUT");
     for (const operation of operations) {
       if (!operation || !ALLOWED_OPERATIONS.has(operation.type)) throw new PolicyError(`Payload operation is not allowed: ${operation?.type || "missing"}`, "POLICY_DENIED");
@@ -226,6 +273,7 @@ export class PayloadSandboxAdapter {
       if (operation.data === undefined || operation.data === null || typeof operation.data !== "object") throw new PolicyError("Payload operation data must be an object", "INVALID_INPUT");
       if (JSON.stringify(operation).length > 256 * 1024) throw new PolicyError("Payload operation exceeds size limit", "INVALID_INPUT");
       if (Object.keys(operation.data).some((key) => /(?:password|token|secret|apiKey|privateKey)/i.test(key))) throw new PolicyError("Secrets are not allowed in Payload drafts", "POLICY_DENIED");
+      if (scope) stampOperation(operation, scope); // throws on foreign stamp
     }
   }
 }

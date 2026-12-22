@@ -411,7 +411,7 @@ test("Payload sandbox drafts are bounded and idempotent", async () => {
     backend: { apply: async (input) => { calls += 1; intent = input; return { snapshotId: "cms_snapshot_1", recordRefs: ["page_home"], diff: ["pages/home"] }; } },
   });
   const designMappings = { schemaVersion: "payload-website-block-map-v1", designDraftId: "design_1", designHash: "a".repeat(64), pages: [{ page: "home", route: "/", claimRefs: [], components: [{ instanceId: "hero_1", registryId: "hero", name: "Hero", propsHash: "c".repeat(64), payloadTarget: "hero", blockType: null, copyPolicy: "approved_content_required" }] }] };
-  const input = { candidateId: "candidate_1", expectedCmsSnapshot: "cms_snapshot_0", idempotencyKey: "idem_1", designDraftId: "design_1", designHash: "a".repeat(64), designMappings, pageOperations: [{ type: "upsert_page", collection: "pages", locale: "zh-CN", data: { slug: "home", title: "首页" } }] };
+  const input = { tenant: { tenantId: "org_1", projectId: "project_1" }, candidateId: "candidate_1", expectedCmsSnapshot: "cms_snapshot_0", idempotencyKey: "idem_1", designDraftId: "design_1", designHash: "a".repeat(64), designMappings, pageOperations: [{ type: "upsert_page", collection: "pages", locale: "zh-CN", data: { slug: "home", title: "首页" } }] };
   const first = await adapter.createDraft(input);
   const second = await adapter.createDraft(input);
   assert.deepEqual(first, second);
@@ -1106,16 +1106,16 @@ test("Payload HTTP backend writes only draft records to an HTTPS sandbox", async
       requests.push({ url, options });
       return options.method === "POST"
         ? { ok: true, json: async () => ({ doc: { id: "page_1" } }) }
-        : { ok: true, json: async () => ({ id: "page_1", slug: "home", title: "Home", _status: "draft", layout: [{ id: "generated_block_1" }] }) };
+        : { ok: true, json: async () => ({ id: "page_1", slug: "home", title: "Home", tenantId: "org_1", projectId: "project_1", _status: "draft", layout: [{ id: "generated_block_1" }] }) };
     },
   });
   const designMappings = { schemaVersion: "payload-website-block-map-v1", designDraftId: "design_1", designHash: "a".repeat(64), pages: [] };
-  const result = await backend.apply({ candidateId: "candidate_1", expectedCmsSnapshot: "cms_0", requestHash: "hash_1", designDraftId: "design_1", designHash: "a".repeat(64), designMappings, operations: [{ type: "upsert_page", collection: "pages", locale: "en", data: { slug: "home", title: "Home" } }] });
+  const result = await backend.apply({ tenant: { tenantId: "org_1", projectId: "project_1" }, candidateId: "candidate_1", expectedCmsSnapshot: "cms_0", requestHash: "hash_1", designDraftId: "design_1", designHash: "a".repeat(64), designMappings, operations: [{ type: "upsert_page", collection: "pages", locale: "en", data: { slug: "home", title: "Home" } }] });
   assert.equal(result.recordRefs[0].id, "page_1");
   assert.equal(requests[0].options.method, "POST");
   assert.equal(requests.length, 2);
   assert.match(requests[0].url, /locale=en$/);
-  assert.deepEqual(JSON.parse(requests[0].options.body), { slug: "home", title: "Home", _status: "draft" });
+  assert.deepEqual(JSON.parse(requests[0].options.body), { slug: "home", title: "Home", tenantId: "org_1", projectId: "project_1", _status: "draft" });
   assert.equal(requests[1].options.method, "GET");
   assert.match(requests[1].url, /\/page_1\?draft=true&depth=0&locale=en$/);
   assert.equal(requests[0].options.headers["x-sitepilot-design-draft"], "design_1");
@@ -1126,17 +1126,17 @@ test("Payload HTTP backend writes only draft records to an HTTPS sandbox", async
     token: "sandbox-token",
     fetchImpl: async (_url, options) => options.method === "POST"
       ? { ok: true, json: async () => ({ doc: { id: "page_2" } }) }
-      : { ok: true, json: async () => ({ id: "page_2", slug: "home", title: "Home", _status: "draft", hero: { id: "hero_1", richText: { root: { id: "root_1" } } } }) },
+      : { ok: true, json: async () => ({ id: "page_2", slug: "home", title: "Home", tenantId: "org_1", projectId: "project_1", _status: "draft", hero: { id: "hero_1", richText: { root: { id: "root_1" } } } }) },
   });
-  await nestedIds.apply({ candidateId: "candidate_1", expectedCmsSnapshot: "cms_0", requestHash: "hash_2", operations: [{ type: "upsert_page", collection: "pages", data: { slug: "home", title: "Home", hero: { richText: { root: {} } } } }] });
+  await nestedIds.apply({ tenant: { tenantId: "org_1", projectId: "project_1" }, candidateId: "candidate_1", expectedCmsSnapshot: "cms_0", requestHash: "hash_2", operations: [{ type: "upsert_page", collection: "pages", data: { slug: "home", title: "Home", hero: { richText: { root: {} } } } }] });
   const mismatchingReadback = new PayloadHttpSandboxBackend({
     baseUrl: "https://payload-sandbox.example.test",
     token: "sandbox-token",
     fetchImpl: async (_url, options) => options.method === "POST"
       ? { ok: true, json: async () => ({ doc: { id: "page_1" } }) }
-      : { ok: true, json: async () => ({ id: "page_1", slug: "home", title: "Changed", _status: "draft" }) },
+      : { ok: true, json: async () => ({ id: "page_1", slug: "home", title: "Changed", tenantId: "org_1", projectId: "project_1", _status: "draft" }) },
   });
-  await assert.rejects(() => mismatchingReadback.apply({ candidateId: "candidate_1", expectedCmsSnapshot: "cms_0", requestHash: "hash_1", operations: [{ type: "upsert_page", collection: "pages", locale: "en", data: { slug: "home", title: "Home" } }] }), /readback differs/);
+  await assert.rejects(() => mismatchingReadback.apply({ tenant: { tenantId: "org_1", projectId: "project_1" }, candidateId: "candidate_1", expectedCmsSnapshot: "cms_0", requestHash: "hash_1", operations: [{ type: "upsert_page", collection: "pages", locale: "en", data: { slug: "home", title: "Home" } }] }), /readback differs/);
   assert.throws(() => new PayloadHttpSandboxBackend({ baseUrl: "http://insecure.test", token: "x" }), /HTTPS/);
   assert.throws(() => new PayloadHttpSandboxBackend({ baseUrl: "https://127.0.0.1", token: "x" }), /private or reserved/);
   assert.throws(() => new PayloadHttpSandboxBackend({ baseUrl: "https://[::1]", token: "x" }), /private or reserved/);

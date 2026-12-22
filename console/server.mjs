@@ -33,6 +33,7 @@ import { promisify } from "node:util";
 
 import { resolveTxt } from "node:dns/promises";
 import { runDeliveryPipeline } from "../src/delivery-service.js";
+import { resolveSiteCaps, publicSiteCaps } from "../src/site-caps.js";
 import {
   ensureFeedbackStore, recordBuildFeedback, decideFeedback,
   clearOverlay, componentQualitySummary,
@@ -124,8 +125,19 @@ const OFFICIAL_INQUIRIES_FILE = path.join(DATA_DIR, "official-inquiries.jsonl");
 const SESSION_COOKIE = "sa_session";
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 const MAX_ASSET_BYTES = 2 * 1024 * 1024;
-const MAX_ASSETS_PER_PROJECT = 20;
-const MAX_PRODUCTS = 12;
+// Product/image caps resolve per site (project.limits > env >
+// 12/20 defaults) via src/site-caps.js — the same resolver delivery
+// uses, so layers cannot drift into silent truncation (burn5).
+// project.limits is operator-set only: validateProjectFields and
+// every materials/content sanitizer whitelist fields and never copy
+// `limits` from client input.
+const capsFor = (project) => resolveSiteCaps({ project });
+function assertProductCap(project, products) {
+  const cap = capsFor(project).maxProducts;
+  if (Array.isArray(products) && products.length > cap) {
+    throw new HttpError(400, `产品或服务最多 ${cap} 项（当前提交 ${products.length} 项），请删除多余项或联系服务方提高本站上限`);
+  }
+}
 const PAGES = ["home", "about", "products", "factory-quality", "contact"];
 const PAGE_FILES = { home: "index.html", about: "about.html", products: "products.html", "factory-quality": "factory-quality.html", contact: "contact.html" };
 // One reserved set for path + subdomain forms: a slug the host router
@@ -1640,11 +1652,11 @@ function emptyMaterials() {
   };
 }
 
-function sanitizeMaterials(input) {
+function sanitizeMaterials(input, project = null) {
   const src = input && typeof input === "object" ? input : {};
   const company = src.company && typeof src.company === "object" ? src.company : {};
   const brand = src.brand && typeof src.brand === "object" ? src.brand : {};
-  const products = Array.isArray(src.products) ? src.products.slice(0, MAX_PRODUCTS) : [];
+  const products = Array.isArray(src.products) ? src.products.slice(0, capsFor(project).maxProducts) : [];
   return {
     company: {
       name: str(company.name, 200),
@@ -1749,7 +1761,7 @@ function sanitizeSiteContent(input, project) {
   const about = pages.about && typeof pages.about === "object" ? pages.about : {};
   const contact = src.contact && typeof src.contact === "object" ? src.contact : {};
   const assets = Array.isArray(project?.assets) ? project.assets : [];
-  const products = (Array.isArray(src.products) ? src.products.slice(0, MAX_PRODUCTS) : [])
+  const products = (Array.isArray(src.products) ? src.products.slice(0, capsFor(project).maxProducts) : [])
     .map((product, index) => {
       const p = product && typeof product === "object" ? product : {};
       const imageAssetId = str(p.imageAssetId ?? p.assetId, 80);
@@ -1795,7 +1807,7 @@ function sanitizeSiteContent(input, project) {
 }
 
 function contentFromMaterials(materials, project, existingDraft = null) {
-  const m = sanitizeMaterials(materials || {});
+  const m = sanitizeMaterials(materials || {}, project);
   const pages = materials?.pages && typeof materials.pages === "object" ? materials.pages : null;
   const previousProducts = existingDraft?.products || [];
   return sanitizeSiteContent({
@@ -1842,7 +1854,7 @@ function contentFromMaterials(materials, project, existingDraft = null) {
 }
 
 function materialsFromContent(content, baseMaterials = {}, project = null) {
-  const base = sanitizeMaterials(baseMaterials || {});
+  const base = sanitizeMaterials(baseMaterials || {}, project);
   const materials = {
     company: {
       name: content.companyName,
@@ -2422,6 +2434,7 @@ function publicProject(project) {
     style: project.style,
     colors: project.colors,
     materials: project.materials,
+    limits: publicSiteCaps(project),
     assets: project.assets,
     status: project.status,
     review: project.review,
@@ -4216,7 +4229,9 @@ async function handleProjects(req, res, segments, url) {
   if (sub === "materials" && (method === "PUT" || method === "PATCH")) {
     requireCsrf(req, auth);
     const body = await readBody(req, 512 * 1024);
-    project.materials = sanitizeMaterials(body?.materials && typeof body.materials === "object" ? body.materials : body);
+    const materialsIn = body?.materials && typeof body.materials === "object" ? body.materials : body;
+    assertProductCap(project, materialsIn?.products);
+    project.materials = sanitizeMaterials(materialsIn, project);
     const preset = STYLE_PRESETS[body?.stylePreset];
     if (preset) {
       project.style = body.stylePreset;
@@ -5105,8 +5120,8 @@ function mediaSummary(project) {
     total: assets.length,
     unused: unused.length,
     totalBytes: assets.reduce((sum, a) => sum + (Number(a.size) || 0), 0),
-    limit: MAX_ASSETS_PER_PROJECT,
-    remaining: Math.max(0, MAX_ASSETS_PER_PROJECT - assets.length),
+    limit: capsFor(project).maxAssets,
+    remaining: Math.max(0, capsFor(project).maxAssets - assets.length),
     maxBytesPerAsset: MAX_ASSET_BYTES,
     // Honest not-connected: no CDN / transcoding pipeline; originals
     // are served as uploaded (<=2MB each).
@@ -5279,6 +5294,7 @@ function siteAdminPayload(project, auth = null) {
       .map(publicCmsOperation),
     scheduling: cmsSchedulingSummary(project),
     media: mediaSummary(project),
+    limits: publicSiteCaps(project),
     capabilities: siteAdminCapabilities(),
     audit: sc.audit.slice(-50).reverse(),
     leads,
@@ -5306,8 +5322,9 @@ function siteAdminPayload(project, auth = null) {
 }
 
 async function uploadAsset(project, body) {
-  if (project.assets.length >= MAX_ASSETS_PER_PROJECT) {
-    throw new HttpError(400, `图片最多 ${MAX_ASSETS_PER_PROJECT} 张`);
+  const assetCap = capsFor(project).maxAssets;
+  if (project.assets.length >= assetCap) {
+    throw new HttpError(400, `图片最多 ${assetCap} 张，请删除不用的图片或联系服务方提高本站上限`);
   }
   const buffer = Buffer.from(String(body.dataBase64 || ""), "base64");
   if (!buffer.length) throw new HttpError(400, "图片数据为空");
@@ -5493,6 +5510,7 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
     requireCsrf(req, auth);
     const body = await readBody(req, 512 * 1024);
     const content = body?.content && typeof body.content === "object" ? body.content : body;
+    assertProductCap(project, content?.products);
     const result = applyDraftContent(project, content, {
       actor: auth.user.email, source: "site-admin", action: "draft.update",
     });

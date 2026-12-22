@@ -58,7 +58,9 @@ const plan = createPayloadDraftPlan({
 const candidateId = `candidate_local_${suffix}`;
 const candidateHash = crypto.createHash('sha256').update(candidateId).digest('hex');
 const expectedCmsSnapshot = 'local_sandbox_smoke';
+const tenant = { tenantId: 'sitepilot-local-synthetic-smoke', projectId: 'sitepilot-local-synthetic-smoke' };
 const requestHash = computePayloadRequestHash({
+  tenant,
   candidateId,
   candidateHash,
   expectedCmsSnapshot,
@@ -74,6 +76,7 @@ const backend = new PayloadHttpSandboxBackend({
   allowLocalSandbox: true,
 });
 const receipt = await backend.apply({
+  tenant,
   candidateId,
   candidateHash,
   expectedCmsSnapshot,
