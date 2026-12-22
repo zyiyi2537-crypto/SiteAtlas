@@ -212,6 +212,76 @@ export function beijingMonthOf(iso) {
 }
 const inMonth = (iso, month) => beijingMonthOf(iso) === month;
 
+// ---------------------------------------------------------- S5 health history
+//
+// One observation per Beijing month on the project record. A real
+// health check appends idempotently by checkId; within a month the
+// latest checkedAt wins. Only status fields are stored — never
+// credentials or request/response bodies. A report for a past month
+// reads that month's snapshot or reports unknown; a live check today
+// never backfills history (S678-NEXT-DESIGN A.5).
+export function appendHealthMonthlySnapshot(project, healthCheck, { checkId, at } = {}) {
+  if (!project || !healthCheck || typeof healthCheck !== "object") return null;
+  const checkedAt = healthCheck.checkedAt || at || new Date().toISOString();
+  const month = beijingMonthOf(checkedAt);
+  const status = str(healthCheck.status, 60);
+  if (!month || !status) return null;
+  if (!Array.isArray(project.healthMonthlySnapshots)) project.healthMonthlySnapshots = [];
+  const entry = {
+    month,
+    checkId: str(checkId || healthCheck.checkId, 80) || null,
+    checkedAt,
+    status,
+    latencyMs: Number.isFinite(healthCheck.latencyMs) && healthCheck.latencyMs >= 0
+      ? Math.round(healthCheck.latencyMs) : null,
+    source: "s5",
+  };
+  const existing = project.healthMonthlySnapshots.find((h) => h.month === month);
+  if (existing) {
+    // Replay of the same check, or an older observation arriving
+    // late: the stored (newer) snapshot stands.
+    if ((entry.checkId && existing.checkId === entry.checkId)
+      || Date.parse(existing.checkedAt) >= Date.parse(checkedAt)) return existing;
+    Object.assign(existing, entry);
+  } else {
+    project.healthMonthlySnapshots.push(entry);
+  }
+  project.healthMonthlySnapshots.sort((a, b) => b.month.localeCompare(a.month));
+  if (project.healthMonthlySnapshots.length > 36) {
+    project.healthMonthlySnapshots.length = 36;
+  }
+  return entry;
+}
+
+// The health observation that belongs to `month`, or null. Only a
+// check inside the month and not after `asOf` counts; the legacy
+// project.health field counts only when its checkedAt is in-month
+// (no timestamp => no backfill).
+export function healthSnapshotForMonth(project, month, { asOf } = {}) {
+  const m = parseMonth(month);
+  const asOfMs = asOf ? Date.parse(asOf) : null;
+  const usable = (checkedAt) => beijingMonthOf(checkedAt) === m
+    && (asOfMs === null || !Number.isFinite(asOfMs) || Date.parse(checkedAt) <= asOfMs);
+  const snap = (Array.isArray(project?.healthMonthlySnapshots)
+    ? project.healthMonthlySnapshots : [])
+    .find((h) => h.month === m && usable(h.checkedAt));
+  if (snap) {
+    return {
+      status: snap.status, checkedAt: snap.checkedAt,
+      latencyMs: snap.latencyMs ?? null, source: snap.source || "s5",
+    };
+  }
+  const legacy = project?.health;
+  if (legacy && str(legacy.status, 60) && usable(legacy.checkedAt)) {
+    return {
+      status: legacy.status, checkedAt: legacy.checkedAt,
+      latencyMs: Number.isFinite(legacy.latencyMs) ? legacy.latencyMs : null,
+      source: "legacy",
+    };
+  }
+  return null;
+}
+
 // geoMirror: null when no mirror is configured (honest not_connected),
 // otherwise a whitelist summary object supplied by the caller:
 // { syncedAt, brandMentions?, citations?, queries?, demo?, source? }.
@@ -229,12 +299,23 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
     const key = str(l.countryRegion, 80) || "未填写";
     byCountry[key] = (byCountry[key] || 0) + 1;
   }
+  const genAt = generatedAt || new Date().toISOString();
+  // Health belongs to the month it was checked in: prefer the stored
+  // S5 monthly snapshot; a caller-supplied live check counts only
+  // when it was actually taken inside the report month (and not
+  // after generatedAt). Otherwise unknown — never backfilled.
+  const snapshotHealth = healthSnapshotForMonth(project, m, { asOf: genAt });
+  const liveHealth = !snapshotHealth && health && str(health.status, 60)
+    && beijingMonthOf(health.checkedAt) === m
+    && Date.parse(health.checkedAt) <= Date.parse(genAt)
+    ? { status: health.status, checkedAt: health.checkedAt } : null;
+  const resolvedHealth = snapshotHealth || liveHealth;
   return {
     format: "siteatlas-monthly-report-v1",
     month: m,
     timezone: "Asia/Shanghai",
     frozen: false,
-    generatedAt: generatedAt || new Date().toISOString(),
+    generatedAt: genAt,
     project: { name: project.name, slug: project.slug, status: project.status },
     hosting: {
       published: Boolean(project.publish),
@@ -243,15 +324,17 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
       domain: project.domain
         ? { domain: project.domain.domain, state: project.domain.state }
         : null,
-      health: health
+      health: resolvedHealth
         ? {
-          status: health.status, checkedAt: health.checkedAt,
-          // A live check today must not pose as last month's health.
-          note: beijingMonthOf(health.checkedAt) === m
-            ? "报告生成时健康检查"
-            : "健康状态为报告生成时点检查，非该月历史快照",
+          status: resolvedHealth.status, checkedAt: resolvedHealth.checkedAt,
+          note: snapshotHealth
+            ? "该月 S5 健康检查快照"
+            : "报告生成时健康检查（属报告月份）",
         }
-        : { status: "unknown", note: "本次报告未执行健康检查" },
+        : {
+          status: "unknown", checkedAt: null,
+          note: "该月无健康检查记录，不以其他月份检查回填",
+        },
     },
     inquiries: {
       total: monthLeads.length,
@@ -328,6 +411,339 @@ export function freezeMonthlyReport(store, report, { at } = {}) {
   store.unshift(frozen);
   if (store.length > 36) store.length = 36;
   return { report: frozen, created: true };
+}
+
+// ---------------------------------------------------------- org monthly report
+//
+// Organization-level rollup of the per-project monthly reports
+// (S678-NEXT-DESIGN A). Pure aggregation over entries the caller has
+// already scoped to one org — this function never sees other orgs'
+// projects. Null semantics: no included project report => inquiry /
+// generation totals are null (unknown), while a project that exists
+// with zero records contributes a real 0. GEO demo projects are
+// labelled and never enter the real GEO sums; missing GEO numbers
+// stay null. The draft is view/export only — freezing stores a
+// snapshot, nothing is sent anywhere.
+const finiteOrNull = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+
+// Start instant (UTC ms) of a Beijing month: 2026-11 begins
+// 2026-10-31T16:00:00Z.
+export function beijingMonthStartMs(month) {
+  const [y, m] = parseMonth(month).split("-").map(Number);
+  return Date.UTC(y, m - 1, 1) - 8 * 3600000;
+}
+
+export function monthlyReportForOrg({ org, projectReports = [], month, generatedAt } = {}) {
+  const m = parseMonth(month);
+  const prev = previousMonth(m);
+  const prevStartMs = beijingMonthStartMs(prev);
+  const entries = Array.isArray(projectReports) ? projectReports : [];
+  const included = entries.filter((e) => e && e.report && typeof e.report === "object");
+  const hasSample = included.length > 0;
+
+  const projects = included.map((e) => {
+    const r = e.report;
+    return {
+      projectId: e.projectId,
+      projectName: r.project?.name ?? null,
+      slug: r.project?.slug ?? null,
+      snapshotId: e.snapshotId ?? null,
+      contentHash: e.contentHash ?? null,
+      frozen: e.frozen === true,
+      inquiries: {
+        total: finiteOrNull(r.inquiries?.total),
+        latestAt: r.inquiries?.latestAt ?? null,
+      },
+      generation: {
+        jobsInMonth: finiteOrNull(r.generation?.jobsInMonth),
+        succeeded: finiteOrNull(r.generation?.succeeded),
+        failed: finiteOrNull(r.generation?.failed),
+      },
+      hosting: {
+        published: r.hosting?.published === true,
+        health: {
+          status: str(r.hosting?.health?.status, 60) || "unknown",
+          checkedAt: r.hosting?.health?.checkedAt ?? null,
+        },
+      },
+      geo: {
+        status: ["connected", "demo", "not_connected"].includes(r.geo?.status)
+          ? r.geo.status : "not_connected",
+        demo: r.geo?.demo === true || r.geo?.status === "demo",
+        source: r.geo?.source ?? null,
+      },
+    };
+  });
+
+  const sumField = (pick) => {
+    let seen = false;
+    let total = 0;
+    for (const e of included) {
+      const v = finiteOrNull(pick(e.report));
+      if (v !== null) { seen = true; total += v; }
+    }
+    return seen ? total : null;
+  };
+  const byCountryRegion = {};
+  for (const e of included) {
+    for (const [key, count] of Object.entries(e.report.inquiries?.byCountryRegion || {})) {
+      if (Number.isFinite(count)) byCountryRegion[key] = (byCountryRegion[key] || 0) + count;
+    }
+  }
+  const latestAts = included.map((e) => e.report.inquiries?.latestAt).filter(Boolean).sort();
+
+  const healthByStatus = {};
+  let observedProjects = 0;
+  for (const p of projects) {
+    if (p.hosting.health.status === "unknown") continue;
+    observedProjects += 1;
+    healthByStatus[p.hosting.health.status] =
+      (healthByStatus[p.hosting.health.status] || 0) + 1;
+  }
+
+  const geoStatusCounts = { connected: 0, demo: 0, not_connected: 0 };
+  const demoProjects = [];
+  for (const [i, p] of projects.entries()) {
+    geoStatusCounts[p.geo.status] += 1;
+    if (p.geo.demo) {
+      demoProjects.push({
+        projectId: p.projectId, projectName: p.projectName,
+        source: p.geo.source || "演示数据（未接通独角兽GEO）",
+        label: included[i].report.geo?.label ?? null,
+        note: "GEO 演示数据，未接通独角兽GEO，不计入真实 GEO 汇总。",
+      });
+    }
+  }
+  // Real GEO sums: connected projects only, finite values only; a
+  // field with no connected sample stays null, never 0.
+  const geoRealField = (field) => {
+    let seen = false;
+    let total = 0;
+    for (const e of included) {
+      if (e.report.geo?.status !== "connected" || e.report.geo?.demo === true) continue;
+      const v = finiteOrNull(e.report.geo?.[field]);
+      if (v !== null) { seen = true; total += v; }
+    }
+    return seen ? total : null;
+  };
+
+  // Common-sample 环比: only projects known to exist before the
+  // previous Beijing month began, whose report comparison actually
+  // targets that month. New projects count in the month totals but
+  // never in the comparison; an unknown creation time cannot prove
+  // existence, so it stays out too.
+  const common = included.filter((e) => {
+    if (e.report.comparison?.previousMonth !== prev) return false;
+    const createdMs = Date.parse(e.projectCreatedAt || "");
+    return Number.isFinite(createdMs) && createdMs < prevStartMs;
+  });
+  const commonSum = (pick) => {
+    if (!common.length) return null;
+    let seen = false;
+    let total = 0;
+    for (const e of common) {
+      const v = finiteOrNull(pick(e.report.comparison));
+      if (v !== null) { seen = true; total += v; }
+    }
+    return seen ? total : null;
+  };
+  const cmpInqCurrent = commonSum((c) => c?.inquiries?.current);
+  const cmpInqPrevious = commonSum((c) => c?.inquiries?.previous);
+
+  return {
+    format: "siteatlas-org-monthly-report-v1",
+    org: { id: org?.id ?? null, name: org?.name ?? null },
+    month: m,
+    timezone: "Asia/Shanghai",
+    generatedAt: generatedAt || new Date().toISOString(),
+    frozen: false,
+    sample: {
+      projectCount: entries.length,
+      projectReportsIncluded: included.length,
+      projectReportsMissing: entries.length - included.length,
+      commonSampleProjects: common.length,
+    },
+    projects,
+    inquiries: {
+      total: hasSample ? sumField((r) => r.inquiries?.total) : null,
+      byCountryRegion,
+      latestAt: latestAts.length ? latestAts.at(-1) : null,
+    },
+    generation: {
+      jobsInMonth: hasSample ? sumField((r) => r.generation?.jobsInMonth) : null,
+      succeeded: hasSample ? sumField((r) => r.generation?.succeeded) : null,
+      failed: hasSample ? sumField((r) => r.generation?.failed) : null,
+    },
+    hosting: {
+      publishedProjects: projects.filter((p) => p.hosting.published).length,
+      unpublishedProjects: projects.filter((p) => !p.hosting.published).length,
+      health: {
+        byStatus: healthByStatus,
+        observedProjects,
+        unknownProjects: projects.length - observedProjects,
+      },
+    },
+    geo: {
+      statusCounts: geoStatusCounts,
+      real: {
+        brandMentions: geoRealField("brandMentions"),
+        citations: geoRealField("citations"),
+        queries: geoRealField("queries"),
+      },
+      demoProjects,
+      note: demoProjects.length
+        ? "含 GEO 演示项目（已标注），演示数据不计入真实 GEO 汇总；真实字段无接通样本时为 null。"
+        : "GEO 真实汇总仅含已接通项目；无接通样本时字段为 null，不补零。",
+    },
+    comparison: {
+      previousMonth: prev,
+      definition: "同一组已知存在于上月月初的项目",
+      commonSampleProjects: common.length,
+      excludedProjects: included.length - common.length,
+      inquiries: {
+        current: cmpInqCurrent,
+        previous: cmpInqPrevious,
+        delta: cmpInqCurrent !== null && cmpInqPrevious !== null
+          ? cmpInqCurrent - cmpInqPrevious : null,
+        deltaPct: cmpInqCurrent !== null && cmpInqPrevious
+          ? Math.round(((cmpInqCurrent - cmpInqPrevious) / cmpInqPrevious) * 1000) / 10
+          : null,
+      },
+      generationSucceeded: {
+        current: commonSum((c) => c?.generationSucceeded?.current),
+        previous: commonSum((c) => c?.generationSucceeded?.previous),
+      },
+    },
+    sourceSnapshots: included
+      .filter((e) => e.snapshotId)
+      .map((e) => ({
+        projectId: e.projectId, snapshotId: e.snapshotId,
+        contentHash: e.contentHash ?? null,
+      })),
+    deliveryNote: "组织月报草稿仅供查看与导出；冻结只保存快照，不自动发送邮件/短信。",
+  };
+}
+
+// Freeze an org report into the shared orgMonthlyReports store,
+// keyed (orgId, month) and idempotent like the project snapshot.
+// Retention keeps the newest 36 months per org; pruning one org
+// never touches another org's snapshots. The snapshot carries its
+// own project summary copies, so it stays readable even if project
+// snapshots are later pruned.
+export function freezeOrgMonthlyReport(store, report, { at } = {}) {
+  if (!Array.isArray(store)) throw new Error("org monthly report store must be an array");
+  const orgId = report?.org?.id;
+  if (!orgId || !report?.month) throw new Error("org report needs org.id and month to freeze");
+  const existing = store.find((r) => r.orgId === orgId && r.month === report.month && r.frozen);
+  if (existing) return { report: existing, created: false };
+  const frozen = JSON.parse(JSON.stringify(report));
+  frozen.orgId = orgId;
+  frozen.frozen = true;
+  frozen.frozenAt = at || new Date().toISOString();
+  frozen.snapshotId = `orep_${crypto.randomBytes(8).toString("base64url")}`;
+  frozen.contentHash = crypto.createHash("sha256")
+    .update(JSON.stringify({ ...frozen, contentHash: undefined, snapshotId: undefined }))
+    .digest("hex");
+  store.unshift(frozen);
+  const mine = store.filter((r) => r.orgId === orgId)
+    .sort((a, b) => b.month.localeCompare(a.month));
+  if (mine.length > 36) {
+    const drop = new Set(mine.slice(36));
+    for (let i = store.length - 1; i >= 0; i -= 1) {
+      if (drop.has(store[i])) store.splice(i, 1);
+    }
+  }
+  return { report: frozen, created: true };
+}
+
+// Collect org report entries: reuse each project's frozen snapshot
+// for the month when present, otherwise build a temporary report via
+// buildReport(project). Preview is read-only — buildReport for a
+// preview must not write storage. A project whose report cannot be
+// built counts as missing (disclosed in sample), never silently
+// dropped and never fabricated.
+export function orgProjectReportEntries({ projects = [], month, buildReport } = {}) {
+  const m = parseMonth(month);
+  return projects.map((project) => {
+    const frozen = (Array.isArray(project.monthlyReports) ? project.monthlyReports : [])
+      .find((r) => r.month === m && r.frozen);
+    if (frozen) {
+      return {
+        projectId: project.id, projectCreatedAt: project.createdAt || null,
+        report: frozen, snapshotId: frozen.snapshotId || null,
+        contentHash: frozen.contentHash || null, frozen: true,
+      };
+    }
+    let report = null;
+    let buildError = null;
+    try {
+      report = buildReport ? buildReport(project) : null;
+    } catch (error) {
+      buildError = String(error?.message || error).slice(0, 300);
+    }
+    return {
+      projectId: project.id, projectCreatedAt: project.createdAt || null,
+      report, snapshotId: null, contentHash: null, frozen: false,
+      ...(buildError ? { buildError } : {}),
+    };
+  });
+}
+
+// Freeze orchestration: freeze each project's month report first
+// (reusing existing snapshots), then aggregate and freeze the org
+// report. If any project fails, no org snapshot is written; project
+// snapshots already created stay and are reused on retry, so a
+// retry converges instead of duplicating. Re-freezing a month that
+// already has an org snapshot returns it untouched.
+export function freezeOrgMonthlyReportOrchestrated({
+  store, org, projects = [], month, generatedAt, buildReport, at,
+} = {}) {
+  const m = parseMonth(month);
+  const existing = (Array.isArray(store) ? store : [])
+    .find((r) => r.orgId === org?.id && r.month === m && r.frozen);
+  if (existing) return { ok: true, report: existing, created: false, projectSnapshots: [] };
+  const entries = [];
+  const failedProjectIds = [];
+  for (const project of projects) {
+    if (!Array.isArray(project.monthlyReports)) project.monthlyReports = [];
+    const already = project.monthlyReports.find((r) => r.month === m && r.frozen);
+    if (already) {
+      entries.push({
+        projectId: project.id, projectCreatedAt: project.createdAt || null,
+        report: already, snapshotId: already.snapshotId || null,
+        contentHash: already.contentHash || null, frozen: true,
+      });
+      continue;
+    }
+    try {
+      const built = buildReport(project);
+      if (!built || typeof built !== "object") throw new Error("项目月报生成失败");
+      const { report: frozen } = freezeMonthlyReport(project.monthlyReports, built, { at });
+      entries.push({
+        projectId: project.id, projectCreatedAt: project.createdAt || null,
+        report: frozen, snapshotId: frozen.snapshotId || null,
+        contentHash: frozen.contentHash || null, frozen: true,
+      });
+    } catch {
+      failedProjectIds.push(project.id);
+    }
+  }
+  if (failedProjectIds.length) {
+    return {
+      ok: false, created: false, failedProjectIds,
+      error: `${failedProjectIds.length} 个项目月报冻结失败，组织月报未冻结；已成功的项目快照保留，重试将复用。`,
+    };
+  }
+  const draft = monthlyReportForOrg({
+    org, projectReports: entries, month: m, generatedAt,
+  });
+  const { report, created } = freezeOrgMonthlyReport(store, draft, { at });
+  return {
+    ok: true, report, created,
+    projectSnapshots: entries.map((e) => ({
+      projectId: e.projectId, snapshotId: e.snapshotId, contentHash: e.contentHash,
+    })),
+  };
 }
 
 // ---------------------------------------------------------- renewal / expiry
