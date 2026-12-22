@@ -11,6 +11,11 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import {
+  ConsoleStyleGallery,
+  IndustryFilterChips,
+} from "@/components/style-gallery";
+import { presetsForIndustry, SAMPLE_DATA_LABEL } from "@/lib/style-gallery";
+import {
   errMsg,
   presetByValue,
   STYLE_PRESETS,
@@ -1215,6 +1220,7 @@ export function MaterialsTab({
   const [successMessage, setSuccessMessage] = useState("");
   const [errorMessage, setErrorMessage] = useState("");
   const [styleOptionsExpanded, setStyleOptionsExpanded] = useState(false);
+  const [styleIndustry, setStyleIndustry] = useState("all");
 
   const assets = readAssets(project);
   const isBusy =
@@ -2570,8 +2576,20 @@ export function MaterialsTab({
                 网站风格
               </h3>
               <p className="mt-2 text-sm text-muted-foreground">
-                换一个风格例子，重新生成后网站配色随之更新。
+                换一个风格例子，重新生成后网站配色随之更新。卡片为真实预览图（
+                {SAMPLE_DATA_LABEL}，图里是虚构示例企业，不是客户网站）。
               </p>
+
+              <div className="mt-4">
+                <IndustryFilterChips
+                  label="按行业筛选风格"
+                  onChange={(industryId) => {
+                    setStyleIndustry(industryId);
+                    setStyleOptionsExpanded(true);
+                  }}
+                  value={styleIndustry}
+                />
+              </div>
 
               {STYLE_PRESETS.length > 1 ? (
                 <div className="mt-4 sm:hidden">
@@ -2591,6 +2609,12 @@ export function MaterialsTab({
               <div className="mt-4 grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3" data-materials-field="project.style" tabIndex={-1}>
                 {STYLE_PRESETS.map((preset, index) => {
                   const presetValue = valueText(preset.value);
+                  const inIndustry = presetsForIndustry(styleIndustry).some(
+                    (candidate) => candidate.value === presetValue,
+                  );
+                  if (!inIndustry && formState.stylePreset !== presetValue) {
+                    return null;
+                  }
                   const presetId = `${formId}-style-${index}`;
                   const selected = formState.stylePreset === presetValue;
                   const visibilityClass =
@@ -2627,33 +2651,25 @@ export function MaterialsTab({
                           }))
                         }
                       />
-                      <div
-                        aria-hidden="true"
-                        className="overflow-hidden border border-black/10 p-2"
-                        style={previewStyle}
-                      >
-                        <div className="flex items-center gap-1.5 border-b border-black/10 pb-2">
-                          <span className="size-1.5 rounded-full bg-red-400" />
-                          <span className="size-1.5 rounded-full bg-yellow-400" />
-                          <span className="size-1.5 rounded-full bg-green-400" />
-                          <span className="ml-auto h-1 w-10 rounded-full bg-black/15" />
-                        </div>
-                        <div className="pt-2">
-                          <div
-                            className="h-2 w-2/3 rounded-full"
-                            style={{
-                              backgroundColor: valueText(preset.colors.text),
-                            }}
+                      <div className="relative aspect-[4/3] overflow-hidden rounded-xl border border-black/10 bg-muted">
+                        {preset.preview ? (
+                          <img
+                            alt={`${valueText(preset.title)}风格真实预览（示例数据）`}
+                            className="h-full w-full object-cover object-top"
+                            decoding="async"
+                            loading="lazy"
+                            src={preset.preview}
                           />
-                          <div className="mt-2 h-1.5 w-4/5 rounded-full bg-black/15" />
+                        ) : (
                           <div
-                            className="mt-3 h-5 w-12"
-                            style={{
-                              backgroundColor: valueText(preset.colors.primary),
-                              borderRadius: radiusStyle(preset.radius),
-                            }}
+                            aria-hidden="true"
+                            className="h-full w-full"
+                            style={previewStyle}
                           />
-                        </div>
+                        )}
+                        <span className="absolute left-2 top-2 rounded-full bg-white/90 px-2 py-0.5 text-[11px] font-medium leading-4 text-[#1d1d1f]">
+                          {SAMPLE_DATA_LABEL}
+                        </span>
                       </div>
 
                       <div className="mt-3 flex min-w-0 items-start justify-between gap-3">
@@ -2675,6 +2691,8 @@ export function MaterialsTab({
                   );
                 })}
               </div>
+
+              <ConsoleStyleGallery presetValue={formState.stylePreset} />
             </div>
           </div>
         </details>
