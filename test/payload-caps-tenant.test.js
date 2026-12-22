@@ -210,11 +210,14 @@ function deliveryProject(overrides = {}) {
 }
 
 test("delivery front-read: CMS collections render, scheduled/draft/hidden contact never leak", async () => {
-  const { pages } = await runDeliveryPipeline({ project: deliveryProject(), chat: null });
+  const { pages, extraPages } = await runDeliveryPipeline({ project: deliveryProject(), chat: null });
   const home = pages.home;
   assert.ok(home.includes("已发布文章"));
   assert.ok(home.includes("公司新闻")); // column chip + article column
-  assert.ok(home.includes("正文内容")); // article body disclosure
+  // Body lives on the article detail route now (burn6), home links it.
+  const detail = Object.values(extraPages).find((html) => html.includes("正文内容"));
+  assert.ok(detail, "article body renders on its detail page");
+  assert.match(home, /href="\.\/articles\//);
   assert.ok(home.includes('src="assets/cover.jpg"')); // article cover
   assert.ok(home.includes('src="assets/banner.jpg"')); // banner image
   assert.ok(home.includes("虚拟产品仅供浏览")); // virtual banner label
@@ -224,8 +227,9 @@ test("delivery front-read: CMS collections render, scheduled/draft/hidden contac
   assert.ok(!home.includes("定时文章"));
   assert.ok(!home.includes("隐藏栏目"));
   assert.ok(!home.includes("secret.jpg"));
-  for (const page of Object.values(pages)) {
+  for (const page of [...Object.values(pages), ...Object.values(extraPages)]) {
     assert.ok(!page.includes("sales@acme.example"), "hidden email must not appear in any page");
+    assert.ok(!page.includes("草稿文章") && !page.includes("定时文章"));
   }
   assert.ok(pages.contact.includes("0512-0000")); // phone still visible
 });

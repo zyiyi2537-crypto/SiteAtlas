@@ -40,6 +40,7 @@
 import { PolicyError } from "./core.js";
 import { resolveSiteCaps } from "./site-caps.js";
 import { buildFrontCollections } from "./payload-collections.js";
+import { buildArticleRoutes } from "./article-routes.js";
 import { overlayScorePenalty } from "./component-feedback.js";
 import { EvidenceStore } from "./evidence.js";
 import {
@@ -367,7 +368,7 @@ function evidenceFields(project) {
     [item.name, item.role, item.description].filter(Boolean).join(" · "),
   ));
   project.assets.forEach((asset, i) => add(`assets[${i}].alt`, "assetAlt", asset.alt));
-  (project.cms?.articles||[]).forEach((a,i)=>{add(`cms.articles[${i}].title`,"articleTitle",a.title);add(`cms.articles[${i}].summary`,"articleSummary",a.summary);add(`cms.articles[${i}].body`,"articleBody",a.body);add(`cms.articles[${i}].columnName`,"articleColumn",a.columnName);(a.tags||[]).forEach((t,j)=>add(`cms.articles[${i}].tags[${j}]`,"articleTag",t));});
+  (project.cms?.articles||[]).forEach((a,i)=>{add(`cms.articles[${i}].title`,"articleTitle",a.title);add(`cms.articles[${i}].summary`,"articleSummary",a.summary);add(`cms.articles[${i}].body`,"articleBody",a.body);add(`cms.articles[${i}].columnName`,"articleColumn",a.columnName);add(`cms.articles[${i}].updatedAt`,"articleDate",a.updatedAt);(a.tags||[]).forEach((t,j)=>add(`cms.articles[${i}].tags[${j}]`,"articleTag",t));});
   (project.cms?.columns||[]).forEach((c,i)=>add(`cms.columns[${i}].name`,"cmsColumn",c.name));
   (project.cms?.tags||[]).forEach((t,i)=>add(`cms.tags[${i}].name`,"cmsTag",t.name));
   (project.cms?.banners||[]).forEach((b,i)=>{add(`cms.banners[${i}].title`,"bannerTitle",b.title);add(`cms.banners[${i}].subtitle`,"bannerSubtitle",b.subtitle);});
@@ -472,6 +473,7 @@ const LABELS = {
     footerNote: "欢迎通过询盘与我们联系。",
     received: "已收到您的询盘，谢谢。", failed: "询盘发送失败，请检查表单后重试。",
     address: "地址", phone: "电话", emailLabel: "邮箱", articlesTitle: "最新动态", friendLinks: "友情链接",
+    readMore: "阅读全文", viewAllArticles: "查看全部文章", backToArticles: "返回文章列表", relatedArticles: "相关文章", updatedLabel: "更新于", articleBodyPending: "正文尚未提供。如需了解详情，请通过询盘说明您的问题。",
     historyTitle: "公司历程", milestonesTitle: "发展历程", teamTitle: "团队", foundedLabel: "创立",
     factoryTitle: "工厂介绍", factoryLocationLabel: "工厂位置", processesTitle: "生产工艺",
     equipmentTitle: "生产设备", qualityTitle: "质量检验", certificationsTitle: "体系与文件",
@@ -524,6 +526,7 @@ const LABELS = {
     footerNote: "Contact us through the inquiry form.",
     received: "Thank you. Your inquiry has been received.", failed: "Your inquiry could not be sent. Please check the form and try again.",
     address: "Address", phone: "Phone", emailLabel: "Email", articlesTitle: "Latest updates", friendLinks: "Links",
+    readMore: "Read more", viewAllArticles: "View all articles", backToArticles: "Back to all articles", relatedArticles: "Related articles", updatedLabel: "Updated", articleBodyPending: "The full text has not been supplied yet. Send an inquiry if you need the details.",
     historyTitle: "Company history", milestonesTitle: "Milestones", teamTitle: "Team", foundedLabel: "Founded",
     factoryTitle: "Our factory", factoryLocationLabel: "Factory location", processesTitle: "Production processes",
     equipmentTitle: "Equipment", qualityTitle: "Quality checks", certificationsTitle: "Quality documents",
@@ -1226,7 +1229,7 @@ function galleryHero({ project, heroTitle, companyName, heroText, attrs, L }) {
   </section>`;
 }
 
-function renderPages(project, plan, bound, copy) {
+function renderPages(project, plan, bound, copy, evidence = []) {
   const m = project.materials;
   const L = LABELS[project.language];
   const companyName = m.company.name || project.name || project.slug;
@@ -1262,9 +1265,30 @@ function renderPages(project, plan, bound, copy) {
 .sp-section[data-role="feature-alt"] .sp-chip { font-size: 1rem; padding: 10px 18px; }
 .sp-section[data-component-kind="archive"] .sp-card { padding: clamp(20px, 4vw, 40px); }
 .sp-section[data-component-kind="media"] .sp-media { aspect-ratio: 16 / 10; }
-.sp-hero[data-component-kind="hero"] .sp-hero-figure img { width: 100%; height: 100%; object-fit: cover; }`;
+.sp-hero[data-component-kind="hero"] .sp-hero-figure img { width: 100%; height: 100%; object-fit: cover; }
+.sp-article { max-width: 46rem; margin: 0 auto; }
+.sp-article h1 { font-size: clamp(1.9rem, 4.5vw, 2.9rem); line-height: 1.18; margin: 14px 0 16px; }
+.sp-article-meta { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 22px; }
+.sp-article-lede { font-size: 1.125rem; line-height: 1.75; }
+.sp-article-body p { line-height: 1.9; margin: 0 0 1.1em; }
+.sp-article-cover { margin: 0 0 26px; position: relative; }
+.sp-article-cover img { width: 100%; border-radius: 20px; display: block; }
+.sp-article-related { margin-top: 40px; }
+a.sp-chip { text-decoration: none; }`;
 
-  const nav = DELIVERY_PAGES.map((page) => `<a href="./${page === "home" ? "" : page}">${esc(L[page])}</a>`).join("");
+  // Article detail + column routes (burn6): one route table from the
+  // front projection (published articles / visible columns only).
+  // Extra pages share this shell; depth-1 pages (articles/<slug>,
+  // columns/<slug>) link back with ../ so both publish forms
+  // (subdomain root and /sites/<slug>/ path) resolve.
+  const articleRoutes = buildArticleRoutes(project.cms || {});
+  const navFor = (prefix) => {
+    const items = DELIVERY_PAGES.map((page) => ({ href: `${prefix}${page === "home" ? "" : page}`, label: L[page] }));
+    if (articleRoutes.index) {
+      items.splice(items.length - 1, 0, { href: `${prefix}articles`, label: L.articlesTitle });
+    }
+    return items.map((item) => `<a href="${esc(item.href)}">${esc(item.label)}</a>`).join("");
+  };
   const companyEvidenceAttr = plan.chromeIds.length
     ? ` data-evidence-ids="${esc(plan.chromeIds.join(" "))}"` : "";
 
@@ -1501,15 +1525,22 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${banners}</div></section>`;
       }
       case "cms-articles": {
-        const columns = project.cms.columns?.length
-          ? `<p>${project.cms.columns.map((c) => `<span class="sp-chip">${esc(c.name)}</span>`).join(" ")}</p>` : "";
-        const articles = project.cms.articles.slice(0, 6).map((a) => {
+        // Cards link to the article detail route; column chips link
+        // to the column route only when that column actually has a
+        // route (>=1 published article), otherwise plain text.
+        const columnChip = (a) => {
+          if (!a.columnName) return "";
+          return a.columnPath
+            ? `<p><a class="sp-chip" href=".${esc(a.columnPath)}">${esc(a.columnName)}</a></p>`
+            : `<p><span class="sp-chip">${esc(a.columnName)}</span></p>`;
+        };
+        const columns = articleRoutes.columns.length
+          ? `<p>${articleRoutes.columns.map((c) => `<a class="sp-chip" href=".${esc(c.path)}">${esc(c.name)}</a>`).join(" ")}</p>` : "";
+        const articles = articleRoutes.articles.slice(0, 6).map((a) => {
           const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
-          const body = a.body && a.body !== a.summary
-            ? `<details><summary>${esc(a.title)}</summary><p>${esc(excerpt(a.body, 1200))}</p></details>` : "";
-          return `<article class="sp-card">${cover}${a.columnName ? `<p><span class="sp-chip">${esc(a.columnName)}</span></p>` : ""}<h3>${esc(a.title)}</h3>${a.summary ? `<p>${esc(a.summary)}</p>` : ""}${body}${a.tags.length ? `<p>${a.tags.map((t) => `<span class="sp-chip">${esc(t)}</span>`).join(" ")}</p>` : ""}</article>`;
+          return `<article class="sp-card">${cover}${columnChip(a)}<h3><a href=".${esc(a.path)}">${esc(a.title)}</a></h3>${a.summary ? `<p>${esc(a.summary)}</p>` : ""}${a.tags.length ? `<p>${a.tags.map((t) => `<span class="sp-chip">${esc(t)}</span>`).join(" ")}</p>` : ""}<p><a class="sp-card-link" href=".${esc(a.path)}">${esc(L.readMore)}</a></p></article>`;
         }).join("");
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.articlesTitle)}</h2>${columns}</div><div class="sp-grid" data-reveal-group>${articles}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.articlesTitle)}</h2>${columns}</div><div class="sp-grid" data-reveal-group>${articles}</div>${articleRoutes.index ? `<p style="margin-top:24px"><a class="sp-card-link" href="./articles">${esc(L.viewAllArticles)}</a></p>` : ""}</section>`;
       }
       case "cta": {
         const lede = section.page === "products" ? L.productsCtaLede : section.page === "factory-quality" ? L.qualityCtaLede : L.inquiryLede;
@@ -1523,6 +1554,29 @@ ${heroPanel()}
 
   const sectionsByPage = new Map(DELIVERY_PAGES.map((page) => [page, []]));
   for (const section of bound.sections) sectionsByPage.get(section.page).push(section);
+
+  const pageShell = ({ title, description, main, prefix = "./", gallery = false }) => `<!doctype html>
+<html lang="${project.language === "en" ? "en" : "zh-CN"}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title>
+<meta name="description" content="${esc(description)}">${project.cms?.settings?.seoKeywords ? `
+<meta name="keywords" content="${esc(excerpt(project.cms.settings.seoKeywords, 300))}">` : ""}${project.cms?.settings?.favicon ? `
+<link rel="icon" href="${prefix === "./" ? "" : prefix}assets/${esc(project.cms.settings.favicon.fileName)}">` : ""}
+<style>${css}${roleCss}</style>
+</head>
+<body class="sp-preset-${esc(project.style)}">
+<header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="${prefix}">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${navFor(prefix)}</nav><details class="sp-menu"><summary aria-label="Menu"><span></span></summary><div class="sp-menu-panel">${navFor(prefix)}<a class="sp-menu-cta" href="${prefix}contact">${esc(L.sendInquiry)}</a></div></details></header><main class="sp-main">${main}</main>
+<footer class="sp-footer" data-component-id="${esc(bound.footer.id)}" data-component-kind="${esc(bound.footer.kind)}" data-role="footer"${companyEvidenceAttr}><div class="sp-footer-inner">
+<div><span class="sp-footer-name">${esc(wordmark)}</span><p class="sp-footer-note">${esc(L.footerNote)}</p>
+<p style="margin-top:20px"><a class="sp-button" href="${prefix}contact">${esc(L.sendInquiry)}</a></p></div>
+<nav class="sp-nav" aria-label="Footer">${navFor(prefix)}</nav>
+${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLinks)}</span><nav class="sp-nav" aria-label="${esc(L.friendLinks)}">${project.cms.links.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)}</a>`).join("")}</nav></div>`:""}
+</div><div class="sp-footer-legal"><span>© ${esc(companyName)}</span>${project.cms?.settings?.footerText?`<span>${esc(project.cms.settings.footerText)}</span>`:""}${project.cms?.settings?.icp?`<span>${esc(project.cms.settings.icp)}</span>`:""}</div></footer>
+<script>${dynamicMotionScript()}</script>${gallery ? `<script>${galleryCollageScript()}</script>` : ""}
+</body>
+</html>`;
 
   const pages = {};
   for (const page of DELIVERY_PAGES) {
@@ -1544,44 +1598,115 @@ ${heroPanel()}
       ? (page === "home" ? seoDescription : `${L[page]} | ${seoDescription}`)
       : pageDescription || (page === "home" ? companyName : `${L[page]} | ${companyName}`), 150);
     const main = sectionsByPage.get(page).map(renderSection).join("\n");
-    pages[page] = `<!doctype html>
-<html lang="${project.language === "en" ? "en" : "zh-CN"}">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${esc(title)}</title>
-<meta name="description" content="${esc(description)}">${project.cms?.settings?.seoKeywords ? `
-<meta name="keywords" content="${esc(excerpt(project.cms.settings.seoKeywords, 300))}">` : ""}${project.cms?.settings?.favicon ? `
-<link rel="icon" href="assets/${esc(project.cms.settings.favicon.fileName)}">` : ""}
-<style>${css}${roleCss}</style>
-</head>
-<body class="sp-preset-${esc(project.style)}">
-<header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="./">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${nav}</nav><details class="sp-menu"><summary aria-label="Menu"><span></span></summary><div class="sp-menu-panel">${nav}<a class="sp-menu-cta" href="./contact">${esc(L.sendInquiry)}</a></div></details></header><main class="sp-main">${main}</main>
-<footer class="sp-footer" data-component-id="${esc(bound.footer.id)}" data-component-kind="${esc(bound.footer.kind)}" data-role="footer"${companyEvidenceAttr}><div class="sp-footer-inner">
-<div><span class="sp-footer-name">${esc(wordmark)}</span><p class="sp-footer-note">${esc(L.footerNote)}</p>
-<p style="margin-top:20px"><a class="sp-button" href="./contact">${esc(L.sendInquiry)}</a></p></div>
-<nav class="sp-nav" aria-label="Footer">${nav}</nav>
-${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLinks)}</span><nav class="sp-nav" aria-label="${esc(L.friendLinks)}">${project.cms.links.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)}</a>`).join("")}</nav></div>`:""}
-</div><div class="sp-footer-legal"><span>© ${esc(companyName)}</span>${project.cms?.settings?.footerText?`<span>${esc(project.cms.settings.footerText)}</span>`:""}${project.cms?.settings?.icp?`<span>${esc(project.cms.settings.icp)}</span>`:""}</div></footer>
-<script>${dynamicMotionScript()}</script>${project.style === "gallery" && page === "home" ? `<script>${galleryCollageScript()}</script>` : ""}
-</body>
-</html>`;
+    pages[page] = pageShell({
+      title, description, main,
+      gallery: project.style === "gallery" && page === "home",
+    });
   }
-  return pages;
+
+  // ---- article index / detail / column pages (extraPages) --------
+  // Same shell, same bound archive component as the home
+  // cms-articles section, evidence ids traced per article. Body is
+  // customer text rendered verbatim (escaped, blank-line
+  // paragraphs); nothing is summarized or invented here.
+  const extraPages = {};
+  if (articleRoutes.index) {
+    const archiveSection = bound.sections.find((section) => section.role === "cms-articles");
+    const componentAttrs = (role, evidenceIds) =>
+      ` data-component-id="${esc(archiveSection?.componentId || "")}" data-component-kind="${esc(archiveSection?.componentKind || "archive")}" data-role="${esc(role)}"`
+      + (evidenceIds.length ? ` data-evidence-ids="${esc([...new Set(evidenceIds)].join(" "))}"` : "");
+    const evidenceIdsFor = (article) => evidence
+      .filter((record) => record.source.startsWith(`cms.articles[${article.frontIndex}].`))
+      .map((record) => record.id);
+    const columnEvidenceIds = evidence
+      .filter((record) => record.role === "cmsColumn" || record.role === "articleColumn")
+      .map((record) => record.id);
+    const dateLabel = (article) => (article.lastmod
+      ? `${L.updatedLabel} ${article.lastmod.slice(0, 10)}` : "");
+    const articleCard = (a, prefix) => {
+      const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="${prefix}assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+      const column = a.columnName
+        ? (a.columnPath
+          ? `<p><a class="sp-chip" href="${prefix}${esc(a.columnPath.slice(1))}">${esc(a.columnName)}</a></p>`
+          : `<p><span class="sp-chip">${esc(a.columnName)}</span></p>`)
+        : "";
+      return `<article class="sp-card">${cover}${column}<h3><a href="${prefix}${esc(a.path.slice(1))}">${esc(a.title)}</a></h3>${a.summary ? `<p>${esc(a.summary)}</p>` : ""}${dateLabel(a) ? `<p>${esc(dateLabel(a))}</p>` : ""}<p><a class="sp-card-link" href="${prefix}${esc(a.path.slice(1))}">${esc(L.readMore)}</a></p></article>`;
+    };
+    const columnChips = (prefix) => (articleRoutes.columns.length
+      ? `<p>${articleRoutes.columns.map((c) => `<a class="sp-chip" href="${prefix}${esc(c.path.slice(1))}">${esc(c.name)}</a>`).join(" ")}</p>` : "");
+
+    // Index: /articles
+    {
+      const ids = articleRoutes.articles.flatMap(evidenceIdsFor);
+      const main = `<section class="sp-section"${componentAttrs("cms-articles-index", [...ids, ...columnEvidenceIds])}><div class="sp-section-head" data-reveal><h1>${esc(L.articlesTitle)}</h1>${columnChips("./")}</div><div class="sp-grid" data-reveal-group>${articleRoutes.articles.map((a) => articleCard(a, "./")).join("")}</div></section>`;
+      extraPages[articleRoutes.index.file] = pageShell({
+        title: `${L.articlesTitle} | ${companyName}`,
+        description: excerpt(articleRoutes.articles.map((a) => a.title).join("、") || L.articlesTitle, 150),
+        main,
+      });
+    }
+    // Columns: /columns/<slug>
+    for (const column of articleRoutes.columns) {
+      const inColumn = articleRoutes.articles.filter((a) => a.columnId === column.id);
+      const ids = [...inColumn.flatMap(evidenceIdsFor), ...columnEvidenceIds];
+      const main = `<section class="sp-section"${componentAttrs("cms-column", ids)}><nav class="sp-crumb" data-siteatlas-chrome="true" aria-label="Breadcrumb"><a href="../">${esc(L.home)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><a href="../articles">${esc(L.articlesTitle)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><span aria-current="page">${esc(column.name)}</span></nav><div class="sp-section-head" data-reveal><h1>${esc(column.name)}</h1>${columnChips("../")}</div><div class="sp-grid" data-reveal-group>${inColumn.map((a) => articleCard(a, "../")).join("")}</div><p style="margin-top:24px"><a class="sp-card-link" href="../articles">${esc(L.backToArticles)}</a></p></section>`;
+      extraPages[column.file] = pageShell({
+        title: `${column.name} | ${companyName}`,
+        description: excerpt(inColumn.map((a) => a.title).join("、") || column.name, 150),
+        main, prefix: "../",
+      });
+    }
+    // Details: /articles/<slug>
+    for (const a of articleRoutes.articles) {
+      const related = articleRoutes.articles
+        .filter((other) => other !== a && a.columnId && other.columnId === a.columnId)
+        .slice(0, 3);
+      const ids = [...evidenceIdsFor(a), ...related.flatMap(evidenceIdsFor)];
+      const cover = a.cover ? `<figure class="sp-article-cover"><img src="../assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="eager" decoding="async">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+      const meta = [
+        a.columnName
+          ? (a.columnPath
+            ? `<a class="sp-chip" href="..${esc(a.columnPath)}">${esc(a.columnName)}</a>`
+            : `<span class="sp-chip">${esc(a.columnName)}</span>`)
+          : "",
+        dateLabel(a) ? `<span>${esc(dateLabel(a))}</span>` : "",
+        ...(a.tags || []).map((t) => `<span class="sp-chip">${esc(t)}</span>`),
+      ].filter(Boolean).join("");
+      const paragraphs = String(a.body || "")
+        .split(/\n{2,}/).map((para) => para.trim()).filter(Boolean)
+        .map((para) => `<p>${esc(para).replace(/\n/g, "<br>")}</p>`).join("");
+      const bodyHtml = paragraphs
+        || (a.summary ? "" : `<p>${esc(L.articleBodyPending)}</p>`);
+      const relatedHtml = related.length
+        ? `<div class="sp-article-related"><h2>${esc(L.relatedArticles)}</h2><div class="sp-grid" data-reveal-group>${related.map((r) => articleCard(r, "../")).join("")}</div></div>` : "";
+      const main = `<section class="sp-section"${componentAttrs("cms-article", ids)}><article class="sp-article"><nav class="sp-crumb" data-siteatlas-chrome="true" aria-label="Breadcrumb"><a href="../">${esc(L.home)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><a href="../articles">${esc(L.articlesTitle)}</a>${a.columnName ? `<span class="sp-crumb-sep" aria-hidden="true">/</span>${a.columnPath ? `<a href="..${esc(a.columnPath)}">${esc(a.columnName)}</a>` : `<span>${esc(a.columnName)}</span>`}` : ""}</nav><h1>${esc(a.title)}</h1>${meta ? `<div class="sp-article-meta">${meta}</div>` : ""}${cover}${a.summary ? `<p class="sp-article-lede">${esc(a.summary)}</p>` : ""}<div class="sp-article-body">${bodyHtml}</div>${relatedHtml}<p style="margin-top:32px"><a class="sp-card-link" href="../articles">${esc(L.backToArticles)}</a></p></article></section>`;
+      extraPages[a.file] = pageShell({
+        title: `${a.title} | ${companyName}`,
+        description: excerpt(a.summary || a.body || a.title, 150),
+        main, prefix: "../",
+      });
+    }
+  }
+  return { pages, extraPages, articleRoutes };
 }
 
 // --------------------------------------------------------------- review
 
-function deterministicReview(project, pages, bound, evidence, plan, copy, forbidden) {
+function deterministicReview(project, pages, bound, evidence, plan, copy, forbidden, extraPages = {}) {
   const findings = [];
   const libraryIds = new Set(bound.library.entries.map((entry) => entry.id));
   const evidenceIds = new Set(evidence.map((record) => record.id));
   const renderedComponentIds = new Set();
   const evidenceText = evidence.map((record) => record.text).join("\n");
-  const allVisible = DELIVERY_PAGES.map((page) => stripTags(pages[page])).join("\n");
+  // Article/column pages are factual surfaces too: component
+  // binding, evidence citation, price/cert, number and forbidden
+  // scans cover them. Only the verbatim-repetition rule stays
+  // core-pages-only — a listing summary repeating on index/column/
+  // detail is normal editorial form, not template repetition.
+  const allPages = { ...pages, ...extraPages };
+  const allVisible = Object.values(allPages).map((html) => stripTags(html)).join("\n");
 
-  for (const page of DELIVERY_PAGES) {
-    const html = pages[page];
+  for (const [page, html] of Object.entries(allPages)) {
     for (const match of html.matchAll(/<section\b([^>]*)>/g)) {
       const attrs = match[1];
       const componentId = attrs.match(/data-component-id="([^"]+)"/)?.[1];
@@ -1676,8 +1801,11 @@ function deterministicReview(project, pages, bound, evidence, plan, copy, forbid
   return findings;
 }
 
-function reviewPrompt(project, evidence, copy, pages, forbidden) {
-  const visible = DELIVERY_PAGES.map((page) => `## ${page}\n${excerpt(stripTags(pages[page]), 3000)}`).join("\n");
+function reviewPrompt(project, evidence, copy, pages, forbidden, extraPages = {}) {
+  const visible = DELIVERY_PAGES.map((page) => `## ${page}\n${excerpt(stripTags(pages[page]), 3000)}`).join("\n")
+    + (Object.keys(extraPages).length
+      ? `\n## article/column pages (titles only; bodies are customer CMS text verbatim)\n${Object.entries(extraPages).map(([file, html]) => `${file}: ${(html.match(/<title>([^<]*)<\/title>/) || [])[1] || ""}`).join("\n")}`
+      : "");
   return [
     "TASK: REVIEW",
     "You are the independent reviewer for a generated customer website. Check the rendered text against the customer evidence ONLY.",
@@ -2102,8 +2230,11 @@ export function deliveryRecovery(error, context = {}) {
  * @param {(state: string, message: string) => Promise<void>} [input.onStage]
  *   Called once per stage, in order: evidence, planning, components,
  *   generating, review.
- * @returns {Promise<{pages: object, report: object}>} pages keyed by
- *   home/about/products/factory-quality/contact; report carries
+ * @returns {Promise<{pages: object, extraPages: object, report: object}>}
+ *   pages keyed by home/about/products/factory-quality/contact;
+ *   extraPages keyed by relative file path (articles.html,
+ *   articles/<slug>.html, columns/<slug>.html) for published CMS
+ *   articles only, empty when none; report carries
  *   evidence, componentsUsed, libraryVersion, review, modelCopy and
  *   stages (plus plan/pending/retrieval detail). Throws (fail closed)
  *   on component-binding failure, invalid model copy after one
@@ -2232,8 +2363,10 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
   }
 
   let pages;
+  let extraPages = {};
+  let articleRoutes = { articles: [], columns: [], index: null };
   try {
-    pages = renderPages(project, plan, bound, copy);
+    ({ pages, extraPages, articleRoutes } = renderPages(project, plan, bound, copy, evidence));
   } catch (error) {
     error.recovery = deliveryRecovery(error, { language: project.language, phase: "generating" });
     error.report = { ...baseReport(), evidence, componentsUsed: bound.componentsUsed, libraryVersion: bound.library.version, modelCopy, review: { state: "not_run", findings: [] }, recovery: error.recovery };
@@ -2249,13 +2382,13 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
 
   // -- review --------------------------------------------------------
   await emitStage("review", "独立审查：核对页面事实与证据引用…");
-  const findings = deterministicReview(project, pages, bound, evidence, plan, copy, forbidden);
+  const findings = deterministicReview(project, pages, bound, evidence, plan, copy, forbidden, extraPages);
   let reviewMode = "deterministic";
   let reviewNote = "未配置模型审查，仅执行确定性证据追溯检查。";
   if (chatFn && (chatConfigured || Object.keys(plan.slots).length === 0)) {
     let reply;
     try {
-      reply = await chatFn(reviewPrompt(project, evidence, copy, pages, forbidden));
+      reply = await chatFn(reviewPrompt(project, evidence, copy, pages, forbidden, extraPages));
     } catch (error) {
       const failure = fail(`Independent review call failed: ${error.message}`, "DELIVERY_MODEL_FAILED", {
         report: { ...baseReport(), evidence, componentsUsed: bound.componentsUsed, libraryVersion: bound.library.version, modelCopy, review: { state: "failed", findings: [`review call failed: ${error.message}`] } },
@@ -2312,6 +2445,19 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
         .map(([slot, spec]) => [slot, spec.retrievalHits])),
     },
     rendering: "static-html-bound-to-library-components",
+    // Route table actually rendered (published CMS only); the
+    // console writes/serves/sitemaps exactly these files.
+    articleRoutes: {
+      index: articleRoutes.index,
+      articles: articleRoutes.articles.map((a) => ({
+        id: a.id, title: a.title, slug: a.routeSlug, path: a.path,
+        file: a.file, columnPath: a.columnPath || null, lastmod: a.lastmod || null,
+      })),
+      columns: articleRoutes.columns.map((c) => ({
+        id: c.id, name: c.name, slug: c.routeSlug, path: c.path,
+        file: c.file, articleCount: c.articleCount,
+      })),
+    },
     repetition,
     recovery: pendingRecovery(plan, project.language),
   };
@@ -2321,5 +2467,5 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
     report.recovery = failure.recovery;
     throw failure;
   }
-  return { pages, report };
+  return { pages, extraPages, report };
 }

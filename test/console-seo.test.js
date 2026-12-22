@@ -198,7 +198,7 @@ test("SEO seeded generated pages: audit reflects files, fixes preview -> apply t
   const seo = await customer.get(`/api/projects/${pid}/seo`);
   assert.equal(seo.status, 200, seo.text);
   assert.equal(seo.json.source, "generated");
-  assert.deepEqual(seo.json.pages.map((p) => p.path), ["/", "/about.html"]);
+  assert.deepEqual(seo.json.pages.map((p) => p.path), ["/", "/about"]); // extensionless public form (burn6)
   assert.equal(seo.json.pages[0].title, null);
   assert.equal(seo.json.pages[0].imagesMissingAlt, 1);
   assert.equal(seo.json.checks.find((c) => c.id === "sitemap-present").status, "fail");
