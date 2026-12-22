@@ -16,6 +16,7 @@ import {
   computeCommercialMetrics, validateMetricEventInput,
   modelCostEventFromGenerationUsage, recordGenerationModelCost,
   flushGenerationUsageOutbox, normalizeProviderUsage,
+  modelCostEventFromUsage, flushModelUsageOutbox,
 } from "../src/commercial-metrics.js";
 
 const org = { id: "org_1", name: "示例集团" };
@@ -525,9 +526,13 @@ test("outbox: terminal job closes started as uncollected gap", () => {
     id: "job_9", projectId: "prj_1", state: "failed",
     usageOutbox: [{ callId: "call_1", status: "started" }],
   };
-  const summary = flushGenerationUsageOutbox({ jobStore: [job], metricEventStore: [] });
+  const store = [];
+  const summary = flushGenerationUsageOutbox({ jobStore: [job], metricEventStore: store });
   assert.equal(job.usageOutbox[0].status, "uncollected");
   assert.equal(summary.uncollected, 1);
+  assert.equal(store.length, 1);
+  assert.equal(store[0].type, "model_usage_gap");
+  assert.equal(store[0].dedupeKey, "usage_gap:generation:job_9:call_1");
 });
 
 test("metrics: strict numerics reject false/empty; truncated history flagged", () => {
@@ -542,4 +547,134 @@ test("metrics: strict numerics reject false/empty; truncated history flagged", (
   assert.equal(m.costPerSite, null);
   assert.equal(m.historyComplete, false);
   assert.match(m.generationTokenNote, /不完整/);
+});
+
+
+// ------------------------------------------------- GEO / site-agent usage
+
+test("geo/agent events: scoped dedupeKey, token-only price_pending, no jobId", () => {
+  const geo = modelCostEventFromUsage({
+    origin: "geo_draft", projectId: "prj_1", scopeId: "geo_1", callId: "call_1",
+    usage: { prompt_tokens: 30, completion_tokens: 12 },
+  });
+  assert.equal(geo.origin, "geo_draft");
+  assert.equal(geo.source, "geo_draft_provider_usage");
+  assert.equal(geo.dedupeKey, "geo_draft:geo_1:call_1");
+  assert.equal(geo.tokens, 42);
+  assert.equal(geo.billingStatus, "price_pending");
+  assert.ok(!("costCny" in geo));
+  assert.ok(!("jobId" in geo));
+  const agent = modelCostEventFromUsage({
+    origin: "site_agent", projectId: "prj_1", scopeId: "agent_1", callId: "call_2",
+    usage: { total_tokens: 9 },
+  });
+  assert.equal(agent.dedupeKey, "site_agent:agent_1:call_2");
+  // Unknown origin / missing scope / no usage => no event, never invented.
+  assert.equal(modelCostEventFromUsage({
+    origin: "admin", projectId: "prj_1", scopeId: "s", callId: "c",
+    usage: { total_tokens: 1 },
+  }), null);
+  assert.equal(modelCostEventFromUsage({
+    origin: "geo_draft", projectId: "prj_1", callId: "c",
+    usage: { total_tokens: 1 },
+  }), null);
+  assert.equal(modelCostEventFromUsage({
+    origin: "site_agent", projectId: "prj_1", scopeId: "s", callId: "c", usage: null,
+  }), null);
+});
+
+test("request outbox: parallel entries record once; boot closes started as gap", () => {
+  const store = [];
+  const ledger = [];
+  const outbox = [
+    { callId: "c1", origin: "geo_draft", scopeId: "geo_1", projectId: "prj_1",
+      status: "pending", usage: { total_tokens: 10 } },
+    { callId: "c2", origin: "geo_draft", scopeId: "geo_1", projectId: "prj_1",
+      status: "pending", usage: { total_tokens: 20 } },
+    { callId: "c3", origin: "site_agent", scopeId: "agent_1", projectId: "prj_1",
+      status: "started" },
+    { callId: "c4", origin: "site_agent", scopeId: "agent_1", projectId: "prj_1",
+      status: "pending", usage: null },
+  ];
+  // In-process drain must not close an in-flight started entry.
+  const first = flushModelUsageOutbox({
+    outboxStore: outbox, metricEventStore: store, dedupeLedger: ledger,
+  });
+  assert.deepEqual(first, { recorded: 2, duplicates: 0, noUsage: 1, uncollected: 1, pending: 0 });
+  assert.equal(outbox[2].status, "started");
+  // Crash replay of a recorded entry dedupes by key + ledger.
+  outbox[0].status = "pending";
+  const replay = flushModelUsageOutbox({
+    outboxStore: outbox, metricEventStore: store, dedupeLedger: ledger,
+  });
+  assert.equal(replay.duplicates, 1);
+  assert.equal(store.length, 2);
+  // Boot drain closes the orphaned started entry as an explicit gap.
+  const boot = flushModelUsageOutbox({
+    outboxStore: outbox, metricEventStore: store, dedupeLedger: ledger,
+    closeRequestStarted: true,
+  });
+  assert.equal(outbox[2].status, "uncollected");
+  assert.equal(boot.uncollected, 1);
+  // Gap is disclosed as a model_usage_gap event, never as tokens/cost.
+  assert.equal(store.length, 3);
+  const gap = store.find((e) => e.type === "model_usage_gap");
+  assert.equal(gap.dedupeKey, "usage_gap:site_agent:agent_1:c3");
+  assert.ok(!("tokens" in gap) && !("costCny" in gap));
+  // Replaying the boot drain does not duplicate the gap event.
+  flushModelUsageOutbox({
+    outboxStore: outbox, metricEventStore: store, dedupeLedger: ledger,
+    closeRequestStarted: true,
+  });
+  assert.equal(store.length, 3);
+});
+
+test("metrics: tokens split by origin; generation total keeps exact meaning", () => {
+  const events = [
+    genEvent(),
+    { id: "mce_g", type: "model_cost", projectId: "prj_1", origin: "geo_draft",
+      dedupeKey: "geo_draft:geo_1:c1", tokens: 42, billingStatus: "price_pending",
+      at: "2026-12-01T00:00:00Z" },
+    { id: "mce_a", type: "model_cost", projectId: "prj_1", origin: "site_agent",
+      dedupeKey: "site_agent:agent_1:c2", tokens: 9, billingStatus: "price_pending",
+      at: "2026-12-01T00:00:00Z" },
+    // Duplicate replay of the GEO event counts once.
+    { id: "mce_g2", type: "model_cost", projectId: "prj_1", origin: "geo_draft",
+      dedupeKey: "geo_draft:geo_1:c1", tokens: 42, billingStatus: "price_pending",
+      at: "2026-12-01T00:00:00Z" },
+  ];
+  const m = computeCommercialMetrics({ projects: [cust], jobs: [], metricEvents: events });
+  assert.equal(m.totalGenerationTokens, 150);
+  assert.deepEqual(m.tokensByOrigin, { generation: 150, geo_draft: 42, site_agent: 9 });
+  assert.equal(m.totalModelTokens, 201);
+  assert.equal(m.sample.generationUsageEvents, 1);
+  assert.equal(m.sample.modelUsageEvents, 3);
+  assert.deepEqual(m.sample.modelUsageEventsByOrigin,
+    { generation: 1, geo_draft: 1, site_agent: 1 });
+  assert.equal(m.costPerSite, null); // token-only never poses as cost
+  assert.match(m.costNote, /GEO 草稿 1 \/ 站点助手 1/);
+  // GEO-only sample: generation stays null, model total is real.
+  const geoOnly = computeCommercialMetrics({
+    projects: [cust], jobs: [], metricEvents: [events[1]],
+  });
+  assert.equal(geoOnly.totalGenerationTokens, null);
+  assert.equal(geoOnly.totalModelTokens, 42);
+  assert.equal(geoOnly.tokensByOrigin.site_agent, null);
+});
+
+test("metrics: admin bill covering a GEO event counts billed cost once", () => {
+  const billedGeo = {
+    id: "mce_g", type: "model_cost", projectId: "prj_1", origin: "geo_draft",
+    dedupeKey: "geo_draft:geo_1:c1", tokens: 42, costCny: 3,
+    billingStatus: "billed", at: "2026-12-01T00:00:00Z",
+  };
+  const admin = {
+    id: "met_1", type: "model_cost", projectId: "prj_1", origin: "admin",
+    costCny: 5, relatedUsageEventIds: ["mce_g"], at: "2026-12-02T00:00:00Z",
+  };
+  const m = computeCommercialMetrics({
+    projects: [cust], jobs: [], metricEvents: [billedGeo, admin],
+  });
+  assert.equal(m.costPerSite, 5); // not 8
+  assert.equal(m.tokensByOrigin.geo_draft, 42); // tokens still reported
 });

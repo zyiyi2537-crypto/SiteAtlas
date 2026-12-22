@@ -1667,6 +1667,18 @@ function renderPublish(body) {
           : '暂无可用地址'}</dd>
       </dl>
       ${gatesHtml}
+      <h3>站点地址（slug）</h3>
+      <p class="muted">当前地址标识：<strong>${esc(project.slug || '暂无')}</strong>${project.slug ? `（${esc(project.slug)}.atcode.asia）` : ''}</p>
+      ${published || project.slugLocked
+        ? `<p class="muted small" role="status">${esc(project.slugLockReason || '站点已发布，站点地址是线上访问地址，不能直接修改；先取消发布再修改，旧地址会自动跳转到新地址。')}</p>`
+        : `<p class="muted small">修改后旧地址会保留并自动跳转到新地址，不会被其他站点占用；已生成的内容需要重新生成并确认后才能发布。使用小写英文字母、数字和中划线。</p>
+      <div class="row">
+        <input id="slug-input" maxlength="63" pattern="[a-z0-9]+(-[a-z0-9]+)*" placeholder="例如 atlas-industrial" aria-label="新的站点地址标识" style="flex:1;min-width:200px">
+        <button id="slug-rename-btn" class="btn btn-ghost" type="button">修改站点地址</button>
+      </div>
+      <p id="slug-error" role="alert"></p>`}
+      ${(project.slugHistory || []).length
+        ? `<p class="muted small">历史地址（仍保留并跳转到当前地址）：${esc((project.slugHistory || []).map(h => h.slug).filter(Boolean).join('、'))}</p>` : ''}
       ${publish.previous ? `<p class="muted small">上一版本发布时间：${esc(dateText(publish.previous.publishedAt))}，可一键回滚（再次回滚可换回当前版本）。</p>` : ''}
       <h3>站点后台</h3>
       <p class="muted">每站后台（草稿编辑、产品图片、询盘、运营助手）：<a href="/sites/${esc(project.slug)}/admin">/sites/${esc(project.slug)}/admin</a>，使用当前控制台账号登录。</p>
@@ -1746,6 +1758,26 @@ function renderPublish(body) {
       if (active()) buttons.forEach(button => { button.disabled = false; });
     }
   }
+  body.querySelector('#slug-rename-btn')?.addEventListener('click', async () => {
+    const input = body.querySelector('#slug-input');
+    const next = String(input?.value || '').trim().toLowerCase();
+    const errorEl = body.querySelector('#slug-error');
+    if (!next || next === project.slug) return;
+    const button = body.querySelector('#slug-rename-btn');
+    button.disabled = true;
+    try {
+      const result = await api(`/api/projects/${encodeURIComponent(project.id)}`, {
+        method: 'PATCH', body: JSON.stringify({ slug: next }) });
+      if (!result?.project) throw new Error('服务未返回项目数据，请刷新确认站点地址');
+      if (!active()) return;
+      state.project = result.project;
+      toast('站点地址已修改，旧地址会自动跳转；请重新生成并确认后再发布');
+      renderProject();
+    } catch (error) {
+      if (errorEl) errorEl.textContent = errorText(error);
+      button.disabled = false;
+    }
+  });
   body.querySelector('#publish-btn')?.addEventListener('click', () => changePublication('publish'));
   body.querySelector('#republish-btn')?.addEventListener('click', () => changePublication('publish'));
   body.querySelector('#unpublish-btn')?.addEventListener('click', () => changePublication('unpublish'));

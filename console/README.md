@@ -133,8 +133,11 @@ fail-closed，`not_configured` 策略不变）。会话 Cookie `HttpOnly` +
 `GET /api/auth/me`。
 
 项目：`GET/POST /api/projects`、`GET/PATCH/DELETE /api/projects/:id`
-（slug 全局唯一并校验，语言 zh/en，颜色 `#rrggbb` 校验；已发布站点
-不能改 slug）。
+（slug 全局唯一并校验，含历史 slug 保留与 host 保留词，语言 zh/en，
+颜色 `#rrggbb` 校验；未发布可改 slug，旧地址永久保留并 301 跳转，
+已发布锁定并如实说明，见 `docs/cost-attribution-and-slug.md`）。
+模型用量归集覆盖生成 / GEO 草稿 / 站点助手三条路径（token-only、
+`price_pending`，价格待定不换算人民币），同见该文档。
 
 材料：`PUT /api/projects/:id/materials`（公司/品牌/产品≤12/目标客户/
 卖点/禁止内容，按 `docs/CUSTOMER-MATERIALS-CHECKLIST.md` 分类）、
