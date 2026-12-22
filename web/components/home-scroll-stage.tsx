@@ -26,8 +26,6 @@ import {
   ArrowUpRight,
   Check,
   ChevronRight,
-  Pause,
-  Play,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -406,18 +404,13 @@ function HeroBackground({
   phase,
 }: SceneProps) {
   const videoRef = useRef<HTMLVideoElement>(null);
-  const manuallyPaused = useRef(false);
   const withinVideoRange = useRef(true);
 
-  const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
 
   const animated = mode !== "static";
   const mobile = mode === "mobile";
   const mounted = animated && !failed;
-
-  const canControl =
-    mounted && (phase === "hero" || phase === "video");
 
   const backgroundOpacity = useTransform(progress, (value) => {
     if (!animated) return 1;
@@ -433,10 +426,6 @@ function HeroBackground({
     return `translateY(${-1.8 * t}svh) scale(${scale})`;
   });
 
-  const controlOpacity = useTransform(progress, (value) => {
-    return 1 - linear(value, 0.24, 0.32);
-  });
-
   const syncPlayback = useCallback(() => {
     const video = videoRef.current;
     const value = progress.get();
@@ -450,10 +439,7 @@ function HeroBackground({
     if (!video) return;
 
     const shouldPlay =
-      mounted &&
-      withinVideoRange.current &&
-      !manuallyPaused.current &&
-      !document.hidden;
+      mounted && withinVideoRange.current && !document.hidden;
 
     if (!shouldPlay) {
       if (!video.paused) video.pause();
@@ -461,12 +447,8 @@ function HeroBackground({
     }
 
     if (video.paused) {
-      void video.play().catch(() => {
-        // 自动播放受限时保留海报与手动播放入口。
-        if (videoRef.current === video && video.paused) {
-          setPlaying(false);
-        }
-      });
+      // 自动播放受限时保留海报兜底（首屏不设播放按钮）。
+      void video.play().catch(() => {});
     }
   }, [mounted, progress]);
 
@@ -508,19 +490,6 @@ function HeroBackground({
     };
   }, [mounted, syncPlayback]);
 
-  function togglePlayback() {
-    const video = videoRef.current;
-
-    if (!video || !canControl) return;
-
-    manuallyPaused.current = !video.paused;
-    syncPlayback();
-  }
-
-  const controlLabel = playing
-    ? "暂停背景视频"
-    : "播放背景视频";
-
   return (
     <>
       <motion.div
@@ -542,12 +511,7 @@ function HeroBackground({
               poster={mobile ? "/hero-poster-portrait.jpg" : "/hero-poster.jpg"}
               src={mobile ? "/hero-portrait.mp4" : "/hero.mp4"}
               tabIndex={-1}
-              onPlaying={() => setPlaying(true)}
-              onPause={() => setPlaying(false)}
-              onError={() => {
-                setPlaying(false);
-                setFailed(true);
-              }}
+              onError={() => setFailed(true)}
               className="absolute inset-0 h-full w-full object-cover object-center"
             />
           )}
@@ -556,35 +520,6 @@ function HeroBackground({
         <div className="sa-film-mask" />
       </motion.div>
 
-      {mounted && (
-        <motion.button
-          type="button"
-          aria-label={controlLabel}
-          title={controlLabel}
-          disabled={!canControl}
-          tabIndex={canControl ? 0 : -1}
-          onClick={togglePlayback}
-          className="sa-video-control"
-          style={{
-            opacity: controlOpacity,
-            pointerEvents: canControl ? "auto" : "none",
-          }}
-        >
-          {playing ? (
-            <Pause
-              aria-hidden="true"
-              className="size-4 fill-current"
-              strokeWidth={1.5}
-            />
-          ) : (
-            <Play
-              aria-hidden="true"
-              className="ml-0.5 size-4 fill-current"
-              strokeWidth={1.5}
-            />
-          )}
-        </motion.button>
-      )}
     </>
   );
 }
@@ -1689,37 +1624,6 @@ linear-gradient(
   background: linear-gradient(to bottom, transparent, #f5f5f7);
 }
 
-.sa-video-control {
-  position: absolute;
-  z-index: 30;
-  bottom: calc(20px + env(safe-area-inset-bottom));
-  right: clamp(20px, 3.35vw, 64px);
-  display: inline-flex;
-  width: 44px;
-  height: 44px;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid rgba(255, 255, 255, .22);
-  border-radius: 50%;
-  background: rgba(10, 16, 30, .42);
-  color: rgba(255, 255, 255, .85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  cursor: pointer;
-}
-
-.sa-video-control:hover {
-  color: #fff;
-}
-
-.sa-video-control:disabled {
-  cursor: default;
-}
-
-.sa-video-control:focus-visible {
-  opacity: 1 !important;
-}
-
 .sa-copy {
   position: relative;
   z-index: 10;
@@ -2199,11 +2103,6 @@ linear-gradient(
     padding-inline: 20px;
   }
 
-  .sa-video-control {
-    right: 16px;
-    inline-size: 44px;
-    block-size: 44px;
-  }
 
   .sa-film-mask {
     background:
@@ -2433,7 +2332,6 @@ linear-gradient(
 }
 
 @media print {
-  .sa-video-control,
   .sa-environment {
     display: none;
   }
