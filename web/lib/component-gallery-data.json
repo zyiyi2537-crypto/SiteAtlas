@@ -1,0 +1,1449 @@
+{
+  "version": "component-gallery-v1",
+  "generatedAt": "2026-12-22T08:57:10.214Z",
+  "notice": "真实渲染：执行该组件 TSX 源码 + 虚构示例数据；模板依赖以 stub 代替并逐项记录于 manifest，非 Payload 整站构建截图",
+  "styles": [
+    {
+      "id": "business-steady",
+      "label": "商务稳重",
+      "description": "企业官网主流风格：信息密度适中、版式规整、色彩克制，适合 B2B 与专业服务类中小企业。",
+      "componentIds": [
+        "ducksss--faq-grid",
+        "ducksss--logo-cloud-grid",
+        "ducksss--stats-grid",
+        "ducksss--testimonials-grid",
+        "hyperui--cta",
+        "hyperui--faq",
+        "hyperui--footer",
+        "hyperui--hero",
+        "landwind--feature-list",
+        "landwind--hero",
+        "launchui--faq",
+        "launchui--pricing",
+        "magicui--avatar-circles",
+        "payload-website--archive-block",
+        "payload-website--banner",
+        "payload-website--call-to-action",
+        "payload-website--content",
+        "payload-website--footer",
+        "payload-website--form",
+        "payload-website--header",
+        "payload-website--hero-high-impact",
+        "payload-website--hero-low-impact",
+        "payload-website--hero-medium-impact",
+        "payload-website--media-block",
+        "payload-website--related-posts",
+        "tailark--cta",
+        "tailark--faq",
+        "tailark--features",
+        "tailark--footer",
+        "tailblocks--cta",
+        "tailblocks--feature-cards",
+        "tailblocks--hero"
+      ]
+    },
+    {
+      "id": "gallery",
+      "label": "画廊拼贴",
+      "description": "为展览、品牌、家居与文创等图片驱动型企业设计的浅色画廊拼贴首屏：散布图片随滚动聚拢、主图展开。",
+      "componentIds": [
+        "siteatlas--gallery-collage-hero",
+        "siteatlas--gallery-exhibition-list",
+        "siteatlas--gallery-quote-wall"
+      ]
+    },
+    {
+      "id": "minimal",
+      "label": "极简",
+      "description": "大留白、少色彩、排版驱动，适合设计、咨询、内容型客户。",
+      "componentIds": [
+        "ducksss--faq-grid",
+        "ducksss--logo-cloud-grid",
+        "hyperui--code-hero",
+        "hyperui--cta",
+        "hyperui--faq",
+        "hyperui--footer",
+        "hyperui--hero",
+        "hyperui--product-collection",
+        "kokonut--bento-grid",
+        "launchui--hero",
+        "magicui--bento-grid",
+        "magicui--marquee",
+        "payload-website--archive-block",
+        "payload-website--call-to-action",
+        "payload-website--content",
+        "payload-website--hero-low-impact",
+        "payload-website--hero-medium-impact",
+        "payload-website--media-block",
+        "payload-website--related-posts",
+        "siteatlas--gallery-quote-wall",
+        "tailark--faq",
+        "tailark--footer",
+        "tailblocks--cta",
+        "tailblocks--feature-cards",
+        "tailblocks--hero"
+      ]
+    },
+    {
+      "id": "retail-lively",
+      "label": "活泼零售",
+      "description": "色彩明快、商品网格与促销元素突出，适合零售、餐饮、消费品牌。",
+      "componentIds": [
+        "ducksss--testimonials-grid",
+        "hyperui--product-collection",
+        "payload-ecommerce--carousel",
+        "payload-ecommerce--three-item-grid",
+        "payload-website--media-block",
+        "siteatlas--retail-category-tiles",
+        "siteatlas--retail-promo-hero",
+        "siteatlas--retail-store-info"
+      ]
+    },
+    {
+      "id": "tech",
+      "label": "科技感",
+      "description": "深色/渐变/代码与数据元素突出，适合科技、软件、AI 类客户。",
+      "componentIds": [
+        "ducksss--stats-grid",
+        "hyperui--code-hero",
+        "kokonut--ai-prompt",
+        "kokonut--bento-grid",
+        "launchui--faq",
+        "launchui--hero",
+        "launchui--pricing",
+        "magicui--avatar-circles",
+        "magicui--bento-grid",
+        "magicui--marquee",
+        "magicui--meteors-hero",
+        "payload-website--code",
+        "payload-website--hero-high-impact",
+        "tailark--cta",
+        "tailark--features"
+      ]
+    },
+    {
+      "id": "traditional",
+      "label": "传统行业",
+      "description": "稳重保守、信息直白、联系方式突出，适合制造、工程、本地服务等传统行业。",
+      "componentIds": [
+        "ducksss--logo-cloud-grid",
+        "ducksss--stats-grid",
+        "landwind--feature-list",
+        "landwind--hero",
+        "payload-website--banner",
+        "payload-website--content",
+        "payload-website--footer",
+        "payload-website--form",
+        "payload-website--header",
+        "payload-website--hero-low-impact",
+        "siteatlas--retail-store-info"
+      ]
+    }
+  ],
+  "kinds": [
+    {
+      "kind": "ai-input",
+      "componentIds": [
+        "kokonut--ai-prompt"
+      ]
+    },
+    {
+      "kind": "archive",
+      "componentIds": [
+        "payload-website--archive-block",
+        "siteatlas--gallery-exhibition-list"
+      ]
+    },
+    {
+      "kind": "banner",
+      "componentIds": [
+        "payload-website--banner"
+      ]
+    },
+    {
+      "kind": "code",
+      "componentIds": [
+        "payload-website--code"
+      ]
+    },
+    {
+      "kind": "contact-form",
+      "componentIds": [
+        "payload-website--form"
+      ]
+    },
+    {
+      "kind": "content",
+      "componentIds": [
+        "payload-website--content"
+      ]
+    },
+    {
+      "kind": "cta",
+      "componentIds": [
+        "hyperui--cta",
+        "payload-website--call-to-action",
+        "tailark--cta",
+        "tailblocks--cta"
+      ]
+    },
+    {
+      "kind": "faq",
+      "componentIds": [
+        "ducksss--faq-grid",
+        "hyperui--faq",
+        "launchui--faq",
+        "tailark--faq"
+      ]
+    },
+    {
+      "kind": "feature",
+      "componentIds": [
+        "tailblocks--feature-cards"
+      ]
+    },
+    {
+      "kind": "feature-grid",
+      "componentIds": [
+        "kokonut--bento-grid",
+        "magicui--bento-grid",
+        "tailark--features"
+      ]
+    },
+    {
+      "kind": "feature-list",
+      "componentIds": [
+        "landwind--feature-list"
+      ]
+    },
+    {
+      "kind": "footer",
+      "componentIds": [
+        "hyperui--footer",
+        "tailark--footer"
+      ]
+    },
+    {
+      "kind": "hero",
+      "componentIds": [
+        "hyperui--code-hero",
+        "hyperui--hero",
+        "landwind--hero",
+        "launchui--hero",
+        "magicui--meteors-hero",
+        "payload-website--hero-high-impact",
+        "payload-website--hero-low-impact",
+        "payload-website--hero-medium-impact",
+        "siteatlas--gallery-collage-hero",
+        "siteatlas--retail-promo-hero",
+        "tailblocks--hero"
+      ]
+    },
+    {
+      "kind": "logo-cloud",
+      "componentIds": [
+        "ducksss--logo-cloud-grid"
+      ]
+    },
+    {
+      "kind": "marquee",
+      "componentIds": [
+        "magicui--marquee"
+      ]
+    },
+    {
+      "kind": "media",
+      "componentIds": [
+        "payload-website--media-block"
+      ]
+    },
+    {
+      "kind": "pricing",
+      "componentIds": [
+        "launchui--pricing"
+      ]
+    },
+    {
+      "kind": "product-carousel",
+      "componentIds": [
+        "payload-ecommerce--carousel"
+      ]
+    },
+    {
+      "kind": "product-collection",
+      "componentIds": [
+        "hyperui--product-collection",
+        "siteatlas--retail-category-tiles"
+      ]
+    },
+    {
+      "kind": "product-grid",
+      "componentIds": [
+        "payload-ecommerce--three-item-grid"
+      ]
+    },
+    {
+      "kind": "related-posts",
+      "componentIds": [
+        "payload-website--related-posts"
+      ]
+    },
+    {
+      "kind": "site-chrome",
+      "componentIds": [
+        "payload-website--footer",
+        "payload-website--header"
+      ]
+    },
+    {
+      "kind": "social-proof",
+      "componentIds": [
+        "magicui--avatar-circles"
+      ]
+    },
+    {
+      "kind": "stats",
+      "componentIds": [
+        "ducksss--stats-grid"
+      ]
+    },
+    {
+      "kind": "store-info",
+      "componentIds": [
+        "siteatlas--retail-store-info"
+      ]
+    },
+    {
+      "kind": "testimonials",
+      "componentIds": [
+        "ducksss--testimonials-grid",
+        "siteatlas--gallery-quote-wall"
+      ]
+    }
+  ],
+  "components": [
+    {
+      "id": "ducksss--faq-grid",
+      "name": "FaqGrid",
+      "kind": "faq",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "purpose": "常见问题网格块：标题区加两列问答卡片，适合服务说明、售后与政策问答区。",
+      "preview": "/component-previews/ducksss--faq-grid.png",
+      "previewHtml": "library/previews/real/ducksss--faq-grid.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "Ducksss/payload-components",
+        "commit": "fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+        "path": "payload-components/source/blocks/FaqGrid/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "ducksss--logo-cloud-grid",
+      "name": "LogoCloudGrid",
+      "kind": "logo-cloud",
+      "styles": [
+        "business-steady",
+        "traditional",
+        "minimal"
+      ],
+      "purpose": "客户/伙伴 Logo 墙块：标题加 Logo 网格（可带链接），适合合作伙伴与服务客户展示。",
+      "preview": "/component-previews/ducksss--logo-cloud-grid.png",
+      "previewHtml": "library/previews/real/ducksss--logo-cloud-grid.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "Ducksss/payload-components",
+        "commit": "fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+        "path": "payload-components/source/blocks/LogoCloudGrid/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "ducksss--stats-grid",
+      "name": "StatsGrid",
+      "kind": "stats",
+      "styles": [
+        "business-steady",
+        "traditional",
+        "tech"
+      ],
+      "purpose": "数据指标块：标题加 2–8 个关键数字（数值+标签），适合业绩、规模与资质数字展示。",
+      "preview": "/component-previews/ducksss--stats-grid.png",
+      "previewHtml": "library/previews/real/ducksss--stats-grid.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "Ducksss/payload-components",
+        "commit": "fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+        "path": "payload-components/source/blocks/StatsGrid/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "ducksss--testimonials-grid",
+      "name": "TestimonialsGrid",
+      "kind": "testimonials",
+      "styles": [
+        "business-steady",
+        "retail-lively"
+      ],
+      "purpose": "客户评价网格块：评价卡片（引言、作者、角色、头像）三列网格，适合口碑与客户证言展示。",
+      "preview": "/component-previews/ducksss--testimonials-grid.png",
+      "previewHtml": "library/previews/real/ducksss--testimonials-grid.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "Ducksss/payload-components",
+        "commit": "fba1bcfbb26c3ca30373b0e5cc2ecf70fc43d5ba",
+        "path": "payload-components/source/blocks/TestimonialsGrid/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "hyperui--code-hero",
+      "name": "HyperuiCodeHero",
+      "kind": "hero",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "purpose": "开发者向首屏（HyperUI）：眉题 + 大标题 + 双按钮 + 安装命令条 + 深色代码面板，适合科技、软件、API 类客户官网首屏。",
+      "preview": "/component-previews/hyperui--code-hero.png",
+      "previewHtml": "library/previews/real/hyperui--code-hero.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "markmead/hyperui",
+        "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+        "path": "public/examples/marketing/sections/6.html",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "hyperui--cta",
+      "name": "HyperuiCta",
+      "kind": "cta",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "purpose": "图文分栏行动号召（HyperUI）：标题 + 说明 + 双按钮 + 小字注脚 + 圆角图片，适合官网中段或尾部的转化区块。",
+      "preview": "/component-previews/hyperui--cta.png",
+      "previewHtml": "library/previews/real/hyperui--cta.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "markmead/hyperui",
+        "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+        "path": "public/examples/marketing/ctas/1.html",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "hyperui--faq",
+      "name": "HyperuiFaq",
+      "kind": "faq",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "purpose": "常见问题折叠列表（HyperUI）：原生 details 披露条目 + 箭头图标，零 JavaScript，适合官网 FAQ 区。",
+      "preview": "/component-previews/hyperui--faq.png",
+      "previewHtml": "library/previews/real/hyperui--faq.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "markmead/hyperui",
+        "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+        "path": "public/examples/marketing/faqs/1.html",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "hyperui--footer",
+      "name": "HyperuiFooter",
+      "kind": "footer",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "purpose": "居中页脚（HyperUI）：品牌名 + 居中导航 + 社交图标排 + 版权行，适合放在页面末尾的简洁型页脚区块。",
+      "preview": "/component-previews/hyperui--footer.png",
+      "previewHtml": "library/previews/real/hyperui--footer.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "markmead/hyperui",
+        "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+        "path": "public/examples/marketing/footers/2.html",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "hyperui--hero",
+      "name": "HyperuiHero",
+      "kind": "hero",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "purpose": "分栏首屏（HyperUI）：左侧大标题 + 说明 + 单按钮，右侧整幅图片，浅色极简版式，适合中小企业官网首页首屏。",
+      "preview": "/component-previews/hyperui--hero.png",
+      "previewHtml": "library/previews/real/hyperui--hero.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "markmead/hyperui",
+        "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+        "path": "public/examples/marketing/sections/5.html",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "hyperui--product-collection",
+      "name": "HyperuiProductCollection",
+      "kind": "product-collection",
+      "styles": [
+        "retail-lively",
+        "minimal"
+      ],
+      "purpose": "产品集合网格（HyperUI）：标题 + 说明 + 四列产品卡（图、名称、价格），适合零售与消费品牌的产品展示区。",
+      "preview": "/component-previews/hyperui--product-collection.png",
+      "previewHtml": "library/previews/real/hyperui--product-collection.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "markmead/hyperui",
+        "commit": "01d8d6d95a86c2a854d1cec2818bdfd5890b2380",
+        "path": "public/examples/marketing/product-collections/1.html",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "kokonut--ai-prompt",
+      "name": "KokonutAiPrompt",
+      "kind": "ai-input",
+      "styles": [
+        "tech"
+      ],
+      "purpose": "AI 提示输入框（Kokonut UI）：命令菜单+自适应高度，适合站点后台 AI 助手输入。",
+      "preview": "/component-previews/kokonut--ai-prompt.png",
+      "previewHtml": "library/previews/real/kokonut--ai-prompt.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "kokonut-labs/kokonutui",
+        "commit": "b1a466d34a48777e327280aa21954692776f3cfe",
+        "path": "components/kokonutui/ai-prompt.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "kokonut--bento-grid",
+      "name": "KokonutBentoGrid",
+      "kind": "feature-grid",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "purpose": "Bento 网格（Kokonut UI）：大小卡拼贴展示能力指标，适合科技站特性区。",
+      "preview": "/component-previews/kokonut--bento-grid.png",
+      "previewHtml": "library/previews/real/kokonut--bento-grid.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "kokonut-labs/kokonutui",
+        "commit": "b1a466d34a48777e327280aa21954692776f3cfe",
+        "path": "components/kokonutui/bento-grid.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "landwind--feature-list",
+      "name": "LandwindFeatureList",
+      "kind": "feature-list",
+      "styles": [
+        "traditional",
+        "business-steady"
+      ],
+      "purpose": "特性清单区（Landwind）：标题 + 说明 + 对勾清单 + 配图（可左右互换），适合传统行业介绍产品能力与服务条目。",
+      "preview": "/component-previews/landwind--feature-list.png",
+      "previewHtml": "library/previews/real/landwind--feature-list.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "themesberg/landwind",
+        "commit": "f8be851cc8b4b44ff9d842ca8f5149d7911af88c",
+        "path": "index.html#feature-section",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "landwind--hero",
+      "name": "LandwindHero",
+      "kind": "hero",
+      "styles": [
+        "traditional",
+        "business-steady"
+      ],
+      "purpose": "整站模板首屏（Landwind）：大标题 + 说明 + 双按钮 + 右侧主图，浅色规整版式，适合传统行业与商务型企业首页首屏。",
+      "preview": "/component-previews/landwind--hero.png",
+      "previewHtml": "library/previews/real/landwind--hero.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "themesberg/landwind",
+        "commit": "f8be851cc8b4b44ff9d842ca8f5149d7911af88c",
+        "path": "index.html#hero-section",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "launchui--faq",
+      "name": "LaunchuiFaq",
+      "kind": "faq",
+      "styles": [
+        "tech",
+        "business-steady"
+      ],
+      "purpose": "落地页 FAQ（Launch UI）：手风琴问答，适合服务说明区。",
+      "preview": "/component-previews/launchui--faq.png",
+      "previewHtml": "library/previews/real/launchui--faq.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "launch-ui/launch-ui",
+        "commit": "9387bec9436335ef9a109a2efe7fbe7631976158",
+        "path": "components/sections/faq/default.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "launchui--hero",
+      "name": "LaunchuiHero",
+      "kind": "hero",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "purpose": "落地页首屏（Launch UI）：居中大标题+产品截图框+光晕，适合科技服务站。",
+      "preview": "/component-previews/launchui--hero.png",
+      "previewHtml": "library/previews/real/launchui--hero.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "launch-ui/launch-ui",
+        "commit": "9387bec9436335ef9a109a2efe7fbe7631976158",
+        "path": "components/sections/hero/default.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "launchui--pricing",
+      "name": "LaunchuiPricing",
+      "kind": "pricing",
+      "styles": [
+        "tech",
+        "business-steady"
+      ],
+      "purpose": "定价区块（Launch UI）：分档卡片，价格须客户材料提供才渲染。",
+      "preview": "/component-previews/launchui--pricing.png",
+      "previewHtml": "library/previews/real/launchui--pricing.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "launch-ui/launch-ui",
+        "commit": "9387bec9436335ef9a109a2efe7fbe7631976158",
+        "path": "components/sections/pricing/default.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "magicui--avatar-circles",
+      "name": "MagicuiAvatarCircles",
+      "kind": "social-proof",
+      "styles": [
+        "tech",
+        "business-steady"
+      ],
+      "purpose": "头像叠排（MagicUI）：一排圆形头像互相叠压，尾部可带「+N」人数徽标，适合社会证明（用户数、团队、社区规模）场景。",
+      "preview": "/component-previews/magicui--avatar-circles.png",
+      "previewHtml": "library/previews/real/magicui--avatar-circles.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "magicuidesign/magicui",
+        "commit": "2ef6969696aa8ddea19dbaf9a77536285e318694",
+        "path": "apps/www/registry/magicui/avatar-circles.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "magicui--bento-grid",
+      "name": "MagicuiBentoGrid",
+      "kind": "feature-grid",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "purpose": "便当盒特性网格（MagicUI）：大小不一的卡片拼贴展示产品特性，每卡带图标、标题、说明、可选背景图与链接，适合科技产品的功能展示区。",
+      "preview": "/component-previews/magicui--bento-grid.png",
+      "previewHtml": "library/previews/real/magicui--bento-grid.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "magicuidesign/magicui",
+        "commit": "2ef6969696aa8ddea19dbaf9a77536285e318694",
+        "path": "apps/www/registry/magicui/bento-grid.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "magicui--marquee",
+      "name": "MagicuiMarquee",
+      "kind": "marquee",
+      "styles": [
+        "tech",
+        "minimal"
+      ],
+      "purpose": "横向滚动跑马灯（MagicUI）：文本条目无缝循环滚动，可悬停暂停、可反向，适合 Logo 墙、客户名录与卖点条。",
+      "preview": "/component-previews/magicui--marquee.png",
+      "previewHtml": "library/previews/real/magicui--marquee.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "magicuidesign/magicui",
+        "commit": "2ef6969696aa8ddea19dbaf9a77536285e318694",
+        "path": "apps/www/registry/magicui/marquee.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "magicui--meteors-hero",
+      "name": "MagicuiMeteorsHero",
+      "kind": "hero",
+      "styles": [
+        "tech"
+      ],
+      "purpose": "流星动效首屏（MagicUI）：深色底 + 随机流星划过 + 居中大标题/说明/按钮，适合科技感强的产品首屏。",
+      "preview": "/component-previews/magicui--meteors-hero.png",
+      "previewHtml": "library/previews/real/magicui--meteors-hero.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "magicuidesign/magicui",
+        "commit": "2ef6969696aa8ddea19dbaf9a77536285e318694",
+        "path": "apps/www/registry/magicui/meteors.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-ecommerce--carousel",
+      "name": "CarouselBlock",
+      "kind": "product-carousel",
+      "styles": [
+        "retail-lively"
+      ],
+      "purpose": "商品轮播块：按集合或手工选品横向轮播展示商品卡片，适合零售首页与活动页。",
+      "preview": "/component-previews/payload-ecommerce--carousel.png",
+      "previewHtml": "library/previews/real/payload-ecommerce--carousel.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/ecommerce/src/blocks/Carousel/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-ecommerce--three-item-grid",
+      "name": "ThreeItemGridBlock",
+      "kind": "product-grid",
+      "styles": [
+        "retail-lively"
+      ],
+      "purpose": "三商品网格块：一大两小的三宫格商品展示，适合零售首页主推商品区。",
+      "preview": "/component-previews/payload-ecommerce--three-item-grid.png",
+      "previewHtml": "library/previews/real/payload-ecommerce--three-item-grid.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/ecommerce/src/blocks/ThreeItemGrid/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--archive-block",
+      "name": "ArchiveBlock",
+      "kind": "archive",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "purpose": "内容归档列表块：按集合或手工选文展示文章卡片列表，带可选引言。",
+      "preview": "/component-previews/payload-website--archive-block.png",
+      "previewHtml": "library/previews/real/payload-website--archive-block.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/blocks/ArchiveBlock/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--banner",
+      "name": "Banner",
+      "kind": "banner",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "purpose": "通知横幅块：以信息/警告/错误/成功四种语义样式展示一条富文本通知。",
+      "preview": "/component-previews/payload-website--banner.png",
+      "previewHtml": "library/previews/real/payload-website--banner.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/blocks/Banner/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--call-to-action",
+      "name": "CallToAction",
+      "kind": "cta",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "purpose": "行动号召块：富文本正文加一组链接按钮，引导访客转化。",
+      "preview": "/component-previews/payload-website--call-to-action.png",
+      "previewHtml": "library/previews/real/payload-website--call-to-action.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/blocks/CallToAction/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--code",
+      "name": "Code",
+      "kind": "code",
+      "styles": [
+        "tech"
+      ],
+      "purpose": "代码展示块：带语法高亮与复制按钮的代码片段，面向技术型客户的内容页。",
+      "preview": "/component-previews/payload-website--code.png",
+      "previewHtml": "library/previews/real/payload-website--code.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/blocks/Code/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--content",
+      "name": "Content",
+      "kind": "content",
+      "styles": [
+        "business-steady",
+        "minimal",
+        "traditional"
+      ],
+      "purpose": "通用图文内容块：多列排版（1/3、1/2、2/3、全宽）的富文本列，可带链接。",
+      "preview": "/component-previews/payload-website--content.png",
+      "previewHtml": "library/previews/real/payload-website--content.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/blocks/Content/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--footer",
+      "name": "SiteFooter",
+      "kind": "site-chrome",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "purpose": "站点页脚（Global）：CMS 驱动的页脚导航与版权区。",
+      "preview": "/component-previews/payload-website--footer.png",
+      "previewHtml": "library/previews/real/payload-website--footer.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/Footer/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--form",
+      "name": "FormBlock",
+      "kind": "contact-form",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "purpose": "表单块：渲染 Payload 表单构建器定义的表单（联系/询价），字段子组件齐全（文本、邮箱、选择、国家/州、文本域等）。",
+      "preview": "/component-previews/payload-website--form.png",
+      "previewHtml": "library/previews/real/payload-website--form.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/blocks/Form/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--header",
+      "name": "SiteHeader",
+      "kind": "site-chrome",
+      "styles": [
+        "business-steady",
+        "traditional"
+      ],
+      "purpose": "站点页眉（Global）：CMS 驱动的主导航（navItems，最多 6 个顶层项），含移动端切换与滚动主题适配。",
+      "preview": "/component-previews/payload-website--header.png",
+      "previewHtml": "library/previews/real/payload-website--header.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/Header/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--hero-high-impact",
+      "name": "HighImpactHero",
+      "kind": "hero",
+      "styles": [
+        "business-steady",
+        "tech"
+      ],
+      "purpose": "高冲击首屏：大标题富文本 + 链接组 + 全幅媒体背景/主图，适合品牌与产品发布页首屏。",
+      "preview": "/component-previews/payload-website--hero-high-impact.png",
+      "previewHtml": "library/previews/real/payload-website--hero-high-impact.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/heros/HighImpact/index.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--hero-low-impact",
+      "name": "LowImpactHero",
+      "kind": "hero",
+      "styles": [
+        "minimal",
+        "traditional",
+        "business-steady"
+      ],
+      "purpose": "低冲击首屏：仅标题富文本（可带链接组）的简洁页眉，适合内容页/传统行业站点内页。",
+      "preview": "/component-previews/payload-website--hero-low-impact.png",
+      "previewHtml": "library/previews/real/payload-website--hero-low-impact.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/heros/LowImpact/index.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--hero-medium-impact",
+      "name": "MediumImpactHero",
+      "kind": "hero",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "purpose": "中冲击首屏：标题富文本 + 链接组 + 并排媒体，适合产品/服务介绍页首屏。",
+      "preview": "/component-previews/payload-website--hero-medium-impact.png",
+      "previewHtml": "library/previews/real/payload-website--hero-medium-impact.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/heros/MediumImpact/index.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--media-block",
+      "name": "MediaBlock",
+      "kind": "media",
+      "styles": [
+        "business-steady",
+        "minimal",
+        "retail-lively"
+      ],
+      "purpose": "媒体块：全宽展示一张图片或一段视频（引用媒体库资源）。",
+      "preview": "/component-previews/payload-website--media-block.png",
+      "previewHtml": "library/previews/real/payload-website--media-block.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/blocks/MediaBlock/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "payload-website--related-posts",
+      "name": "RelatedPosts",
+      "kind": "related-posts",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "purpose": "相关文章组件：在文章页底部以卡片网格展示相关文章列表。",
+      "preview": "/component-previews/payload-website--related-posts.png",
+      "previewHtml": "library/previews/real/payload-website--related-posts.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "payloadcms/payload",
+        "commit": "31ba7ee8271998ad7aa8963111764cbacf37b157",
+        "path": "templates/website/src/blocks/RelatedPosts/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "siteatlas--gallery-collage-hero",
+      "name": "GalleryCollageHero",
+      "kind": "hero",
+      "styles": [
+        "gallery"
+      ],
+      "purpose": "画廊拼贴首屏（本站原创）：浅色画廊底色上散布倾斜的客户图片随滚动聚拢叠合、主图展开，标题与 CTA 始终可见；少于 3 张图静态版式，虚拟图带标注，适合展览/品牌/家居/文创。",
+      "preview": "/component-previews/siteatlas--gallery-collage-hero.png",
+      "previewHtml": "library/previews/real/siteatlas--gallery-collage-hero.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "siteatlas/original-components",
+        "commit": "04721816867d2e07c16b59e51dcce84a832e5b8d",
+        "path": "src/blocks/GalleryCollageHero/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "siteatlas--gallery-exhibition-list",
+      "name": "GalleryExhibitionList",
+      "kind": "archive",
+      "styles": [
+        "gallery"
+      ],
+      "purpose": "画廊展览索引列表（本站原创）：日期列 + 衬线大标题 + 状态签 + 缩略图的编辑式索引，适合展览、品牌与文创。",
+      "preview": "/component-previews/siteatlas--gallery-exhibition-list.png",
+      "previewHtml": "library/previews/real/siteatlas--gallery-exhibition-list.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "siteatlas/original-components",
+        "commit": "c58ed6f4b6d3d6976e296fc62c3d25d42436f980",
+        "path": "src/blocks/GalleryExhibitionList/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "siteatlas--gallery-quote-wall",
+      "name": "GalleryQuoteWall",
+      "kind": "testimonials",
+      "styles": [
+        "gallery",
+        "minimal"
+      ],
+      "purpose": "画廊引言墙（本站原创）：多列瀑布引言卡，衬线大引号与纸色层次，适合展览、品牌与文创口碑展示。",
+      "preview": "/component-previews/siteatlas--gallery-quote-wall.png",
+      "previewHtml": "library/previews/real/siteatlas--gallery-quote-wall.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "siteatlas/original-components",
+        "commit": "c58ed6f4b6d3d6976e296fc62c3d25d42436f980",
+        "path": "src/blocks/GalleryQuoteWall/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "siteatlas--retail-category-tiles",
+      "name": "RetailCategoryTiles",
+      "kind": "product-collection",
+      "styles": [
+        "retail-lively"
+      ],
+      "purpose": "活泼零售品类磁贴网格（本站原创）：首块跨列的不对称图片磁贴，适合零售/餐饮按品类导购。",
+      "preview": "/component-previews/siteatlas--retail-category-tiles.png",
+      "previewHtml": "library/previews/real/siteatlas--retail-category-tiles.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "siteatlas/original-components",
+        "commit": "c58ed6f4b6d3d6976e296fc62c3d25d42436f980",
+        "path": "src/blocks/RetailCategoryTiles/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "siteatlas--retail-promo-hero",
+      "name": "RetailPromoHero",
+      "kind": "hero",
+      "styles": [
+        "retail-lively"
+      ],
+      "purpose": "活泼零售促销首屏（本站原创）：大标题 + 活动角标贴纸 + 产品图卡 + 双 CTA，适合零售、餐饮与消费品牌首页首屏。",
+      "preview": "/component-previews/siteatlas--retail-promo-hero.png",
+      "previewHtml": "library/previews/real/siteatlas--retail-promo-hero.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "siteatlas/original-components",
+        "commit": "c58ed6f4b6d3d6976e296fc62c3d25d42436f980",
+        "path": "src/blocks/RetailPromoHero/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "siteatlas--retail-store-info",
+      "name": "RetailStoreInfo",
+      "kind": "store-info",
+      "styles": [
+        "retail-lively",
+        "traditional"
+      ],
+      "purpose": "门店信息卡（本站原创）：店名、地址、营业时间与电话一屏扫读，适合零售、餐饮与本地服务多门店展示。",
+      "preview": "/component-previews/siteatlas--retail-store-info.png",
+      "previewHtml": "library/previews/real/siteatlas--retail-store-info.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "siteatlas/original-components",
+        "commit": "c58ed6f4b6d3d6976e296fc62c3d25d42436f980",
+        "path": "src/blocks/RetailStoreInfo/Component.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "tailark--cta",
+      "name": "TailarkCta",
+      "kind": "cta",
+      "styles": [
+        "business-steady",
+        "tech"
+      ],
+      "purpose": "行动号召区块（Tailark mist）：居中标题+双按钮，适合询盘转化区。",
+      "preview": "/component-previews/tailark--cta.png",
+      "previewHtml": "library/previews/real/tailark--cta.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "tailark/blocks",
+        "commit": "8139698115c1341bfd2e3e286c04bb4d8146f472",
+        "path": "registry/bases/radix/mist/blocks/call-to-action/one.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "tailark--faq",
+      "name": "TailarkFaq",
+      "kind": "faq",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "purpose": "营销 FAQ 手风琴区块（Tailark mist）：浅色、细分隔线，适合企业站常见问题区。",
+      "preview": "/component-previews/tailark--faq.png",
+      "previewHtml": "library/previews/real/tailark--faq.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "tailark/blocks",
+        "commit": "8139698115c1341bfd2e3e286c04bb4d8146f472",
+        "path": "registry/bases/radix/mist/blocks/faqs/one.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "tailark--features",
+      "name": "TailarkFeatures",
+      "kind": "feature-grid",
+      "styles": [
+        "tech",
+        "business-steady"
+      ],
+      "purpose": "特性网格区块（Tailark mist）：卡片式能力展示，适合服务/优势区。",
+      "preview": "/component-previews/tailark--features.png",
+      "previewHtml": "library/previews/real/tailark--features.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "tailark/blocks",
+        "commit": "8139698115c1341bfd2e3e286c04bb4d8146f472",
+        "path": "registry/bases/radix/mist/blocks/features/two.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "tailark--footer",
+      "name": "TailarkFooter",
+      "kind": "footer",
+      "styles": [
+        "business-steady",
+        "minimal"
+      ],
+      "purpose": "营销页脚区块（Tailark mist）：多列链接+品牌区，适合企业站页脚。",
+      "preview": "/component-previews/tailark--footer.png",
+      "previewHtml": "library/previews/real/tailark--footer.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "tailark/blocks",
+        "commit": "8139698115c1341bfd2e3e286c04bb4d8146f472",
+        "path": "registry/bases/radix/mist/blocks/footer/one.tsx",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "tailblocks--cta",
+      "name": "TailblocksCta",
+      "kind": "cta",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "purpose": "单行行动号召（Tailblocks）：一行标题 + 右侧按钮，极简紧凑，适合页面中段或末尾的轻量转化区块。",
+      "preview": "/component-previews/tailblocks--cta.png",
+      "previewHtml": "library/previews/real/tailblocks--cta.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "mertJF/tailblocks",
+        "commit": "34943e63da6a2d45a55a076ea18312a1c1098957",
+        "path": "src/blocks/cta/light/a.js",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "tailblocks--feature-cards",
+      "name": "TailblocksFeatureCards",
+      "kind": "feature",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "purpose": "双列特性卡（Tailblocks）：每卡圆形图标徽 + 标题 + 说明 + 可选链接，两列排布，适合服务/功能介绍区。",
+      "preview": "/component-previews/tailblocks--feature-cards.png",
+      "previewHtml": "library/previews/real/tailblocks--feature-cards.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "mertJF/tailblocks",
+        "commit": "34943e63da6a2d45a55a076ea18312a1c1098957",
+        "path": "src/blocks/feature/light/d.js",
+        "license": "MIT"
+      }
+    },
+    {
+      "id": "tailblocks--hero",
+      "name": "TailblocksHero",
+      "kind": "hero",
+      "styles": [
+        "minimal",
+        "business-steady"
+      ],
+      "purpose": "经典左右分栏首屏（Tailblocks）：左标题 + 说明 + 双按钮，右图片，通用商务版式，适合中小企业官网首页首屏。",
+      "preview": "/component-previews/tailblocks--hero.png",
+      "previewHtml": "library/previews/real/tailblocks--hero.html",
+      "renderStatus": "rendered",
+      "screenshotStatus": "captured",
+      "schematic": false,
+      "sampleData": "fictional",
+      "license": "MIT",
+      "source": {
+        "repository": "mertJF/tailblocks",
+        "commit": "34943e63da6a2d45a55a076ea18312a1c1098957",
+        "path": "src/blocks/hero/light/a.js",
+        "license": "MIT"
+      }
+    }
+  ]
+}

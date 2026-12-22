@@ -32,7 +32,7 @@ library/
 | `integration` | 目标工程、注册方式、依赖说明 |
 | `adaptations` | 相对上游的改动记录（无改动为空数组；有改动必须逐条记录） |
 | `review` | 审查记录：`status=approved`、`reviewer`、`licenseVerified`、`runsInPayload`、`reviewedAt`、`evidence` |
-| `preview` | 预览文件（本批次为结构说明；渲染截图为已知缺口） |
+| `preview` | 预览说明文件（preview.md）；真实渲染截图见 `library/previews/real/` |
 
 ## 门禁（硬规矩）
 
@@ -51,3 +51,23 @@ node -e 'import("./src/component-library.js").then(async (m) => { const fs = awa
 ## 生成绑定（C-2/C-4）
 
 交付核心经 `libraryEvidence()` 把条目变成 COD-001 形状的冻结证据 → `planComponents` 匹配 → `seedBlockRegistry()` 经 BlockRegistry 的正常审批通道登记为 approved 块 → `composePagePlan` 组计划 → `materializePagePlan` 以 `createLibrarySourceResolver()` 取冻结源生成候选，候选 manifest 与 SOURCES.md 记录每个组件的仓库/commit/路径；构建证明脚本 `ci/component-library-candidate.mjs` 另行产出逐组件绑定报告（条目 id + 许可证 + 文件清单）。组件库内容同时可经内置检索模块索引与检索（见 `test-e2e/` 的组件库 e2e）。
+
+## 真实渲染预览（real-render previews）
+
+`library/previews/real/` 是每个条目的**真实渲染**预览：`ci/component-real-previews.mjs`
+直接执行条目的 Component TSX 源码，喂入虚构示例数据（`ci/component-preview-fixtures.mjs`，
+示例企业/示例产品，虚拟图带「虚拟产品仅供浏览」标注），用 Tailwind 编译其工具类后
+以无头 Chromium 截图。`manifest.json` 逐条记录渲染/截图状态、HTML 与 PNG 的 sha256、
+以及被 stub 代替的模板依赖（如 `@/components/Media`、`payload`、`next/link`）——
+stub 清单即诚实边界：这是组件源码的真实渲染，不是 Payload 整站构建截图。
+
+```bash
+# 依赖 web/node_modules（typescript/react/tailwind）；无 Chromium 时截图记 pending
+node ci/component-real-previews.mjs --gallery-data web/lib/component-gallery-data.json
+node ci/component-real-previews.mjs --check --require-screenshots
+```
+
+画廊数据 `web/lib/component-gallery-data.json` 由同一管线生成（`web/lib/component-gallery.ts`
+为类型化入口），截图副本在 `web/public/component-previews/<id>.png`。
+旧的 `library/previews/` 示意预览（schematic，按类别绘制的版式示意）保留作对照，
+不得当作真实渲染引用；新条目只进真实渲染管线。

@@ -1,0 +1,79 @@
+{
+  "id": "siteatlas--gallery-quote-wall",
+  "name": "GalleryQuoteWall",
+  "kind": "testimonials",
+  "purpose": "画廊引言墙（本站原创）：多列瀑布引言卡，衬线大引号与纸色层次，适合展览、品牌与文创口碑展示。",
+  "styles": [
+    "gallery",
+    "minimal"
+  ],
+  "source": {
+    "repository": "siteatlas/original-components",
+    "commit": "c58ed6f4b6d3d6976e296fc62c3d25d42436f980",
+    "path": "src/blocks/GalleryQuoteWall/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "区块标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "区块说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "quotes",
+      "type": "array",
+      "required": true,
+      "description": "引言组（quote/attribution/role）",
+      "range": "1-6 条"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/GalleryQuoteWall/Component.tsx",
+      "upstreamPath": "src/blocks/GalleryQuoteWall/Component.tsx",
+      "sha256": "01c60949547c3d3daa5c79d5a68644e768ca34bebc22e4cdf122e482b195aac4",
+      "bytes": 2991
+    },
+    {
+      "targetPath": "src/blocks/GalleryQuoteWall/config.ts",
+      "upstreamPath": "src/blocks/GalleryQuoteWall/config.ts",
+      "sha256": "7bc96d73677f57e032f878c226d8a4c47c47d22054ae36b6441802552f8a3e37",
+      "bytes": 727
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "自包含原创块：仅依赖 react 与 Tailwind 工具类，props 为纯数据（图片 src/alt/kind），经 Pages layout 字段与 RenderBlocks 注册后渲染；真实渲染预览见 library/previews/real/。",
+    "dependencies": [
+      "payload"
+    ],
+    "registration": {
+      "slug": "galleryQuoteWall",
+      "configExport": "GalleryQuoteWall",
+      "componentExport": "GalleryQuoteWall",
+      "blockDir": "GalleryQuoteWall"
+    }
+  },
+  "adaptations": [
+    "本站原创实现；仅借鉴库内已有通用版式模式，未复制任何上游代码、文案、图片或版式细节。",
+    "图片只取调用方传入素材；kind=virtual 时显示 virtualLabel 可见标注；无图时渲染渐变占位，不引用外部资源。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "burn4-component-previews-2026-12-22",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-22",
+    "evidence": "本站原创、MIT（LICENSE 随条目保存）；代码由 gpt-6.3-astra max 编写、Koda 审查。TSX 经 ci/component-real-previews.mjs 以虚构示例数据真实渲染并截图入 manifest（library/previews/real/）；Payload 整站构建由 component-library-build CI 验证，本分支未本地运行 Payload 构建。"
+  },
+  "preview": "preview.md"
+}

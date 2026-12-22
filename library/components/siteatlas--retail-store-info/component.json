@@ -1,0 +1,79 @@
+{
+  "id": "siteatlas--retail-store-info",
+  "name": "RetailStoreInfo",
+  "kind": "store-info",
+  "purpose": "门店信息卡（本站原创）：店名、地址、营业时间与电话一屏扫读，适合零售、餐饮与本地服务多门店展示。",
+  "styles": [
+    "retail-lively",
+    "traditional"
+  ],
+  "source": {
+    "repository": "siteatlas/original-components",
+    "commit": "c58ed6f4b6d3d6976e296fc62c3d25d42436f980",
+    "path": "src/blocks/RetailStoreInfo/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "区块标题",
+      "range": "短文本"
+    },
+    {
+      "name": "stores",
+      "type": "array",
+      "required": true,
+      "description": "门店组（name/address/hours/phone）",
+      "range": "1-6 家"
+    },
+    {
+      "name": "note",
+      "type": "textarea",
+      "required": false,
+      "description": "区块备注",
+      "range": "多行文本，可空"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/RetailStoreInfo/Component.tsx",
+      "upstreamPath": "src/blocks/RetailStoreInfo/Component.tsx",
+      "sha256": "dc3df0917f970f03c42d2ec8a2569adf8afec4f76e0d3c77843ed67fa5bf169c",
+      "bytes": 3854
+    },
+    {
+      "targetPath": "src/blocks/RetailStoreInfo/config.ts",
+      "upstreamPath": "src/blocks/RetailStoreInfo/config.ts",
+      "sha256": "62fb7bedaa19c1242bae6d4c96fbbd324423a9ee8155570ec4d59aed756e692a",
+      "bytes": 816
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "自包含原创块：仅依赖 react 与 Tailwind 工具类，props 为纯数据（图片 src/alt/kind），经 Pages layout 字段与 RenderBlocks 注册后渲染；真实渲染预览见 library/previews/real/。",
+    "dependencies": [
+      "payload"
+    ],
+    "registration": {
+      "slug": "retailStoreInfo",
+      "configExport": "RetailStoreInfo",
+      "componentExport": "RetailStoreInfo",
+      "blockDir": "RetailStoreInfo"
+    }
+  },
+  "adaptations": [
+    "本站原创实现；仅借鉴库内已有通用版式模式，未复制任何上游代码、文案、图片或版式细节。",
+    "图片只取调用方传入素材；kind=virtual 时显示 virtualLabel 可见标注；无图时渲染渐变占位，不引用外部资源。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "burn4-component-previews-2026-12-22",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-22",
+    "evidence": "本站原创、MIT（LICENSE 随条目保存）；代码由 gpt-6.3-astra max 编写、Koda 审查。TSX 经 ci/component-real-previews.mjs 以虚构示例数据真实渲染并截图入 manifest（library/previews/real/）；Payload 整站构建由 component-library-build CI 验证，本分支未本地运行 Payload 构建。"
+  },
+  "preview": "preview.md"
+}
