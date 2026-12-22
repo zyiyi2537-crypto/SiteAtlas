@@ -58,7 +58,7 @@ import { listSkus, getSku } from "../src/sku-catalog.js";
 import {
   ensureGeo, normalizeGeoConfig, geoEstimate, geoOverview, syncGeo,
   generateArticleDrafts, buildGeoReport, geoLedgerSummary,
-  geoMirrorForReport, GEO_DEMO_LABEL, geoApiKey, geoWorkspaceId,
+  geoMirrorForReport, GEO_DEMO_LABEL, geoApiKey, geoWorkspaceId, geoScopeFingerprint,
 } from "../src/geo-console.js";
 import { VISUAL_RUBRIC_VERSION } from "../src/visual-review.js";
 import {
@@ -3151,7 +3151,15 @@ function readGeoMirror(projectId) {
   try {
     const raw = JSON.parse(fs.readFileSync(
       path.join(DATA_DIR, "geo-mirror", `${projectId}.json`), "utf8"));
+    // Fail-closed workspace mapping: a non-demo mirror file must
+    // carry the scope fingerprint of the currently configured
+    // key+workspace. An unscoped/foreign file (legacy drop-in, other
+    // workspace) is ignored so the honest project mirror / labelled
+    // demo fixture is used instead of fake-live numbers.
+    const scope = geoScopeFingerprint(process.env);
+    if (raw.demo !== true && (!scope || raw.scope !== scope)) return null;
     return {
+      status: raw.demo === true ? "demo" : "connected",
       syncedAt: typeof raw.syncedAt === "string" ? raw.syncedAt : null,
       brandMentions: Number.isFinite(raw.brandMentions) ? raw.brandMentions : null,
       citations: Number.isFinite(raw.citations) ? raw.citations : null,
@@ -4883,7 +4891,12 @@ async function handleProjects(req, res, segments, url) {
       requireCsrf(req, auth);
       const body = await readBody(req);
       const input = body?.config && typeof body.config === "object" ? body.config : body;
-      const config = normalizeGeoConfig({ ...geo.config, ...input }, project);
+      // brandScope is an internal verified binding: clients can
+      // neither forge it nor keep it across a brandId change.
+      const { brandScope: _forged, ...safeInput } = input || {};
+      const config = normalizeGeoConfig({ ...geo.config, ...safeInput }, project);
+      if (config.brandId !== geo.config.brandId) config.brandScope = "";
+      else config.brandScope = geo.config.brandScope || "";
       if (!config.brandName) throw new HttpError(400, "请填写品牌名");
       if (!config.questions.length) throw new HttpError(400, "请至少填写一个监测问题");
       geo.config = config;
@@ -4900,15 +4913,19 @@ async function handleProjects(req, res, segments, url) {
       try {
         result = await syncGeo(project, { env: process.env });
       } catch (error) {
-        throw new HttpError(error.code === "GEO_BRAND_NOT_FOUND" ? 409 : 502,
+        const conflict = ["GEO_BRAND_NOT_FOUND", "GEO_BRAND_AMBIGUOUS",
+          "GEO_BRAND_MISMATCH", "GEO_WORKSPACE_MISMATCH", "GEO_SCOPE_MISMATCH"];
+        throw new HttpError(conflict.includes(error.code) ? 409 : 502,
           str(error.message, 300) || "GEO 同步失败");
       }
       project.updatedAt = nowIso();
       await persist();
       return sendJson(res, 200, {
         ok: true, mode: result.mode, demo: result.demo,
+        deduplicated: Boolean(result.deduplicated),
+        unchanged: Boolean(result.unchanged),
         label: result.mirror.label || null,
-        mirror: result.mirror, ledgerEntry: result.ledgerEntry,
+        mirror: { ...result.mirror, scope: undefined }, ledgerEntry: result.ledgerEntry,
         overview: geoOverview(project, process.env),
       });
     }
@@ -4945,7 +4962,13 @@ async function handleProjects(req, res, segments, url) {
     if (segments[2] === "report" && segments.length === 3 && method === "POST") {
       requireCsrf(req, auth);
       const body = await readBody(req).catch(() => ({}));
-      const report = buildGeoReport(project, str(body.month, 7), process.env);
+      let report;
+      try {
+        report = buildGeoReport(project, str(body.month, 7), process.env);
+      } catch (error) {
+        throw new HttpError(error.code === "GEO_SCOPE_MISMATCH" ? 409 : 502,
+          str(error.message, 300) || "GEO 报告生成失败");
+      }
       project.updatedAt = nowIso();
       await persist();
       return sendJson(res, 201, { report, reports: geo.reports });
@@ -4955,7 +4978,7 @@ async function handleProjects(req, res, segments, url) {
     }
     if (segments[2] === "ledger" && segments.length === 3 && method === "GET") {
       return sendJson(res, 200, {
-        ledger: [...geo.ledger].reverse(),
+        ledger: [...geo.ledger].reverse().map((entry) => ({ ...entry, syncKey: undefined })),
         summary: geoLedgerSummary(project, process.env),
         estimate: geoEstimate(geo.config),
       });
