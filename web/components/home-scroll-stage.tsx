@@ -549,6 +549,10 @@ function Hero({
     return `translateY(${y}svh) scale(${scale})`;
   });
 
+  const firstTitleOpacity = useTransform(progress, (value) => {
+    return animated ? 1 - linear(value, 0.03, 0.09) : 0;
+  });
+
   const eyebrowOpacity = useTransform(progress, (value) => {
     return animated ? smoothstep(value, 0.05, 0.115) * (1 - linear(value, 0.205, 0.27)) : 1;
   });
@@ -572,6 +576,14 @@ function Hero({
         progress={progress}
         phase={phase}
       />
+
+      <motion.p
+        aria-hidden="true"
+        className="sa-first-title"
+        style={{ opacity: firstTitleOpacity }}
+      >
+        衡图观星，AI建站
+      </motion.p>
 
       <motion.div
         className="sa-copy"
@@ -1622,6 +1634,24 @@ linear-gradient(
   inset: auto 0 0;
   height: 24%;
   background: linear-gradient(to bottom, transparent, #f5f5f7);
+}
+
+.sa-first-title {
+  position: absolute;
+  z-index: 20;
+  top: 9svh;
+  left: 50%;
+  margin: 0;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  color: #f3ead8;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
+  font-size: clamp(26px, 3.4vw, 46px);
+  font-weight: 600;
+  letter-spacing: .32em;
+  text-indent: .32em;
+  text-shadow: 0 1px 18px rgba(10, 12, 18, .55), 0 0 2px rgba(10, 12, 18, .35);
+  pointer-events: none;
 }
 
 .sa-copy {
