@@ -640,6 +640,8 @@ function renderDashboard() {
             <select name="language">
               <option value="zh">简体中文</option>
               <option value="en">English</option>
+              <option value="zh-en">中英双语（中文为主，英文版 /en/）</option>
+              <option value="en-zh">English + 中文（English primary, 中文版 /zh/）</option>
             </select>
           </label>
         </div>

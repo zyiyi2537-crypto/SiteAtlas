@@ -167,8 +167,12 @@ export function buildArticleRoutes(front) {
 // Extra generated files (beyond the 5 core pages) are whitelisted by
 // shape before the console writes/copies/serves them: no traversal,
 // no arbitrary nested paths, whatever the pipeline returned.
+// Burn7 i18n: the secondary language version lives under en/ or zh/
+// (core pages + article/column routes mirrored). Primary core files
+// (index.html, about.html, ...) are NOT extra pages and stay
+// unlisted here, so an extraPages entry can never overwrite them.
 export const EXTRA_PAGE_FILE_RE =
-  /^(?:articles\.html|articles\/[a-z0-9]+(?:-[a-z0-9]+)*\.html|columns\/[a-z0-9]+(?:-[a-z0-9]+)*\.html)$/;
+  /^(?:(?:en|zh)\/(?:index|about|products|factory-quality|contact|articles)\.html|articles\.html|(?:(?:en|zh)\/)?(?:articles|columns)\/[a-z0-9]+(?:-[a-z0-9]+)*\.html)$/;
 export function isSafeExtraPageFile(file) {
   return typeof file === "string" && EXTRA_PAGE_FILE_RE.test(file);
 }
@@ -177,5 +181,7 @@ export function isSafeExtraPageFile(file) {
 export function publicPathForFile(file) {
   const clean = String(file || "").replace(/\\/g, "/").replace(/^\/+/, "");
   if (clean === "index.html" || clean === "") return "/";
+  if (clean === "en/index.html") return "/en";
+  if (clean === "zh/index.html") return "/zh";
   return `/${clean.replace(/\.html?$/i, "")}`;
 }

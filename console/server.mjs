@@ -54,6 +54,7 @@ import { buildArticleRoutes, isSafeExtraPageFile, publicPathForFile } from "../s
 import { buildFrontCollections } from "../src/payload-collections.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
 import { finalArtifactProblems } from "../src/final-artifact-guard.js";
+import { unsupportedClaims } from "../src/i18n.js";
 import { listSkus, getSku } from "../src/sku-catalog.js";
 import {
   ensureGeo, normalizeGeoConfig, geoEstimate, geoOverview, syncGeo,
@@ -182,6 +183,7 @@ function materialsHash(project) {
   const seoDraft = seoDraftForHash(project);
   return crypto.createHash("sha256").update(JSON.stringify({
     name: project.name, slug: project.slug, language: project.language,
+    ...(project.bilingual ? { bilingual: true } : {}),
     style: project.style, colors: project.colors, materials: project.materials,
     ...(seoDraft ? { seo: seoDraft } : {}),
     // Draft site content is a generation input: editing it after
@@ -908,7 +910,9 @@ function listSiteHtmlFiles(dir) {
     catch { return; }
     for (const entry of entries) {
       const child = rel ? `${rel}/${entry.name}` : entry.name;
-      if (entry.isDirectory() && depth < 1 && entry.name !== "assets") walk(child, depth + 1);
+      // Depth 2: secondary-language article routes live at
+      // en/articles/<slug>.html (burn7 i18n).
+      if (entry.isDirectory() && depth < 2 && entry.name !== "assets") walk(child, depth + 1);
       else if (entry.isFile() && /\.html?$/i.test(entry.name)) out.push(child);
     }
   };
@@ -919,7 +923,8 @@ function listSiteHtmlFiles(dir) {
     if (file === "articles.html") return 10;
     if (file.startsWith("columns/")) return 20;
     if (file.startsWith("articles/")) return 30;
-    return 40;
+    if (/^(?:en|zh)\//.test(file)) return 40;
+    return 50;
   };
   return out.sort((a, b) => (rank(a) - rank(b)) || a.localeCompare(b)).slice(0, 500);
 }
@@ -955,9 +960,43 @@ async function writeSeoArtifacts(dir, project, { applyDraftSeo = false } = {}) {
     ? seo.robotsTxt : null;
   await fsp.writeFile(path.join(dir, "robots.txt"),
     draftRobots ? (draftRobots.endsWith("\n") ? draftRobots : `${draftRobots}\n`) : robotsTxt(base));
+  // Hreflang alternates (burn7 i18n): generation emits relative
+  // alternates (publish base unknown then); here they are rewritten
+  // to absolute URLs derived from the actual published file set —
+  // never guessed from the relative href — with the same base as
+  // canonical/sitemap. Only logical pages that exist in BOTH
+  // languages get alternates; the data-siteatlas-hreflang marker
+  // makes the rewrite idempotent across re-publish / lazy backfill.
+  const fileSet = new Set(files);
+  const primaryLanguage = project.language === "en" ? "en" : "zh";
+  const hreflangFor = (file) => {
+    const seg = file.replace(/\.html$/, "").split("/");
+    const lang = seg[0] === "en" || seg[0] === "zh" ? seg[0] : primaryLanguage;
+    const key = (seg[0] === "en" || seg[0] === "zh" ? seg.slice(1) : seg)
+      .filter((part) => part !== "index");
+    const fileFor = (target) => `${target === primaryLanguage ? "" : `${target}/`}${key.length ? key.join("/") : "index"}.html`;
+    if (!fileSet.has(fileFor("zh")) || !fileSet.has(fileFor("en"))) return "";
+    void lang;
+    const abs = (target) => {
+      const publicPath = publicPathForFile(fileFor(target));
+      return publicPath === "/" ? `${base}/` : `${base}${publicPath}`;
+    };
+    return [
+      `<link rel="alternate" hreflang="zh-CN" data-siteatlas-hreflang="1" href="${abs("zh")}">`,
+      `<link rel="alternate" hreflang="en" data-siteatlas-hreflang="1" href="${abs("en")}">`,
+      `<link rel="alternate" hreflang="x-default" data-siteatlas-hreflang="1" href="${abs(primaryLanguage)}">`,
+    ].join("\n");
+  };
+  const applyHreflang = (html, file) => {
+    const block = hreflangFor(file);
+    const stripped = html.replace(/<link[^>]*data-siteatlas-hreflang[^>]*>\n?/gi, "");
+    if (!block) return stripped;
+    return stripped.replace(/<\/head>/i, `${block}\n</head>`);
+  };
   for (const file of files) {
     const f = path.join(dir, file);
-    let html = await fsp.readFile(f, "utf8");
+    const originalHtml = await fsp.readFile(f, "utf8");
+    let html = applyHreflang(originalHtml, file);
     const publicPath = publicPathForFile(file);
     const url = publicPath === "/" ? `${base}/` : `${base}${publicPath}`;
     // pageMeta keys are public paths; legacy drafts keyed by
@@ -971,18 +1010,21 @@ async function writeSeoArtifacts(dir, project, { applyDraftSeo = false } = {}) {
       if (!/rel\s*=\s*["'][^"']*\bcanonical\b/i.test(next)) {
         next = applySeoMetaToHtml(next, { canonical: true }, url);
       }
-      if (next !== html) await fsp.writeFile(f, next);
+      if (next !== originalHtml) await fsp.writeFile(f, next);
       continue;
     }
     const existing = (html.match(/<link\b[^>]*\brel\s*=\s*["'][^"']*\bcanonical\b[^"']*["'][^>]*\bhref\s*=\s*["']([^"']*)["']/i)
       || html.match(/<link\b[^>]*\bhref\s*=\s*["']([^"']*)["'][^>]*\brel\s*=\s*["'][^"']*\bcanonical\b[^"']*["']/i))?.[1];
-    if (existing === url) continue;
+    if (existing === url) {
+      if (html !== originalHtml) await fsp.writeFile(f, html);
+      continue;
+    }
     if (existing) {
       // Stale canonical (old .html form or old slug/base): rewrite to
       // this page's own extensionless URL instead of leaving a
       // duplicate-URL signal on the live site.
       const next = applySeoMetaToHtml(html, { canonical: true }, url);
-      if (next !== html) await fsp.writeFile(f, next);
+      if (next !== originalHtml) await fsp.writeFile(f, next);
       continue;
     }
     const title = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || project.name;
@@ -2429,6 +2471,7 @@ function publicProject(project) {
       : null,
     everPublished: Boolean(project.publish || project.everPublishedAt),
     language: project.language,
+    bilingual: project.bilingual === true,
     style: project.style,
     colors: project.colors,
     materials: project.materials,
@@ -2506,8 +2549,21 @@ function validateProjectFields(input, { partial = false } = {}) {
     out.slug = str(input.slug, 63).toLowerCase();
     if (!isSlug(out.slug)) throw new HttpError(400, "站点地址（slug）只能包含小写字母、数字和连字符，且不能使用保留词");
   }
+  // zh / en single-language (default zh); zh-en / en-zh bilingual
+  // with the first language primary at the root and the second
+  // under /en/ or /zh/ (burn7 i18n). Partial updates touch only the
+  // field actually submitted: sending bilingual alone must not reset
+  // the primary language, and a plain language alone must not
+  // silently switch bilingual off.
   if (!partial || input.language !== undefined) {
-    out.language = input.language === "en" ? "en" : "zh";
+    const raw = String(input.language ?? "").trim().toLowerCase();
+    out.language = raw === "en" || raw === "en-zh" ? "en" : "zh";
+    if (!partial || raw === "zh-en" || raw === "en-zh") {
+      out.bilingual = input.bilingual === true || raw === "zh-en" || raw === "en-zh";
+    }
+  }
+  if (partial && input.language === undefined && input.bilingual !== undefined) {
+    out.bilingual = input.bilingual === true;
   }
   if (!partial || input.style !== undefined) {
     out.style = str(input.style, 60) || "modern";
@@ -2612,17 +2668,45 @@ function runQa(project, pages, extraPages = {}) {
   }
   add("no_repetition", "跨页无整段逐字重复", repeated.length === 0, repeated.join("; "));
 
-  // Price / certification words only when the customer supplied them.
-  const materialsText = JSON.stringify(project.materials).toLowerCase();
-  const allText = Object.values(allPages).map((html) => stripTags(html)).join(" ").toLowerCase();
-  const invented = PRICE_CERT_WORDS.filter((word) => allText.includes(word) && !materialsText.includes(word));
-  add("evidence_red_line", "无材料外价格/认证表述", invented.length === 0, invented.join(", "));
+  // Price / certification language only when the customer supplied
+  // it — cross-language equivalence (burn7 i18n): 材料「认证」supports
+  // the English page's "certification"; literal matching would fail
+  // every faithful translation.
+  const materialsText = JSON.stringify(project.materials);
+  const allText = Object.values(allPages).map((html) => stripTags(html)).join(" ");
+  const invented = unsupportedClaims(allText, materialsText);
+  add("evidence_red_line", "无材料外价格/认证表述", invented.length === 0, invented.join("; "));
 
   // Customer-declared forbidden content must not appear. "无" means none.
   const forbidden = project.materials.forbiddenContent
     .split(/[\n,，;；、]/).map((term) => term.trim()).filter((term) => term && term !== "无" && term.length >= 2);
   const forbiddenHits = forbidden.filter((term) => allText.includes(term.toLowerCase()));
   add("forbidden_content", "未出现客户声明的禁止内容", forbiddenHits.length === 0, forbiddenHits.join(", "));
+
+  // I18n completeness (burn7): when a secondary language version was
+  // generated, every page carries the same-page switcher + hreflang
+  // alternates, secondary pages declare their lang, and the
+  // secondary inquiry form is localized + records its language.
+  const secondaryDir = extraPages["en/index.html"] ? "en"
+    : extraPages["zh/index.html"] ? "zh" : null;
+  if (secondaryDir) {
+    const missingSwitcher = Object.entries(allPages)
+      .filter(([, html]) => !html.includes('class="sp-lang-switch"')
+        || !html.includes('hreflang="zh-CN"') || !html.includes('hreflang="en"'))
+      .map(([page]) => page);
+    const secondaryContact = extraPages[`${secondaryDir}/contact.html`] || "";
+    const formOk = secondaryContact.includes(`action="/api/sites/${project.slug}/inquiry"`)
+      && secondaryContact.includes(`name="language" value="${secondaryDir}"`)
+      && (secondaryDir === "en"
+        ? secondaryContact.includes("Send inquiry") && !secondaryContact.includes("必填")
+        : secondaryContact.includes("发送询盘"));
+    const langOk = Object.entries(extraPages)
+      .filter(([file]) => file.startsWith(`${secondaryDir}/`))
+      .every(([, html]) => html.includes(`<html lang="${secondaryDir === "en" ? "en" : "zh-CN"}">`));
+    add("i18n_completeness", "双语版完整（切换器/hreflang/表单/语言声明）",
+      missingSwitcher.length === 0 && formOk && langOk,
+      [...missingSwitcher, ...(formOk ? [] : ["secondary form"]), ...(langOk ? [] : ["secondary lang"])].join(", "));
+  }
 
   // Final-artifact evidence red line: title/meta/OG/alt/JSON-LD/
   // counters/images/deleted/internal leakage (gpt-6.3 P0).
@@ -2996,6 +3080,19 @@ function deliverySummary(report) {
     repetition: repetitionSummary(src.repetition),
     // Article/column routes rendered for this version (published CMS
     // only), so the console can show exactly which extra pages exist.
+    // I18n accounting (burn7): bilingual state + core fields still
+    // pending translation; publish gate reads pendingCore.
+    i18n: src.i18n && typeof src.i18n === "object" ? {
+      primaryLanguage: str(src.i18n.primaryLanguage, 10) || null,
+      secondaryLanguage: str(src.i18n.secondaryLanguage, 10) || null,
+      bilingual: src.i18n.bilingual === true,
+      state: str(src.i18n.state, 30) || "unknown",
+      translatedCount: Number.isFinite(src.i18n.translatedCount) ? src.i18n.translatedCount : 0,
+      pendingCore: (Array.isArray(src.i18n.pendingCore) ? src.i18n.pendingCore : [])
+        .slice(0, 50).map((field) => str(field, 160)),
+      pendingCount: Array.isArray(src.i18n.pendingFields) ? src.i18n.pendingFields.length : 0,
+      note: str(src.i18n.note, 400),
+    } : null,
     articleRoutes: src.articleRoutes && typeof src.articleRoutes === "object" ? {
       index: src.articleRoutes.index?.path || null,
       articles: (Array.isArray(src.articleRoutes.articles) ? src.articleRoutes.articles : [])
@@ -3025,6 +3122,14 @@ function publishGateBlockers(project) {
   const review = delivery.review?.state || "unknown";
   if (review !== "passed") {
     blockers.push(`交付评审未通过（状态：${review}${delivery.review?.note ? `，${delivery.review.note}` : ""}）`);
+  }
+  // Core translation gate (burn7): a bilingual (or cross-language)
+  // version whose core fields never got a guard-passed translation
+  // must not publish as if the other language were complete.
+  // Legacy versions without i18n accounting are unaffected.
+  const pendingCore = delivery.i18n?.pendingCore;
+  if (Array.isArray(pendingCore) && pendingCore.length) {
+    blockers.push(`核心字段译文未完成（${pendingCore.slice(0, 6).join("、")}${pendingCore.length > 6 ? ` 等 ${pendingCore.length} 项` : ""}），英文/中文版不完整，不视为通过；请配置模型后重新生成，或改为单语言`);
   }
   const modelCopy = delivery.modelCopy?.state || "unknown";
   if (modelCopy !== "passed") {
@@ -5470,6 +5575,7 @@ function siteAdminPayload(project, auth = null) {
       slug: project.slug,
       status: project.status,
       language: project.language,
+      bilingual: project.bilingual === true,
       style: project.style,
       stylePreset: project.style,
       colors: project.colors,
@@ -7186,6 +7292,12 @@ async function handleSiteInquiry(req, res, slug) {
     countryRegion: str(body.countryRegion, 120),
     productLine: str(body.productLine, 200),
     message: str(body.message, 4000),
+    // Source language of the form the visitor used (burn7 i18n);
+    // server-validated, anything else falls back to the site's
+    // primary language.
+    language: (project.bilingual ? ["zh", "en"] : [project.language === "en" ? "en" : "zh"])
+      .includes(body.language) ? body.language
+      : (project.language === "en" ? "en" : "zh"),
     consent: truthy(body.consent),
     status: "new", note: "", statusHistory: [],
     createdAt: nowIso(),
@@ -7290,6 +7402,13 @@ async function handleConsoleStatic(req, res, pathname) {
 // draft article can be addressed (drafts have no file at all).
 function resolveSiteFile(rest) {
   const seg = (rest || []).map((part) => String(part).replace(/\.html$/, ""));
+  // Secondary language tree (burn7 i18n): /en, /en/about,
+  // /en/articles, /en/articles/<slug> (zh/ symmetric). The file must
+  // exist on disk, so a single-language site 404s here honestly.
+  if (seg[0] === "en" || seg[0] === "zh") {
+    const inner = resolveSiteFile(seg.slice(1));
+    return inner ? `${seg[0]}/${inner}` : null;
+  }
   if (!seg.length || (seg.length === 1 && (seg[0] === "index" || seg[0] === ""))) {
     return PAGE_FILES.home;
   }

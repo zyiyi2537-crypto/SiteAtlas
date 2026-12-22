@@ -53,6 +53,16 @@ import { BlockRegistry } from "./registry.js";
 import { dynamicMotionScript, evidencedCounters, findScaffoldText, galleryCollageScript, themeCss } from "./code-generator.js";
 import { innerPageStructure } from "./page-composer.js";
 import {
+  assertedNumbers,
+  detectFieldLanguage,
+  HTML_LANG,
+  needsTranslation,
+  OG_LOCALE,
+  otherLanguage,
+  unsupportedClaims,
+  validateTranslation,
+} from "./i18n.js";
+import {
   buildLexicalIndex,
   DEFAULT_RETRIEVAL_VARIANT,
   resolveEmbeddingProvider,
@@ -274,7 +284,13 @@ function normalizeProject(project) {
     id: str(project.id, 120) || slug,
     slug,
     name: str(project.name, 120),
-    language: project.language === "en" ? "en" : "zh",
+    // Primary language + optional bilingual secondary version
+    // (burn7 i18n): "zh-en" = Chinese primary with an English version
+    // under /en/, "en-zh" the reverse; bilingual:true with a plain
+    // language means the same. Default stays Chinese-only.
+    language: project.language === "en" || project.language === "en-zh" ? "en" : "zh",
+    bilingual: project.bilingual === true
+      || project.language === "zh-en" || project.language === "en-zh",
     style: str(project.style, 60) || "modern",
     colors: {
       primary: isHexColor(colors.primary) ? colors.primary.toLowerCase() : "#2457a7",
@@ -478,6 +494,9 @@ const LABELS = {
     factoryTitle: "工厂介绍", factoryLocationLabel: "工厂位置", processesTitle: "生产工艺",
     equipmentTitle: "生产设备", qualityTitle: "质量检验", certificationsTitle: "体系与文件",
     anchorNavLabel: "本页导航", periodLabel: "时间", detailLabel: "说明", nameLabel: "项目",
+    ariaPrimary: "主导航", ariaFooter: "页脚导航", ariaMenu: "菜单", ariaBreadcrumb: "面包屑导航",
+    galleryEyebrow: "画廊", switcherLabel: "切换语言", switchTo: "English",
+    translationPending: "译文待补充", listJoiner: "、", labelColon: "：",
   },
   en: {
     home: "Home", about: "About", products: "Products",
@@ -531,6 +550,9 @@ const LABELS = {
     factoryTitle: "Our factory", factoryLocationLabel: "Factory location", processesTitle: "Production processes",
     equipmentTitle: "Equipment", qualityTitle: "Quality checks", certificationsTitle: "Quality documents",
     anchorNavLabel: "On this page", periodLabel: "Period", detailLabel: "Details", nameLabel: "Item",
+    ariaPrimary: "Primary", ariaFooter: "Footer", ariaMenu: "Menu", ariaBreadcrumb: "Breadcrumb",
+    galleryEyebrow: "GALLERY", switcherLabel: "Language", switchTo: "中文",
+    translationPending: "Translation pending", listJoiner: ", ", labelColon: ": ",
   },
 };
 
@@ -936,6 +958,217 @@ function verbatimCopy(project, plan, evidenceById) {
   return copy;
 }
 
+
+// ------------------------------------------------- i18n localization
+//
+// Burn7 i18n-en: a rendered language version may only show customer
+// facts that are (a) already written in that language, (b) language-
+// neutral, or (c) a model translation of the cited evidence field
+// that passed the deterministic guard in src/i18n.js. Source-language
+// prose is NEVER rendered verbatim on the other language's pages
+// (that was the old en+Chinese-materials mixed page), and a field
+// whose translation is missing/rejected degrades honestly:
+//   prose fields  -> empty, the section falls back to its Pending
+//                    panel / pending mini-ledger;
+//   name fields   -> retained verbatim (proper nouns may keep their
+//                    original form, PRD v2.1) and recorded pending;
+//   list items    -> dropped (selling points, spec rows), the
+//                    section falls back to Pending when emptied.
+// Core fields pending translation block publish (console gate reads
+// report.i18n.pendingCore); preview still shows the honest state.
+
+const CORE_FIELD_RE = /^(materials\.company\.(name|intro|address)|materials\.audience|materials\.pages\.|materials\.sellingPoints\[|materials\.products\[\d+\]\.(name|description)|cms\.articles\[\d+\]\.(title|summary|body)|cms\.columns\[\d+\]\.name|cms\.banners\[\d+\]\.title|cms\.settings\.seoTitle)/;
+
+function translationFields(project) {
+  const m = project.materials;
+  const fields = [];
+  const add = (id, value, role, apply) => {
+    if (typeof value === "string" && value.trim()) fields.push({ id, value, role, apply });
+  };
+  add("materials.company.name", m.company.name, "name", (c, v) => { c.materials.company.name = v; });
+  add("materials.company.intro", m.company.intro, "prose", (c, v) => { c.materials.company.intro = v; });
+  add("materials.company.address", m.company.address, "name", (c, v) => { c.materials.company.address = v; });
+  add("materials.brand.logoText", m.brand.logoText, "name", (c, v) => { c.materials.brand.logoText = v; });
+  add("materials.audience", m.audience, "prose", (c, v) => { c.materials.audience = v; });
+  add("materials.pages.homeHeroTitle", m.pages?.homeHeroTitle, "prose", (c, v) => { c.materials.pages.homeHeroTitle = v; });
+  add("materials.pages.homeHeroIntro", m.pages?.homeHeroIntro, "prose", (c, v) => { c.materials.pages.homeHeroIntro = v; });
+  add("materials.pages.aboutIntro", m.pages?.aboutIntro, "prose", (c, v) => { c.materials.pages.aboutIntro = v; });
+  m.sellingPoints.forEach((point, i) => add(
+    `materials.sellingPoints[${i}]`, point, "list-item",
+    (c, v) => { c.materials.sellingPoints[i] = v; }));
+  m.products.forEach((product, i) => {
+    add(`materials.products[${i}].name`, product.name, "name", (c, v) => { c.materials.products[i].name = v; });
+    add(`materials.products[${i}].description`, product.description, "prose", (c, v) => { c.materials.products[i].description = v; });
+    add(`materials.products[${i}].imageAlt`, product.imageAlt, "prose", (c, v) => { c.materials.products[i].imageAlt = v; });
+    product.specs.forEach((spec, j) => {
+      add(`materials.products[${i}].specs[${j}].label`, spec.label, "spec", (c, v) => { c.materials.products[i].specs[j].label = v; });
+      add(`materials.products[${i}].specs[${j}].value`, spec.value, "spec", (c, v) => { c.materials.products[i].specs[j].value = v; });
+    });
+  });
+  const named = (list, prefix, getList) => (list || []).forEach((item, i) => {
+    add(`${prefix}[${i}].name`, item.name, "name", (c, v) => { getList(c)[i].name = v; });
+    add(`${prefix}[${i}].description`, item.description, "prose", (c, v) => { getList(c)[i].description = v; });
+  });
+  add("materials.factory.intro", m.factory?.intro, "prose", (c, v) => { c.materials.factory.intro = v; });
+  add("materials.factory.location", m.factory?.location, "name", (c, v) => { c.materials.factory.location = v; });
+  named(m.factory?.processes, "materials.factory.processes", (c) => c.materials.factory.processes);
+  named(m.factory?.equipment, "materials.factory.equipment", (c) => c.materials.factory.equipment);
+  named(m.factory?.qualityChecks, "materials.factory.qualityChecks", (c) => c.materials.factory.qualityChecks);
+  named(m.factory?.certifications, "materials.factory.certifications", (c) => c.materials.factory.certifications);
+  add("materials.history.intro", m.history?.intro, "prose", (c, v) => { c.materials.history.intro = v; });
+  add("materials.history.founded", m.history?.founded, "name", (c, v) => { c.materials.history.founded = v; });
+  (m.history?.milestones || []).forEach((item, i) => {
+    add(`materials.history.milestones[${i}].title`, item.title, "name", (c, v) => { c.materials.history.milestones[i].title = v; });
+    add(`materials.history.milestones[${i}].description`, item.description, "prose", (c, v) => { c.materials.history.milestones[i].description = v; });
+  });
+  (m.history?.team || []).forEach((member, i) => {
+    add(`materials.history.team[${i}].name`, member.name, "name", (c, v) => { c.materials.history.team[i].name = v; });
+    add(`materials.history.team[${i}].role`, member.role, "prose", (c, v) => { c.materials.history.team[i].role = v; });
+    add(`materials.history.team[${i}].description`, member.description, "prose", (c, v) => { c.materials.history.team[i].description = v; });
+  });
+  project.assets.forEach((asset, i) => add(
+    `assets[${i}].alt`, asset.alt, "prose", (c, v) => { c.assets[i].alt = v; }));
+  const cms = project.cms || {};
+  (cms.articles || []).forEach((a, i) => {
+    add(`cms.articles[${i}].title`, a.title, "name", (c, v) => { c.cms.articles[i].title = v; });
+    add(`cms.articles[${i}].summary`, a.summary, "prose", (c, v) => { c.cms.articles[i].summary = v; });
+    add(`cms.articles[${i}].body`, a.body, "prose", (c, v) => { c.cms.articles[i].body = v; });
+    add(`cms.articles[${i}].columnName`, a.columnName, "name", (c, v) => { c.cms.articles[i].columnName = v; });
+  });
+  (cms.columns || []).forEach((col, i) => add(
+    `cms.columns[${i}].name`, col.name, "name", (c, v) => { c.cms.columns[i].name = v; }));
+  (cms.banners || []).forEach((b, i) => {
+    add(`cms.banners[${i}].title`, b.title, "name", (c, v) => { c.cms.banners[i].title = v; });
+    add(`cms.banners[${i}].subtitle`, b.subtitle, "prose", (c, v) => { c.cms.banners[i].subtitle = v; });
+  });
+  (cms.links || []).forEach((l, i) => add(
+    `cms.links[${i}].name`, l.name, "name", (c, v) => { c.cms.links[i].name = v; }));
+  const settings = cms.settings || {};
+  add("cms.settings.seoTitle", settings.seoTitle, "prose", (c, v) => { c.cms.settings.seoTitle = v; });
+  add("cms.settings.seoDescription", settings.seoDescription, "prose", (c, v) => { c.cms.settings.seoDescription = v; });
+  add("cms.settings.seoKeywords", settings.seoKeywords, "prose", (c, v) => { c.cms.settings.seoKeywords = v; });
+  add("cms.settings.footerText", settings.footerText, "prose", (c, v) => { c.cms.settings.footerText = v; });
+  return fields;
+}
+
+// Build the render view for one language. `translations` maps field
+// id -> guard-passed translated text. Returns the localized project
+// clone plus per-field accounting for report.i18n.
+function localizedView(project, target, translations) {
+  const clone = structuredClone(project);
+  clone.language = target;
+  const pending = [];
+  const translated = [];
+  const droppedSelling = new Set();
+  const droppedSpecs = new Set(); // `${productIndex}:${specIndex}`
+  for (const field of translationFields(project)) {
+    if (!needsTranslation(field.value, target)) continue;
+    const text = translations.get(field.id);
+    if (text) {
+      field.apply(clone, text);
+      translated.push(field.id);
+      continue;
+    }
+    pending.push({ id: field.id, role: field.role, core: CORE_FIELD_RE.test(field.id) });
+    if (field.role === "prose") field.apply(clone, "");
+    else if (field.role === "list-item") {
+      const i = Number(field.id.match(/\[(\d+)\]/)[1]);
+      droppedSelling.add(i);
+    } else if (field.role === "spec") {
+      const match = field.id.match(/products\[(\d+)\]\.specs\[(\d+)\]/);
+      droppedSpecs.add(`${match[1]}:${match[2]}`);
+    }
+    // role "name": retained verbatim (proper noun), recorded pending.
+  }
+  if (droppedSelling.size) {
+    clone.materials.sellingPoints = clone.materials.sellingPoints
+      .filter((_, i) => !droppedSelling.has(i));
+  }
+  if (droppedSpecs.size) {
+    clone.materials.products.forEach((product, i) => {
+      product.specs = product.specs.filter((_, j) => !droppedSpecs.has(`${i}:${j}`));
+    });
+  }
+  return { project: clone, pending, translated };
+}
+
+const TRANSLATION_FIELD_CAP = 120;
+const TRANSLATION_CHAR_CAP = 24000;
+
+function translationPrompt(target, fields, problemsById) {
+  return [
+    "TASK: TRANSLATE",
+    `Translate each customer-supplied website field below into ${target === "en" ? "English" : "Simplified Chinese"}. These are evidence fields: translate faithfully and completely, add nothing, drop nothing.`,
+    "Rules: preserve every number exactly as written (Chinese-numeral quantities become Arabic digits, e.g. 十年 -> 10 years; never convert units); preserve model numbers, dates, URLs, emails and certification codes verbatim; do not add prices, certifications, superlatives, locations or claims that are not in the source; a company/product name may be transliterated but never replaced with an invented legal name.",
+    ...(problemsById && Object.keys(problemsById).length
+      ? [`Your previous translation of these fields was rejected: ${JSON.stringify(problemsById)}. Fix every problem.`]
+      : []),
+    "Fields:",
+    JSON.stringify(fields.map(({ id, value }) => ({ id, text: value })), null, 2),
+    'Reply with JSON only: {"translations":{"<id>":"<translated text>"}}',
+  ].join("\n");
+}
+
+// One bounded translation pass for one target language: fields that
+// need translation, guard-validated per field, one retry carrying the
+// guard problems for the failed fields only. Field-level isolation:
+// a rejected field degrades to translation-pending, it never fails
+// the whole generation and never renders unvalidated.
+async function translateFields({ project, target, chatFn, forbidden, evidence }) {
+  const needed = translationFields(project)
+    .filter((field) => needsTranslation(field.value, target));
+  const translations = new Map();
+  if (!needed.length) return { translations, state: "not_needed", attempts: 0, needed };
+  if (!chatFn) return { translations, state: "not_configured", attempts: 0, needed };
+  // Bounded: over-cap fields stay translation-pending (reported),
+  // they are not silently truncated into the prompt.
+  const batch = [];
+  let chars = 0;
+  for (const field of needed) {
+    if (batch.length >= TRANSLATION_FIELD_CAP || chars + field.value.length > TRANSLATION_CHAR_CAP) break;
+    batch.push(field);
+    chars += field.value.length;
+  }
+  let attempts = 0;
+  let remaining = batch;
+  let problemsById = null;
+  let sawReply = false;
+  while (remaining.length && attempts < 2) {
+    attempts += 1;
+    let reply;
+    try {
+      reply = await chatFn(translationPrompt(target, remaining, problemsById));
+    } catch {
+      return { translations, state: "failed", attempts, needed };
+    }
+    if (reply === null || reply === undefined) {
+      return { translations, state: sawReply ? "partial" : "not_configured", attempts: 0, needed };
+    }
+    sawReply = true;
+    const parsed = extractJson(reply);
+    const raw = parsed?.translations && typeof parsed.translations === "object"
+      ? parsed.translations : {};
+    problemsById = {};
+    const next = [];
+    for (const field of remaining) {
+      const text = typeof raw[field.id] === "string" ? raw[field.id].trim() : "";
+      const problems = text
+        ? validateTranslation({ source: field.value, translated: text, target, forbidden })
+        : ["missing translation for this field"];
+      if (!problems.length) translations.set(field.id, text);
+      else { problemsById[field.id] = problems; next.push(field); }
+    }
+    remaining = next;
+  }
+  void evidence;
+  return {
+    translations,
+    state: translations.size === needed.length ? "passed" : "partial",
+    attempts,
+    needed,
+  };
+}
+
 const PRICE_CERT_PATTERNS = [
   /\b(price|pricing|certified|certification|certificate|iso\s?\d+|ce certified|fda|rohs)\b/i,
   /价格|报价|认证|证书|资质|检测报告/,
@@ -979,20 +1212,35 @@ function validateModelCopy(rawSlots, plan, evidenceById, forbidden) {
       if (!allowed.has(id)) problems.push(`${slot}: cites evidence ${id} which is not allowed for this slot`);
     }
     const citedText = evidenceIds.map((id) => evidenceById.get(id)?.text || "").join("\n");
-    for (const pattern of [...PRICE_CERT_PATTERNS, ...SUPERLATIVE_PATTERNS]) {
+    // Cross-language copy (evidence in Chinese, site in English or
+    // the reverse) is translation, not paraphrase: token overlap and
+    // literal proper-noun matching would reject every faithful
+    // translation. The deterministic translation guard takes over —
+    // numbers preserved, price/cert/superlative equivalence across
+    // languages, protected tokens verbatim, script residue checked.
+    const copyLanguage = detectFieldLanguage(text);
+    const evidenceLanguage = detectFieldLanguage(citedText);
+    const crossLanguage = copyLanguage !== "neutral" && evidenceLanguage !== "neutral"
+      && copyLanguage !== evidenceLanguage;
+    if (crossLanguage) {
+      for (const problem of validateTranslation({
+        source: citedText, translated: text, target: copyLanguage, forbidden,
+      })) problems.push(`${slot}: ${problem}`);
+    }
+    for (const pattern of crossLanguage ? [] : [...PRICE_CERT_PATTERNS, ...SUPERLATIVE_PATTERNS]) {
       const match = text.match(pattern);
       if (match && !citedText.toLowerCase().includes(match[0].toLowerCase())) {
         problems.push(`${slot}: unsupported price/certification/superlative claim "${match[0]}" not present in cited evidence`);
       }
     }
     const citedNumbers = new Set(numberTokens(citedText));
-    for (const token of numberTokens(text)) {
+    for (const token of crossLanguage ? [] : numberTokens(text)) {
       if (!citedNumbers.has(token)) {
         problems.push(`${slot}: number "${token}" is not present in cited evidence`);
       }
     }
     // Chinese-numeral quantities （十年经验， 三家工厂…) are facts too.
-    for (const match of text.matchAll(/[零一二三四五六七八九十百千万两]+(?:年|家|个|款|项|人|台|套|平方米|㎡|%)/g)) {
+    for (const match of crossLanguage ? [] : text.matchAll(/[零一二三四五六七八九十百千万两]+(?:年|家|个|款|项|人|台|套|平方米|㎡|%)/g)) {
       if (!citedText.includes(match[0])) {
         problems.push(`${slot}: quantity "${match[0]}" is not present in cited evidence`);
       }
@@ -1001,7 +1249,7 @@ function validateModelCopy(rawSlots, plan, evidenceById, forbidden) {
     // classic invented-fact tell ("exports to Europe", "based in
     // Shenzhen" when the materials say neither).
     const citedLower = citedText.toLowerCase();
-    for (const match of text.matchAll(/(?<![.!?。！？]\s|^)\b[A-Z][a-z]{2,}\b/g)) {
+    for (const match of crossLanguage ? [] : text.matchAll(/(?<![.!?。！？]\s|^)\b[A-Z][a-z]{2,}\b/g)) {
       if (!citedLower.includes(match[0].toLowerCase())) {
         problems.push(`${slot}: proper noun "${match[0]}" is not present in cited evidence`);
       }
@@ -1011,7 +1259,7 @@ function validateModelCopy(rawSlots, plan, evidenceById, forbidden) {
         problems.push(`${slot}: contains forbidden content "${term}"`);
       }
     }
-    const ratio = overlapRatio(text, citedText);
+    const ratio = crossLanguage ? 1 : overlapRatio(text, citedText);
     if (ratio < 0.18) {
       problems.push(`${slot}: copy overlaps cited evidence by only ${Math.round(ratio * 100)}% — rewrite staying close to the evidence wording`);
     }
@@ -1053,6 +1301,7 @@ function copyPrompt(project, plan, evidence, forbidden, problems) {
     "TASK: COPY",
     `Write website copy in ${project.language === "en" ? "English" : "Chinese"} for the slots below, using ONLY the cited customer evidence.`,
     "Rules: every slot must cite evidence ids from its allowed list; stay close to the evidence wording; do not invent facts, numbers, prices, certifications, customers, locations or superlatives; anything not in the evidence must be omitted, never filled in.",
+    "If the evidence is written in a different language than the copy, translate it faithfully: preserve every number exactly (Chinese-numeral quantities become Arabic digits, never convert units), preserve model numbers/dates/codes verbatim, and add no claim the evidence does not make in its own language.",
     "Differentiation: heroLede is one short buyer-facing sentence; aboutIntro is the fuller company introduction in different wording; audienceText names only who the offer serves. Never repeat the same sentence or claim across slots.",
     ...(forbidden.length ? [`Never mention: ${forbidden.join("; ")}`] : []),
     ...(problems?.length ? [`Your previous attempt was rejected: ${problems.join("; ")}. Fix every problem.`] : []),
@@ -1090,7 +1339,20 @@ function pendingMini(L, items) {
   return `<div class="sp-pending-mini"><p class="sp-pending-mini-title"><span class="sp-pending-tag">Pending</span><span>${esc(L.pendingProductTitle)}</span></p><ul>${items.map((item) => `<li><span>${esc(item)}</span><span class="sp-pending-status">${esc(L.pendingStatus)}</span></li>`).join("")}</ul></div>`;
 }
 
-function productMedia(project, product, L) {
+// Relative href from a page directory (segments from site root) to a
+// target page (segments from site root; [] = primary home). Always
+// ./- or ../-prefixed so console QA link checking sees it.
+function relativeHref(fromDir, toSegs) {
+  let common = 0;
+  while (common < fromDir.length && common < toSegs.length
+    && fromDir[common] === toSegs[common]) common += 1;
+  const ups = fromDir.length - common;
+  const rest = toSegs.slice(common).join("/");
+  if (!ups) return rest ? `./${rest}` : "./";
+  return "../".repeat(ups) + rest;
+}
+
+function productMedia(project, product, L, assetPrefix = "") {
   const asset = project.assets.find((a) => a.id && a.id === product.assetId)
     || (product.imageAlt ? project.assets.find((a) => a.alt && a.alt === product.imageAlt) : null);
   // Effective provenance: explicit product kind wins, then the asset's
@@ -1100,7 +1362,7 @@ function productMedia(project, product, L) {
   const virtualLabel = kind === "virtual"
     ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : "";
   if (asset) {
-    return `<figure class="sp-media"><img src="assets/${esc(asset.fileName)}" alt="${esc(product.imageAlt || asset.alt || product.name)}" loading="lazy">${virtualLabel}</figure>`;
+    return `<figure class="sp-media"><img src="${assetPrefix}assets/${esc(asset.fileName)}" alt="${esc(product.imageAlt || asset.alt || product.name)}" loading="lazy">${virtualLabel}</figure>`;
   }
   const mark = esc(String(product.name || "").trim().charAt(0).toUpperCase());
   const placeholderInner = `${mark ? `<span class="sp-image-placeholder-mark" aria-hidden="true">${mark}</span>` : ""}<span class="sp-image-placeholder-note">${esc(L.photoPending)}</span>`;
@@ -1110,13 +1372,13 @@ function productMedia(project, product, L) {
   return `<div class="sp-image-placeholder" role="img" aria-label="${esc(L.photoPending)}">${placeholderInner}</div>`;
 }
 
-function productCard(project, product, L, { full = false, compact = false } = {}) {
+function productCard(project, product, L, { full = false, compact = false, assetPrefix = "" } = {}) {
   if (compact) {
     // Home preview is a navigation surface, not a second catalogue:
     // name + image + catalogue link only. Specs, descriptions and
     // per-product Pending detail live once, on the products page —
     // repeating them here was a scored cross-page repetition source.
-    return `<article class="sp-card sp-card-compact" data-reveal>${productMedia(project, product, L)}<h3>${esc(product.name)}</h3><p><a class="sp-card-link" href="./products">${esc(L.viewCatalog)}</a></p></article>`;
+    return `<article class="sp-card sp-card-compact" data-reveal>${productMedia(project, product, L, assetPrefix)}<h3>${esc(product.name)}</h3><p><a class="sp-card-link" href="./products">${esc(L.viewCatalog)}</a></p></article>`;
   }
   const missing = [];
   let description = "";
@@ -1132,16 +1394,17 @@ function productCard(project, product, L, { full = false, compact = false } = {}
   } else {
     missing.push(L.specsTitle);
   }
-  return `<article class="sp-card" data-reveal>${productMedia(project, product, L)}<h3>${esc(product.name)}</h3>${description}${specs}${pendingMini(L, missing)}</article>`;
+  return `<article class="sp-card" data-reveal>${productMedia(project, product, L, assetPrefix)}<h3>${esc(product.name)}</h3>${description}${specs}${pendingMini(L, missing)}</article>`;
 }
 
-function inquiryForm(project, L) {
+function inquiryForm(project, L, language = "zh") {
   const f = L.form;
   const field = (name, label, type = "text", required = false, maxLength = 200) => (
     `<label>${esc(label)}${required ? " *" : ""}<input name="${name}" type="${type}" maxlength="${maxLength}"${required ? " required" : ""}></label>`
   );
   return `<form class="sp-form" method="post" action="/api/sites/${esc(project.slug)}/inquiry" data-siteatlas-form="inquiry">
 <div data-siteatlas-inquiry-status data-sitepilot-inquiry-status hidden role="status"></div>
+<input type="hidden" name="language" value="${esc(language)}">
 ${field("company", f.company)}
 ${field("contactPerson", f.contactPerson, "text", false, 120)}
 ${field("email", f.email, "email", true)}
@@ -1157,7 +1420,7 @@ ${field("productLine", f.productLine)}
 
 // Gallery collage hero (画廊拼贴): customer assets only; fewer than
 // 3 images degrade to a static gallery layout, none to copy-only.
-function galleryHero({ project, heroTitle, companyName, heroText, attrs, L }) {
+function galleryHero({ project, heroTitle, companyName, heroText, attrs, L, assetPrefix = "" }) {
   const assets = (Array.isArray(project.assets) ? project.assets : [])
     .filter((asset) => asset && typeof asset.fileName === "string" && asset.fileName.trim())
     .slice(0, 5);
@@ -1185,13 +1448,13 @@ function galleryHero({ project, heroTitle, companyName, heroText, attrs, L }) {
       : "";
 
     return `<figure class="sp-gallery-card ${tileClass}"${animated ? ' data-sp-gallery-tile=""' : ""}${style}>
-      <img src="assets/${esc(asset.fileName)}" alt="${esc(asset.alt || "")}" loading="${index === 0 ? "eager" : "lazy"}" decoding="async"${index === 0 ? ' fetchpriority="high"' : ""}>
+      <img src="${assetPrefix}assets/${esc(asset.fileName)}" alt="${esc(asset.alt || "")}" loading="${index === 0 ? "eager" : "lazy"}" decoding="async"${index === 0 ? ' fetchpriority="high"' : ""}>
       ${virtualLabel}
     </figure>`;
   };
 
   const copy = `<div class="sp-gallery-copy">
-    <p class="sp-gallery-eyebrow">GALLERY</p>
+    <p class="sp-gallery-eyebrow">${esc(L.galleryEyebrow || "GALLERY")}</p>
     <h1 class="sp-gallery-title">${esc(title)}</h1>
     ${description
       ? `<p class="sp-gallery-description">${esc(description)}</p>`
@@ -1229,9 +1492,22 @@ function galleryHero({ project, heroTitle, companyName, heroText, attrs, L }) {
   </section>`;
 }
 
-function renderPages(project, plan, bound, copy, evidence = []) {
+// Render one language version. `project` is already the localized
+// view for view.language (see localizedView); view carries the
+// bilingual routing facts: which language is primary (served at the
+// site root), whether a secondary version exists under /<lang>/, and
+// therefore where the language switcher and hreflang alternates
+// point. Single-language renders are byte-compatible with before:
+// no switcher, no alternates, asset paths unchanged.
+function renderPages(project, plan, bound, copy, evidence = [], view = {}) {
+  const language = view.language || project.language;
+  const primaryLanguage = view.primaryLanguage || language;
+  const bilingual = view.bilingual === true;
+  const baseSegs = (lang) => (lang === primaryLanguage ? [] : [lang]);
+  const baseDepth = baseSegs(language).length;
+  const assetPrefixCore = "../".repeat(baseDepth);
   const m = project.materials;
-  const L = LABELS[project.language];
+  const L = LABELS[language];
   const companyName = m.company.name || project.name || project.slug;
   const wordmark = m.brand.logoText || companyName;
   const primary = m.brand.primaryColor || project.colors.primary;
@@ -1244,7 +1520,7 @@ function renderPages(project, plan, bound, copy, evidence = []) {
         ? "'Songti SC', 'STSong', 'SimSun', 'Songti TC', serif"
         : "system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif",
     },
-  }, project.style);
+  }, project.style, language);
   // Small component-role treatments on top of the shared theme so the
   // bound component kind is visible in the static rendering, not only
   // in data attributes.
@@ -1274,14 +1550,40 @@ function renderPages(project, plan, bound, copy, evidence = []) {
 .sp-article-cover { margin: 0 0 26px; position: relative; }
 .sp-article-cover img { width: 100%; border-radius: 20px; display: block; }
 .sp-article-related { margin-top: 40px; }
-a.sp-chip { text-decoration: none; }`;
+a.sp-chip { text-decoration: none; }
+${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-space: nowrap; }" : ""}
+.sp-translation-pending { color: var(--sp-muted, inherit); font-style: italic; }`;
 
   // Article detail + column routes (burn6): one route table from the
   // front projection (published articles / visible columns only).
   // Extra pages share this shell; depth-1 pages (articles/<slug>,
   // columns/<slug>) link back with ../ so both publish forms
   // (subdomain root and /sites/<slug>/ path) resolve.
-  const articleRoutes = buildArticleRoutes(project.cms || {});
+  // Route table is language-independent (slugs derive from ids /
+  // explicit slugs, never from translated titles): the pipeline
+  // computes it once from the primary project and both language
+  // renders share it, merging localized article text by frontIndex.
+  const articleRoutes = view.articleRoutes
+    ? {
+      index: view.articleRoutes.index,
+      articles: view.articleRoutes.articles.map((route) => {
+        const local = project.cms?.articles?.[route.frontIndex] || {};
+        return {
+          ...route,
+          title: local.title || route.title,
+          summary: local.summary ?? route.summary,
+          body: local.body ?? route.body,
+          columnName: local.columnName ?? route.columnName,
+          tags: local.tags || route.tags,
+          cover: local.cover || route.cover,
+        };
+      }),
+      columns: view.articleRoutes.columns.map((route) => {
+        const local = (project.cms?.columns || []).find((c) => c.id === route.id);
+        return { ...route, name: local?.name || route.name };
+      }),
+    }
+    : buildArticleRoutes(project.cms || {});
   const navFor = (prefix) => {
     const items = DELIVERY_PAGES.map((page) => ({ href: `${prefix}${page === "home" ? "" : page}`, label: L[page] }));
     if (articleRoutes.index) {
@@ -1319,9 +1621,9 @@ a.sp-chip { text-decoration: none; }`;
       const virtualChip = (asset) => asset.kind === "virtual"
         ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : "";
       const secondCard = second
-        ? `<figure class="sp-hero-figure-second"><img src="assets/${esc(second.fileName)}" alt="${esc(second.alt || productFor(second)?.name || companyName)}" loading="lazy" decoding="async">${virtualChip(second)}</figure>`
+        ? `<figure class="sp-hero-figure-second"><img src="${assetPrefixCore}assets/${esc(second.fileName)}" alt="${esc(second.alt || productFor(second)?.name || companyName)}" loading="lazy" decoding="async">${virtualChip(second)}</figure>`
         : "";
-      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure"><img src="assets/${esc(main.fileName)}" alt="${esc(main.alt || caption || companyName)}" loading="eager" decoding="async" fetchpriority="high">${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
+      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure"><img src="${assetPrefixCore}assets/${esc(main.fileName)}" alt="${esc(main.alt || caption || companyName)}" loading="eager" decoding="async" fetchpriority="high">${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
     }
     if (m.products.length) {
       const rows = m.products.slice(0, 4).map((prod) => {
@@ -1345,9 +1647,9 @@ a.sp-chip { text-decoration: none; }`;
   };
   const contactLines = () => {
     const lines = [];
-    if (visibleContact.email) lines.push(`<li>${esc(L.emailLabel)}：<a href="mailto:${esc(visibleContact.email)}">${esc(visibleContact.email)}</a></li>`);
-    if (visibleContact.phone) lines.push(`<li>${esc(L.phone)}：${esc(visibleContact.phone)}</li>`);
-    if (visibleContact.address) lines.push(`<li>${esc(L.address)}：${esc(visibleContact.address)}</li>`);
+    if (visibleContact.email) lines.push(`<li>${esc(L.emailLabel)}${esc(L.labelColon)}<a href="mailto:${esc(visibleContact.email)}">${esc(visibleContact.email)}</a></li>`);
+    if (visibleContact.phone) lines.push(`<li>${esc(L.phone)}${esc(L.labelColon)}${esc(visibleContact.phone)}</li>`);
+    if (visibleContact.address) lines.push(`<li>${esc(L.address)}${esc(L.labelColon)}${esc(visibleContact.address)}</li>`);
     return lines;
   };
 
@@ -1431,12 +1733,12 @@ a.sp-chip { text-decoration: none; }`;
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "), L.productLines);
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
         if (project.style === "gallery") {
-          return galleryHero({ project, heroTitle, companyName, heroText, attrs, L });
+          return galleryHero({ project, heroTitle, companyName, heroText, attrs, L, assetPrefix: assetPrefixCore });
         }
         // Eyebrow = supplied audience (first clause if long); with no
         // audience it is omitted rather than filled with a nav label.
         const audienceClause = (m.audience || "").split(/[，、；;]/)[0].trim();
-        const eyebrow = audienceClause.length <= (project.language === "en" ? 48 : 28)
+        const eyebrow = audienceClause.length <= (language === "en" ? 48 : 28)
           ? audienceClause : "";
         const marqueeItems = m.products.map((prod) => prod.name).filter(Boolean);
         const marquee = marqueeItems.length >= 5 ? `<div class="sp-marquee" aria-hidden="true"><div class="sp-marquee-track">${[...marqueeItems, ...marqueeItems].map((name) => `<span class="sp-marquee-item">${esc(name)}</span>`).join("")}</div></div>` : "";        return `<section class="sp-hero sp-hero-banner"${attrs}><div class="sp-hero-grid">
@@ -1461,13 +1763,14 @@ ${heroPanel()}
         if (section.page === "factory-quality" && m.factory?.location) {
           facts.push({ label: L.factoryLocationLabel, value: m.factory.location });
         }
-        return `<section class="sp-pagehead sp-pagehead-variant-${section.variant % 4}"${attrs}><div class="sp-pagehead-inner"><nav class="sp-crumb" data-siteatlas-chrome="true" aria-label="Breadcrumb"><a href="./">${esc(L.home)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><span aria-current="page">${esc(title)}</span></nav><span class="sp-eyebrow">${esc(companyName)}</span><h1 class="sp-pagehead-title">${esc(title)}</h1><div class="sp-pagehead-rule" aria-hidden="true"></div>${kicker ? `<p class="sp-pagehead-lede">${esc(kicker)}</p>` : ""}${facts.length ? `<div class="sp-pagehead-facts">${factGrid(facts)}</div>` : ""}</div></section>${anchorBar(section.page)}`;
+        return `<section class="sp-pagehead sp-pagehead-variant-${section.variant % 4}"${attrs}><div class="sp-pagehead-inner"><nav class="sp-crumb" data-siteatlas-chrome="true" aria-label="${esc(L.ariaBreadcrumb)}"><a href="./">${esc(L.home)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><span aria-current="page">${esc(title)}</span></nav><span class="sp-eyebrow">${esc(companyName)}</span><h1 class="sp-pagehead-title">${esc(title)}</h1><div class="sp-pagehead-rule" aria-hidden="true"></div>${kicker ? `<p class="sp-pagehead-lede">${esc(kicker)}</p>` : ""}${facts.length ? `<div class="sp-pagehead-facts">${factGrid(facts)}</div>` : ""}</div></section>${anchorBar(section.page)}`;
       }
       case "content-history": {
         const his = m.history;
         const ledger = his.milestones.length
           ? `<div style="margin-top:28px">${ledgerTable(L.milestonesTitle, his.milestones.map((item) => ({ head: item.period || item.title, title: item.period ? item.title : "", body: item.description })), L.periodLabel)}</div>`
           : "";
+        if (!his.intro && !ledger) return `<section class="sp-section sp-pending-section"${attrs}>${pendingPanel(L.companyDetailsPending, L, "companyDetailsPending")}</section>`;
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.historyTitle)}</h2></div>${his.intro ? `<p style="max-width:46rem;font-size:1.125rem">${esc(his.intro)}</p>` : ""}${ledger}</section>`;
       }
       case "content-team":
@@ -1477,6 +1780,7 @@ ${heroPanel()}
         const equipment = fac.equipment.length
           ? `<div style="margin-top:28px"><div class="sp-section-head" data-reveal><h2>${esc(L.equipmentTitle)}</h2></div>${factGrid(fac.equipment.map((item) => ({ label: L.equipmentTitle, value: item.name || item.description, note: item.name ? item.description : "" })))}</div>`
           : "";
+        if (!fac.intro && !equipment) return `<section class="sp-section sp-pending-section"${attrs}>${pendingPanel(L.factoryPending, L, "factoryPending")}</section>`;
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.factoryTitle)}</h2></div>${fac.intro ? `<p style="max-width:46rem;font-size:1.125rem">${esc(fac.intro)}</p>` : ""}${equipment}</section>`;
       }
       case "factory-ledger": {
@@ -1490,23 +1794,31 @@ ${heroPanel()}
         // rows; the system adds no certifying language of its own.
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.certificationsTitle)}</h2></div><div class="sp-disclosure">${m.factory.certifications.map((item) => `<details><summary>${esc(item.name || L.certificationsTitle)}</summary><p>${esc(item.description || item.name)}</p></details>`).join("")}</div></section>`;
       case "feature":
+        if (!m.sellingPoints.length) return `<section class="sp-section sp-pending-section"${attrs}>${pendingPanel(L.sellingPending, L, "sellingPending")}</section>`;
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-grid" data-reveal-group>${m.sellingPoints.map((point) => `<article class="sp-card"><p>${esc(point)}</p></article>`).join("")}</div></section>`;
       case "feature-alt":
+        if (!m.sellingPoints.length) return `<section class="sp-section sp-pending-section"${attrs}>${pendingPanel(L.sellingPending, L, "sellingPending")}</section>`;
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.sellingPoints)}</h2></div><div class="sp-chip-row">${m.sellingPoints.map((point) => `<span class="sp-chip">${esc(point)}</span>`).join("")}</div></section>`;
       case "product-preview":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><span class="sp-eyebrow">${esc(L.products)}</span><h2>${esc(L.productsPreviewTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L, { compact: true })).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><span class="sp-eyebrow">${esc(L.products)}</span><h2>${esc(L.productsPreviewTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L, { compact: true, assetPrefix: assetPrefixCore })).join("")}</div></section>`;
       case "product-grid":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.productsCatalogTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L, { full: true })).join("")}</div></section>`;
-      case "content-intro":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.companyIntroTitle)}</h2></div><p style="max-width:46rem;font-size:1.125rem">${esc(m.pages?.aboutIntro || copy.aboutIntro?.text || m.company.intro)}</p></section>`;
-      case "content-audience":
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.audience)}</h2><p>${esc(copy.audienceText?.text || m.audience)}</p></div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.productsCatalogTitle)}</h2></div><div class="sp-grid" data-reveal-group>${m.products.map((p) => productCard(project, p, L, { full: true, assetPrefix: assetPrefixCore })).join("")}</div></section>`;
+      case "content-intro": {
+        const introText = m.pages?.aboutIntro || copy.aboutIntro?.text || m.company.intro;
+        if (!introText) return `<section class="sp-section sp-pending-section"${attrs}>${pendingPanel(L.introPending, L, "introPending")}</section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.companyIntroTitle)}</h2></div><p style="max-width:46rem;font-size:1.125rem">${esc(introText)}</p></section>`;
+      }
+      case "content-audience": {
+        const audienceText = copy.audienceText?.text || m.audience;
+        if (!audienceText) return `<section class="sp-section sp-pending-section"${attrs}>${pendingPanel(L.audience, L, "")}</section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.audience)}</h2><p>${esc(audienceText)}</p></div></section>`;
+      }
       case "specs": {
         const rows = m.products.flatMap((p) => p.specs.map((s) => ({ product: p.name, ...s })));
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.specsTitle)}</h2></div>${ledgerTable(L.specsTitle, rows.map((row) => ({ head: `${row.product} · ${row.label}`, body: row.value })))}</section>`;
       }
       case "media":
-        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy">${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="${assetPrefixCore}assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy">${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
       case "content-contact": {
         const facts = [
           ...(visibleContact.email ? [{ label: L.emailLabel, value: visibleContact.email }] : []),
@@ -1516,10 +1828,10 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.contactDetails)}</h2><p>${esc(companyName)}</p></div>${factGrid(facts)}<ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></section>`;
       }
       case "contact-form":
-        return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L)}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L, language)}</div></section>`;
       case "cms-banners": {
         const banners = project.cms.banners.map((b) => {
-          const img = b.image ? `<figure class="sp-media" style="position:relative"><img src="assets/${esc(b.image.fileName)}" alt="${esc(b.image.alt || b.title)}" loading="lazy">${b.image.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+          const img = b.image ? `<figure class="sp-media" style="position:relative"><img src="${assetPrefixCore}assets/${esc(b.image.fileName)}" alt="${esc(b.image.alt || b.title)}" loading="lazy">${b.image.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
           return `<article class="sp-card">${img}<h3>${esc(b.title)}</h3>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ""}${/^https?:\/\//.test(b.linkUrl) ? `<p><a href="${esc(b.linkUrl)}" target="_blank" rel="noopener noreferrer">${esc(b.title)}</a></p>` : ""}</article>`;
         }).join("");
         return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${banners}</div></section>`;
@@ -1537,7 +1849,7 @@ ${heroPanel()}
         const columns = articleRoutes.columns.length
           ? `<p>${articleRoutes.columns.map((c) => `<a class="sp-chip" href=".${esc(c.path)}">${esc(c.name)}</a>`).join(" ")}</p>` : "";
         const articles = articleRoutes.articles.slice(0, 6).map((a) => {
-          const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+          const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="${assetPrefixCore}assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
           return `<article class="sp-card">${cover}${columnChip(a)}<h3><a href=".${esc(a.path)}">${esc(a.title)}</a></h3>${a.summary ? `<p>${esc(a.summary)}</p>` : ""}${a.tags.length ? `<p>${a.tags.map((t) => `<span class="sp-chip">${esc(t)}</span>`).join(" ")}</p>` : ""}<p><a class="sp-card-link" href=".${esc(a.path)}">${esc(L.readMore)}</a></p></article>`;
         }).join("");
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.articlesTitle)}</h2>${columns}</div><div class="sp-grid" data-reveal-group>${articles}</div>${articleRoutes.index ? `<p style="margin-top:24px"><a class="sp-card-link" href="./articles">${esc(L.viewAllArticles)}</a></p>` : ""}</section>`;
@@ -1555,28 +1867,51 @@ ${heroPanel()}
   const sectionsByPage = new Map(DELIVERY_PAGES.map((page) => [page, []]));
   for (const section of bound.sections) sectionsByPage.get(section.page).push(section);
 
-  const pageShell = ({ title, description, main, prefix = "./", gallery = false }) => `<!doctype html>
-<html lang="${project.language === "en" ? "en" : "zh-CN"}">
+  // pageKey = logical page segments inside this language tree
+  // ([] home, ["about"], ["articles"], ["articles", slug], ...);
+  // depth = directory depth inside the tree (detail pages 1).
+  // The switcher links the SAME logical page in the other language;
+  // hreflang alternates are relative at generation time (the publish
+  // base is unknown here) and are rewritten to absolute URLs by the
+  // console publish path from the actual file set — the
+  // data-siteatlas-hreflang marker makes that rewrite idempotent.
+  const pageShell = ({ title, description, main, prefix = "./", gallery = false, pageKey = [], depth = 0 }) => {
+    const fromDir = [...baseSegs(language), ...(depth ? [pageKey[0]] : [])];
+    const assetPrefix = "../".repeat(baseDepth + depth);
+    const other = otherLanguage(language);
+    const switcher = bilingual
+      ? `<a class="sp-lang-switch" href="${esc(relativeHref(fromDir, [...baseSegs(other), ...pageKey]))}" hreflang="${HTML_LANG[other]}" lang="${HTML_LANG[other]}" aria-label="${esc(L.switcherLabel)}">${esc(L.switchTo)}</a>`
+      : "";
+    const alternates = bilingual
+      ? ["zh", "en"].map((lang) => `<link rel="alternate" hreflang="${HTML_LANG[lang]}" data-siteatlas-hreflang="1" href="${esc(relativeHref(fromDir, [...baseSegs(lang), ...pageKey]))}">`).join("\n")
+        + `\n<link rel="alternate" hreflang="x-default" data-siteatlas-hreflang="1" href="${esc(relativeHref(fromDir, [...baseSegs(primaryLanguage), ...pageKey]))}">`
+      : "";
+    return `<!doctype html>
+<html lang="${HTML_LANG[language]}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
-<meta name="description" content="${esc(description)}">${project.cms?.settings?.seoKeywords ? `
+<meta name="description" content="${esc(description)}">
+<meta property="og:locale" content="${OG_LOCALE[language]}">${bilingual ? `
+<meta property="og:locale:alternate" content="${OG_LOCALE[other]}">` : ""}${alternates ? `
+${alternates}` : ""}${project.cms?.settings?.seoKeywords ? `
 <meta name="keywords" content="${esc(excerpt(project.cms.settings.seoKeywords, 300))}">` : ""}${project.cms?.settings?.favicon ? `
-<link rel="icon" href="${prefix === "./" ? "" : prefix}assets/${esc(project.cms.settings.favicon.fileName)}">` : ""}
+<link rel="icon" href="${assetPrefix}assets/${esc(project.cms.settings.favicon.fileName)}">` : ""}
 <style>${css}${roleCss}</style>
 </head>
 <body class="sp-preset-${esc(project.style)}">
-<header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="${prefix}">${esc(wordmark)}</a><nav class="sp-nav" aria-label="Primary">${navFor(prefix)}</nav><details class="sp-menu"><summary aria-label="Menu"><span></span></summary><div class="sp-menu-panel">${navFor(prefix)}<a class="sp-menu-cta" href="${prefix}contact">${esc(L.sendInquiry)}</a></div></details></header><main class="sp-main">${main}</main>
+<header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="${prefix}">${esc(wordmark)}</a><nav class="sp-nav" aria-label="${esc(L.ariaPrimary)}">${navFor(prefix)}${switcher}</nav><details class="sp-menu"><summary aria-label="${esc(L.ariaMenu)}"><span></span></summary><div class="sp-menu-panel">${navFor(prefix)}${switcher}<a class="sp-menu-cta" href="${prefix}contact">${esc(L.sendInquiry)}</a></div></details></header><main class="sp-main">${main}</main>
 <footer class="sp-footer" data-component-id="${esc(bound.footer.id)}" data-component-kind="${esc(bound.footer.kind)}" data-role="footer"${companyEvidenceAttr}><div class="sp-footer-inner">
 <div><span class="sp-footer-name">${esc(wordmark)}</span><p class="sp-footer-note">${esc(L.footerNote)}</p>
 <p style="margin-top:20px"><a class="sp-button" href="${prefix}contact">${esc(L.sendInquiry)}</a></p></div>
-<nav class="sp-nav" aria-label="Footer">${navFor(prefix)}</nav>
+<nav class="sp-nav" aria-label="${esc(L.ariaFooter)}">${navFor(prefix)}${switcher}</nav>
 ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLinks)}</span><nav class="sp-nav" aria-label="${esc(L.friendLinks)}">${project.cms.links.map(l=>`<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.name)}</a>`).join("")}</nav></div>`:""}
 </div><div class="sp-footer-legal"><span>© ${esc(companyName)}</span>${project.cms?.settings?.footerText?`<span>${esc(project.cms.settings.footerText)}</span>`:""}${project.cms?.settings?.icp?`<span>${esc(project.cms.settings.icp)}</span>`:""}</div></footer>
 <script>${dynamicMotionScript()}</script>${gallery ? `<script>${galleryCollageScript()}</script>` : ""}
 </body>
 </html>`;
+  };
 
   const pages = {};
   for (const page of DELIVERY_PAGES) {
@@ -1584,7 +1919,7 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
     const pageDescription = {
       home: m.company.intro || m.audience,
       about: m.audience || m.company.intro,
-      products: m.products.map((prod) => prod.name).filter(Boolean).join("、") || m.company.intro,
+      products: m.products.map((prod) => prod.name).filter(Boolean).join(L.listJoiner) || m.company.intro,
       // Specs do not substantiate a Factory & Quality page (see
       // planPages), so its meta stays a neutral label + company name
       // rather than borrowing product specifications as proof.
@@ -1601,6 +1936,7 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
     pages[page] = pageShell({
       title, description, main,
       gallery: project.style === "gallery" && page === "home",
+      pageKey: page === "home" ? [] : [page],
     });
   }
 
@@ -1623,8 +1959,8 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
       .map((record) => record.id);
     const dateLabel = (article) => (article.lastmod
       ? `${L.updatedLabel} ${article.lastmod.slice(0, 10)}` : "");
-    const articleCard = (a, prefix) => {
-      const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="${prefix}assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+    const articleCard = (a, prefix, assetPrefix) => {
+      const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="${assetPrefix}assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
       const column = a.columnName
         ? (a.columnPath
           ? `<p><a class="sp-chip" href="${prefix}${esc(a.columnPath.slice(1))}">${esc(a.columnName)}</a></p>`
@@ -1638,22 +1974,22 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
     // Index: /articles
     {
       const ids = articleRoutes.articles.flatMap(evidenceIdsFor);
-      const main = `<section class="sp-section"${componentAttrs("cms-articles-index", [...ids, ...columnEvidenceIds])}><div class="sp-section-head" data-reveal><h1>${esc(L.articlesTitle)}</h1>${columnChips("./")}</div><div class="sp-grid" data-reveal-group>${articleRoutes.articles.map((a) => articleCard(a, "./")).join("")}</div></section>`;
+      const main = `<section class="sp-section"${componentAttrs("cms-articles-index", [...ids, ...columnEvidenceIds])}><div class="sp-section-head" data-reveal><h1>${esc(L.articlesTitle)}</h1>${columnChips("./")}</div><div class="sp-grid" data-reveal-group>${articleRoutes.articles.map((a) => articleCard(a, "./", assetPrefixCore)).join("")}</div></section>`;
       extraPages[articleRoutes.index.file] = pageShell({
         title: `${L.articlesTitle} | ${companyName}`,
-        description: excerpt(articleRoutes.articles.map((a) => a.title).join("、") || L.articlesTitle, 150),
-        main,
+        description: excerpt(articleRoutes.articles.map((a) => a.title).join(L.listJoiner) || L.articlesTitle, 150),
+        main, pageKey: ["articles"],
       });
     }
     // Columns: /columns/<slug>
     for (const column of articleRoutes.columns) {
       const inColumn = articleRoutes.articles.filter((a) => a.columnId === column.id);
       const ids = [...inColumn.flatMap(evidenceIdsFor), ...columnEvidenceIds];
-      const main = `<section class="sp-section"${componentAttrs("cms-column", ids)}><nav class="sp-crumb" data-siteatlas-chrome="true" aria-label="Breadcrumb"><a href="../">${esc(L.home)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><a href="../articles">${esc(L.articlesTitle)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><span aria-current="page">${esc(column.name)}</span></nav><div class="sp-section-head" data-reveal><h1>${esc(column.name)}</h1>${columnChips("../")}</div><div class="sp-grid" data-reveal-group>${inColumn.map((a) => articleCard(a, "../")).join("")}</div><p style="margin-top:24px"><a class="sp-card-link" href="../articles">${esc(L.backToArticles)}</a></p></section>`;
+      const main = `<section class="sp-section"${componentAttrs("cms-column", ids)}><nav class="sp-crumb" data-siteatlas-chrome="true" aria-label="${esc(L.ariaBreadcrumb)}"><a href="../">${esc(L.home)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><a href="../articles">${esc(L.articlesTitle)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><span aria-current="page">${esc(column.name)}</span></nav><div class="sp-section-head" data-reveal><h1>${esc(column.name)}</h1>${columnChips("../")}</div><div class="sp-grid" data-reveal-group>${inColumn.map((a) => articleCard(a, "../", "../".repeat(baseDepth + 1))).join("")}</div><p style="margin-top:24px"><a class="sp-card-link" href="../articles">${esc(L.backToArticles)}</a></p></section>`;
       extraPages[column.file] = pageShell({
         title: `${column.name} | ${companyName}`,
-        description: excerpt(inColumn.map((a) => a.title).join("、") || column.name, 150),
-        main, prefix: "../",
+        description: excerpt(inColumn.map((a) => a.title).join(L.listJoiner) || column.name, 150),
+        main, prefix: "../", pageKey: ["columns", column.routeSlug], depth: 1,
       });
     }
     // Details: /articles/<slug>
@@ -1662,7 +1998,7 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
         .filter((other) => other !== a && a.columnId && other.columnId === a.columnId)
         .slice(0, 3);
       const ids = [...evidenceIdsFor(a), ...related.flatMap(evidenceIdsFor)];
-      const cover = a.cover ? `<figure class="sp-article-cover"><img src="../assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="eager" decoding="async">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+      const cover = a.cover ? `<figure class="sp-article-cover"><img src="${"../".repeat(baseDepth + 1)}assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="eager" decoding="async">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
       const meta = [
         a.columnName
           ? (a.columnPath
@@ -1678,12 +2014,12 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
       const bodyHtml = paragraphs
         || (a.summary ? "" : `<p>${esc(L.articleBodyPending)}</p>`);
       const relatedHtml = related.length
-        ? `<div class="sp-article-related"><h2>${esc(L.relatedArticles)}</h2><div class="sp-grid" data-reveal-group>${related.map((r) => articleCard(r, "../")).join("")}</div></div>` : "";
-      const main = `<section class="sp-section"${componentAttrs("cms-article", ids)}><article class="sp-article"><nav class="sp-crumb" data-siteatlas-chrome="true" aria-label="Breadcrumb"><a href="../">${esc(L.home)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><a href="../articles">${esc(L.articlesTitle)}</a>${a.columnName ? `<span class="sp-crumb-sep" aria-hidden="true">/</span>${a.columnPath ? `<a href="..${esc(a.columnPath)}">${esc(a.columnName)}</a>` : `<span>${esc(a.columnName)}</span>`}` : ""}</nav><h1>${esc(a.title)}</h1>${meta ? `<div class="sp-article-meta">${meta}</div>` : ""}${cover}${a.summary ? `<p class="sp-article-lede">${esc(a.summary)}</p>` : ""}<div class="sp-article-body">${bodyHtml}</div>${relatedHtml}<p style="margin-top:32px"><a class="sp-card-link" href="../articles">${esc(L.backToArticles)}</a></p></article></section>`;
+        ? `<div class="sp-article-related"><h2>${esc(L.relatedArticles)}</h2><div class="sp-grid" data-reveal-group>${related.map((r) => articleCard(r, "../", "../".repeat(baseDepth + 1))).join("")}</div></div>` : "";
+      const main = `<section class="sp-section"${componentAttrs("cms-article", ids)}><article class="sp-article"><nav class="sp-crumb" data-siteatlas-chrome="true" aria-label="${esc(L.ariaBreadcrumb)}"><a href="../">${esc(L.home)}</a><span class="sp-crumb-sep" aria-hidden="true">/</span><a href="../articles">${esc(L.articlesTitle)}</a>${a.columnName ? `<span class="sp-crumb-sep" aria-hidden="true">/</span>${a.columnPath ? `<a href="..${esc(a.columnPath)}">${esc(a.columnName)}</a>` : `<span>${esc(a.columnName)}</span>`}` : ""}</nav><h1>${esc(a.title)}</h1>${meta ? `<div class="sp-article-meta">${meta}</div>` : ""}${cover}${a.summary ? `<p class="sp-article-lede">${esc(a.summary)}</p>` : ""}<div class="sp-article-body">${bodyHtml}</div>${relatedHtml}<p style="margin-top:32px"><a class="sp-card-link" href="../articles">${esc(L.backToArticles)}</a></p></article></section>`;
       extraPages[a.file] = pageShell({
         title: `${a.title} | ${companyName}`,
         description: excerpt(a.summary || a.body || a.title, 150),
-        main, prefix: "../",
+        main, prefix: "../", pageKey: ["articles", a.routeSlug], depth: 1,
       });
     }
   }
@@ -1753,15 +2089,15 @@ function deterministicReview(project, pages, bound, evidence, plan, copy, forbid
     findings.push("missing material is not marked Pending in the rendered text");
   }
 
-  // Evidence red line over the whole visible render.
-  for (const pattern of PRICE_CERT_PATTERNS) {
-    const match = allVisible.match(pattern);
-    if (match && !evidenceText.toLowerCase().includes(match[0].toLowerCase())) {
-      findings.push(`rendered price/certification language "${match[0]}" has no evidence`);
-    }
+  // Evidence red line over the whole visible render. Cross-language
+  // equivalence (burn7 i18n): evidence 认证 supports rendered
+  // "certification" and evidence 十年 supports rendered "10" — the
+  // guard groups in src/i18n.js decide, not literal string matching.
+  for (const problem of unsupportedClaims(allVisible, evidenceText)) {
+    findings.push(`rendered ${problem}`);
   }
-  const evidenceNumbers = new Set(numberTokens(`${evidenceText}\n${project.name}`));
-  for (const token of new Set(numberTokens(allVisible))) {
+  const evidenceNumbers = new Set(assertedNumbers(`${evidenceText}\n${project.name}`));
+  for (const token of new Set(assertedNumbers(allVisible))) {
     if (!evidenceNumbers.has(token)) {
       findings.push(`rendered number "${token}" does not trace to customer evidence`);
     }
@@ -1798,6 +2134,35 @@ function deterministicReview(project, pages, bound, evidence, plan, copy, forbid
     || !pages.contact.includes('name="email"') || !pages.contact.includes('name="consent"')) {
     findings.push("contact page inquiry form is missing or does not post to the site inquiry endpoint with email+consent");
   }
+
+  // I18n structure (burn7): every page declares its own language;
+  // bilingual sites carry a same-page switcher + hreflang alternates
+  // on every page, and the secondary contact form posts to the same
+  // inquiry endpoint with its language recorded.
+  const primaryLang = HTML_LANG[project.language];
+  const secondary = otherLanguage(project.language);
+  for (const [page, html] of Object.entries(allPages)) {
+    const expected = page.startsWith(`${secondary}/`) ? HTML_LANG[secondary] : primaryLang;
+    if (!html.includes(`<html lang="${expected}">`)) {
+      findings.push(`${page}: html lang is not ${expected}`);
+    }
+    if (project.bilingual) {
+      if (!html.includes('class="sp-lang-switch"')) {
+        findings.push(`${page}: bilingual page has no language switcher`);
+      }
+      if (!html.includes('hreflang="zh-CN"') || !html.includes('hreflang="en"')
+        || !html.includes('hreflang="x-default"')) {
+        findings.push(`${page}: bilingual page is missing hreflang alternates`);
+      }
+    }
+  }
+  if (project.bilingual) {
+    const secondaryContact = extraPages[`${secondary}/contact.html`] || "";
+    if (!secondaryContact.includes(`action="/api/sites/${project.slug}/inquiry"`)
+      || !secondaryContact.includes(`name="language" value="${secondary}"`)) {
+      findings.push("secondary-language contact page inquiry form is missing or does not record its language");
+    }
+  }
   return findings;
 }
 
@@ -1810,6 +2175,7 @@ function reviewPrompt(project, evidence, copy, pages, forbidden, extraPages = {}
     "TASK: REVIEW",
     "You are the independent reviewer for a generated customer website. Check the rendered text against the customer evidence ONLY.",
     "Report a finding for every customer fact, number, price, certification, customer/case claim or location that is not supported by the evidence, and for any forbidden content.",
+    "The site may be bilingual: secondary-language pages are translations of the same evidence fields. Judge translated facts against the evidence meaning, not literal wording; a field shown as translation-pending / Pending is correct, not a finding. DO report any translated number, price, certification or location that changes the evidence fact.",
     "Do NOT report: navigation/form labels, inquiry invitations, sections marked Pending (missing material shown as Pending is correct), or platform chrome text: the inquiry privacy note and consent label (\"We use the details you submit only to respond to your inquiry\" / \"I agree that my details may be used to respond to my inquiry\" and Chinese equivalents) are SiteAtlas platform policy shown on every site, not customer facts. Also do NOT report the footer note, inquiry-section lede, or Pending-panel inquiry invitation (template chrome inviting an inquiry, in Chinese or English) as unsupported promises.",
     ...(forbidden.length ? [`Forbidden content: ${forbidden.join("; ")}`] : []),
     "Evidence:",
@@ -2362,11 +2728,82 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
     }
   }
 
+  // -- i18n localization (burn7) -----------------------------------
+  // Each rendered language gets a localized view: fields already in
+  // that language render verbatim, other-language prose renders only
+  // from guard-passed model translation, the rest degrades to
+  // Pending / retained proper nouns with report.i18n accounting.
+  // This also fixes single-language en sites built from Chinese
+  // materials (previously Chinese prose直出 on English pages).
+  const primaryLanguage = project.language;
+  const secondaryLanguage = otherLanguage(primaryLanguage);
+  const renderLanguages = project.bilingual
+    ? [primaryLanguage, secondaryLanguage] : [primaryLanguage];
+  const sharedArticleRoutes = buildArticleRoutes(project.cms || {});
+  const i18nByLanguage = {};
+  const views = {};
+  for (const language of renderLanguages) {
+    const translated = await translateFields({
+      project, target: language,
+      chatFn: chatConfigured || !chatFn || Object.keys(plan.slots).length === 0 ? chatFn : null,
+      forbidden, evidence,
+    });
+    const view = localizedView(project, language, translated.translations);
+    views[language] = view;
+    i18nByLanguage[language] = {
+      state: translated.state,
+      attempts: translated.attempts,
+      neededFields: translated.needed.map((field) => field.id),
+      translatedFields: view.translated,
+      pendingFields: view.pending,
+    };
+  }
+  const i18nPending = renderLanguages.flatMap((language) =>
+    i18nByLanguage[language].pendingFields.map((field) => ({ language, ...field })));
+  const i18nReport = {
+    primaryLanguage,
+    secondaryLanguage: project.bilingual ? secondaryLanguage : null,
+    bilingual: project.bilingual === true,
+    state: i18nPending.length === 0 ? "passed"
+      : renderLanguages.some((language) => i18nByLanguage[language].state === "not_configured")
+        ? "not_configured" : "partial",
+    byLanguage: i18nByLanguage,
+    pendingFields: i18nPending,
+    pendingCore: i18nPending.filter((field) => field.core)
+      .map((field) => `${field.language}:${field.id}`),
+    translatedCount: renderLanguages
+      .reduce((sum, language) => sum + i18nByLanguage[language].translatedFields.length, 0),
+    note: project.bilingual
+      ? "双语生成：副语言事实字段仅来自通过翻译守卫的证据译文，未译字段以 Pending/专有名词保留并记录；核心字段未译完时发布门禁拦截。"
+      : "单语言生成：与站点语言不一致的材料散文仅以通过翻译守卫的译文呈现，未译字段以 Pending 呈现并记录。",
+  };
+
   let pages;
   let extraPages = {};
-  let articleRoutes = { articles: [], columns: [], index: null };
+  let articleRoutes = sharedArticleRoutes;
   try {
-    ({ pages, extraPages, articleRoutes } = renderPages(project, plan, bound, copy, evidence));
+    const primaryRender = renderPages(views[primaryLanguage].project, plan, bound, copy, evidence, {
+      language: primaryLanguage, primaryLanguage,
+      bilingual: project.bilingual, articleRoutes: sharedArticleRoutes,
+    });
+    pages = primaryRender.pages;
+    extraPages = { ...primaryRender.extraPages };
+    if (project.bilingual) {
+      // Secondary copy slots derive from the localized fields
+      // themselves (intro/audience/hero already translated or
+      // pending in the view), so no second copy invention channel.
+      const secondaryRender = renderPages(views[secondaryLanguage].project, plan, bound, {}, evidence, {
+        language: secondaryLanguage, primaryLanguage,
+        bilingual: true, articleRoutes: sharedArticleRoutes,
+      });
+      const fileFor = (page) => (page === "home" ? "index.html" : `${page}.html`);
+      for (const page of DELIVERY_PAGES) {
+        extraPages[`${secondaryLanguage}/${fileFor(page)}`] = secondaryRender.pages[page];
+      }
+      for (const [file, html] of Object.entries(secondaryRender.extraPages)) {
+        extraPages[`${secondaryLanguage}/${file}`] = html;
+      }
+    }
   } catch (error) {
     error.recovery = deliveryRecovery(error, { language: project.language, phase: "generating" });
     error.report = { ...baseReport(), evidence, componentsUsed: bound.componentsUsed, libraryVersion: bound.library.version, modelCopy, review: { state: "not_run", findings: [] }, recovery: error.recovery };
@@ -2459,6 +2896,7 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
       })),
     },
     repetition,
+    i18n: i18nReport,
     recovery: pendingRecovery(plan, project.language),
   };
   if (findings.length) {

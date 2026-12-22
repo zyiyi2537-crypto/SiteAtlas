@@ -1003,7 +1003,7 @@
         <dt>站点名称</dt><dd>${esc(site.name || "")}</dd>
         <dt>站点地址</dt><dd>/sites/${esc(site.slug || slug)}/</dd>
         <dt>后台地址</dt><dd>${esc(site.adminUrl || `/sites/${slug}/admin`)}</dd>
-        <dt>语言</dt><dd>${site.language === "en" ? "English" : "中文"}</dd>
+        <dt>语言</dt><dd>${site.bilingual ? (site.language === "en" ? "English + 中文双语" : "中英双语") : site.language === "en" ? "English" : "中文"}</dd>
         <dt>当前风格</dt><dd>${esc(PRESETS.find((p) => p.value === (site.stylePreset || site.style))?.title || site.style || "—")}</dd>
         <dt>发布状态</dt><dd>${site.publish ? `已发布 · ${esc(dateText(site.publish.publishedAt))}` : "尚未发布"}</dd>
         <dt>草稿版本</dt><dd>${esc(data.draftRevision ?? "—")}${data.draftUpdatedAt ? ` · ${esc(dateText(data.draftUpdatedAt))}${data.draftUpdatedBy ? `（${esc(data.draftUpdatedBy)}）` : ""}` : ""}</dd>
