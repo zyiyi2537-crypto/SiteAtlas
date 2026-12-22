@@ -3,10 +3,7 @@
 // <title>, meta/OG, alt text, JSON-LD, counters or images. This scans
 // the exact rendered pages that would be published.
 
-const PRICE_CERT_WORDS = [
-  "price", "pricing", "certified", "certification", "certificate", "iso 9001", "ce certified",
-  "价格", "报价", "认证", "证书", "资质证书",
-];
+import { assertedNumbers, unsupportedClaims } from "./i18n.js";
 
 function decodeEntities(text) {
   return String(text || "")
@@ -30,11 +27,6 @@ export function artifactText(html) {
   return decodeEntities(parts.join("\n")).replace(/\s+/g, " ").trim();
 }
 
-function numbersIn(text) {
-  return new Set((String(text).match(/\d+(?:[.,]\d+)?%?/g) || [])
-    .map((n) => n.replace(/%$/, "").replace(/,/g, "")));
-}
-
 // Numbers that are page chrome, not factual claims.
 const CHROME_NUMBERS = new Set(["404"]);
 
@@ -52,16 +44,17 @@ export function finalArtifactProblems(project, pages) {
     assets: (project.assets || []).filter((a) => a.visibility !== "internal")
       .map((a) => ({ alt: a.alt, originalName: "" })),
   }).toLowerCase();
-  const evidenceNumbers = numbersIn(evidenceText);
+  const evidenceNumbers = new Set(assertedNumbers(evidenceText));
   const allText = Object.values(pages || {}).map(artifactText).join("\n");
   const lower = allText.toLowerCase();
 
-  for (const word of PRICE_CERT_WORDS) {
-    if (lower.includes(word) && !evidenceText.includes(word)) {
-      problems.push(`最终成品含材料外价格/认证表述「${word}」（含 title/meta/alt/结构化数据）`);
-    }
+  // Cross-language equivalence (burn7 i18n): 材料「认证」支持成品
+  // "certification"，材料「十年」支持成品数字 10；等价组与中文数字
+  // 换算在 src/i18n.js，字面匹配会把忠实译文误判为编造。
+  for (const problem of unsupportedClaims(allText, evidenceText)) {
+    problems.push(`最终成品含材料外价格/认证/最高级表述（${problem}，含 title/meta/alt/结构化数据）`);
   }
-  for (const token of numbersIn(allText)) {
+  for (const token of new Set(assertedNumbers(allText))) {
     if (CHROME_NUMBERS.has(token)) continue;
     // Single digits are usually list/step chrome (01/02 steps, page
     // roles); multi-digit / decimal / percent figures are claims.
