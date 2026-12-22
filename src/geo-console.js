@@ -151,7 +151,8 @@ questions: questions.length? questions: (defaults?.questions || []),
 competitors: stringList(src.competitors, 20, 120),
 platforms,
 ownDomains: stringList(src.ownDomains, 10, 253)
-.map((d) => d.toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "")),
+.map((d) => d.toLowerCase().replace(/^https?:\/\//, "").replace(/\/.*$/, "").replace(/:\d+$/, "").replace(/\.$/, ""))
+.filter((d) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(d)),
 enabled: src.enabled!== false,
 };
 }
@@ -196,6 +197,10 @@ perQuestionDaily,
 daily,
 monthly: round2(daily * 30),
 note: "按独角兽GEO平台目录积分估算（问题数 × 平台积分/天）；实际以独角兽账单为准",
+// Points estimate is not a commercial price: amount stays null / 待定
+// until pricing is decided (P-5, no invented conversion rate).
+priceStatus: "待定",
+amountCny: null,
 };
 }
 
@@ -216,6 +221,8 @@ const debits =!demo && type!== "monitor_estimate";
 const entry = {
 id: newId("geo"),
 at: nowIso(),
+orgId: project.orgId || null,
+projectId: project.id || null,
 type,
 points: round2(points),
 balanceAfter: round2(debits? before + points: before),
@@ -453,6 +460,20 @@ if (n === null) return 0;
 return Math.round((n <= 1? n * 100: n) * 10) / 10;
 }
 
+// G-14: own-source attribution is exact DNS-boundary matching only —
+// hostname equals the registered domain or is a subdomain of it.
+// Substring matching would call evil-example.com / example.com.evil.cn
+// "own" and inflate own-citation share.
+export function isOwnDomainUrl(url, ownDomains = []) {
+let hostname = "";
+try { hostname = new URL(String(url || "")).hostname.toLowerCase(); } catch { return false; }
+if (!hostname) return false;
+return (ownDomains || []).some((domain) => {
+const d = String(domain || "").toLowerCase().replace(/\.$/, "");
+return d && (hostname === d || hostname.endsWith(`.${d}`));
+});
+}
+
 function normalizeLiveMirror({ config, catalog, brand, datasets, errors}) {
 const trendRows = asArray(datasets.trend, ["trend", "daily", "series"]);
 const byDate = new Map();
@@ -492,7 +513,7 @@ const trend = [...byDate.values()]
 .sort((a, b) => a.date.localeCompare(b.date))
 .map(({ visCount,...row}) => ({
 ...row,
-visibility: visCount? Math.round((row.visibility / visCount) * 10) / 10: 0,
+visibility: visCount? Math.round((row.visibility / visCount) * 10) / 10: null,
 }));
 
 for (const row of asArray(datasets.ranks, ["ranks", "rank_positions", "positions"])) {
@@ -518,7 +539,7 @@ name: row.name,
 mentions: row.mentions,
 citations: row.citations,
 avgRank: row.rankCount? Math.round((row.rankSum / row.rankCount) * 10) / 10: null,
-visibility: Math.min(100, Math.round((row.mentions / (questionCount * dayCount)) * 1000) / 10),
+visibility: trend.length? Math.min(100, Math.round((row.mentions / (questionCount * dayCount)) * 1000) / 10): null,
 }));
 
 const competitorRows = asArray(datasets.competitors, ["competitors", "entities"]);
@@ -535,9 +556,10 @@ mentions: num(pick(d, ["mentions", "mention_count", "count"])) || 0,
 return {
 name: str(pick(row, ["name", "entity", "brand", "brand_name"]), 120),
 mentions,
-share: pct(pick(row, ["share", "mention_rate", "rate"]))
-|| (totalCompetitorMentions
-? Math.round((mentions / totalCompetitorMentions) * 1000) / 10: 0),
+share: pick(row, ["share", "mention_rate", "rate"]) !== undefined
+? pct(pick(row, ["share", "mention_rate", "rate"]))
+: (totalCompetitorMentions
+? Math.round((mentions / totalCompetitorMentions) * 1000) / 10: null),
 trend: dailyTrend,
 };
 }).filter((row) => row.name);
@@ -550,9 +572,14 @@ const name = str(pick(row, ["source_name", "name", "domain", "title", "site_name
 || url || "未知来源";
 const key = `${name}|${url}`;
 const count = num(pick(row, ["count", "citations", "citation_count"])) || 1;
+// G-14: ownership by DNS-boundary domain rule, or upstream
+// is_my_source (its registered-article registry) with a parseable
+// URL. Substring domain matching is never used.
 const ownFlag = pick(row, ["is_my_source", "isOwn", "is_own", "owned"]);
-const isOwn = ownFlag === true
-|| config.ownDomains.some((domain) => url.toLowerCase().includes(domain));
+let parseableUrl = false;
+try { parseableUrl = Boolean(new URL(url).hostname); } catch { parseableUrl = false; }
+const isOwn = isOwnDomainUrl(url, config.ownDomains)
+|| (ownFlag === true && parseableUrl);
 const existing = sourceMap.get(key) || { name, url, count: 0, isOwn};
 existing.count += count;
 existing.isOwn = existing.isOwn || isOwn;
@@ -579,9 +606,9 @@ pick(sentimentRaw, ["keyword_cloud", "keywords", "impression_keywords"]) || [],
 ["keyword_cloud", "keywords"],
 );
 const sentiment = {
-positive: positive || 0,
-neutral: neutral || 0,
-negative: negative || 0,
+positive: sentimentTotal? (positive || 0): null,
+neutral: sentimentTotal? (neutral || 0): null,
+negative: sentimentTotal? (negative || 0): null,
 score: num(pick(sentimentRaw, ["score", "health_score", "avg_score"]))
 ?? (sentimentTotal? Math.round((positive || 0) + (neutral || 0) * 0.5): null),
 keywords: keywordRows
@@ -607,12 +634,16 @@ questionMap.set(question, existing);
 const questions = questionMap.size
 ? [...questionMap.values()].map((row) => ({...row, platforms: [...row.platforms]}))
 : config.questions.map((question) => ({
-question, mentions: null, platforms: [], cited: false, citations: null,
+question, mentions: null, platforms: [], cited: null, citations: null,
 }));
 
-const brandMentions = trend.reduce((sum, d) => sum + d.mentions, 0) || mentionRows.length;
-const citations = trend.reduce((sum, d) => sum + d.citations, 0)
-|| citationSources.reduce((sum, s) => sum + s.count, 0);
+const brandMentions = trend.length
+? trend.reduce((sum, d) => sum + d.mentions, 0)
+: (mentionRows.length? mentionRows.length: null);
+const citations = trend.length
+? trend.reduce((sum, d) => sum + d.citations, 0)
+: (citationSources.length
+? citationSources.reduce((sum, s) => sum + s.count, 0): null);
 
 return {
 syncedAt: nowIso(),
@@ -632,6 +663,13 @@ sentiment,
 questions,
 partial: errors.length > 0,
 errors,
+datasetStates: {
+trend: datasets.trend == null? "missing": (trend.length? "synced_with_data": "synced_empty"),
+competitors: datasets.competitors == null? "missing": (competitors.length? "synced_with_data": "synced_empty"),
+citations: datasets.citations == null? "missing": (citationSources.length? "synced_with_data": "synced_empty"),
+sentiment: datasets.sentimentOverview == null? "missing": (sentimentTotal? "synced_with_data": "synced_empty"),
+},
+competitorsNote: "竞品来自上游 Top-N 聚合，可能不完整（G-12）",
 };
 }
 
@@ -772,9 +810,12 @@ const mode = geoApiKey(env)? "live": "demo";
 const mirror = geo.mirror && typeof geo.mirror === "object"? geo.mirror: null;
 const data = mirror || (mode === "demo"? demoGeoMirror(project): null);
 const demo = Boolean(data?.demo);
+// Honest status: a configured key with no successful sync yet is
+// awaiting_sync, not "connected"; a stale demo mirror after the key
+// arrives stays labelled demo until a live sync replaces it.
 const status = mirror &&!mirror.demo
 ? "connected"
-: mode === "live"? "connected": "demo";
+: mode === "live"? (mirror? "demo": "awaiting_sync"): "demo";
 return {
 status,
 mode,
@@ -825,11 +866,25 @@ checkedAt: nowIso(),
 export function geoMirrorForReport(project, env = process.env) {
 const overview = geoOverview(project, env);
 if (!overview.data) return null;
+const data = overview.data;
+const trend = Array.isArray(data.trend)? data.trend: [];
+const vis = trend.map((d) => d.visibility).filter((v) => Number.isFinite(v));
+const half = Math.floor(trend.length / 2);
+const firstHalf = trend.slice(0, half).reduce((sum, d) => sum + (d.mentions || 0), 0);
+const secondHalf = trend.slice(half).reduce((sum, d) => sum + (d.mentions || 0), 0);
+const topCompetitor = [...(data.competitors || [])]
+.sort((x, y) => (y.mentions || 0) - (x.mentions || 0))[0] || null;
 return {
-syncedAt: overview.data.syncedAt || null,
-brandMentions: overview.data.brandMentions?? null,
-citations: overview.data.citations?? null,
-queries: overview.data.queries?? null,
+syncedAt: data.syncedAt || null,
+brandMentions: data.brandMentions?? null,
+citations: data.citations?? null,
+queries: data.queries?? null,
+// No sample => null, never 0 (G-10).
+avgVisibility: vis.length? Math.round((vis.reduce((x, y) => x + y, 0) / vis.length) * 10) / 10: null,
+trendPct: trend.length >= 2 && firstHalf > 0
+? Math.round(((secondHalf - firstHalf) / firstHalf) * 1000) / 10: null,
+sentimentScore: data.sentiment?.score?? null,
+topCompetitor: topCompetitor?.name || null,
 demo: overview.demo,
 source: overview.source,
 label: overview.label,
@@ -856,10 +911,10 @@ audience: str(materials.audience, 300),
 function templateArticle(platform, topic, facts) {
 const productLines = facts.products.length
 ? facts.products.map((p) => `- ${p.name}${p.description? `：${p.description}`: ""}`).join("\n")
-: "- ";
+: "- （产品资料待补充：请在资料页填写产品清单后重新生成）";
 const pointLines = facts.sellingPoints.length
 ? facts.sellingPoints.map((p) => `- ${p}`).join("\n")
-: "- ";
+: "- （卖点资料待补充：请在资料页填写卖点后重新生成）";
 const intro = facts.companyIntro || "";
 const audienceLine = facts.audience? `\n面向客户：${facts.audience}。`: "";
 const bodies = {
@@ -883,6 +938,37 @@ const resolvedTopic = str(topic, 200)
 || geo.config.questions[0]
 || `${facts.brandName}怎么样`;
 const materialsText = JSON.stringify(facts);
+// G-18: annotate drafts with the citation gap they are meant to close
+// (which platforms cited the brand / which are missing / keywords),
+// from the mirror when one exists. Demo mirror => labelled demo.
+const overview = geoOverview(project, env);
+const mirrorData = overview.data;
+const citedPlatforms = (mirrorData?.platforms || [])
+.filter((pl) => (pl.mentions || 0) > 0).map((pl) => pl.name);
+const missingPlatforms = (mirrorData?.platforms || [])
+.filter((pl) => !(pl.mentions > 0)).map((pl) => pl.name);
+const citationGap = {
+demo: overview.demo,
+label: overview.demo? GEO_DEMO_LABEL: (mirrorData?.label || null),
+citedPlatforms,
+missingPlatforms,
+keywords: [...new Set([
+...(geo.config.keywords || []),
+...facts.products.map((pr) => pr.name),
+...facts.sellingPoints.slice(0, 3),
+])].filter(Boolean).slice(0, 10),
+targetQuestion: resolvedTopic,
+note: overview.demo
+? "引用缺口基于演示数据（未接通独角兽GEO），仅供预览草稿形态"
+: mirrorData
+? "引用缺口基于最近一次独角兽GEO同步镜像"
+: "尚未同步独角兽GEO，引用缺口不可评估（无数据不等于无引用）",
+};
+const missingMaterial = [
+...(!facts.companyIntro? ["companyIntro"]: []),
+...(!facts.products.length? ["products"]: []),
+...(!facts.sellingPoints.length? ["sellingPoints"]: []),
+];
 const drafts = await Promise.all(GEO_ARTICLE_PLATFORMS.map(async (platform) => {
 let body = templateArticle(platform, resolvedTopic, facts);
 let generatedBy = "template";
@@ -918,6 +1004,8 @@ publishing: "customer",
 publishNote: "我们不代发：请审核后自行发布到对应平台账号",
 generatedBy,
 basedOn: "materials",
+citationGap,
+missingMaterial,
 createdAt: nowIso(),
 };
 }));
@@ -937,38 +1025,43 @@ export function buildGeoReport(project, month, env = process.env) {
 const geo = ensureGeo(project, env);
 const resolvedMonth = /^\d{4}-(0[1-9]|1[0-2])$/.test(str(month, 7))
 ? str(month, 7)
-: nowIso().slice(0, 7);
+: new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7);
 const overview = geoOverview(project, env);
 const data = overview.data || demoGeoMirror(project);
 const trend = Array.isArray(data.trend)? data.trend: [];
-const half = Math.floor(trend.length / 2) || 1;
+const half = Math.floor(trend.length / 2);
 const firstHalf = trend.slice(0, half).reduce((s, d) => s + (d.mentions || 0), 0);
 const secondHalf = trend.slice(half).reduce((s, d) => s + (d.mentions || 0), 0);
-const trendPct = firstHalf
-? Math.round(((secondHalf - firstHalf) / firstHalf) * 1000) / 10: 0;
-const avgVisibility = trend.length
-? Math.round((trend.reduce((s, d) => s + (d.visibility || 0), 0) / trend.length) * 10) / 10
-: 0;
+// G-10/G-15: no sample => null, never 0; no common sample => no trend.
+const trendPct = trend.length >= 2 && firstHalf > 0
+? Math.round(((secondHalf - firstHalf) / firstHalf) * 1000) / 10: null;
+const visSamples = trend.map((d) => d.visibility).filter((v) => Number.isFinite(v));
+const avgVisibility = visSamples.length
+? Math.round((visSamples.reduce((s, v) => s + v, 0) / visSamples.length) * 10) / 10
+: null;
 const topPlatform = [...(data.platforms || [])]
 .sort((a, b) => (b.mentions || 0) - (a.mentions || 0))[0] || null;
 const weakPlatform = [...(data.platforms || [])]
-.sort((a, b) => (a.visibility || 0) - (b.visibility || 0))[0] || null;
+.filter((pl) => Number.isFinite(pl.visibility))
+.sort((a, b) => a.visibility - b.visibility)[0] || null;
 const topCompetitor = [...(data.competitors || [])]
 .sort((a, b) => (b.mentions || 0) - (a.mentions || 0))[0] || null;
 const ownCitations = (data.citationSources || [])
 .filter((s) => s.isOwn).reduce((s, row) => s + (row.count || 0), 0);
 const ownCitationShare = data.citations
-? Math.round((ownCitations / data.citations) * 1000) / 10: 0;
+? Math.round((ownCitations / data.citations) * 1000) / 10: null;
 
 const highlights = [
-`近 30 天品牌提及 ${data.brandMentions?? 0} 次，被引用 ${data.citations?? 0} 次，平均可见度 ${avgVisibility}%`,
-trendPct >= 0
+`近 30 天品牌提及 ${data.brandMentions?? "暂无数据"} 次，被引用 ${data.citations?? "暂无数据"} 次，平均可见度 ${avgVisibility?? "暂无数据"}${avgVisibility == null? "": "%"}`,
+trendPct === null
+? "提及趋势样本不足，本期不计算涨跌（缺失不计为负面）"
+: trendPct >= 0
 ? `提及量后半段较前半段增长 ${trendPct}%`
 : `提及量后半段较前半段下降 ${Math.abs(trendPct)}%`,
 ];
-if (topPlatform) highlights.push(`${topPlatform.name} 是提及最高的平台（${topPlatform.mentions} 次）`);
+if (topPlatform && topPlatform.mentions > 0) highlights.push(`${topPlatform.name} 是提及最高的平台（${topPlatform.mentions} 次）`);
 if (data.sentiment?.score!= null) {
-highlights.push(`口碑健康分 ${data.sentiment.score}（正面 ${data.sentiment.positive}% / 中性 ${data.sentiment.neutral}% / 负面 ${data.sentiment.negative}%）`);
+highlights.push(`口碑健康分 ${data.sentiment.score}（正面 ${data.sentiment.positive?? "—"}% / 中性 ${data.sentiment.neutral?? "—"}% / 负面 ${data.sentiment.negative?? "—"}%）`);
 }
 
 const risks = [];
@@ -976,13 +1069,13 @@ if (data.demo) risks.push(`${GEO_DEMO_LABEL}：本报告基于演示数据，不
 if (weakPlatform && weakPlatform.visibility < 30) {
 risks.push(`${weakPlatform.name} 可见度仅 ${weakPlatform.visibility}%，该平台问答中品牌经常缺席`);
 }
-if (topCompetitor && topCompetitor.mentions > (data.brandMentions || 0)) {
-risks.push(`竞品「${topCompetitor.name}」提及量（${topCompetitor.mentions}）高于本品牌`);
+if (topCompetitor && data.brandMentions != null && topCompetitor.mentions > data.brandMentions) {
+risks.push(`竞品「${topCompetitor.name}」提及量（${topCompetitor.mentions}）高于本品牌（竞品榜可能不完整）`);
 }
 if ((data.sentiment?.negative || 0) >= 20) {
 risks.push(`负面口碑占比 ${data.sentiment.negative}%，需排查负面来源`);
 }
-if (ownCitationShare < 20) {
+if (ownCitationShare !== null && ownCitationShare < 20) {
 risks.push(`自有信源引用占比仅 ${ownCitationShare}%，AI 回答主要引用第三方页面`);
 }
 if (!risks.length) risks.push("本期未发现显著风险，继续保持监测频率");
@@ -992,15 +1085,21 @@ weakPlatform
 ? `针对 ${weakPlatform.name} 补一篇问答型内容，覆盖监测问题中的高频问法`
 : "保持现有内容节奏，新增监测问题覆盖长尾问法",
 "用本页「文章草稿」生成五平台稿件，审核后自行发布并登记链接",
-ownCitationShare < 20
+ownCitationShare !== null && ownCitationShare < 20
 ? "完善官网产品页与 FAQ，让 AI 有自有页面可引用"
 : "维护官网内容更新频率，巩固自有信源引用",
 ];
 if (data.demo) actions.push("服务方配置独角兽GEO API key 后重新同步，获取真实监测数据");
 
+// G-15 frozen snapshot: regenerating a month creates a new version;
+// the previously delivered snapshot is never overwritten.
+const version = geo.reports.filter((r) => r.month === resolvedMonth).length + 1;
 const report = {
 id: newId("georep"),
 month: resolvedMonth,
+version,
+frozen: true,
+frozenAt: nowIso(),
 generatedAt: nowIso(),
 demo: Boolean(data.demo),
 label: data.demo? GEO_DEMO_LABEL: "独角兽GEO同步数据",
@@ -1021,12 +1120,14 @@ risks,
 actions,
 ledger: geoLedgerSummary(project, env),
 };
-geo.reports = [report,...geo.reports.filter((r) => r.month!== resolvedMonth)].slice(0, 24);
+report.contentHash = crypto.createHash("sha256")
+.update(JSON.stringify({...report, contentHash: undefined})).digest("hex");
+geo.reports = [report, ...geo.reports].slice(0, 36);
 recordGeoLedger(project, {
 type: "report",
 points: 0,
 demo: Boolean(data.demo),
-note: `生成 ${resolvedMonth} GEO 月报${data.demo? `（${GEO_DEMO_LABEL}）`: ""}`,
+note: `生成 ${resolvedMonth} GEO 月报 v${version}${data.demo? `（${GEO_DEMO_LABEL}）`: ""}`,
 }, env);
 return report;
 }

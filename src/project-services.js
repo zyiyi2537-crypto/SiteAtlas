@@ -192,10 +192,25 @@ export function buildExportBundle({ project, leads = [], order = null, assetFile
 export function parseMonth(input, now = new Date()) {
   const m = /^(\d{4})-(\d{2})$/.exec(str(input, 7));
   if (m && Number(m[2]) >= 1 && Number(m[2]) <= 12) return `${m[1]}-${m[2]}`;
-  return now.toISOString().slice(0, 7);
+  // Default month is the Beijing (UTC+8) month, matching G-15's
+  // 北京时间日期口径; UTC slicing would flip the month 8h early.
+  return new Date(now.getTime() + 8 * 3600000).toISOString().slice(0, 7);
 }
 
-const inMonth = (iso, month) => typeof iso === "string" && iso.startsWith(month);
+export function previousMonth(month) {
+  const [y, m] = month.split("-").map(Number);
+  const d = new Date(Date.UTC(y, m - 2, 1));
+  return d.toISOString().slice(0, 7);
+}
+
+// Beijing-month bucketing: an inquiry at 2026-12-31T17:00Z is already
+// 2027-01-01 in Beijing and belongs to the January report.
+export function beijingMonthOf(iso) {
+  const t = Date.parse(iso || "");
+  if (!Number.isFinite(t)) return null;
+  return new Date(t + 8 * 3600000).toISOString().slice(0, 7);
+}
+const inMonth = (iso, month) => beijingMonthOf(iso) === month;
 
 // geoMirror: null when no mirror is configured (honest not_connected),
 // otherwise a whitelist summary object supplied by the caller:
@@ -204,8 +219,11 @@ const inMonth = (iso, month) => typeof iso === "string" && iso.startsWith(month)
 // reported as demo here, never as connected real data.
 export function monthlyReport({ project, leads = [], jobs = [], order = null, health = null, geoMirror = null, month, generatedAt } = {}) {
   const m = parseMonth(month);
+  const prev = previousMonth(m);
   const monthLeads = leads.filter((l) => inMonth(l.createdAt, m));
+  const prevLeads = leads.filter((l) => inMonth(l.createdAt, prev));
   const monthJobs = jobs.filter((j) => inMonth(j.createdAt, m));
+  const prevJobs = jobs.filter((j) => inMonth(j.createdAt, prev));
   const byCountry = {};
   for (const l of monthLeads) {
     const key = str(l.countryRegion, 80) || "未填写";
@@ -214,6 +232,8 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
   return {
     format: "siteatlas-monthly-report-v1",
     month: m,
+    timezone: "Asia/Shanghai",
+    frozen: false,
     generatedAt: generatedAt || new Date().toISOString(),
     project: { name: project.name, slug: project.slug, status: project.status },
     hosting: {
@@ -224,7 +244,13 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
         ? { domain: project.domain.domain, state: project.domain.state }
         : null,
       health: health
-        ? { status: health.status, checkedAt: health.checkedAt }
+        ? {
+          status: health.status, checkedAt: health.checkedAt,
+          // A live check today must not pose as last month's health.
+          note: beijingMonthOf(health.checkedAt) === m
+            ? "报告生成时健康检查"
+            : "健康状态为报告生成时点检查，非该月历史快照",
+        }
         : { status: "unknown", note: "本次报告未执行健康检查" },
     },
     inquiries: {
@@ -239,6 +265,23 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
       succeeded: monthJobs.filter((j) => j.state === "ready").length,
       failed: monthJobs.filter((j) => j.state === "failed").length,
     },
+    // 环比 vs previous Beijing month. Counts are real records, so a
+    // delta is arithmetic, not an estimate; pct is null when the
+    // previous month had no sample (never divide by zero into ∞%).
+    comparison: {
+      previousMonth: prev,
+      inquiries: {
+        current: monthLeads.length, previous: prevLeads.length,
+        delta: monthLeads.length - prevLeads.length,
+        deltaPct: prevLeads.length
+          ? Math.round(((monthLeads.length - prevLeads.length) / prevLeads.length) * 1000) / 10
+          : null,
+      },
+      generationSucceeded: {
+        current: monthJobs.filter((j) => j.state === "ready").length,
+        previous: prevJobs.filter((j) => j.state === "ready").length,
+      },
+    },
     geo: geoMirror
       ? {
         status: geoMirror.demo ? "demo" : "connected",
@@ -250,6 +293,11 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
         brandMentions: Number.isFinite(geoMirror.brandMentions) ? geoMirror.brandMentions : null,
         citations: Number.isFinite(geoMirror.citations) ? geoMirror.citations : null,
         queries: Number.isFinite(geoMirror.queries) ? geoMirror.queries : null,
+        avgVisibility: Number.isFinite(geoMirror.avgVisibility) ? geoMirror.avgVisibility : null,
+        trendPct: Number.isFinite(geoMirror.trendPct) ? geoMirror.trendPct : null,
+        sentimentScore: Number.isFinite(geoMirror.sentimentScore) ? geoMirror.sentimentScore : null,
+        topCompetitor: geoMirror.topCompetitor || null,
+        label: geoMirror.label || null,
         note: geoMirror.demo
           ? "GEO 尚未接通独角兽GEO，以上为明确标注的演示数据，不代表真实监测结果。"
           : "数值为镜像同步时点的统计；字段缺失显示为 null，不做估算填充。",
@@ -261,6 +309,25 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
       },
     renewal: order ? publicRenewal(order) : null,
   };
+}
+
+// G-15/G-16 frozen snapshot: once frozen for a month, the report is
+// immutable — later data changes never rewrite a delivered month.
+// Freezing the same month again returns the existing snapshot.
+export function freezeMonthlyReport(store, report, { at } = {}) {
+  if (!Array.isArray(store)) throw new Error("monthly report store must be an array");
+  const existing = store.find((r) => r.month === report.month && r.frozen);
+  if (existing) return { report: existing, created: false };
+  const frozen = JSON.parse(JSON.stringify(report));
+  frozen.frozen = true;
+  frozen.frozenAt = at || new Date().toISOString();
+  frozen.snapshotId = `mrep_${crypto.randomBytes(8).toString("base64url")}`;
+  frozen.contentHash = crypto.createHash("sha256")
+    .update(JSON.stringify({ ...frozen, contentHash: undefined, snapshotId: undefined }))
+    .digest("hex");
+  store.unshift(frozen);
+  if (store.length > 36) store.length = 36;
+  return { report: frozen, created: true };
 }
 
 // ---------------------------------------------------------- renewal / expiry
@@ -277,6 +344,17 @@ export function ensureRenewal(order) {
   return order.renewal;
 }
 
+// Add months clamping to month-end (Jan 31 + 1mo = Feb 28, not Mar 3).
+export function addMonthsClamped(date, months) {
+  const d = new Date(date);
+  const day = d.getUTCDate();
+  d.setUTCDate(1);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate();
+  d.setUTCDate(Math.min(day, lastDay));
+  return d;
+}
+
 export function publicRenewal(order, now = new Date()) {
   if (!order) return null;
   const r = ensureRenewal(order);
@@ -284,20 +362,40 @@ export function publicRenewal(order, now = new Date()) {
   const daysRemaining = expiresAt
     ? Math.ceil((new Date(expiresAt).getTime() - now.getTime()) / 86400000)
     : null;
-  const status = expiresAt && daysRemaining < 0 && r.status === "active" ? "expired" : r.status;
+  // Expired is derived from the date whatever the stored status is —
+  // a pending request past expiry must not hide that service lapsed.
+  // Exact timestamp comparison: ceil() days would hide the first
+  // 24h past expiry as "0 days remaining, still active".
+  const expired = expiresAt !== null && new Date(expiresAt).getTime() <= now.getTime();
+  const status = expired && r.status !== "pending_confirmation" ? "expired" : r.status;
+  const pending = r.history.find(
+    (h) => h.id === r.pendingRecordId && h.status === "pending_confirmation") || null;
   return {
     status,
     statusLabel: {
       trial: "自助体验开通（无到期日，正式开通后确认）",
-      pending_confirmation: "续费申请待服务方确认",
+      pending_confirmation: expired
+        ? "已到期，续费申请待服务方确认" : "续费申请待服务方确认",
       active: "已开通",
       expired: "已到期",
     }[status] || status,
     expiresAt,
     daysRemaining,
-    expiringSoon: daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 30,
+    expired,
+    expiringSoon: !expired && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 30,
+    // S8 reminder schedule (30/7/1 days before expiry). Delivery is
+    // in-console notification; no SMTP is faked.
+    reminders: expiresAt ? [30, 7, 1].map((days) => ({
+      daysBefore: days,
+      at: new Date(new Date(expiresAt).getTime() - days * 86400000).toISOString(),
+      due: daysRemaining !== null && daysRemaining <= days && daysRemaining >= 0,
+    })) : [],
+    pendingRequest: pending
+      ? { id: pending.id, months: pending.months, at: pending.at } : null,
+    priceStatus: "待定",
+    price: null,
     history: r.history.slice(-20),
-    note: "当前无在线支付：续费先提交申请，服务方确认价格与开通条件后生效，到期日以确认结果为准。",
+    note: "当前无在线支付，价格待定：续费先提交申请，服务方确认价格与开通条件后生效，到期日以确认结果为准。申请待确认期间可撤回。",
   };
 }
 
@@ -321,21 +419,57 @@ export function requestRenewal(order, { months, by, at } = {}) {
   return { ok: true, record, renewal: publicRenewal(order, new Date(now)) };
 }
 
+// Customer withdraws a pending request (previously pending was a
+// dead end: no withdraw, no reject, duplicate requests blocked forever).
+export function cancelRenewal(order, { by, at } = {}) {
+  const r = ensureRenewal(order);
+  const record = r.history.find((h) => h.id === r.pendingRecordId && h.status === "pending_confirmation");
+  if (!record) return { ok: false, error: "没有待确认的续费申请可撤回" };
+  const now = at || new Date().toISOString();
+  record.status = "cancelled";
+  record.cancelledBy = str(by, 200) || null;
+  record.cancelledAt = now;
+  delete r.pendingRecordId;
+  r.status = r.expiresAt ? "active" : "trial";
+  return { ok: true, record, renewal: publicRenewal(order, new Date(now)) };
+}
+
+// Ops/admin rejects a pending request with a reason; expiry untouched.
+export function rejectRenewal(order, { by, at, reason } = {}) {
+  const r = ensureRenewal(order);
+  const record = r.history.find((h) => h.id === r.pendingRecordId && h.status === "pending_confirmation");
+  if (!record) return { ok: false, error: "没有待确认的续费申请" };
+  const now = at || new Date().toISOString();
+  record.status = "rejected";
+  record.rejectedBy = str(by, 200) || null;
+  record.rejectedAt = now;
+  record.rejectReason = str(reason, 500) || "服务方未确认本次续费申请";
+  delete r.pendingRecordId;
+  r.status = r.expiresAt ? "active" : "trial";
+  return { ok: true, record, renewal: publicRenewal(order, new Date(now)) };
+}
+
 // Ops/admin confirms: expiry extends from max(now, current expiry).
-export function confirmRenewal(order, { by, at } = {}) {
+export function confirmRenewal(order, { by, at, termsNote } = {}) {
   const r = ensureRenewal(order);
   const record = r.history.find((h) => h.id === r.pendingRecordId && h.status === "pending_confirmation");
   if (!record) return { ok: false, error: "没有待确认的续费申请" };
   const now = at ? new Date(at) : new Date();
   const base = r.expiresAt && new Date(r.expiresAt) > now ? new Date(r.expiresAt) : now;
-  const expires = new Date(base);
-  expires.setMonth(expires.getMonth() + record.months);
+  const expires = addMonthsClamped(base, record.months);
   r.expiresAt = expires.toISOString();
   r.status = "active";
   record.status = "confirmed";
   record.confirmedBy = str(by, 200) || null;
   record.confirmedAt = now.toISOString();
+  // Terms-confirmation evidence without inventing a price: price
+  // stays 待定 until pricing is decided; the note records what the
+  // operator actually confirmed with the customer.
+  record.priceStatus = "待定";
+  record.price = null;
+  record.termsNote = str(termsNote, 500) || null;
   record.expiresAt = r.expiresAt;
   delete r.pendingRecordId;
+  if (r.history.length > 100) r.history = r.history.slice(-100);
   return { ok: true, record, renewal: publicRenewal(order, now) };
 }

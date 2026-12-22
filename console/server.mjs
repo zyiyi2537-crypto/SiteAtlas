@@ -39,8 +39,12 @@ import {
 } from "../src/component-feedback.js";
 import {
   normalizeDomain, newDomainBinding, verifyDomainBinding, publicDomain,
-  buildExportBundle, monthlyReport, publicRenewal, requestRenewal, confirmRenewal,
+  buildExportBundle, monthlyReport, freezeMonthlyReport, publicRenewal,
+  requestRenewal, confirmRenewal, cancelRenewal, rejectRenewal,
 } from "../src/project-services.js";
+import {
+  computeCommercialMetrics, cohortOfProject, validateMetricEventInput,
+} from "../src/commercial-metrics.js";
 import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
 import { finalArtifactProblems } from "../src/final-artifact-guard.js";
@@ -748,52 +752,21 @@ const projectFailedDir = (projectId) => path.join(DATA_DIR, "generated", `${proj
 // Commercial metrics instrumentation (2026-12-20): real events only.
 // Cohort separates internal/test runs from customer runs so test data
 // never inflates 无人干预率. No PII in metric events.
-function cohortOf(project) {
-  const owner = db.users.find((u) => u.orgId === project?.orgId);
-  const hay = [project?.slug, project?.name, project?.materials?.company?.name,
-    project?.materials?.company?.contactEmail, owner?.email].filter(Boolean).join(" ");
-  return /test|e2e|demo|测试|虚拟|example\.invalid/i.test(hay) ? "test" : "customer";
-}
+function cohortOf(project) { return cohortOfProject(project, db.users); }
 function recordMetric(type, fields = {}) {
   if (!Array.isArray(db.metricEvents)) db.metricEvents = [];
   db.metricEvents.push({ id: id("met"), type, at: nowIso(), ...fields });
-  if (db.metricEvents.length > 5000) db.metricEvents = db.metricEvents.slice(-5000);
+  if (db.metricEvents.length > 5000) {
+    db.metricEvents = db.metricEvents.slice(-5000);
+    db.metricEventsTruncated = true; // surfaced in metrics, never silent
+  }
 }
 function commercialMetrics() {
-  const jobs = db.jobs.filter((j) => ["ready", "failed"].includes(j.state) && j.finishedAt);
-  const durations = jobs.filter((j) => j.state === "ready")
-    .map((j) => Date.parse(j.finishedAt) - Date.parse(j.startedAt || j.createdAt))
-    .filter((n) => Number.isFinite(n) && n >= 0).sort((a, b) => a - b);
-  const p95 = durations.length
-    ? durations[Math.min(durations.length - 1, Math.ceil(durations.length * 0.95) - 1)] : null;
-  const byProject = new Map();
-  for (const j of [...jobs].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))) {
-    if (!byProject.has(j.projectId)) byProject.set(j.projectId, j);
-  }
-  let custTotal = 0, custUnattended = 0, testTotal = 0;
-  for (const [projectId, firstJob] of byProject) {
-    const project = db.projects.find((pr) => pr.id === projectId);
-    if (!project) continue;
-    if (cohortOf(project) === "test") { testTotal += 1; continue; }
-    custTotal += 1;
-    const intervened = db.metricEvents.some((e) => e.type === "manual_intervention" && e.projectId === projectId);
-    if (firstJob.state === "ready" && project.publish && !intervened) custUnattended += 1;
-  }
-  return {
-    generatedAt: nowIso(),
-    sample: { finishedJobs: jobs.length, readyJobs: durations.length,
-      customerFirstGenerations: custTotal, testFirstGenerations: testTotal,
-      metricEvents: db.metricEvents.length },
-    unattendedRate: custTotal ? custUnattended / custTotal : null,
-    unattendedNote: custTotal ? "客户首次生成中 ready+已发布+无人工干预占比" : "无客户样本，null=未知不编造（测试运行单独计数）",
-    generationLatencyP95Ms: p95,
-    generationLatencyNote: durations.length ? `ready 任务 startedAt→finishedAt，n=${durations.length}` : "无 ready 样本，null",
-    costPerSite: null,
-    costNote: "模型账单/token 用量未落账，null=未知不编造；generation_finished 事件已记录待接账单",
-    humanMinutesPerSite: null,
-    humanNote: "人工计时未采集，null；manual_intervention 事件计数=" +
-      db.metricEvents.filter((e) => e.type === "manual_intervention").length,
-  };
+  return computeCommercialMetrics({
+    jobs: db.jobs, projects: db.projects, users: db.users,
+    metricEvents: db.metricEvents,
+    metricEventsTruncated: db.metricEventsTruncated === true,
+  });
 }
 const publishedDir = (slug) => path.join(DATA_DIR, "published", slug);
 const publishedPreviousDir = (slug) => path.join(DATA_DIR, "published", `${slug}.previous`);
@@ -988,6 +961,26 @@ function publicUser(user) {
 
 function orderForOrg(orgId) {
   return db.orders.find((o) => o.orgId === orgId) || null;
+}
+
+// S8 expiry reminders: in-console notifications at 30/7/1 days before
+// expiry (no SMTP configured => no email is faked). Idempotent per
+// (expiry, threshold); swept on renewal reads.
+function sweepRenewalReminders(order) {
+  if (!order) return false;
+  const renewal = publicRenewal(order);
+  if (!renewal?.expiresAt || renewal.expired) return false;
+  if (!Array.isArray(order.renewal.remindersSent)) order.renewal.remindersSent = [];
+  let changed = false;
+  for (const reminder of renewal.reminders) {
+    const key = `${renewal.expiresAt}:${reminder.daysBefore}`;
+    if (!reminder.due || order.renewal.remindersSent.includes(key)) continue;
+    order.renewal.remindersSent.push(key);
+    notify(order.orgId, "renewal", "服务即将到期",
+      `服务将于 ${renewal.expiresAt.slice(0, 10)} 到期（剩余 ${renewal.daysRemaining} 天），请在控制台提交续费申请（价格待定，服务方确认后生效）。`);
+    changed = true;
+  }
+  return changed;
 }
 
 function mePayload(auth) {
@@ -2388,21 +2381,64 @@ async function handleAdmin(req, res, segments) {
     await persist();
     return sendJson(res, 200, result);
   }
-  // /api/admin/renewals/:orgId/confirm
+  // /api/admin/renewals — pending queue across orgs (S8 ops surface)
+  if (segments[0] === "renewals" && segments.length === 1 && method === "GET") {
+    const pending = db.orders
+      .map((order) => ({ orgId: order.orgId, renewal: publicRenewal(order) }))
+      .filter((row) => row.renewal?.pendingRequest);
+    return sendJson(res, 200, { pending });
+  }
+  // /api/admin/renewals/:orgId/confirm|reject
   if (segments[0] === "renewals" && segments.length === 3
-      && segments[2] === "confirm" && method === "POST") {
+      && ["confirm", "reject"].includes(segments[2]) && method === "POST") {
     requireCsrf(req, auth);
+    const body = await readBody(req).catch(() => ({}));
     const order = orderForOrg(segments[1]);
     if (!order) throw new HttpError(404, "订单不存在");
-    const result = confirmRenewal(order, { by: auth.user.email });
+    if (segments[2] === "reject") {
+      const result = rejectRenewal(order, { by: auth.user.email, reason: str(body.reason, 500) });
+      if (!result.ok) throw new HttpError(409, result.error);
+      notify(order.orgId, "renewal", "续费申请未确认", result.record.rejectReason);
+      recordMetric("manual_intervention", { orgId: order.orgId, action: "renewal_reject" });
+      await persist();
+      return sendJson(res, 200, result);
+    }
+    const result = confirmRenewal(order, {
+      by: auth.user.email, termsNote: str(body.termsNote, 500),
+    });
     if (!result.ok) throw new HttpError(409, result.error);
+    // S8: the entitlement expiry that gates generation/publish must
+    // move with the confirmed renewal, or a paid-up customer stays
+    // blocked as "expired" (previously these two dates were disjoint).
+    const ent = ensureEntitlement(order);
+    if (result.renewal.expiresAt
+      && Date.parse(result.renewal.expiresAt) > Date.parse(ent.expiresAt || 0)) {
+      ent.expiresAt = result.renewal.expiresAt;
+    }
     notify(order.orgId, "renewal", "续费已确认",
       `服务已续期至 ${result.renewal.expiresAt?.slice(0, 10) || ""}。`);
+    recordMetric("manual_intervention", { orgId: order.orgId, action: "renewal_confirm" });
     await persist();
     return sendJson(res, 200, result);
   }
   if (segments[0] === "metrics" && segments.length === 1 && method === "GET") {
     return sendJson(res, 200, { metrics: commercialMetrics() });
+  }
+  // /api/admin/metrics/events — record real 单站成本/人工时间/干预 events
+  // from actual bills / operator timing (P-5归集到站点). No estimates:
+  // until recorded, costPerSite/humanMinutesPerSite stay null.
+  if (segments[0] === "metrics" && segments[1] === "events"
+      && segments.length === 2 && method === "POST") {
+    requireCsrf(req, auth);
+    const body = await readBody(req);
+    const validated = validateMetricEventInput(body);
+    if (!validated.ok) throw new HttpError(400, validated.error);
+    const project = db.projects.find((pr) => pr.id === validated.event.projectId);
+    if (!project) throw new HttpError(404, "项目不存在");
+    const { type, ...fields } = validated.event;
+    recordMetric(type, { ...fields, orgId: project.orgId, cohort: cohortOf(project) });
+    await persist();
+    return sendJson(res, 201, { ok: true, metrics: commercialMetrics() });
   }
   throw new HttpError(404, "接口不存在");
 }
@@ -3640,7 +3676,13 @@ async function handleProjects(req, res, segments, url) {
     });
   }
 
-  if (sub === "report" && method === "GET") {
+  if (sub === "reports" && method === "GET") {
+    if (!Array.isArray(project.monthlyReports)) project.monthlyReports = [];
+    return sendJson(res, 200, { reports: project.monthlyReports });
+  }
+
+  if (sub === "report" && (method === "GET" || method === "POST")) {
+    if (method === "POST") requireCsrf(req, auth);
     const filesOk = project.publish && PAGES.every((page) =>
       fs.existsSync(path.join(publishedDir(project.slug), PAGE_FILES[page])));
     const report = monthlyReport({
@@ -3653,7 +3695,10 @@ async function handleProjects(req, res, segments, url) {
         checkedAt: nowIso(),
       },
       geoMirror: readGeoMirror(project.id) || geoMirrorForReport(project, process.env),
-      month: url.searchParams.get("month") || undefined,
+      // Strict body parse on POST: a malformed/oversized body must
+      // 4xx, never silently freeze the default month.
+      month: url.searchParams.get("month")
+        || (method === "POST" ? str((await readBody(req)).month, 7) : undefined),
     });
     // SEO section from a fresh audit of the published/generated pages.
     // No pages yet => honest not_available, never a fabricated score.
@@ -3661,20 +3706,57 @@ async function handleProjects(req, res, segments, url) {
     report.seo = seoReportSection(
       seoRun.audit.pages.length ? seoRun.audit : null, report.month);
     report.seo.source = seoRun.source;
+    if (!Array.isArray(project.monthlyReports)) project.monthlyReports = [];
+    if (method === "POST") {
+      // G-15/G-16: freeze this month's snapshot; re-freezing returns
+      // the existing immutable snapshot, never overwrites it.
+      const { report: frozen, created } = freezeMonthlyReport(project.monthlyReports, report);
+      if (created) {
+        recordMetric("monthly_report_frozen", {
+          projectId: project.id, orgId: project.orgId,
+          cohort: cohortOf(project), month: frozen.month,
+          geoDemo: frozen.geo?.demo === true,
+        });
+        project.updatedAt = nowIso();
+        await persist();
+      }
+      return sendJson(res, created ? 201 : 200, { report: frozen, created });
+    }
+    const frozen = project.monthlyReports.find((r) => r.month === report.month);
+    if (frozen) return sendJson(res, 200, { report: frozen, frozen: true });
     return sendJson(res, 200, { report });
   }
 
   if (sub === "renewal") {
     let order = orderForOrg(project.orgId);
     if (!order) { order = createOrder(project.orgId, auth.user.id); await persist(); }
-    if (method === "GET") return sendJson(res, 200, { renewal: publicRenewal(order) });
+    if (method === "GET") {
+      if (sweepRenewalReminders(order)) await persist();
+      return sendJson(res, 200, { renewal: publicRenewal(order) });
+    }
     if (method === "POST") {
       requireCsrf(req, auth);
       const body = await readBody(req);
       const result = requestRenewal(order, { months: body.months, by: auth.user.email });
       if (!result.ok) throw new HttpError(409, result.error);
+      notify(project.orgId, "renewal", "续费申请已提交",
+        `${result.record.months} 个月续费申请等待服务方确认（价格待定，确认后生效）。`, project.id);
+      recordMetric("renewal_requested", {
+        projectId: project.id, orgId: project.orgId,
+        cohort: cohortOf(project), months: result.record.months,
+      });
       await persist();
       return sendJson(res, 201, result);
+    }
+    if (method === "DELETE") {
+      requireCsrf(req, auth);
+      const result = cancelRenewal(order, { by: auth.user.email });
+      if (!result.ok) throw new HttpError(409, result.error);
+      recordMetric("renewal_cancelled", {
+        projectId: project.id, orgId: project.orgId, cohort: cohortOf(project),
+      });
+      await persist();
+      return sendJson(res, 200, result);
     }
     throw new HttpError(405, "方法不支持");
   }
