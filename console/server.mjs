@@ -2399,7 +2399,9 @@ async function handleAdmin(req, res, segments) {
       await persist();
       return sendJson(res, 200, result);
     }
-    const result = confirmRenewal(order, { by: auth.user.email });
+    const result = confirmRenewal(order, {
+      by: auth.user.email, termsNote: str(body.termsNote, 500),
+    });
     if (!result.ok) throw new HttpError(409, result.error);
     // S8: the entitlement expiry that gates generation/publish must
     // move with the confirmed renewal, or a paid-up customer stays

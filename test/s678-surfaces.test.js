@@ -157,6 +157,9 @@ test("renewal: cancel/reject unblock, month-end clamp, reminders, price 待定",
   const view = publicRenewal(order, new Date("2027-02-20T00:00:00Z"));
   assert.equal(view.expiringSoon, true);
   assert.ok(view.reminders.some((r) => r.daysBefore === 30 && r.due));
+  const justLapsed = publicRenewal(order, new Date("2027-02-28T01:00:00Z"));
+  assert.equal(justLapsed.expired, true); // <24h past expiry is expired
+  assert.equal(justLapsed.expiringSoon, false);
   const lapsed = publicRenewal(order, new Date("2027-03-05T00:00:00Z"));
   assert.equal(lapsed.status, "expired");
   assert.equal(lapsed.expired, true);

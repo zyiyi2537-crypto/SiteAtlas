@@ -244,7 +244,13 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
         ? { domain: project.domain.domain, state: project.domain.state }
         : null,
       health: health
-        ? { status: health.status, checkedAt: health.checkedAt }
+        ? {
+          status: health.status, checkedAt: health.checkedAt,
+          // A live check today must not pose as last month's health.
+          note: beijingMonthOf(health.checkedAt) === m
+            ? "报告生成时健康检查"
+            : "健康状态为报告生成时点检查，非该月历史快照",
+        }
         : { status: "unknown", note: "本次报告未执行健康检查" },
     },
     inquiries: {
@@ -358,7 +364,9 @@ export function publicRenewal(order, now = new Date()) {
     : null;
   // Expired is derived from the date whatever the stored status is —
   // a pending request past expiry must not hide that service lapsed.
-  const expired = expiresAt !== null && daysRemaining < 0;
+  // Exact timestamp comparison: ceil() days would hide the first
+  // 24h past expiry as "0 days remaining, still active".
+  const expired = expiresAt !== null && new Date(expiresAt).getTime() <= now.getTime();
   const status = expired && r.status !== "pending_confirmation" ? "expired" : r.status;
   const pending = r.history.find(
     (h) => h.id === r.pendingRecordId && h.status === "pending_confirmation") || null;
@@ -374,7 +382,7 @@ export function publicRenewal(order, now = new Date()) {
     expiresAt,
     daysRemaining,
     expired,
-    expiringSoon: daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 30,
+    expiringSoon: !expired && daysRemaining !== null && daysRemaining >= 0 && daysRemaining <= 30,
     // S8 reminder schedule (30/7/1 days before expiry). Delivery is
     // in-console notification; no SMTP is faked.
     reminders: expiresAt ? [30, 7, 1].map((days) => ({
@@ -442,7 +450,7 @@ export function rejectRenewal(order, { by, at, reason } = {}) {
 }
 
 // Ops/admin confirms: expiry extends from max(now, current expiry).
-export function confirmRenewal(order, { by, at } = {}) {
+export function confirmRenewal(order, { by, at, termsNote } = {}) {
   const r = ensureRenewal(order);
   const record = r.history.find((h) => h.id === r.pendingRecordId && h.status === "pending_confirmation");
   if (!record) return { ok: false, error: "没有待确认的续费申请" };
@@ -454,6 +462,12 @@ export function confirmRenewal(order, { by, at } = {}) {
   record.status = "confirmed";
   record.confirmedBy = str(by, 200) || null;
   record.confirmedAt = now.toISOString();
+  // Terms-confirmation evidence without inventing a price: price
+  // stays 待定 until pricing is decided; the note records what the
+  // operator actually confirmed with the customer.
+  record.priceStatus = "待定";
+  record.price = null;
+  record.termsNote = str(termsNote, 500) || null;
   record.expiresAt = r.expiresAt;
   delete r.pendingRecordId;
   if (r.history.length > 100) r.history = r.history.slice(-100);

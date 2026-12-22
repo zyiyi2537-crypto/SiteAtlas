@@ -26,6 +26,10 @@ export function percentile(sortedAsc, q) {
 }
 
 export function cohortOfProject(project, users = []) {
+  // Explicit cohort wins; the name regex is only a fallback for
+  // legacy projects (a real customer named "Test..." must not be
+  // silently excluded once explicitly marked customer).
+  if (project?.cohort === "test" || project?.cohort === "customer") return project.cohort;
   const owner = users.find((u) => u.orgId === project?.orgId);
   const hay = [project?.slug, project?.name, project?.materials?.company?.name,
     project?.materials?.company?.contactEmail, owner?.email].filter(Boolean).join(" ");
