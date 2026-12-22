@@ -38,6 +38,8 @@
 // component so the binding is auditable, not decorative.
 
 import { PolicyError } from "./core.js";
+import { resolveSiteCaps } from "./site-caps.js";
+import { buildFrontCollections } from "./payload-collections.js";
 import { overlayScorePenalty } from "./component-feedback.js";
 import { EvidenceStore } from "./evidence.js";
 import {
@@ -146,7 +148,11 @@ function normalizeProject(project) {
   const company = m.company && typeof m.company === "object" ? m.company : {};
   const brand = m.brand && typeof m.brand === "object" ? m.brand : {};
   const deleted = Array.isArray(project.deletedProducts) ? project.deletedProducts : [];
-  const products = (Array.isArray(m.products) ? m.products : []).slice(0, 12)
+  // Caps resolve from project.limits > env > 12/20 defaults
+  // (src/site-caps.js). Over-cap stock fails explicitly instead of
+  // silently rendering only the first N products (burn5).
+  const caps = resolveSiteCaps({ project });
+  const products = (Array.isArray(m.products) ? m.products : [])
     // Authorization + tombstones: internal-only and customer-deleted
     // products never enter evidence, planning or rendering.
     .filter((p) => p?.visibility !== "internal"
@@ -168,6 +174,12 @@ function normalizeProject(project) {
       };
     })
     .filter((p) => p.name || p.description);
+  if (products.length > caps.maxProducts) {
+    throw fail(
+      `Product count ${products.length} exceeds this site's cap of ${caps.maxProducts}; remove products or ask the operator to raise the cap, then regenerate`,
+      "CAP_EXCEEDED", { field: "materials.products", cap: caps.maxProducts, count: products.length },
+    );
+  }
   const assets = (Array.isArray(project.assets) ? project.assets : [])
     .map((asset) => {
       const a = asset && typeof asset === "object" ? asset : {};
@@ -182,6 +194,13 @@ function normalizeProject(project) {
     // a path separator is dropped rather than rendered broken/escaping.
     .filter((a) => a.fileName && !/[\\/]/.test(a.fileName) && !a.fileName.includes(".."))
     .filter((a) => a.visibility !== "internal");
+  const assetStock = Array.isArray(project.assets) ? project.assets.length : 0;
+  if (assetStock > caps.maxAssets) {
+    throw fail(
+      `Image count ${assetStock} exceeds this site's cap of ${caps.maxAssets}; delete images or ask the operator to raise the cap, then regenerate`,
+      "CAP_EXCEEDED", { field: "assets", cap: caps.maxAssets, count: assetStock },
+    );
+  }
   const colors = project.colors && typeof project.colors === "object" ? project.colors : {};
   // Factory / history intake (2026-12-22): these fields did not exist,
   // so the factory page and the about history/team section were
@@ -240,16 +259,17 @@ function normalizeProject(project) {
     homeHeroIntro: str(pagesInput.homeHeroIntro, 2000),
     aboutIntro: str(pagesInput.aboutIntro, 4000),
   };
-  const cmsIn = project.cms && typeof project.cms === "object" ? project.cms : {};
-  const cmsList = (v, n) => (Array.isArray(v) ? v.slice(0, n) : []);
-  const cms = {
-    articles: cmsList(cmsIn.articles, 50).filter(a=>a?.status!=="draft").map(a=>({title:str(a?.title,200),summary:str(a?.summary,500),body:str(a?.body,8000),tags:cmsList(a?.tags,10).map(t=>str(t,60)).filter(Boolean)})).filter(a=>a.title),
-    links: cmsList(cmsIn.links,30).filter(l=>l?.visible!==false).map(l=>({name:str(l?.name,120),url:str(l?.url,500)})).filter(l=>l.name&&/^https?:\/\//.test(l.url)),
-    banners: cmsList(cmsIn.banners,10).filter(b=>b?.visible!==false).map(b=>({title:str(b?.title,200),subtitle:str(b?.subtitle,500),linkUrl:str(b?.linkUrl,500)})).filter(b=>b.title),
-    settings: { seoTitle:str(cmsIn.settings?.seoTitle,200), seoDescription:str(cmsIn.settings?.seoDescription,500), footerText:str(cmsIn.settings?.footerText,500), icp:str(cmsIn.settings?.icp,100) },
-  };
+  // Front-read projection (src/payload-collections.js): published
+  // articles only (draft/scheduled never leak), visible
+  // columns/links/banners, tags, allowlisted settings, cover/banner/
+  // favicon assets resolved against this project's public assets,
+  // every doc tenant-stamped. Assets are normalized above, so pass
+  // the filtered list — internal assets cannot resolve.
+  const cms = buildFrontCollections({ ...project, assets });
   return {
     cms,
+    caps,
+    orgId: str(project.orgId, 120),
     id: str(project.id, 120) || slug,
     slug,
     name: str(project.name, 120),
@@ -347,10 +367,13 @@ function evidenceFields(project) {
     [item.name, item.role, item.description].filter(Boolean).join(" · "),
   ));
   project.assets.forEach((asset, i) => add(`assets[${i}].alt`, "assetAlt", asset.alt));
-  (project.cms?.articles||[]).forEach((a,i)=>{add(`cms.articles[${i}].title`,"articleTitle",a.title);add(`cms.articles[${i}].summary`,"articleSummary",a.summary);});
-  (project.cms?.banners||[]).forEach((b,i)=>add(`cms.banners[${i}].title`,"bannerTitle",b.title));
+  (project.cms?.articles||[]).forEach((a,i)=>{add(`cms.articles[${i}].title`,"articleTitle",a.title);add(`cms.articles[${i}].summary`,"articleSummary",a.summary);add(`cms.articles[${i}].body`,"articleBody",a.body);add(`cms.articles[${i}].columnName`,"articleColumn",a.columnName);(a.tags||[]).forEach((t,j)=>add(`cms.articles[${i}].tags[${j}]`,"articleTag",t));});
+  (project.cms?.columns||[]).forEach((c,i)=>add(`cms.columns[${i}].name`,"cmsColumn",c.name));
+  (project.cms?.tags||[]).forEach((t,i)=>add(`cms.tags[${i}].name`,"cmsTag",t.name));
+  (project.cms?.banners||[]).forEach((b,i)=>{add(`cms.banners[${i}].title`,"bannerTitle",b.title);add(`cms.banners[${i}].subtitle`,"bannerSubtitle",b.subtitle);});
   (project.cms?.links||[]).forEach((l,i)=>add(`cms.links[${i}].name`,"friendLink",l.name));
   add("cms.settings.seoTitle","seoTitle",project.cms?.settings?.seoTitle);
+  add("cms.settings.seoKeywords","seoKeywords",project.cms?.settings?.seoKeywords);
   add("cms.settings.footerText","footerText",project.cms?.settings?.footerText);
   add("cms.settings.icp","icp",project.cms?.settings?.icp);
   return fields;
@@ -503,7 +526,11 @@ function planPages(project, evidence, index) {
   const hasSelling = m.sellingPoints.length > 0;
   const hasProducts = m.products.length > 0;
   const hasSpecs = specIds.length > 0;
-  const hasContact = contactIds.length > 0;
+  const cv = project.cms?.settings?.contactVisibility || {};
+  const hasContact = Boolean(
+    (cv.email !== false && m.company.contactEmail)
+    || (cv.phone !== false && m.company.phone)
+    || (cv.address !== false && m.company.address));
   const hasAssets = project.assets.length > 0;
   // Factory/history intake (2026-12-22): sections unlock per supplied
   // field group; the whole-gap Pending remains only when nothing in
@@ -536,8 +563,8 @@ function planPages(project, evidence, index) {
       hasProducts
         ? section("home", "product-preview", [...productIds, ...assetAltIds])
         : pendingSection("home", "productsPending"),
-      ...(project.cms?.banners?.length ? [section("home", "cms-banners", ids(byRole("bannerTitle")))] : []),
-      ...(project.cms?.articles?.length ? [section("home", "cms-articles", ids([...byRole("articleTitle"), ...byRole("articleSummary")]))] : []),
+      ...(project.cms?.banners?.length ? [section("home", "cms-banners", ids(evidence.filter((r) => ["bannerTitle", "bannerSubtitle"].includes(r.role))))] : []),
+      ...(project.cms?.articles?.length ? [section("home", "cms-articles", ids(evidence.filter((r) => ["articleTitle", "articleSummary", "articleBody", "articleColumn", "articleTag", "cmsColumn", "cmsTag"].includes(r.role))))] : []),
       section("home", "cta", []),
     ],
     about: [
@@ -1212,11 +1239,21 @@ function renderPages(project, plan, bound, copy) {
     return `<div class="sp-hero-panel"><span class="sp-pending-tag">Pending</span><h2 style="margin-top:12px">${esc(L.productsTitle)}</h2><p style="margin-top:8px">${esc(L.pendingBody)}</p></div>`;
   };
 
+  // contactVisibility (CMS settings) is enforced in the generated
+  // artifact itself: a hidden channel never appears in static HTML,
+  // meta description or evidence-driven contact facts.
+  const contactVisibility = project.cms?.settings?.contactVisibility
+    || { email: true, phone: true, address: true };
+  const visibleContact = {
+    email: contactVisibility.email !== false ? m.company.contactEmail : "",
+    phone: contactVisibility.phone !== false ? m.company.phone : "",
+    address: contactVisibility.address !== false ? m.company.address : "",
+  };
   const contactLines = () => {
     const lines = [];
-    if (m.company.contactEmail) lines.push(`<li>${esc(L.emailLabel)}：<a href="mailto:${esc(m.company.contactEmail)}">${esc(m.company.contactEmail)}</a></li>`);
-    if (m.company.phone) lines.push(`<li>${esc(L.phone)}：${esc(m.company.phone)}</li>`);
-    if (m.company.address) lines.push(`<li>${esc(L.address)}：${esc(m.company.address)}</li>`);
+    if (visibleContact.email) lines.push(`<li>${esc(L.emailLabel)}：<a href="mailto:${esc(visibleContact.email)}">${esc(visibleContact.email)}</a></li>`);
+    if (visibleContact.phone) lines.push(`<li>${esc(L.phone)}：${esc(visibleContact.phone)}</li>`);
+    if (visibleContact.address) lines.push(`<li>${esc(L.address)}：${esc(visibleContact.address)}</li>`);
     return lines;
   };
 
@@ -1369,21 +1406,31 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy">${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
       case "content-contact": {
         const facts = [
-          ...(m.company.contactEmail ? [{ label: L.emailLabel, value: m.company.contactEmail }] : []),
-          ...(m.company.phone ? [{ label: L.phone, value: m.company.phone }] : []),
-          ...(m.company.address ? [{ label: L.address, value: m.company.address }] : []),
+          ...(visibleContact.email ? [{ label: L.emailLabel, value: visibleContact.email }] : []),
+          ...(visibleContact.phone ? [{ label: L.phone, value: visibleContact.phone }] : []),
+          ...(visibleContact.address ? [{ label: L.address, value: visibleContact.address }] : []),
         ];
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.contactDetails)}</h2><p>${esc(companyName)}</p></div>${factGrid(facts)}<ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></section>`;
       }
       case "contact-form":
         return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L)}</div></section>`;
       case "cms-banners": {
-        const banners = project.cms.banners.map(b=>`<article class="sp-card"><h3>${esc(b.title)}</h3>${b.subtitle?`<p>${esc(b.subtitle)}</p>`:""}${/^https?:\/\//.test(b.linkUrl)?`<p><a href="${esc(b.linkUrl)}" target="_blank" rel="noopener noreferrer">${esc(b.title)}</a></p>`:""}</article>`).join("");
+        const banners = project.cms.banners.map((b) => {
+          const img = b.image ? `<figure class="sp-media" style="position:relative"><img src="assets/${esc(b.image.fileName)}" alt="${esc(b.image.alt || b.title)}" loading="lazy">${b.image.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+          return `<article class="sp-card">${img}<h3>${esc(b.title)}</h3>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ""}${/^https?:\/\//.test(b.linkUrl) ? `<p><a href="${esc(b.linkUrl)}" target="_blank" rel="noopener noreferrer">${esc(b.title)}</a></p>` : ""}</article>`;
+        }).join("");
         return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${banners}</div></section>`;
       }
       case "cms-articles": {
-        const articles = project.cms.articles.slice(0,6).map(a=>`<article class="sp-card"><h3>${esc(a.title)}</h3>${a.summary?`<p>${esc(a.summary)}</p>`:""}${a.tags.length?`<p>${a.tags.map(t=>`<span class="sp-chip">${esc(t)}</span>`).join(" ")}</p>`:""}</article>`).join("");
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.articlesTitle)}</h2></div><div class="sp-grid" data-reveal-group>${articles}</div></section>`;
+        const columns = project.cms.columns?.length
+          ? `<p>${project.cms.columns.map((c) => `<span class="sp-chip">${esc(c.name)}</span>`).join(" ")}</p>` : "";
+        const articles = project.cms.articles.slice(0, 6).map((a) => {
+          const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
+          const body = a.body && a.body !== a.summary
+            ? `<details><summary>${esc(a.title)}</summary><p>${esc(excerpt(a.body, 1200))}</p></details>` : "";
+          return `<article class="sp-card">${cover}${a.columnName ? `<p><span class="sp-chip">${esc(a.columnName)}</span></p>` : ""}<h3>${esc(a.title)}</h3>${a.summary ? `<p>${esc(a.summary)}</p>` : ""}${body}${a.tags.length ? `<p>${a.tags.map((t) => `<span class="sp-chip">${esc(t)}</span>`).join(" ")}</p>` : ""}</article>`;
+        }).join("");
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.articlesTitle)}</h2>${columns}</div><div class="sp-grid" data-reveal-group>${articles}</div></section>`;
       }
       case "cta": {
         const lede = section.page === "products" ? L.productsCtaLede : section.page === "factory-quality" ? L.qualityCtaLede : L.inquiryLede;
@@ -1409,8 +1456,8 @@ ${heroPanel()}
       // planPages), so its meta stays a neutral label + company name
       // rather than borrowing product specifications as proof.
       "factory-quality": m.factory?.intro || `${companyName} · ${L.heroKickers["factory-quality"]}`,
-      contact: (m.company.contactEmail || m.company.phone)
-        ? [companyName, m.company.contactEmail, m.company.phone].filter(Boolean).join(" · ")
+      contact: (visibleContact.email || visibleContact.phone)
+        ? [companyName, visibleContact.email, visibleContact.phone].filter(Boolean).join(" · ")
         : `${L.contact} | ${companyName}`,
     }[page];
     const seoDescription = project.cms?.settings?.seoDescription;
@@ -1424,7 +1471,9 @@ ${heroPanel()}
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
-<meta name="description" content="${esc(description)}">
+<meta name="description" content="${esc(description)}">${project.cms?.settings?.seoKeywords ? `
+<meta name="keywords" content="${esc(excerpt(project.cms.settings.seoKeywords, 300))}">` : ""}${project.cms?.settings?.favicon ? `
+<link rel="icon" href="assets/${esc(project.cms.settings.favicon.fileName)}">` : ""}
 <style>${css}${roleCss}</style>
 </head>
 <body class="sp-preset-${esc(project.style)}">
@@ -1887,6 +1936,15 @@ export function deliveryRecovery(error, context = {}) {
           en: slugFailed
             ? { happened: `The project slug failed validation (${error.message}); generation stopped before any page was produced.`, tried: "Only input validation ran; no model call or page generation happened.", action: { kind: "edit_field", target: "project.slug", available: true, label: "Change the project slug to lowercase letters, digits and hyphens (e.g. lanfeng-machinery), then regenerate." }, avoid: "Do not use spaces or non-ASCII characters in the slug." }
             : { happened: `Project input failed validation (${error.message}); generation stopped before any page was produced.`, tried: "Only input validation ran; no model call or page generation happened.", action: { kind: "contact_support", target: null, available: true, label: "Copy the error and contact support; do not guess-edit materials when no field is named." }, avoid: "Do not bulk-edit materials before the field is identified." },
+        });
+      }
+      case "CAP_EXCEEDED": {
+        return guidanceItem({
+          code, cls: "invalid_input", phase: "intake",
+          attempted: [{ step: "validate_input", result: "rejected_before_generation" }],
+          affected: [{ fieldPath: error?.field || null }],
+          zh: { happened: `内容数量超过本站上限（${error.message}），生成在开始前停止，没有静默截断、没有产生页面。`, tried: "系统只做了上限校验，未调用模型、未生成页面。", action: { kind: "edit_field", target: error?.field || null, available: true, label: "删除超出上限的产品或图片，或联系服务方提高本站上限，再重新生成。" }, avoid: "不要以为超出的内容会出现在网站上；上限内的内容也不会被自动挑选。" },
+          en: { happened: `Content count exceeds this site's cap (${error.message}); generation stopped before any page was produced and nothing was silently truncated.`, tried: "Only the cap check ran; no model call or page generation happened.", action: { kind: "edit_field", target: error?.field || null, available: true, label: "Remove the over-cap products or images, or ask the operator to raise this site's cap, then regenerate." }, avoid: "Do not assume over-cap content appears on the site; the system does not pick a subset for you." },
         });
       }
       case "COMPONENT_BINDING_FAILED":

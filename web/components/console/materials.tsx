@@ -1176,6 +1176,9 @@ export function MaterialsTab({
   onSaveAndGenerate: () => Promise<void>;
 }) {
   const formId = useId().replace(/:/g, "");
+  // Server-resolved cap; 12 is only a display fallback for old APIs.
+  const maxProducts = Number(project.limits?.maxProducts) > 0
+    ? Number(project.limits.maxProducts) : 12;
   const fileInputRef = useRef<HTMLInputElement>(null);
   const operationLockRef = useRef(false);
   const nextProductKeyRef = useRef(0);
@@ -1539,8 +1542,8 @@ export function MaterialsTab({
 
   function addProduct(): void {
     setSuccessMessage("");
-    if (formState.products.length >= 12) {
-      setErrorMessage("最多添加 12 项");
+    if (formState.products.length >= maxProducts) {
+      setErrorMessage(`最多添加 ${maxProducts} 项`);
       return;
     }
 
@@ -2019,7 +2022,7 @@ export function MaterialsTab({
           <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-3">
             <h2 className="text-lg font-semibold text-foreground">产品与服务</h2>
             <span className="flex items-center gap-3">
-              <span className="text-sm text-muted-foreground">最多 12 项</span>
+              <span className="text-sm text-muted-foreground">最多 {maxProducts} 项</span>
               <CollapseArrow expanded={expandedSections.products} />
             </span>
           </summary>
@@ -2031,7 +2034,7 @@ export function MaterialsTab({
                   逐项填写名称、介绍与规格；图片在下方「图片素材」上传后关联。
                 </p>
                 <Button
-                  disabled={isBusy || formState.products.length >= 12}
+                  disabled={isBusy || formState.products.length >= maxProducts}
                   onClick={addProduct}
                   size="sm"
                   type="button"

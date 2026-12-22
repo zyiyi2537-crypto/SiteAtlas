@@ -974,6 +974,7 @@ function renderMaterials(body) {
   const company = materials.company || {};
   const brand = materials.brand || {};
   const products = Array.isArray(materials.products) ? materials.products : [];
+  const maxProducts = Number(project.limits?.maxProducts) > 0 ? Number(project.limits.maxProducts) : 12;
   const assets = Array.isArray(project.assets) ? project.assets : [];
 
   const percent = Math.max(0, Math.min(100, Number(project.completeness?.percent) || 0));
@@ -1030,10 +1031,10 @@ function renderMaterials(body) {
       </details>
 
       <details class="card mat-section" open data-mat-section="products">
-        <summary><h2>产品与服务</h2><span class="muted small">最多 12 项</span></summary>
+        <summary><h2>产品与服务</h2><span class="muted small">最多 ${maxProducts} 项</span></summary>
         <div class="row row-between">
           <p class="muted small">逐项填写名称、介绍与规格；图片在下方「图片素材」上传后关联。</p>
-          <button id="add-product" class="btn btn-ghost" type="button" ${products.length >= 12 ? "disabled" : ""}>添加产品或服务</button>
+          <button id="add-product" class="btn btn-ghost" type="button" ${products.length >= maxProducts ? "disabled" : ""}>添加产品或服务</button>
         </div>
         <div id="products-editor" class="grid">
           ${
@@ -1106,8 +1107,8 @@ function renderMaterials(body) {
   addProduct?.addEventListener("click", () => {
     addProduct.closest(".mat-section")?.setAttribute("open", "");
     const current = collectProducts(editor);
-    if (current.length >= 12) {
-      toast("最多添加 12 项", true);
+    if (current.length >= maxProducts) {
+      toast(`最多添加 ${maxProducts} 项`, true);
       return;
     }
     current.push({ name: "", description: "", specs: [], imageAlt: "", assetId: "" });

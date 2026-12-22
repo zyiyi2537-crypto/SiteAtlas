@@ -19,7 +19,7 @@ export class DeliveryOrchestrator {
       this.store.markQuality(candidate.id, { passed: false, reason: "build_failed", buildReport });
       return { candidate, buildReport, status: "quality_failed" };
     }
-    const cmsReceipt = await this.payloadAdapter.createDraft({ ...payload, candidateId: candidate.id, expectedCmsSnapshot: cmsSnapshot });
+    const cmsReceipt = await this.payloadAdapter.createDraft({ ...payload, tenant: { tenantId: run.orgId || run.projectId, projectId: run.projectId }, candidateId: candidate.id, expectedCmsSnapshot: cmsSnapshot });
     const qualityReport = await this.qualityAdapter.run({ ...quality, candidateId: candidate.id, candidateHash: candidate.candidateHash, qaPreviewId: cmsReceipt.cmsSnapshotId });
     const qualityResult = this.store.markQuality(candidate.id, { passed: qualityReport.passed, buildReport, cmsReceipt, qualityReport });
     run.checkpoint = qualityReport.passed ? "quality_passed" : "quality_failed";

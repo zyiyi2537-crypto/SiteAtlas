@@ -1,6 +1,11 @@
 import { PolicyError } from "./core.js";
+import { PAYLOAD_COLLECTIONS } from "./payload-collections.js";
 
-const COLLECTIONS = new Set(["pages", "products", "cases", "forms"]);
+const COLLECTIONS = new Set(PAYLOAD_COLLECTIONS);
+// Every collection in a shared Payload instance is tenant-scoped:
+// these fields are required on every doc and access control must
+// filter on them (burn5; Payload itself is not deployed yet).
+const TENANT_FIELDS = [["tenantId", "text", true], ["projectId", "text", true], ["siteSlug", "text"]];
 const LOCALES = new Set(["zh-CN", "en", "en-US", "ja", "de", "fr"]);
 const PAGE_FIELDS = ["slug", "title", "hero", "layout", "seo", "status"];
 
@@ -13,10 +18,25 @@ function field(name, type, required = false) {
 }
 
 function collection(name, fields) {
-  return { name, fields: fields.map(([fieldName, type, required]) => field(fieldName, type, required)) };
+  return { name, fields: [...TENANT_FIELDS, ...fields].map(([fieldName, type, required]) => field(fieldName, type, required)) };
 }
 
-export function planPayloadSchema({ strategy, locales, projectId } = {}) {
+// CMS collections every tenant site gets regardless of strategy
+// (console CMS bridge shapes, 1:1 Payload names). Kept separate from
+// the strategy-driven `collections` list so existing consumers of
+// that list keep their contract; `allCollections` is the union a
+// shared Payload instance must provision.
+const CMS_COLLECTIONS = [
+  collection("articles", [["slug", "text"], ["title", "text", true], ["column", "relationship"], ["tags", "array"], ["summary", "textarea"], ["body", "textarea"], ["cover", "upload"], ["status", "select", true]]),
+  collection("columns", [["name", "text", true], ["slug", "text", true], ["sort", "number"], ["visible", "checkbox"]]),
+  collection("tags", [["name", "text", true]]),
+  collection("links", [["name", "text", true], ["url", "text", true], ["sort", "number"], ["visible", "checkbox"]]),
+  collection("banners", [["title", "text", true], ["subtitle", "textarea"], ["image", "upload"], ["linkUrl", "text"], ["sort", "number"], ["visible", "checkbox"]]),
+  collection("media", [["alt", "text"], ["kind", "select"], ["visibility", "select", true], ["provenance", "group"]]),
+  collection("site-settings", [["seoTitle", "text"], ["seoDescription", "textarea"], ["seoKeywords", "text"], ["footerText", "textarea"], ["icp", "text"], ["favicon", "upload"], ["contactVisibility", "group"]]),
+];
+
+export function planPayloadSchema({ strategy, locales, projectId, tenantId, siteSlug } = {}) {
   if (!strategy || typeof strategy !== "object") {
     throw new PolicyError("A frozen website strategy is required", "INVALID_INPUT");
   }
@@ -51,15 +71,22 @@ export function planPayloadSchema({ strategy, locales, projectId } = {}) {
   return Object.freeze({
     schemaVersion: "payload-schema-v1",
     projectId: projectId || null,
+    tenantId: tenantId || projectId || null,
+    siteSlug: siteSlug || null,
     locales: selectedLocales,
     collections: Object.freeze(collections),
+    cmsCollections: Object.freeze(CMS_COLLECTIONS),
+    allCollections: Object.freeze([...collections, ...CMS_COLLECTIONS]
+      .filter((item, index, all) => all.findIndex((other) => other.name === item.name) === index)
+      .map((item) => item.name)),
     globals: Object.freeze([
       { name: "navigation", fields: ["items", "footerItems"] },
-      { name: "siteSettings", fields: ["siteName", "logo", "defaultSeo", "socialLinks"] },
     ]),
     rules: Object.freeze({
       draftOnly: true,
       publishAllowed: false,
+      tenantScoped: true,
+      tenantFields: Object.freeze(TENANT_FIELDS.map(([name]) => name)),
       secretFieldsAllowed: false,
       requiredPageFields: PAGE_FIELDS.filter((name) => name !== "status"),
     }),

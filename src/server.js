@@ -1600,7 +1600,11 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
           // Keep the legacy explicit-operation path behind the existing QA gate.
           return send(res, 422, { code: "QUALITY_GATE_REQUIRED" });
         }
+        // Trusted tenant context from the run record; any tenant
+        // fields in client input are overridden below, never trusted.
+        const tenant = { tenantId: run.orgId || run.projectId, projectId: run.projectId };
         const expectedRequestHash = computePayloadRequestHash({
+          tenant,
           candidateId: candidate.id,
           candidateHash: candidate.candidateHash,
           expectedCmsSnapshot: input.expectedCmsSnapshot,
@@ -1617,6 +1621,9 @@ export function createServer(store = new SitePilotStore(), auth = {}, evidence =
         }
         const receipt = await payload.createDraft({
           ...input,
+          tenant,
+          tenantId: tenant.tenantId,
+          projectId: tenant.projectId,
           pageOperations,
           candidateId: candidate.id,
           candidateHash: candidate.candidateHash,
