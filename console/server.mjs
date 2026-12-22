@@ -33,6 +33,7 @@ import { promisify } from "node:util";
 
 import { resolveTxt } from "node:dns/promises";
 import { runDeliveryPipeline } from "../src/delivery-service.js";
+import { extractDocumentText, DocumentIntakeError, DOCUMENT_LIMITS } from "../src/document-intake.js";
 import { resolveSiteCaps, publicSiteCaps } from "../src/site-caps.js";
 import {
   ensureFeedbackStore, recordBuildFeedback, decideFeedback,
@@ -198,6 +199,12 @@ function materialsHash(project) {
     // confirmed versions keep their exact legacy hash and stay valid.
     cms: cmsForHash(project.cms),
     assets: (project.assets || []).map((a) => ({ id: a.id, fileName: a.fileName, alt: a.alt, kind: a.kind || "", visibility: a.visibility || "public", provenance: a.provenance || null })),
+    // Customer documents (PDF/DOCX, burn8) are generation evidence:
+    // adding/removing one must invalidate confirm/publish binding.
+    // Absent/empty adds no key, so legacy hashes stay exact.
+    ...((project.documents || []).length ? {
+      documents: project.documents.map((d) => ({ id: d.id, kind: d.kind, contentHash: d.contentHash, extractorVersion: d.extractorVersion })),
+    } : {}),
     deletedProducts: project.deletedProducts || [], takedown: project.takedown?.state || null,
   })).digest("hex");
 }
@@ -2396,6 +2403,7 @@ function materialsChecklist(project) {
       item("company_history", "公司历程与团队（创立时间、重要节点、团队构成）",
         derived(Boolean(m.history?.intro || m.history?.founded || m.history?.milestones?.length || m.history?.team?.length)),
         "在「公司历程」填写创立时间与重要节点（时间＋事项），团队只填同意公开展示的姓名与岗位；缺失时关于页显示待补充，生成可能被视觉评审拦截"),
+      { ...item("company_documents", "公司介绍文档（PDF / Word，可选）", derived((project.documents || []).length > 0), "在下方「公司文档」上传 PDF 或 .docx，系统提取文字作为建站资料（扫描件/加密文件会明确提示处理方式）"), optional: true },
     ] },
     { section: "二、品牌资产", items: [
       item("logo", "公司 Logo（优先矢量文件，其次高清透明 PNG）", derived(Boolean(brand.logoText) || assets.length > 0), "填写品牌文字，或在「图片素材」上传 Logo 图片；矢量原文件请线下提供"),
@@ -2486,6 +2494,17 @@ function classifyFailure(error, guidance = null) {
   return { code: "generation_failed", retryable: true, next: "可直接重试；资料缺口见恢复清单" };
 }
 
+// Customer documents (burn8): metadata + short preview only; the
+// extracted full text stays server-side as generation evidence.
+function publicDocuments(project) {
+  return (project.documents || []).map((doc) => ({
+    id: doc.id, fileName: doc.fileName, kind: doc.kind, size: doc.size,
+    charCount: doc.charCount, pageCount: doc.pageCount ?? null,
+    warnings: doc.warnings || [], preview: String(doc.text || "").slice(0, 300),
+    uploadedAt: doc.uploadedAt, uploadedBy: doc.uploadedBy || null,
+  }));
+}
+
 function publicProject(project) {
   return {
     id: project.id,
@@ -2505,6 +2524,7 @@ function publicProject(project) {
     style: project.style,
     colors: project.colors,
     materials: project.materials,
+    documents: publicDocuments(project),
     limits: publicSiteCaps(project),
     assets: project.assets,
     status: project.status,
@@ -4475,7 +4495,7 @@ async function handleProjects(req, res, segments, url) {
       if (slugTakenByOther(fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
       const project = {
         id: id("prj"), orgId: auth.user.orgId, ...fields,
-        materials: emptyMaterials(), assets: [],
+        materials: emptyMaterials(), assets: [], documents: [],
         status: "draft",
         review: { state: "none", comment: "", at: null, by: null },
         publish: null, generatedAt: null, generatedVersion: null, lastJobId: null,
@@ -4651,6 +4671,73 @@ async function handleProjects(req, res, segments, url) {
       invalidateConfirmation(project, auth.user.email, "图片已删除，旧确认失效");
       await persist();
       return sendJson(res, 200, { ok: true });
+    }
+    throw new HttpError(405, "方法不支持");
+  }
+
+  // Customer documents (burn8, PRJ-002): PDF/DOCX materials. Text is
+  // extracted server-side (src/document-intake.js, fail-closed with
+  // actionable guidance) and stored as customer self-reported
+  // evidence for generation — same trust level as typed materials,
+  // never independently verified fact. Originals are not retained.
+  if (sub === "documents") {
+    if (!Array.isArray(project.documents)) project.documents = [];
+    if (method === "GET" && segments.length === 2) {
+      return sendJson(res, 200, { documents: publicDocuments(project) });
+    }
+    if (method === "POST" && segments.length === 2) {
+      requireCsrf(req, auth);
+      // 8MiB file -> ~11.2MiB base64 + JSON envelope.
+      const body = await readBody(req, 12 * 1024 * 1024);
+      const fileName = str(body.fileName, 200) || "未命名文件";
+      const dataBase64 = typeof body.dataBase64 === "string" ? body.dataBase64 : "";
+      if (!/^[A-Za-z0-9+/]+={0,2}$/.test(dataBase64) || dataBase64.length % 4 !== 0) {
+        throw new HttpError(400, "文件数据损坏（base64 无效），请重新选择文件上传。");
+      }
+      const buffer = Buffer.from(dataBase64, "base64");
+      let extracted;
+      try {
+        extracted = extractDocumentText(buffer, { fileName });
+      } catch (error) {
+        if (error instanceof DocumentIntakeError) {
+          const httpError = new HttpError(error.status, `${error.message}。${error.guidance}`);
+          httpError.code = error.code;
+          throw httpError;
+        }
+        throw error;
+      }
+      // Caps re-checked after extraction (concurrent uploads).
+      if (project.documents.length >= DOCUMENT_LIMITS.maxDocumentsPerProject) {
+        throw new HttpError(400, `公司文档最多 ${DOCUMENT_LIMITS.maxDocumentsPerProject} 份，请删除不用的文档后再上传。`);
+      }
+      const totalChars = project.documents.reduce((sum, doc) => sum + (doc.charCount || 0), 0);
+      if (totalChars + extracted.charCount > DOCUMENT_LIMITS.maxProjectTextChars) {
+        throw new HttpError(413, `文档文字总量将超过上限 ${DOCUMENT_LIMITS.maxProjectTextChars} 字，请删除旧文档或拆分后上传。`);
+      }
+      const document = {
+        id: id("doc"), fileName, kind: extracted.kind, size: buffer.length,
+        contentHash: crypto.createHash("sha256").update(buffer).digest("hex"),
+        extractorVersion: extracted.extractorVersion,
+        text: extracted.text, segments: extracted.segments,
+        charCount: extracted.charCount, pageCount: extracted.pageCount,
+        warnings: extracted.warnings,
+        uploadedAt: nowIso(), uploadedBy: auth.user.email,
+      };
+      project.documents.push(document);
+      project.updatedAt = nowIso();
+      invalidateConfirmation(project, auth.user.email, "公司文档已变更，旧确认失效");
+      await persist();
+      return sendJson(res, 201, { document: publicDocuments(project).at(-1), completeness: completeness(project) });
+    }
+    if (method === "DELETE" && segments.length === 3) {
+      requireCsrf(req, auth);
+      const before = project.documents.length;
+      project.documents = project.documents.filter((doc) => doc.id !== segments[2]);
+      if (project.documents.length === before) throw new HttpError(404, "文档不存在");
+      project.updatedAt = nowIso();
+      invalidateConfirmation(project, auth.user.email, "公司文档已删除，旧确认失效");
+      await persist();
+      return sendJson(res, 200, { ok: true, documents: publicDocuments(project) });
     }
     throw new HttpError(405, "方法不支持");
   }
@@ -6753,7 +6840,7 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
   }
 
   // Bulk import: many images + text files. Images enter the media
-  // library (provenance recorded); text is extracted (txt/md/csv/docx),
+  // library (provenance recorded); text is extracted (txt/md/csv/docx/pdf),
   // clustered into products/articles/pages, images matched, and the
   // result is an editable preview proposal — nothing writes the draft
   // until the customer confirms the preview table.
@@ -6788,8 +6875,16 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
         } else {
           const buffer = Buffer.from(String(file.dataBase64 || ""), "base64");
           if (buffer.length > 5 * 1024 * 1024) throw new Error("文本文件不能超过 5MB");
-          const text = typeof file.text === "string" && file.text
-            ? file.text.slice(0, 200000) : extractTextFile(fileName, buffer);
+          // PDF/DOCX go through the bounded, fail-closed extractor
+          // (burn8); its guidance lands in fileErrors verbatim.
+          // PDF/DOCX always extract server-side from file bytes —
+          // a client-supplied file.text must never pose as extracted
+          // document text or bypass format/encryption checks.
+          const text = /\.(pdf|docx)$/i.test(fileName)
+            ? extractDocumentText(buffer, { fileName }).text
+            : typeof file.text === "string" && file.text
+              ? file.text.slice(0, 200000)
+              : extractTextFile(fileName, buffer);
           texts.push({ fileName, text });
         }
       } catch (error) {
@@ -7842,7 +7937,7 @@ const server = http.createServer((req, res) => {
     if (res.headersSent) return res.end();
     const status = error instanceof HttpError ? error.status : 500;
     if (status >= 500) console.error("[console] request failed:", error);
-    sendJson(res, status, { ok: false, error: error.message || "服务器错误" });
+    sendJson(res, status, { ok: false, error: error.message || "服务器错误", ...(error.code ? { code: error.code } : {}) });
   });
 });
 
