@@ -114,7 +114,7 @@ function mix(from: number, to: number, amount: number): number {
 }
 
 function getInteractionPhase(value: number): InteractionPhase {
-  return value < 0.55 ? "hero" : "collage";
+  return value < 0.42 ? "hero" : "collage";
 }
 
 function useInteractionPhase(
@@ -408,13 +408,13 @@ function HeroBackground({
 
   const backgroundOpacity = useTransform(progress, (value) => {
     if (!animated) return 1;
-    return 1 - linear(value, 0.52, 0.94);
+    return 1 - linear(value, 0.48, 0.88);
   });
 
   const backgroundTransform = useTransform(progress, (value) => {
     if (!animated) return "none";
 
-    const t = smoothstep(value, 0.1, 0.94);
+    const t = smoothstep(value, 0.05, 0.85);
     const scale = mix(1, mobile ? 1.035 : 1.055, t);
 
     return `translateY(${-1.8 * t}svh) scale(${scale})`;
@@ -424,13 +424,16 @@ function HeroBackground({
     const video = videoRef.current;
     const value = progress.get();
 
-    if (value >= 0.88) {
+    if (value >= 0.92) {
       withinVideoRange.current = false;
-    } else if (value <= 0.78) {
+    } else if (value <= 0.84) {
       withinVideoRange.current = true;
     }
 
     if (!video) return;
+
+    // 鱼群悠然慢游（用户反馈流速太快）。
+    video.playbackRate = 0.55;
 
     const shouldPlay =
       mounted && withinVideoRange.current && !document.hidden;
@@ -448,8 +451,8 @@ function HeroBackground({
 
   useMotionValueEvent(progress, "change", (value) => {
     if (
-      (value >= 0.88 && withinVideoRange.current) ||
-      (value <= 0.78 && !withinVideoRange.current)
+      (value >= 0.92 && withinVideoRange.current) ||
+      (value <= 0.84 && !withinVideoRange.current)
     ) {
       syncPlayback();
     }
@@ -536,7 +539,7 @@ function Hero({
   const transform = useTransform(progress, (value) => {
     if (!animated) return "none";
 
-    const t = smoothstep(value, 0.58, 0.86);
+    const t = smoothstep(value, 0.42, 0.68);
     const y = (mobile ? -23 : -28) * t;
     const scale = mix(1, mobile ? 0.98 : 0.965, t);
 
@@ -544,23 +547,23 @@ function Hero({
   });
 
   const firstTitleOpacity = useTransform(progress, (value) => {
-    return animated ? 1 - linear(value, 0.04, 0.16) : 0;
+    return animated ? 1 - linear(value, 0.05, 0.2) : 0;
   });
 
   const eyebrowOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.1, 0.24) * (1 - linear(value, 0.62, 0.78)) : 1;
+    return animated ? smoothstep(value, 0.08, 0.2) * (1 - linear(value, 0.46, 0.62)) : 1;
   });
 
   const titleOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.12, 0.27) * (1 - linear(value, 0.63, 0.79)) : 1;
+    return animated ? smoothstep(value, 0.1, 0.23) * (1 - linear(value, 0.47, 0.63)) : 1;
   });
 
   const descriptionOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.15, 0.3) * (1 - linear(value, 0.62, 0.78)) : 1;
+    return animated ? smoothstep(value, 0.13, 0.26) * (1 - linear(value, 0.46, 0.62)) : 1;
   });
 
   const actionsOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.18, 0.34) * (1 - linear(value, 0.61, 0.77)) : 1;
+    return animated ? smoothstep(value, 0.16, 0.3) * (1 - linear(value, 0.45, 0.61)) : 1;
   });
 
   return (
@@ -571,13 +574,19 @@ function Hero({
         phase={phase}
       />
 
-      <motion.p
+      <motion.div
         aria-hidden="true"
         className="sa-first-title"
         style={{ opacity: firstTitleOpacity }}
       >
-        衡图观星，AI建站
-      </motion.p>
+        <span className="sa-inscription">
+          <span className="sa-inscription-main">衡图观星</span>
+          <span className="sa-inscription-sub">
+            <span className="sa-inscription-ai">AI</span>建站
+          </span>
+          <span className="sa-inscription-seal">衡</span>
+        </span>
+      </motion.div>
 
       <motion.div
         className="sa-copy"
@@ -645,7 +654,7 @@ function Hero({
               <li key={point}>
                 <Check
                   aria-hidden="true"
-                  className="size-4 shrink-0 text-[#5ea9ff]"
+                  className="size-4 shrink-0 text-[#8a6f3c]"
                   strokeWidth={2}
                 />
                 {point}
@@ -1224,11 +1233,11 @@ const STAGE_CSS = `
 }
 
 .sa-home[data-mode="desktop"] .sa-track {
-  height: 240svh;
+  height: 185svh;
 }
 
 .sa-home[data-mode="mobile"] .sa-track {
-  height: 200svh;
+  height: 165svh;
 }
 
 .sa-scroll-target {
@@ -1290,12 +1299,23 @@ const STAGE_CSS = `
 .sa-film {
   position: absolute;
   inset: 0;
+  will-change: transform, opacity;
   background-color: #05080f;
   background-image: url("/hero-poster.jpg");
   background-position: center;
   background-size: cover;
   background-repeat: no-repeat;
   transform-origin: center;
+}
+
+.sa-film::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  opacity: .045;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 .sa-film-mask {
@@ -1323,19 +1343,81 @@ const STAGE_CSS = `
 .sa-first-title {
   position: absolute;
   z-index: 20;
-  top: 9svh;
-  left: 50%;
-  margin: 0;
-  transform: translateX(-50%);
-  white-space: nowrap;
-  color: #f3ead8;
-  font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
-  font-size: clamp(26px, 3.4vw, 46px);
-  font-weight: 600;
-  letter-spacing: .32em;
-  text-indent: .32em;
-  text-shadow: 0 1px 18px rgba(10, 12, 18, .55), 0 0 2px rgba(10, 12, 18, .35);
+  top: 29svh;
+  left: 3.2vw;
   pointer-events: none;
+}
+
+.sa-inscription {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
+  gap: 14px;
+  color: #2b2926;
+  font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
+  animation: sa-inscription-in 800ms cubic-bezier(.22, 1, .36, 1) 600ms both;
+}
+
+@keyframes sa-inscription-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.sa-inscription-main {
+  writing-mode: vertical-rl;
+  font-size: clamp(34px, 2.9vw, 52px);
+  font-weight: 500;
+  line-height: 1.15;
+  letter-spacing: .22em;
+  opacity: .88;
+}
+
+.sa-inscription-sub {
+  writing-mode: vertical-rl;
+  margin-top: 1.2em;
+  font-size: clamp(14px, 1.05vw, 18px);
+  font-weight: 400;
+  line-height: 1.15;
+  letter-spacing: .16em;
+  color: rgba(43, 41, 38, .68);
+}
+
+.sa-inscription-ai {
+  font-size: .85em;
+  letter-spacing: .08em;
+}
+
+.sa-inscription-seal {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  align-self: flex-end;
+  margin-bottom: 4px;
+  border-radius: 3px;
+  background: rgba(158, 53, 43, .82);
+  color: #f6f1e6;
+  font-size: 12px;
+  line-height: 1;
+  writing-mode: horizontal-tb;
+}
+
+@media (max-width: 767px) {
+  .sa-first-title {
+    top: 11svh;
+    left: 7vw;
+  }
+  .sa-inscription {
+    gap: 10px;
+    color: #2b2926;
+  }
+  .sa-inscription-main {
+    font-size: clamp(24px, 6.4vw, 32px);
+  }
+  .sa-inscription-sub {
+    color: rgba(43, 41, 38, .68);
+    font-size: 13px;
+  }
 }
 
 .sa-copy {
@@ -1350,7 +1432,7 @@ const STAGE_CSS = `
 
 .sa-eyebrow {
   margin: 0 0 16px;
-  color: rgba(235, 242, 255, .72);
+  color: rgba(43, 41, 38, .62);
   font-size: 16px;
   font-weight: 550;
   line-height: 1.5;
@@ -1359,7 +1441,8 @@ const STAGE_CSS = `
 
 .sa-hero-title {
   margin: 0;
-  color: #f5f7fc;
+  color: #1d1d1f;
+  text-shadow: 0 1px 24px rgba(246, 241, 230, .65);
   font-size: clamp(56px, min(6.875vw, 11svh), 100px);
   font-weight: 680;
   line-height: 1.12;
@@ -1368,14 +1451,14 @@ const STAGE_CSS = `
 }
 
 .sa-hero-title span {
-  color: #5ea9ff;
+  color: #8a6f3c;
   white-space: nowrap;
 }
 
 .sa-hero-description {
   max-width: 900px;
   margin: 24px auto 0;
-  color: rgba(226, 235, 250, .78);
+  color: rgba(43, 41, 38, .78);
   font-size: 19px;
   font-weight: 400;
   line-height: 1.55;
@@ -1419,23 +1502,23 @@ const STAGE_CSS = `
   padding: 0 26px;
   border: 0;
   border-radius: 14px;
-  background: var(--sa-blue);
+  background: #141416;
   color: #fff;
 }
 
 .sa-primary:hover {
-  background: #0068d1;
+  background: #2c2c30;
 }
 
 .sa-primary:active {
-  background: #005ebd;
+  background: #141416;
 }
 
 .sa-secondary {
   gap: 3px;
   padding-inline: 8px;
   border-radius: 5px;
-  color: #7db8ff;
+  color: #2b2926;
 }
 
 .sa-secondary:hover,
@@ -1452,7 +1535,7 @@ const STAGE_CSS = `
   gap: 8px 28px;
   margin: 20px 0 0;
   padding: 0;
-  color: rgba(226, 235, 250, .72);
+  color: rgba(43, 41, 38, .72);
   font-size: 14px;
   line-height: 1.5;
   list-style: none;
@@ -1472,10 +1555,20 @@ const STAGE_CSS = `
 /* 观星落卷：零倾斜 Bento，宣纸冷灰底 + 纯白卡 */
 .sa-collage {
   position: relative;
+  z-index: 30;
+  margin-top: -88svh;
   background:
-    linear-gradient(180deg, rgba(11, 13, 16, .09) 0, rgba(246, 246, 244, 0) 160px),
-    #f6f6f4;
+    linear-gradient(180deg, rgba(246, 246, 244, 0) 0, rgba(246, 246, 244, .38) 140px, rgba(246, 246, 244, .88) 300px, #f6f6f4 430px);
   color: #141416;
+}
+
+.sa-home[data-mode="mobile"] .sa-collage {
+  margin-top: -68svh;
+}
+
+.sa-home[data-mode="static"] .sa-collage {
+  margin-top: 0;
+  background: #f6f6f4;
 }
 
 .sa-collage-inner {
@@ -2331,7 +2424,7 @@ const STAGE_CSS = `
     gap: 2px;
     margin-top: 5px;
     border-radius: 4px;
-    color: var(--sa-blue);
+    color: #2b2926;
     font-size: 13px;
     font-weight: 500;
     text-decoration: none;
