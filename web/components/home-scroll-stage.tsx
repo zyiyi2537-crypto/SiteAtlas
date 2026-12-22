@@ -1356,6 +1356,7 @@ const STAGE_CSS = `
   color: #2b2926;
   font-family: "Songti SC", "STSong", "Noto Serif SC", serif;
   animation: sa-inscription-in 800ms cubic-bezier(.22, 1, .36, 1) 600ms both;
+  text-shadow: 0 0 22px rgba(246, 241, 230, .95), 0 0 6px rgba(246, 241, 230, .9);
 }
 
 @keyframes sa-inscription-in {
@@ -1374,16 +1375,18 @@ const STAGE_CSS = `
 
 .sa-inscription-sub {
   writing-mode: vertical-rl;
-  margin-top: 1.2em;
-  font-size: clamp(14px, 1.05vw, 18px);
+  margin-top: .35em;
+  font-size: clamp(30px, 2.55vw, 46px);
+  font-weight: 600;
   font-weight: 400;
   line-height: 1.15;
   letter-spacing: .16em;
-  color: rgba(43, 41, 38, .68);
+  color: rgba(43, 41, 38, .92);
 }
 
 .sa-inscription-ai {
-  font-size: .85em;
+  font-size: .92em;
+  font-weight: 650;
   letter-spacing: .08em;
 }
 
@@ -1416,7 +1419,9 @@ const STAGE_CSS = `
   }
   .sa-inscription-sub {
     color: rgba(43, 41, 38, .68);
-    font-size: 13px;
+    font-size: clamp(21px, 5.6vw, 28px);
+    font-weight: 600;
+    color: rgba(43, 41, 38, .92);
   }
 }
 
