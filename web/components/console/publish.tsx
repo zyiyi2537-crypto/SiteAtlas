@@ -638,6 +638,51 @@ export function PublishTab({
     }
   }
 
+  async function freezeReport() {
+    const projectId = project.id;
+    const version = panelVersionRef.current;
+    setReportError("");
+    setReportLoading(true);
+    try {
+      const result = await post<unknown>(
+        `/api/projects/${encodeURIComponent(projectId)}/report`,
+        { month: reportMonth },
+      );
+      if (!isCurrent(version, projectId)) return;
+      const reportValue = asRecord(result).report;
+      if (!isRecord(reportValue)) throw new Error("服务未返回月度报告数据");
+      setReport(reportValue);
+    } catch (error) {
+      if (isCurrent(version, projectId)) setReportError(`报告冻结失败：${errorText(error)}`);
+    } finally {
+      if (isCurrent(version, projectId)) setReportLoading(false);
+    }
+  }
+
+  async function cancelRenewal() {
+    if (renewalBusy) return;
+    const projectId = project.id;
+    const version = panelVersionRef.current;
+    setRenewalBusy(true);
+    setRenewalError("");
+    setRenewalNotice("");
+    try {
+      const result = await api<unknown>(
+        `/api/projects/${encodeURIComponent(projectId)}/renewal`,
+        { method: "DELETE" },
+      );
+      if (!isCurrent(version, projectId)) return;
+      const nextRenewal = asRecord(result).renewal ?? null;
+      setRenewal(nextRenewal);
+      patchProject({ renewal: nextRenewal });
+      setRenewalNotice("续费申请已撤回");
+    } catch (error) {
+      if (isCurrent(version, projectId)) setRenewalError(errorText(error));
+    } finally {
+      if (isCurrent(version, projectId)) setRenewalBusy(false);
+    }
+  }
+
   async function requestRenewal() {
     if (renewalBusy) return;
 
@@ -692,6 +737,8 @@ export function PublishTab({
   const seo = asRecord(reportRecord.seo);
   const seoChecks = asRecord(seo.checks);
   const reportRenewal = asRecord(reportRecord.renewal);
+  const comparison = asRecord(reportRecord.comparison);
+  const comparisonInquiries = asRecord(comparison.inquiries);
 
   return (
     <div className="mx-auto w-full max-w-6xl min-w-0 space-y-6">
@@ -1220,7 +1267,19 @@ export function PublishTab({
               "生成月度报告"
             )}
           </Button>
+
+          <Button
+            type="button"
+            variant="outline"
+            disabled={reportLoading}
+            onClick={() => void freezeReport()}
+          >
+            冻结本月快照
+          </Button>
         </div>
+        <p className="mt-2 break-words text-xs leading-5 text-muted-foreground">
+          冻结后该月报告成为不可变快照（北京时间口径），后续数据变化不会改写已交付月份；重复冻结返回已有快照。
+        </p>
 
         {exportNotice ? (
           <p role="status" className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">
@@ -1247,7 +1306,10 @@ export function PublishTab({
             <div className="min-w-0 rounded-2xl border bg-muted/40 p-4 sm:p-5">
               <dl className="grid min-w-0 grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-[9rem_minmax(0,1fr)]">
                 <dt className="text-sm text-muted-foreground">月份</dt>
-                <dd className="break-words text-sm">{cellText(reportRecord.month)}</dd>
+                <dd className="break-words text-sm">
+                  {cellText(reportRecord.month)}（北京时间）
+                  {reportRecord.frozen ? " · 已冻结快照" : " · 实时预览，未冻结"}
+                </dd>
 
                 <dt className="text-sm text-muted-foreground">托管状态</dt>
                 <dd className="break-words text-sm">
@@ -1260,6 +1322,9 @@ export function PublishTab({
                 <dt className="text-sm text-muted-foreground">本月询盘</dt>
                 <dd className="break-words text-sm">
                   {cellText(inquiries.total)} 条（累计 {cellText(inquiries.cumulativeTotal)} 条）
+                  {comparison.previousMonth
+                    ? `；上月 ${cellText(comparisonInquiries.previous)} 条，环比 ${comparisonInquiries.deltaPct == null ? "样本不足不计算" : `${comparisonInquiries.deltaPct}%`}`
+                    : ""}
                 </dd>
 
                 <dt className="text-sm text-muted-foreground">本月生成</dt>
@@ -1271,8 +1336,10 @@ export function PublishTab({
                 <dt className="text-sm text-muted-foreground">GEO</dt>
                 <dd className="break-words text-sm">
                   {geo.status === "connected"
-                    ? `已开通（镜像同步 ${dateText(geo.syncedAt)}，品牌提及 ${displayNullish(geo.brandMentions)}，引用 ${displayNullish(geo.citations)}）`
-                    : `未开通：${valueText(geo.reason, "")}。报告不含示例或估算数据。`}
+                    ? `已开通（镜像同步 ${dateText(geo.syncedAt)}，品牌提及 ${displayNullish(geo.brandMentions)}，引用 ${displayNullish(geo.citations)}，平均可见度 ${geo.avgVisibility == null ? "暂无数据" : `${geo.avgVisibility}%`}）`
+                    : geo.status === "demo"
+                      ? `演示数据（未接通独角兽GEO）：品牌提及 ${displayNullish(geo.brandMentions)}，引用 ${displayNullish(geo.citations)}，不代表真实监测结果。`
+                      : `未开通：${valueText(geo.reason, "")}。报告不含示例或估算数据。`}
                 </dd>
 
                 <dt className="text-sm text-muted-foreground">SEO</dt>
@@ -1367,7 +1434,21 @@ export function PublishTab({
                   "提交续费申请"
                 )}
               </Button>
+
+              {renewalPending ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={renewalBusy}
+                  onClick={() => void cancelRenewal()}
+                >
+                  撤回申请
+                </Button>
+              ) : null}
             </div>
+            <p className="mt-2 break-words text-xs leading-5 text-muted-foreground">
+              价格待定，无在线支付；到期前 30/7/1 天会在控制台通知提醒。
+            </p>
 
             {renewalNotice ? (
               <p

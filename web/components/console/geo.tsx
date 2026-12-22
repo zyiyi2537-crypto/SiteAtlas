@@ -1414,7 +1414,7 @@ function GeoPanel({ projectId }: { projectId: string }) {
           <div id='geo-reports' className='min-w-0 space-y-3'>
             {geo.reports.length ? geo.reports.map((report, index) => (
               <details
-                key={`${valueText(report.id)}-${valueText(report.month)}-${valueText(report.createdAt)}-${index}`}
+                key={`${valueText(report.id)}-${valueText(report.month)}-${valueText(report.generatedAt || report.createdAt)}-${index}`}
                 className={DETAILS}
                 open={index === 0}
               >
@@ -1422,14 +1422,53 @@ function GeoPanel({ projectId }: { projectId: string }) {
                   <strong className='min-w-0 break-words font-semibold'>{valueText(report.month) || '月度报告'}</strong>
                   {Boolean(report.demo) && <Badge variant='warning'>演示</Badge>}
                   {Boolean(report.createdAt) && (
-                    <span className='text-xs leading-5 text-muted-foreground'>{dateText(report.createdAt)}</span>
+                    <span className='text-xs leading-5 text-muted-foreground'>{dateText(report.generatedAt || report.createdAt)}</span>
                   )}
                   <ChevronDown className='ml-auto h-4 w-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180' aria-hidden='true' />
                 </summary>
                 <div className={DETAIL_BODY}>
-                  <p className='whitespace-pre-wrap break-words text-sm leading-7 [overflow-wrap:anywhere]'>
-                    {valueText(report.summary || report.content) || '（报告内容为空）'}
-                  </p>
+                  {(() => {
+                    const summary = asRecord(report.summary);
+                    const lines = [
+                      ...asArray(report.highlights).map(valueText).filter(Boolean),
+                      ...asArray(report.risks).map((r) => `风险：${valueText(r)}`).filter((r) => r.length > 3),
+                      ...asArray(report.actions).map((r) => `行动：${valueText(r)}`).filter((r) => r.length > 3),
+                    ];
+                    const metrics = [
+                      ['品牌提及', summary.brandMentions],
+                      ['被引用', summary.citations],
+                      ['平均可见度', summary.avgVisibility == null ? null : `${summary.avgVisibility}%`],
+                      ['提及趋势', summary.trendPct == null ? null : `${summary.trendPct}%`],
+                      ['口碑健康分', summary.sentimentScore],
+                      ['自有信源引用占比', summary.ownCitationShare == null ? null : `${summary.ownCitationShare}%`],
+                    ] as const;
+                    return (
+                      <>
+                        {valueText(report.label) && (
+                          <p className='text-xs leading-5 text-muted-foreground'>{valueText(report.label)}</p>
+                        )}
+                        <dl className='grid min-w-0 grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-3'>
+                          {metrics.map(([label, value]) => (
+                            <div key={label} className='min-w-0'>
+                              <dt className='text-xs text-muted-foreground'>{label}</dt>
+                              <dd className='break-words font-medium'>{value == null ? '暂无数据' : valueText(value)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                        {lines.length ? (
+                          <ul className='min-w-0 list-disc space-y-1 pl-5 text-sm leading-6'>
+                            {lines.map((line, i) => (
+                              <li key={i} className='break-words [overflow-wrap:anywhere]'>{line}</li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className='text-sm leading-6 text-muted-foreground'>
+                            {valueText(report.content) || '（报告内容为空）'}
+                          </p>
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
               </details>
             )) : <Empty text='还没有月度报告，选择月份后点击「生成报告」。' />}
