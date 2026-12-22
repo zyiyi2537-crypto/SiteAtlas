@@ -44,7 +44,7 @@ const HERO_DESCRIPTION =
 const HERO_POINTS = [
   "开通托管后发布",
   "不编造事实",
-  "自带后台 + AI 助手",
+  "CMS 后台 + AI 助手",
 ] as const;
 
 const SECTION_EASE = cubicBezier(0.22, 1, 0.36, 1);

@@ -78,7 +78,7 @@ const features: Feature[] = [
   {
     title: 'CMS 内容后台',
     icon: LayoutDashboard,
-    description: '每个网站自带完整后台：改文字、换图片、上下架产品、看询盘，不用懂代码，也不用再找人改一行字。',
+    description: '每个网站都有完整 CMS 后台：改文字、换图片、上下架产品、看询盘，不用懂代码，也不用再找人改一行字。',
     points: [
       '页面 / 产品 / 文章 / 媒体管理',
       '草稿与发布分离，改错可回退',

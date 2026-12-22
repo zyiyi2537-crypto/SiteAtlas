@@ -64,7 +64,7 @@ export function SiteFooter() {
               全自动托管建站：给材料，AI 建站，你确认上线。
             </p>
             <p className="mt-2 text-sm leading-6 text-[#6e6e73]">
-              为中小企业而建：AI 生成网站、自带后台与 AI 助手、托管与询盘一站完成。
+              为中小企业而建：AI 生成网站、CMS 后台与 AI 助手、托管与询盘一站完成。
             </p>
           </div>
 
