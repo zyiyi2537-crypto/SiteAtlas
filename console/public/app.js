@@ -970,12 +970,99 @@ function renderProject() {
   else if (state.tab === "sku") renderSku(body);
 }
 
+
+// burn9-materials-helpers:start
+// History/factory line formats (materials center): one entry per
+// line, optional " — 说明" suffix carries the description so
+// object entries round-trip without data loss. Team lines ending
+// in （不公开） stay visibility=internal and are never rendered.
+function oneLine(value) {
+  // Descriptions may carry newlines (API/other editors); a raw
+  // newline would split one entry into two lines on backfill and
+  // could turn an internal team member public (astra diff review).
+  return String(value ?? "").replace(/\s*\n\s*/g, " ").trim();
+}
+function namedEntriesToLines(list) {
+  return (Array.isArray(list) ? list : []).map((item) => {
+    if (typeof item === "string") return item;
+    const name = oneLine(item?.name ?? item?.title ?? "");
+    const description = oneLine(item?.description ?? "");
+    return description ? `${name} — ${description}` : name;
+  }).filter(Boolean).join("\n");
+}
+function splitLineDescription(line) {
+  const match = String(line).match(/^(.*?)\s+—\s+(.+)$/);
+  return match
+    ? { head: match[1].trim(), description: match[2].trim() }
+    : { head: String(line).trim(), description: "" };
+}
+function linesToNamedEntries(text, cap) {
+  return String(text || "").split("\n").map((line) => line.trim()).filter(Boolean)
+    .slice(0, cap)
+    .map((line) => {
+      const { head, description } = splitLineDescription(line);
+      return { name: head, description };
+    })
+    .filter((item) => item.name || item.description);
+}
+function milestonesToLines(list) {
+  return (Array.isArray(list) ? list : []).map((item) => {
+    if (typeof item === "string") return item;
+    const head = [item?.period ?? item?.year, item?.title ?? item?.name]
+      .map((part) => oneLine(part ?? "")).filter(Boolean).join(" ");
+    const description = oneLine(item?.description ?? "");
+    return description ? `${head} — ${description}` : head;
+  }).filter(Boolean).join("\n");
+}
+function linesToMilestones(text) {
+  return String(text || "").split("\n").map((line) => line.trim()).filter(Boolean)
+    .slice(0, 20)
+    .map((line) => {
+      const { head, description } = splitLineDescription(line);
+      const match = head.match(/^(\d{4}\s*年(?:\d{1,2}月)?|\d{4}\s*[-–—~至]\s*\d{2,4}\s*年?)\s+(.+)$/);
+      return match
+        ? { period: match[1], title: match[2].trim(), description }
+        : { period: "", title: head, description };
+    })
+    .filter((item) => item.period || item.title || item.description);
+}
+function teamToLines(list) {
+  return (Array.isArray(list) ? list : []).map((item) => {
+    if (typeof item === "string") return item;
+    const head = [item?.name, item?.role]
+      .map((part) => oneLine(part ?? "")).filter(Boolean).join(" ");
+    const description = oneLine(item?.description ?? "");
+    const line = description ? `${head} — ${description}` : head;
+    return item?.visibility === "internal" ? `${line}（不公开）` : line;
+  }).filter(Boolean).join("\n");
+}
+function linesToTeam(text) {
+  return String(text || "").split("\n").map((line) => line.trim()).filter(Boolean)
+    .slice(0, 20)
+    .map((line) => {
+      const internal = /[（(]不公开[）)]$/.test(line);
+      const clean = line.replace(/\s*[（(]不公开[）)]$/, "");
+      const { head, description } = splitLineDescription(clean);
+      const match = head.match(/^(\S+)\s+(.+)$/);
+      return {
+        name: match ? match[1] : head,
+        role: match ? match[2].trim() : "",
+        description,
+        visibility: internal ? "internal" : "public",
+      };
+    })
+    .filter((item) => item.name || item.role || item.description);
+}
+// burn9-materials-helpers:end
+
 function renderMaterials(body) {
   const project = state.project;
   const materials = project.materials || {};
   const company = materials.company || {};
   const brand = materials.brand || {};
   const products = Array.isArray(materials.products) ? materials.products : [];
+  const history = materials.history || {};
+  const factory = materials.factory || {};
   const maxProducts = Number(project.limits?.maxProducts) > 0 ? Number(project.limits.maxProducts) : 12;
   const assets = Array.isArray(project.assets) ? project.assets : [];
   const documents = Array.isArray(project.documents) ? project.documents : [];
@@ -1029,6 +1116,63 @@ function renderMaterials(body) {
           <label class="field" style="grid-column:1/-1">
             <span>禁止出现的内容，每行一项</span>
             <textarea name="forbiddenContent" rows="3">${esc(Array.isArray(materials.forbiddenContent) ? materials.forbiddenContent.join("\n") : (materials.forbiddenContent || ""))}</textarea>
+          </label>
+        </div>
+      </details>
+
+
+      <details class="card mat-section" open data-mat-section="history" data-materials-field="materials.history">
+        <summary><h2>公司历程</h2></summary>
+        <p class="muted small">用于「关于我们」页。只填真实经历，平台不会替您编造；留空时该页会显示待补充，生成可能无法通过检查。</p>
+        <div class="form-grid">
+          <label class="field">
+            <span>创立时间</span>
+            <input name="historyFounded" value="${esc(history.founded || "")}" maxlength="60" placeholder="如 2015 年">
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>公司历程简介</span>
+            <textarea name="historyIntro" rows="3" maxlength="4000">${esc(history.intro || "")}</textarea>
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>发展里程碑，每行一条「年份 事项」，最多 20 条</span>
+            <textarea name="historyMilestones" rows="4" placeholder="2018 年 扩建生产车间&#10;2021 年 上线新的检验流程">${esc(milestonesToLines(history.milestones))}</textarea>
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>团队成员，每行一条「姓名 岗位」，最多 20 人</span>
+            <textarea name="historyTeam" rows="4" placeholder="张工 生产负责人">${esc(teamToLines(history.team))}</textarea>
+            <span class="muted small">填写即视为同意在网站公开姓名与岗位；未取得本人同意的，在行尾加（不公开），仅内部保存、不在网站展示。</span>
+          </label>
+        </div>
+      </details>
+
+      <details class="card mat-section" open data-mat-section="factory" data-materials-field="materials.factory">
+        <summary><h2>工厂与品质</h2></summary>
+        <p class="muted small">用于「工厂与品质」页。没有自有工厂的服务型企业不要编造工厂：可填写实际的服务流程、交付方式与质量把控方法，所在地填实际办公/服务地点。留空时该页会显示待补充，生成可能无法通过检查。</p>
+        <div class="form-grid">
+          <label class="field">
+            <span>工厂/服务所在地</span>
+            <input name="factoryLocation" value="${esc(factory.location || "")}" maxlength="300" placeholder="如 苏州工业园区">
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>工厂与品质简介</span>
+            <textarea name="factoryIntro" rows="3" maxlength="4000">${esc(factory.intro || "")}</textarea>
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>生产工艺/服务流程，每行一条，最多 12 条</span>
+            <textarea name="factoryProcesses" rows="4" placeholder="CNC 加工">${esc(namedEntriesToLines(factory.processes))}</textarea>
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>设备，每行一条，最多 12 条（无自有设备可留空）</span>
+            <textarea name="factoryEquipment" rows="3">${esc(namedEntriesToLines(factory.equipment))}</textarea>
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>质量检测/质检方式，每行一条，最多 12 条</span>
+            <textarea name="factoryQualityChecks" rows="3" placeholder="出货前逐项检验并留存记录">${esc(namedEntriesToLines(factory.qualityChecks))}</textarea>
+          </label>
+          <label class="field" style="grid-column:1/-1">
+            <span>资质认证，每行一条，最多 8 条</span>
+            <textarea name="factoryCertifications" rows="3">${esc(namedEntriesToLines(factory.certifications))}</textarea>
+            <span class="muted small">只填写已经实际取得的认证，勿填写证书编号；平台不核验，未取得的不要填写。</span>
           </label>
         </div>
       </details>
@@ -1223,7 +1367,24 @@ async function saveMaterials(form, editor) {
     sellingPoints: lines(data.get("sellingPoints")),
     // Server stores forbiddenContent as a string (sanitizeMaterials);
     // sending the lines array silently dropped it on save.
-    forbiddenContent: lines(data.get("forbiddenContent")).join("\n")
+    forbiddenContent: lines(data.get("forbiddenContent")).join("\n"),
+    // History/factory (burn9): without these keys a materials save
+    // wiped both groups server-side (sanitize defaults to empty),
+    // so about/factory-quality stayed pending forever.
+    history: {
+      intro: data.get("historyIntro").trim(),
+      founded: data.get("historyFounded").trim(),
+      milestones: linesToMilestones(data.get("historyMilestones")),
+      team: linesToTeam(data.get("historyTeam"))
+    },
+    factory: {
+      intro: data.get("factoryIntro").trim(),
+      location: data.get("factoryLocation").trim(),
+      processes: linesToNamedEntries(data.get("factoryProcesses"), 12),
+      equipment: linesToNamedEntries(data.get("factoryEquipment"), 12),
+      qualityChecks: linesToNamedEntries(data.get("factoryQualityChecks"), 12),
+      certifications: linesToNamedEntries(data.get("factoryCertifications"), 8)
+    }
   };
 
   try {

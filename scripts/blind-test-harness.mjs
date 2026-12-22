@@ -274,6 +274,43 @@ async function main() {
     audience: "装备制造企业的采购与工程团队",
     sellingPoints: ["按图纸生产", "出厂检验记录齐全"],
     forbiddenContent: "无",
+    // burn9: realistic history/factory (still fictional blind-test
+    // material, example.com / 盲测示例 naming unchanged). Without
+    // these, about/factory-quality rendered Pending panels and the
+    // real visual gate failed generate on prod external runs
+    // (2026-12-23), so publish could never complete.
+    history: {
+      intro: "盲测示例制造有限公司从小型机加工车间起步，逐步扩展为按图纸组织生产与检验的连接件供应商。",
+      founded: "2015 年",
+      milestones: [
+        { period: "2015 年", title: "公司成立，开始承接连接件加工订单", description: "" },
+        { period: "2019 年", title: "扩建生产车间并建立出厂检验记录流程", description: "" },
+        { period: "2023 年", title: "检验记录实现逐批归档", description: "" },
+      ],
+      team: [
+        { name: "张工", role: "生产负责人", description: "负责按图纸排产与交付进度。", visibility: "public" },
+        { name: "李工", role: "质量负责人", description: "负责出厂检验与记录归档。", visibility: "public" },
+      ],
+    },
+    factory: {
+      intro: "自有加工车间按客户图纸组织生产，关键工序留存检验记录，出货前逐批复核。",
+      location: "苏州市工业园区盲测路 1 号",
+      processes: [
+        { name: "CNC 加工", description: "按图纸编程加工并首件确认" },
+        { name: "表面处理", description: "按订单要求安排处理并复检" },
+      ],
+      equipment: [
+        { name: "CNC 加工中心", description: "" },
+        { name: "三坐标测量机", description: "用于关键尺寸抽检" },
+      ],
+      qualityChecks: [
+        { name: "首件确认", description: "量产前核对图纸与首件尺寸" },
+        { name: "出厂检验", description: "逐批检验并归档记录" },
+      ],
+      // No certifications claimed: fictional fixture must not
+      // invent credentials (evidence red line).
+      certifications: [],
+    },
   });
 
   try {
@@ -359,6 +396,11 @@ async function main() {
       const r = await user.put(`/api/projects/${projectId}/materials`, materials(MARKER1));
       assertStatus(r, 200, "materials");
       assert(r.json.completeness.requiredComplete === true, "materials should complete requirements");
+      const gapCodes = (r.json.completeness.gaps || []).map((g) => g.code);
+      for (const code of ["company_history", "factory_quality"]) {
+        assert(!gapCodes.includes(code),
+          `full materials pack still reports ${code}: generate would hit Pending panels`);
+      }
     });
     await step("probe: pending-placeholder materials surfaced in guidance", async () => {
       // Prod external run 2026-12-23: materials passed completeness
@@ -368,6 +410,14 @@ async function main() {
       // generating, completeness/checklist/recovery must surface
       // those two gaps with actionable hints — a stranger must not
       // learn about them only from a failed generation.
+      // burn9: the full pack now carries history/factory, so the
+      // probe strips both groups to keep testing pre-generate
+      // guidance for a stranger who has not filled them yet.
+      const stripped = materials(MARKER1);
+      delete stripped.history;
+      delete stripped.factory;
+      assertStatus(await user.put(`/api/projects/${projectId}/materials`, stripped),
+        200, "stripped history/factory materials");
       const r = await user.get(`/api/projects/${projectId}/completeness`);
       assertStatus(r, 200, "completeness (pending guidance probe)");
       assert(r.json.requiredComplete === true, "fixture materials should be required-complete");
@@ -391,6 +441,7 @@ async function main() {
       // Partial fill: any history content clears the history gap
       // (delivery Pending is whole-group-empty), factory gap stays.
       const partial = materials(MARKER1);
+      delete partial.factory;
       partial.history = { intro: "盲测示例历程简介。" };
       assertStatus(await user.put(`/api/projects/${projectId}/materials`, partial),
         200, "partial history materials");
@@ -422,6 +473,14 @@ async function main() {
         const r = await user.get(`/console/preview/${projectId}/${p}`);
         assertStatus(r, 200, `preview ${p}`);
       }
+      // burn9: full pack must render real history/factory content,
+      // not Pending placeholders (the prod visual-gate failure).
+      const about = await user.get(`/console/preview/${projectId}/about`);
+      assert(about.text.includes("2015"), "about preview missing founded/history");
+      assert(!about.text.includes("公司历史与团队资料待补充"), "about preview still pending");
+      const factoryPage = await user.get(`/console/preview/${projectId}/factory-quality`);
+      assert(factoryPage.text.includes("CNC"), "factory preview missing processes");
+      assert(!factoryPage.text.includes("工厂与质量资料待补充"), "factory preview still pending");
       const home = await user.get(`/console/preview/${projectId}/home`);
       assert(home.text.includes("盲测示例"), "preview missing company");
       const contact = await user.get(`/console/preview/${projectId}/contact`);
