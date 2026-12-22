@@ -6,7 +6,7 @@
 
 `scripts/blind-test-harness.mjs`（零依赖，Node 24）：fresh account 全旅程 over console HTTP API，逐步计时，干预日志，cleanup（unpublish → 站点 404 → logout；本地模式删临时数据目录）。
 
-旅程：healthz/console → register → create project → completeness 缺口显式 → 上传产品图 → materials → generate（job 轮询，记录 visualReview/deliveryReview/modelCopy 三门禁状态与全部 checks）→ 鉴权 preview 五页 → [探针] 未确认 publish 拒绝 → confirm → publish → 公开站五页+材料标记 → [探针] 无 consent 询盘拒绝 → 公开询盘 → leads → [探针] 跨租户 404 → 站点后台 draft 编辑不触线上 → [探针] agent 提案 pending 不直达线上 → 后台 regenerate→confirm→republish → health/audit。
+旅程：healthz/console → register → create project → completeness 缺口显式 → [探针] 材料不足指引可行动 → 上传产品图 → materials → generate（job 轮询，记录 visualReview/deliveryReview/modelCopy 三门禁状态与全部 checks）→ 鉴权 preview 五页 → [探针] 未确认 publish 拒绝 → confirm → [探针] 材料变更后旧确认失效（含非 draft 字段变更）→ regenerate→re-confirm → publish → 公开站五页+材料标记 → [探针] 无 consent 询盘拒绝 → 公开询盘 → leads → [探针] honeypot 静默丢弃 → [探针] 多值询盘字段完整保留 → [探针] 跨租户 404 → 站点后台 draft 编辑不触线上 → [探针] agent 提案 pending 不直达线上 → 后台 regenerate→confirm→republish → health/audit。honeypot/多值探针需要已发布站点，nogates 模式记 `notApplicable`，不算通过。
 
 三种模式与证据等级（报告内 `evidenceGrade` 字段强制标注，禁止混用）：
 
@@ -34,6 +34,22 @@ nogates 门禁状态实测：`visualReview: not_configured`、`modelCopy: not_co
 1. **重复文案守卫真的会拦**：stub 把同一证据回显进 heroLede+aboutIntro 时，generate 两次被拒（near-duplicate / identical long paragraphs），recovery 指引给出结构化原因与改法（round1 repetition-failure + round2 console-recovery 的产物）。真实模型若写出跨页重复文案，陌生人会看到这条指引——指引文案是否看得懂，属真人盲测观察项。
 2. **数字证据校验真的会拦**：标记含数字且被 slot 截断成无源数字时，文案被拒（`number "392" is not present in cited evidence`）。证据红线在生成链上是硬的。
 3. 上述两条说明 stub 证据等级下，**校验层是真实代码**，只有模型与视觉判断是 stub。
+
+### burn8 四探针实跑（2026-12-23，基线 main@0466d1f，本地 stub/nogates，未碰生产）
+
+| 模式 | verdict | 步数 | 总步时 | 干预 | cleanup |
+|---|---|---|---|---|---|
+| stub | `journey-complete` | 27/27 pass | 1543ms | 无 | unpublish 200、站点 404、logout 200、临时目录已删 |
+| nogates | `blocked-by-gates-as-designed` | 17/17 pass | 861ms | 无 | 同上；honeypot/多值记 `notApplicable`（无已发布站点，不算通过） |
+
+探针先于修复实跑，暴露三个真实缺陷（修复后两模式全绿，`test/blind-test-harness.test.js` 断言四探针按模式 pass/notApplicable；四探针为必过步（required），失败即 verdict 失败，不藏在绿 verdict 后）：
+
+1. **材料不足指引可行动**：pass（无需修复）。新鲜项目 required gaps 为 company_intro/contact/products（公司名注册预填），每条映射到 checklist missing 项且 hint 含具体动作（如「在下方『产品与服务』逐项添加」；gap code `products` 与 checklist code `product_list` 命名空间不同，探针显式映射），recovery `fill_required_materials` 覆盖全部 required gaps。只证明 API 指引结构可行动，真人是否看得懂仍属盲测观察项。
+2. **材料变更后旧确认失效**：主路径 pass（改 intro 经 draft 同步置 `invalidated`，publish/re-confirm 均 409 带原因）；**缺陷**：非 draft 字段（`brand.primaryColor`，进 version hash 但不镜像 draft）变更后 review 仍显示 `confirmed`，只靠 publish hash 拦截。修复：materials PUT handler 在 draft 同步后显式 `invalidateConfirmation`（hash 未变时 no-op，不放松门禁）。
+3. **honeypot**：**缺陷**：客户站询盘 `/api/sites/:slug/inquiry` 无 honeypot 处理，填 `websiteUrl` 的机器人提交建了 lead（201）。修复：与官网询盘同一契约静默丢弃（JSON 200 / 浏览器 redirect received，不建 lead 不通知）。**剩余缺口**：生成表单（`src/delivery-service.js` inquiryForm）尚未发出隐藏 honeypot 字段，本探针只证明服务端丢弃逻辑，不证明面向访客的表单已启用反机器人陷阱；表单字段待生成侧补齐。
+4. **多值询盘字段完整保留**：**缺陷**：console 站询盘 `readBody` 用 `Object.fromEntries` 只保留重复 form key 的最后一个值（`productLine` 两值只剩一值），JSON 数组值被 `str()` 清空；生成 Payload 路由早已 join，console 路径未同步。修复：`readBody` 增加 `multiValueKeys` 选项，仅询盘 `productLine` 重复 key 按 `", "` 顺序 join，扁平 JSON 字符串数组同义 join；其他字段/endpoint 语义不变。
+
+astra max 设计评审（动手前）与 diff 评审（提交前）均已采纳：required gap 集合锁定、409 断言原因、honeypot 正向控制、仅 productLine 多值 join、nogates 不适用标注、探针名收窄至实际覆盖。证据等级不变：以上仍是 `STUB_GATES` / `NO_GATES_FAIL_CLOSED`，stub 不等于真人盲测，human 盲测仍未做；价格待定（S0 只能观察困惑）、GEO demo 标注不变。
 
 ## 3. 真人盲测协议（建议，待运营者批准后执行）
 
@@ -66,4 +82,4 @@ P1：材料格式（PDF/DOCX 摄取不在 V0 验收内，PRJ-002）、产品上�
 - 干预分级：H0 无干预 / H1 产品内自助指引 / H2 harness 自动重试 / H3 测试人员提示 / H4 管理员操作或代操作。H3/H4 记为受助，不得合并为「流程完成」。
 - 失败双字段：`failure_class`（产品阻塞/环境/外部依赖/预期拒绝）与 `user_blocked` 分开记录；fail-closed 拒绝是正确行为，但配置阻塞仍是上线准备阻塞。
 - 报告 manifest 须含 target SHA、环境标记、stub 标记、门禁 provider/provenance；harness 报告已含 manifest（targetSha/node/stub/environment）。
-- 负向探针补充候选：材料变更后旧确认失效、honeypot、多值询盘字段完整保留、材料不足时指引可行动性——本轮 harness 已含未确认发布/consent/跨租户/agent 不直达/门禁未配置五探针，其余列入下一轮。
+- 负向探针补充候选：材料变更后旧确认失效、honeypot、多值询盘字段完整保留、材料不足时指引可行动性——本轮 harness 已含未确认发布/consent/跨租户/agent 不直达/门禁未配置五探针，其余列入下一轮。**（2026-12-23 burn8 已实现四候选探针，实跑结果与暴露缺陷见 §2 burn8 小节；honeypot 生成表单字段为剩余缺口。）**

@@ -1372,7 +1372,7 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-async function readBody(req, limit = 256 * 1024) {
+async function readBody(req, limit = 256 * 1024, { multiValueKeys = [] } = {}) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -1384,7 +1384,16 @@ async function readBody(req, limit = 256 * 1024) {
   if (!raw) return {};
   const type = req.headers["content-type"] || "";
   if (type.includes("application/x-www-form-urlencoded")) {
-    return Object.fromEntries(new URLSearchParams(raw).entries());
+    // Only explicitly multi-value keys (e.g. inquiry productLine
+    // pills) join repeated entries in order — same semantics as the
+    // generated Payload inquiry route. Every other key keeps
+    // last-value-wins, so single-value fields gain no new meaning.
+    const entries = {};
+    for (const [key, value] of new URLSearchParams(raw).entries()) {
+      entries[key] = multiValueKeys.includes(key) && key in entries
+        ? `${entries[key]}, ${value}` : value;
+    }
+    return entries;
   }
   try {
     const parsed = JSON.parse(raw);
@@ -4532,6 +4541,12 @@ async function handleProjects(req, res, segments, url) {
       project.materials.brand.primaryColor = preset.primary;
     }
     syncDraftFromMaterials(project, auth.user.email);
+    // Materials fields not mirrored into the draft (e.g.
+    // brand.primaryColor) change the version hash without touching
+    // the draft, so draft-sync alone would leave review showing
+    // "confirmed" for a stale snapshot. Invalidate explicitly;
+    // no-op when the hash is unchanged (blind probe 2026-12-23).
+    invalidateConfirmation(project, auth.user.email, "材料已变更，旧确认失效，请重新生成并确认");
     project.updatedAt = nowIso();
     await persist();
     return sendJson(res, 200, { project: publicProject(project), completeness: completeness(project) });
@@ -7308,7 +7323,17 @@ async function handleSiteInquiry(req, res, slug) {
   const found = projectBySlugOrAlias(slug);
   const project = found?.publish ? found : null;
   if (!project) throw new HttpError(404, "站点不存在或尚未发布");
-  const body = await readBody(req);
+  const body = await readBody(req, 256 * 1024, { multiValueKeys: ["productLine"] });
+  const wantsJson = String(req.headers.accept || "").includes("application/json")
+    || String(req.headers["content-type"] || "").includes("application/json");
+  // Honeypot (same contract as the official-site inquiry): a filled
+  // websiteUrl is a bot — look accepted, store nothing, notify
+  // nobody. Server-side drop only until the generated form emits
+  // the hidden field (blind probe 2026-12-23).
+  if (str(body.websiteUrl, 500)) {
+    if (wantsJson) return sendJson(res, 200, { ok: true });
+    return redirectBackToForm(req, res, "received");
+  }
   const lead = {
     id: id("lead"),
     projectId: project.id,
@@ -7317,7 +7342,11 @@ async function handleSiteInquiry(req, res, slug) {
     contactPerson: str(body.contactPerson, 120),
     email: str(body.email, 200),
     countryRegion: str(body.countryRegion, 120),
-    productLine: str(body.productLine, 200),
+    // Flat JSON string array joins like repeated form keys; never
+    // silently emptied (blind probe 2026-12-23).
+    productLine: str(Array.isArray(body.productLine)
+      ? body.productLine.filter((v) => typeof v === "string").join(", ")
+      : body.productLine, 200),
     message: str(body.message, 4000),
     // Source language of the form the visitor used (burn7 i18n);
     // server-validated, anything else falls back to the site's
@@ -7329,8 +7358,6 @@ async function handleSiteInquiry(req, res, slug) {
     status: "new", note: "", statusHistory: [],
     createdAt: nowIso(),
   };
-  const wantsJson = String(req.headers.accept || "").includes("application/json")
-    || String(req.headers["content-type"] || "").includes("application/json");
   if (!isEmail(lead.email) || !lead.message || !lead.consent) {
     if (wantsJson) throw new HttpError(400, "请填写有效邮箱、留言，并勾选同意");
     return redirectBackToForm(req, res, "error");

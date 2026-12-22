@@ -38,9 +38,17 @@ test("blind harness stub mode: full journey, zero interventions, cleanup", async
   assert.equal(report.cleanup.siteOffline, 404);
   assert.equal(report.cleanup.dataDirRemoved, true);
   for (const name of ["register fresh account", "generate (job to ready, gate states recorded)",
-    "publish", "public inquiry lands in leads", "admin regenerate -> confirm -> republish"]) {
+    "publish", "public inquiry lands in leads", "admin regenerate -> confirm -> republish",
+    // burn8 negative probes (2026-12-23): all four run in stub mode.
+    "probe: insufficient-materials guidance actionable",
+    "probe: stale confirm invalidated after materials change",
+    "probe: non-draft materials change also invalidates confirm",
+    "probe: honeypot inquiry silently dropped",
+    "probe: multi-value productLine preserved (form + JSON)"]) {
     assert.equal(report.steps.find((s) => s.name === name)?.status, "pass", name);
   }
+  // No probe may silently fail behind a green verdict.
+  assert.deepEqual(report.steps.filter((s) => s.status !== "pass"), []);
 });
 
 test("blind harness nogates mode: publish fails closed with gate reasons", async () => {
@@ -50,4 +58,16 @@ test("blind harness nogates mode: publish fails closed with gate reasons", async
   assert.equal(report.gateStates.visualReview, "not_configured");
   assert.equal(report.gateStates.modelCopy, "not_configured");
   assert.equal(report.cleanup.siteOffline, 404);
+  // Material-guidance + stale-confirm probes run without gates;
+  // honeypot/multi-value need a published site and must be marked
+  // not-applicable, never passed (astra design review 2026-12-23).
+  for (const name of ["probe: insufficient-materials guidance actionable",
+    "probe: stale confirm invalidated after materials change",
+    "probe: non-draft materials change also invalidates confirm"]) {
+    assert.equal(report.steps.find((s) => s.name === name)?.status, "pass", name);
+  }
+  assert.deepEqual(report.notApplicable, [
+    "probe: honeypot inquiry silently dropped",
+    "probe: multi-value productLine preserved (form + JSON)"]);
+  assert.deepEqual(report.steps.filter((s) => s.status !== "pass"), []);
 });

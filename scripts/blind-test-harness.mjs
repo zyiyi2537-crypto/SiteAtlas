@@ -6,7 +6,10 @@
 // (minus the browser UI): register -> project -> materials -> generate
 // -> visual/model gates -> preview -> confirm -> publish -> public
 // site -> inquiry -> leads -> site-admin edit -> republish, plus
-// negative probes. Every step is timed; anything that would need a
+// negative probes (unconfirmed publish, consent, cross-tenant,
+// agent-not-live, gates-unconfigured, insufficient-materials
+// guidance, stale-confirm invalidation, honeypot drop, multi-value
+// inquiry preservation). Every step is timed; anything that would need a
 // human operator beyond the scripted customer actions is recorded as
 // an intervention. Cleanup unpublishes and (in local mode) deletes
 // the temp data dir.
@@ -126,9 +129,24 @@ function client(base) {
     if (json?.csrfToken) csrf = json.csrfToken;
     return { status: res.status, json, text, headers: res.headers };
   }
+  // Browser-form shape (application/x-www-form-urlencoded) with a raw
+  // body so repeated keys (multi-value fields) can be expressed.
+  async function postForm(pathname, rawBody) {
+    const headers = { "content-type": "application/x-www-form-urlencoded",
+      accept: "application/json" };
+    if (cookie) headers.cookie = cookie;
+    if (csrf) headers["x-csrf-token"] = csrf;
+    const res = await fetch(`${base}${pathname}`,
+      { method: "POST", headers, body: rawBody, redirect: "manual" });
+    const text = await res.text();
+    let json = null;
+    try { json = JSON.parse(text); } catch { /* html */ }
+    return { status: res.status, json, text, headers: res.headers };
+  }
   return {
     get: (p) => request("GET", p),
     post: (p, b = {}) => request("POST", p, b),
+    postForm,
     put: (p, b) => request("PUT", p, b),
   };
 }
@@ -284,6 +302,49 @@ async function main() {
       assert(r.json.requiredComplete === false, "should be incomplete");
       return { gaps: r.json.gaps.map((g) => g.label) };
     });
+    await step("probe: insufficient-materials guidance actionable", async () => {
+      // A stranger with no materials must be told exactly what to
+      // supply and where — not just that something is missing.
+      const r = await user.get(`/api/projects/${projectId}/completeness`);
+      assertStatus(r, 200, "completeness (guidance probe)");
+      assert(r.json.requiredComplete === false, "should be incomplete");
+      const requiredCodes = r.json.gaps.filter((g) => g.severity === "required").map((g) => g.code);
+      // Company name is prefilled from registration, so the required
+      // gaps for a fresh project are intro/contact/products.
+      // Exact set, not subset: a new required gap without checklist
+      // guidance must fail here, not slip through (diff review).
+      assert(JSON.stringify([...requiredCodes].sort())
+        === JSON.stringify(["company_intro", "contact", "products"]),
+        `required gaps ${requiredCodes}, want exactly company_intro/contact/products`);
+      for (const g of r.json.gaps) assert(g.label?.trim(), `gap ${g.code} has empty label`);
+      // Each required gap must map to a checklist item that is
+      // missing AND names a concrete action/place (gap code
+      // "products" is checklist code "product_list" — explicit map,
+      // the two namespaces are not identical).
+      const checklistItems = (r.json.checklist || []).flatMap((s) => s.items || []);
+      const expectedHint = {
+        company_intro: ["company_intro", "填写公司简介"],
+        contact: ["contact", "填写邮箱或电话"],
+        products: ["product_list", "逐项添加"],
+      };
+      for (const [gapCode, [itemCode, hintPart]] of Object.entries(expectedHint)) {
+        const item = checklistItems.find((i) => i.code === itemCode);
+        assert(item, `checklist item ${itemCode} for gap ${gapCode} missing`);
+        assert(item.status === "missing", `checklist ${itemCode} status ${item.status}, want missing`);
+        assert((item.hint || "").includes(hintPart),
+          `checklist ${itemCode} hint not actionable: ${item.hint}`);
+      }
+      const rec = await user.get(`/api/projects/${projectId}/recovery`);
+      assertStatus(rec, 200, "recovery");
+      const action = (rec.json.recovery?.actions || [])
+        .find((a) => a.code === "fill_required_materials");
+      assert(action, "recovery lacks fill_required_materials action");
+      const actionCodes = (action.gaps || []).map((g) => g.code);
+      for (const code of requiredCodes) {
+        assert(actionCodes.includes(code), `recovery action gaps miss ${code}: ${actionCodes}`);
+      }
+      return { requiredCodes, recoveryAction: action.code };
+    });
     await step("upload product image", async () => {
       const r = await user.post(`/api/projects/${projectId}/assets`,
         { fileName: "widget.png", contentType: "image/png", dataBase64: PNG_1PX, alt: "精密连接件" });
@@ -329,7 +390,90 @@ async function main() {
       assert(r.json.project.review.state === "confirmed", "review state not confirmed");
     });
 
+    await step("probe: stale confirm invalidated after materials change", async () => {
+      // Editing materials after confirming must invalidate the old
+      // confirmation explicitly (review state, not only a publish
+      // hash check) and neither publish nor re-confirm may reuse it.
+      const changed = materials(MARKER1);
+      changed.company.intro += "材料变更探针：补充出厂检验说明。";
+      const put = await user.put(`/api/projects/${projectId}/materials`, changed);
+      assertStatus(put, 200, "materials change after confirm");
+      assert(put.json.project.materialsChangedSinceGeneration === true,
+        "materialsChangedSinceGeneration not flagged after edit");
+      assert(put.json.project.review.state === "invalidated",
+        `review state ${put.json.project.review.state}, want invalidated (stale confirm still shown confirmed)`);
+      const pub = await user.post(`/api/projects/${projectId}/publish`);
+      assertStatus(pub, 409, "publish with stale confirm");
+      assert(/请先预览并确认|材料已在生成\/确认后变更/.test(pub.json.error || ""),
+        `publish refusal reason unexpected: ${pub.text.slice(0, 200)}`);
+      const reconfirm = await user.post(`/api/projects/${projectId}/confirm`, { comment: "旧确认复用探针" });
+      assertStatus(reconfirm, 409, "re-confirm without regeneration");
+      assert(/材料已在生成后变更/.test(reconfirm.json.error || ""),
+        `re-confirm refusal reason unexpected: ${reconfirm.text.slice(0, 200)}`);
+      return { reviewState: put.json.project.review.state };
+    });
+    await step("regenerate after materials change", async () => {
+      const started = await user.post(`/api/projects/${projectId}/generate`);
+      assertStatus(started, 202, "regenerate start");
+      const job = await waitJob(user, started.json.job.id);
+      report.gateStates = {
+        visualReview: job.report?.visualReview?.state,
+        deliveryReview: job.report?.delivery?.review?.state,
+        modelCopy: job.report?.delivery?.modelCopy?.state,
+        checks: (job.report?.checks || []).map((c) => `${c.key}:${c.status}`),
+      };
+      assert(job.state === "ready", `regenerate job state ${job.state}`);
+      const proj = await user.get(`/api/projects/${projectId}`);
+      assert(proj.json.project.materialsChangedSinceGeneration === false,
+        "materials still flagged changed after regeneration");
+      return { jobState: job.state };
+    });
+    await step("re-confirm after regeneration", async () => {
+      const r = await user.post(`/api/projects/${projectId}/confirm`, { comment: "盲测重新确认" });
+      assertStatus(r, 200, "re-confirm");
+      assert(r.json.project.review.state === "confirmed", "review state not confirmed after regeneration");
+    });
+
+    await step("probe: non-draft materials change also invalidates confirm", async () => {
+      // brand.primaryColor lives in materials (and the version hash)
+      // but is not mirrored into the draft, so draft-sync alone does
+      // not invalidate — the materials endpoint itself must.
+      const changed = materials(MARKER1);
+      changed.company.intro += "材料变更探针：补充出厂检验说明。";
+      changed.brand.primaryColor = "#123456";
+      const put = await user.put(`/api/projects/${projectId}/materials`, changed);
+      assertStatus(put, 200, "non-draft materials change after confirm");
+      assert(put.json.project.materialsChangedSinceGeneration === true,
+        "materialsChangedSinceGeneration not flagged after non-draft edit");
+      assert(put.json.project.review.state === "invalidated",
+        `review state ${put.json.project.review.state}, want invalidated after non-draft materials change`);
+      const pub = await user.post(`/api/projects/${projectId}/publish`);
+      assertStatus(pub, 409, "publish after non-draft materials change");
+      assert(/请先预览并确认|材料已在生成\/确认后变更/.test(pub.json.error || ""),
+        `publish refusal reason unexpected: ${pub.text.slice(0, 200)}`);
+      return { reviewState: put.json.project.review.state };
+    });
+    await step("regenerate + re-confirm after non-draft change", async () => {
+      const started = await user.post(`/api/projects/${projectId}/generate`);
+      assertStatus(started, 202, "regenerate start (non-draft change)");
+      const job = await waitJob(user, started.json.job.id);
+      assert(job.state === "ready", `regenerate job state ${job.state}`);
+      report.gateStates = {
+        visualReview: job.report?.visualReview?.state,
+        deliveryReview: job.report?.delivery?.review?.state,
+        modelCopy: job.report?.delivery?.modelCopy?.state,
+        checks: (job.report?.checks || []).map((c) => `${c.key}:${c.status}`),
+      };
+      assertStatus(await user.post(`/api/projects/${projectId}/confirm`, { comment: "盲测再次确认" }),
+        200, "re-confirm (non-draft change)");
+    });
+
     if (MODE === "nogates") {
+      // Honeypot / multi-value probes need a published site; without
+      // gates there is none. They are not applicable here — never
+      // reported as passed (astra design review 2026-12-23).
+      report.notApplicable = ["probe: honeypot inquiry silently dropped",
+        "probe: multi-value productLine preserved (form + JSON)"];
       await step("publish fails closed without gates (expected block)", async () => {
         const r = await user.post(`/api/projects/${projectId}/publish`);
         assertStatus(r, 409, "publish without gates");
@@ -369,6 +513,53 @@ async function main() {
       const leads = await user.get(`/api/projects/${projectId}/leads`);
       assert(leads.json.leads.some((l) => l.company === "盲测采购方"), "lead not in inbox");
       return { leadCount: leads.json.leads.length };
+    });
+    await step("probe: honeypot inquiry silently dropped", async () => {
+      // Positive control is the previous step: a normal inquiry did
+      // land in leads. A submission with the honeypot field filled
+      // (only bots fill a field humans never see) must look accepted
+      // to the submitter but create no lead. NOTE: this proves the
+      // server-side drop only — the generated form does not emit a
+      // honeypot field yet (recorded in BLIND-TEST-READINESS.md).
+      const form = new URLSearchParams({
+        company: "机器人探针公司", contactPerson: "bot", email: "bot@example.com",
+        message: "spam", consent: "yes", websiteUrl: "https://spam.example",
+      });
+      const r = await anon.postForm(`/api/sites/${slug}/inquiry`, form.toString());
+      assert(r.status === 200, `honeypot submission HTTP ${r.status}, want silent 200 (not 201 created)`);
+      const leads = await user.get(`/api/projects/${projectId}/leads`);
+      assert(!leads.json.leads.some((l) => l.company === "机器人探针公司"),
+        "honeypot submission created a lead");
+      return { status: r.status, leadCount: leads.json.leads.length };
+    });
+    await step("probe: multi-value productLine preserved (form + JSON)", async () => {
+      // Repeated form keys (e.g. product-line pills) must all be
+      // preserved in order, not just the last — same semantics as
+      // the generated Payload inquiry route. A flat JSON string
+      // array for the same field must not be silently emptied.
+      const form = new URLSearchParams();
+      form.append("company", "多值探针公司");
+      form.append("email", "multi@example.com");
+      form.append("productLine", "精密连接件");
+      form.append("productLine", "线束组件");
+      form.append("message", "两个产品线都想了解。");
+      form.append("consent", "yes");
+      const r = await anon.postForm(`/api/sites/${slug}/inquiry`, form.toString());
+      assertStatus(r, 201, "multi-value form inquiry");
+      const rj = await anon.post(`/api/sites/${slug}/inquiry`, {
+        company: "多值JSON探针公司", email: "multijson@example.com",
+        productLine: ["连接件甲", "线束乙"], message: "JSON 数组多值。", consent: true });
+      assertStatus(rj, 201, "multi-value JSON inquiry");
+      const leads = await user.get(`/api/projects/${projectId}/leads`);
+      const formLead = leads.json.leads.find((l) => l.company === "多值探针公司");
+      assert(formLead, "multi-value form lead missing");
+      assert(formLead.productLine === "精密连接件, 线束组件",
+        `form productLine ${JSON.stringify(formLead.productLine)}, want both values joined in order`);
+      const jsonLead = leads.json.leads.find((l) => l.company === "多值JSON探针公司");
+      assert(jsonLead, "multi-value JSON lead missing");
+      assert(jsonLead.productLine === "连接件甲, 线束乙",
+        `JSON productLine ${JSON.stringify(jsonLead.productLine)}, want both values joined in order`);
+      return { formProductLine: formLead.productLine, jsonProductLine: jsonLead.productLine };
     });
     await step("probe: cross-tenant isolation", async () => {
       const reg = await stranger.post("/api/auth/register",
