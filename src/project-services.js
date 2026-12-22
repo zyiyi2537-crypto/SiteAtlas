@@ -236,20 +236,22 @@ export function appendHealthMonthlySnapshot(project, healthCheck, { checkId, at 
       ? Math.round(healthCheck.latencyMs) : null,
     source: "s5",
   };
-  const existing = project.healthMonthlySnapshots.find((h) => h.month === month);
-  if (existing) {
-    // Replay of the same check, or an older observation arriving
-    // late: the stored (newer) snapshot stands.
-    if ((entry.checkId && existing.checkId === entry.checkId)
-      || Date.parse(existing.checkedAt) >= Date.parse(checkedAt)) return existing;
-    Object.assign(existing, entry);
-  } else {
-    project.healthMonthlySnapshots.push(entry);
+  // Observation history, not one slot per month: a report generated
+  // mid-month must still find the latest check at or before its
+  // generatedAt even after a newer check lands. checkId replay is a
+  // no-op returning the original observation (a changed payload
+  // under the same checkId never rewrites history).
+  if (entry.checkId) {
+    const replay = project.healthMonthlySnapshots.find((h) => h.checkId === entry.checkId);
+    if (replay) return replay;
   }
-  project.healthMonthlySnapshots.sort((a, b) => b.month.localeCompare(a.month));
-  if (project.healthMonthlySnapshots.length > 36) {
-    project.healthMonthlySnapshots.length = 36;
-  }
+  project.healthMonthlySnapshots.push(entry);
+  project.healthMonthlySnapshots.sort(
+    (a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt));
+  const months = [...new Set(project.healthMonthlySnapshots.map((h) => h.month))]
+    .sort().reverse().slice(0, 36);
+  project.healthMonthlySnapshots = project.healthMonthlySnapshots
+    .filter((h) => months.includes(h.month)).slice(0, 200);
   return entry;
 }
 
@@ -264,7 +266,8 @@ export function healthSnapshotForMonth(project, month, { asOf } = {}) {
     && (asOfMs === null || !Number.isFinite(asOfMs) || Date.parse(checkedAt) <= asOfMs);
   const snap = (Array.isArray(project?.healthMonthlySnapshots)
     ? project.healthMonthlySnapshots : [])
-    .find((h) => h.month === m && usable(h.checkedAt));
+    .filter((h) => h.month === m && usable(h.checkedAt))
+    .sort((a, b) => Date.parse(b.checkedAt) - Date.parse(a.checkedAt))[0];
   if (snap) {
     return {
       status: snap.status, checkedAt: snap.checkedAt,
@@ -409,7 +412,15 @@ export function freezeMonthlyReport(store, report, { at } = {}) {
     .update(JSON.stringify({ ...frozen, contentHash: undefined, snapshotId: undefined }))
     .digest("hex");
   store.unshift(frozen);
-  if (store.length > 36) store.length = 36;
+  // Retention by report month, not insertion order: backfilling an
+  // old month must never evict the newest reports.
+  if (store.length > 36) {
+    const keep = new Set([...store]
+      .sort((a, b) => b.month.localeCompare(a.month)).slice(0, 36));
+    for (let i = store.length - 1; i >= 0; i -= 1) {
+      if (!keep.has(store[i])) store.splice(i, 1);
+    }
+  }
   return { report: frozen, created: true };
 }
 
@@ -438,7 +449,10 @@ export function monthlyReportForOrg({ org, projectReports = [], month, generated
   const prev = previousMonth(m);
   const prevStartMs = beijingMonthStartMs(prev);
   const entries = Array.isArray(projectReports) ? projectReports : [];
-  const included = entries.filter((e) => e && e.report && typeof e.report === "object");
+  // A report for another month is not this month's data: it counts
+  // as missing (disclosed in sample), never silently aggregated.
+  const included = entries.filter((e) => e && e.report
+    && typeof e.report === "object" && e.report.month === m);
   const hasSample = included.length > 0;
 
   const projects = included.map((e) => {
@@ -561,6 +575,11 @@ export function monthlyReportForOrg({ org, projectReports = [], month, generated
       projectCount: entries.length,
       projectReportsIncluded: included.length,
       projectReportsMissing: entries.length - included.length,
+      // Missing is not zero: totals cover included reports only and
+      // partial says so wherever the report is shown.
+      partial: included.length < entries.length,
+      missingProjectIds: entries
+        .filter((e) => !included.includes(e)).map((e) => e?.projectId ?? null),
       commonSampleProjects: common.length,
     },
     projects,
@@ -662,9 +681,16 @@ export function freezeOrgMonthlyReport(store, report, { at } = {}) {
 // preview must not write storage. A project whose report cannot be
 // built counts as missing (disclosed in sample), never silently
 // dropped and never fabricated.
-export function orgProjectReportEntries({ projects = [], month, buildReport } = {}) {
+export function orgProjectReportEntries({ projects = [], month, buildReport, orgId } = {}) {
   const m = parseMonth(month);
   return projects.map((project) => {
+    if (orgId && project.orgId !== orgId) {
+      return {
+        projectId: project.id, projectCreatedAt: project.createdAt || null,
+        report: null, snapshotId: null, contentHash: null, frozen: false,
+        buildError: "项目不属于该组织",
+      };
+    }
     const frozen = (Array.isArray(project.monthlyReports) ? project.monthlyReports : [])
       .find((r) => r.month === m && r.frozen);
     if (frozen) {
@@ -705,6 +731,10 @@ export function freezeOrgMonthlyReportOrchestrated({
   const entries = [];
   const failedProjectIds = [];
   for (const project of projects) {
+    if (org?.id && project.orgId !== org.id) {
+      failedProjectIds.push(project.id);
+      continue;
+    }
     if (!Array.isArray(project.monthlyReports)) project.monthlyReports = [];
     const already = project.monthlyReports.find((r) => r.month === m && r.frozen);
     if (already) {
@@ -717,7 +747,9 @@ export function freezeOrgMonthlyReportOrchestrated({
     }
     try {
       const built = buildReport(project);
-      if (!built || typeof built !== "object") throw new Error("项目月报生成失败");
+      if (!built || typeof built !== "object" || built.month !== m) {
+        throw new Error("项目月报生成失败（月份不匹配）");
+      }
       const { report: frozen } = freezeMonthlyReport(project.monthlyReports, built, { at });
       entries.push({
         projectId: project.id, projectCreatedAt: project.createdAt || null,

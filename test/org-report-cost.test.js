@@ -272,12 +272,14 @@ test("health snapshots: checkId replay, latest in month wins, no backfill", () =
   appendHealthMonthlySnapshot(p, { status: "degraded", checkedAt: "2026-12-20T00:00:00Z" }, { checkId: "hc_2" });
   appendHealthMonthlySnapshot(p, { status: "live", checkedAt: "2026-12-20T00:00:00Z" }, { checkId: "hc_2" });
   appendHealthMonthlySnapshot(p, { status: "live", checkedAt: "2026-12-01T00:00:00Z" }, { checkId: "hc_0" });
-  assert.equal(p.healthMonthlySnapshots.length, 1);
   assert.equal(healthSnapshotForMonth(p, "2026-12").status, "degraded");
   assert.equal(healthSnapshotForMonth(p, "2026-11"), null); // no borrowing December
-  // Future check does not enter an earlier-generated report.
+  // asOf picks the latest check at or before it, even after a newer
+  // check landed; a future check never enters an earlier report.
   assert.equal(
-    healthSnapshotForMonth(p, "2026-12", { asOf: "2026-12-10T00:00:00Z" }), null);
+    healthSnapshotForMonth(p, "2026-12", { asOf: "2026-12-10T00:00:00Z" }).status, "live");
+  assert.equal(
+    healthSnapshotForMonth(p, "2026-12", { asOf: "2026-11-30T00:00:00Z" }), null);
   // Legacy health without in-month timestamp never backfills.
   const legacy = mkProject({ health: { status: "live", checkedAt: "2026-12-31T00:00:00Z" } });
   assert.equal(healthSnapshotForMonth(legacy, "2026-12").status, "live");
@@ -478,4 +480,66 @@ test("admin validation: costCny still required; optional idempotency/related/bil
     type: "model_cost", projectId: "prj_1", costCny: 1,
     relatedUsageEventIds: "mce_1",
   }).ok, false);
+});
+
+test("org report: partial disclosed; boundary creation and cross-year comparison", () => {
+  const p = mkProject();
+  const rep = monthlyReport({ project: p, month: "2026-01", leads: [], jobs: [] });
+  assert.equal(rep.comparison.previousMonth, "2025-12");
+  const report = monthlyReportForOrg({
+    org, month: "2026-01",
+    projectReports: [entryOf(p, rep),
+      { projectId: "prj_x", projectCreatedAt: null, report: null, snapshotId: null, contentHash: null, frozen: false }],
+  });
+  assert.equal(report.sample.partial, true);
+  assert.deepEqual(report.sample.missingProjectIds, ["prj_x"]);
+  assert.equal(report.comparison.previousMonth, "2025-12");
+  // Created exactly at previous-month Beijing start: not "before" it,
+  // so it stays out of the common sample (design: 早于上月月初).
+  const edge = mkProject({ createdAt: "2025-11-30T16:00:00Z" }); // 2025-12-01 00:00 Beijing
+  const edgeReport = monthlyReportForOrg({
+    org, month: "2026-01", projectReports: [entryOf(edge, rep)],
+  });
+  assert.equal(edgeReport.comparison.commonSampleProjects, 0);
+  const justBefore = mkProject({ createdAt: "2025-11-30T15:59:59Z" });
+  assert.equal(monthlyReportForOrg({
+    org, month: "2026-01", projectReports: [entryOf(justBefore, rep)],
+  }).comparison.commonSampleProjects, 1);
+});
+
+test("dedupe ledger: replay after event truncation still dedupes", () => {
+  const store = [];
+  const ledger = [];
+  const event = modelCostEventFromGenerationUsage({
+    projectId: "prj_1", jobId: "job_1", callId: "call_1", usage: { total_tokens: 9 },
+  });
+  assert.equal(recordGenerationModelCost(store, event, ledger).recorded, true);
+  store.length = 0; // simulate 5000-cap truncation dropping the event
+  const replay = recordGenerationModelCost(store, event, ledger);
+  assert.equal(replay.duplicate, true);
+  assert.equal(store.length, 0);
+});
+
+test("outbox: terminal job closes started as uncollected gap", () => {
+  const job = {
+    id: "job_9", projectId: "prj_1", state: "failed",
+    usageOutbox: [{ callId: "call_1", status: "started" }],
+  };
+  const summary = flushGenerationUsageOutbox({ jobStore: [job], metricEventStore: [] });
+  assert.equal(job.usageOutbox[0].status, "uncollected");
+  assert.equal(summary.uncollected, 1);
+});
+
+test("metrics: strict numerics reject false/empty; truncated history flagged", () => {
+  const m = computeCommercialMetrics({
+    projects: [cust], jobs: [], metricEventsTruncated: true,
+    metricEvents: [
+      { type: "model_cost", projectId: "prj_1", costCny: false, at: "2026-12-01T00:00:00Z" },
+      { type: "model_cost", projectId: "prj_1", costCny: "", at: "2026-12-01T00:00:00Z" },
+      genEvent(),
+    ],
+  });
+  assert.equal(m.costPerSite, null);
+  assert.equal(m.historyComplete, false);
+  assert.match(m.generationTokenNote, /不完整/);
 });

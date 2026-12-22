@@ -528,7 +528,7 @@ function orgReportHtml(report, frozenInfo) {
   return `
     <dl class="kv">
       <dt>月份</dt><dd>${esc(report.month)}${report.frozen ? `（已冻结快照 ${esc(report.snapshotId || "")}）` : "（草稿预览）"}</dd>
-      <dt>纳入站点</dt><dd>${esc(report.sample?.projectReportsIncluded ?? 0)} 个${report.sample?.projectReportsMissing ? `，${esc(report.sample.projectReportsMissing)} 个项目报告缺失` : ""}</dd>
+      <dt>纳入站点</dt><dd>${esc(report.sample?.projectReportsIncluded ?? 0)} 个${report.sample?.partial ? `，${esc(report.sample.projectReportsMissing)} 个项目报告缺失（部分汇总，缺失不按 0 计算）` : ""}</dd>
       <dt>本月询盘</dt><dd>${num(report.inquiries?.total)} 条</dd>
       <dt>本月生成</dt><dd>${num(report.generation?.jobsInMonth)} 次，成功 ${num(report.generation?.succeeded)}，失败 ${num(report.generation?.failed)}</dd>
       <dt>托管健康</dt><dd>已发布 ${esc(report.hosting?.publishedProjects ?? 0)} 个，未发布 ${esc(report.hosting?.unpublishedProjects ?? 0)} 个；健康未知 ${esc(report.hosting?.health?.unknownProjects ?? 0)} 个</dd>

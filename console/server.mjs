@@ -46,7 +46,7 @@ import {
 } from "../src/project-services.js";
 import {
   computeCommercialMetrics, cohortOfProject, validateMetricEventInput,
-  flushGenerationUsageOutbox,
+  flushGenerationUsageOutbox, dedupeLedgerHas, dedupeLedgerAdd,
 } from "../src/commercial-metrics.js";
 import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
@@ -660,7 +660,7 @@ function emptyDb() {
   // (SESSION_SECRET was removed 2026-12-17 audit fix; it was unused.)
   return {
     version: 1,
-    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [], orgMonthlyReports: [],
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [], orgMonthlyReports: [], metricDedupeLedger: [],
     users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [],
     componentFeedback: ensureFeedbackStore(null),
   };
@@ -670,7 +670,7 @@ let db;
 if (fs.existsSync(DB_FILE)) {
   db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
   delete db.secret; // legacy field: never persist key material in db.json
-  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents", "orgMonthlyReports"]) {
+  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents", "orgMonthlyReports", "metricDedupeLedger"]) {
     if (!Array.isArray(db[key])) db[key] = [];
   }
   db.componentFeedback = ensureFeedbackStore(db.componentFeedback);
@@ -780,8 +780,10 @@ function recordMetric(type, fields = {}) {
 // gaps — counted in the job report, never fabricated.
 function flushUsageOutbox(jobs = db.jobs) {
   if (!Array.isArray(db.metricEvents)) db.metricEvents = [];
+  if (!Array.isArray(db.metricDedupeLedger)) db.metricDedupeLedger = [];
   const summary = flushGenerationUsageOutbox({
     jobStore: jobs, metricEventStore: db.metricEvents,
+    dedupeLedger: db.metricDedupeLedger,
   });
   capMetricEvents();
   return summary;
@@ -799,7 +801,7 @@ function jobModelUsage(job) {
     recordedEvents: events.length,
     totalTokens: tokenEvents.length
       ? tokenEvents.reduce((sum, e) => sum + e.tokens, 0) : null,
-    uncollectedCalls: outbox.filter((e) => e.status === "started").length,
+    uncollectedCalls: outbox.filter((e) => ["started", "uncollected"].includes(e.status)).length,
     noUsageCalls: outbox.filter((e) => e.status === "no_usage").length,
     note: "模型用量按 provider 返回 usage 自动归集，只记 token；价格待定，不换算人民币成本。",
   };
@@ -2204,7 +2206,12 @@ function buildModelChat(env = process.env, hooks = null) {
           // through; a bare cost number is never assumed to be CNY.
           const usage = payload.usage && typeof payload.usage === "object"
             ? payload.usage : null;
-          const billed = usage && Number.isFinite(usage.cost)
+          // usage.cost is not a standard billing field (may be an
+          // estimate or unit-unknown): only an operator who verified
+          // the provider's billing contract enables it, otherwise
+          // the event stays price_pending token-only.
+          const billed = env.MODEL_USAGE_COST_TRUSTED === "1" && usage
+            && Number.isFinite(usage.cost)
             && typeof usage.currency === "string" && usage.currency.trim()
             ? { billedAmount: usage.cost, billedCurrency: usage.currency }
             : {};
@@ -2506,15 +2513,46 @@ async function handleAdmin(req, res, segments) {
     const project = db.projects.find((pr) => pr.id === validated.event.projectId);
     if (!project) throw new HttpError(404, "项目不存在");
     const { type, ...fields } = validated.event;
-    // Admin bill retry dedupe: same idempotencyKey replays the
-    // existing event instead of double-recording the bill.
+    // Related usage must be this project's own generation events,
+    // each covered by at most one admin bill — otherwise two bills
+    // could claim the same calls and double-count cost.
+    if (fields.relatedUsageEventIds?.length) {
+      const alreadyCovered = new Set(db.metricEvents
+        .filter((e) => e.type === "model_cost" && e.origin !== "generation")
+        .flatMap((e) => e.relatedUsageEventIds || []));
+      for (const relatedId of fields.relatedUsageEventIds) {
+        const target = db.metricEvents.find((e) => e.id === relatedId);
+        if (!target || target.origin !== "generation"
+          || target.projectId !== project.id) {
+          throw new HttpError(400,
+            `relatedUsageEventIds 包含不存在或不属于该项目的 generation 事件：${relatedId}`);
+        }
+        if (alreadyCovered.has(relatedId)) {
+          throw new HttpError(409, `generation 事件已被其他账单覆盖：${relatedId}`);
+        }
+      }
+    }
+    // Admin bill retry dedupe via the tombstone ledger (survives
+    // metric-event truncation): same key + same payload replays,
+    // same key + different payload is a conflict, never a silent
+    // return of the old bill.
+    if (!Array.isArray(db.metricDedupeLedger)) db.metricDedupeLedger = [];
+    let ledgerKey = null;
+    let payloadHash = null;
     if (fields.idempotencyKey) {
+      ledgerKey = `admin:${fields.idempotencyKey}`;
+      payloadHash = crypto.createHash("sha256")
+        .update(JSON.stringify(validated.event)).digest("hex");
+      const tombstone = dedupeLedgerHas(db.metricDedupeLedger, ledgerKey);
       const existing = db.metricEvents.find(
         (e) => e.type === type && e.idempotencyKey === fields.idempotencyKey);
-      if (existing) {
+      if (tombstone || existing) {
+        if (tombstone?.payloadHash && tombstone.payloadHash !== payloadHash) {
+          throw new HttpError(409, "idempotencyKey 已用于不同内容的账单，请换一个键");
+        }
         return sendJson(res, 200, {
           ok: true, idempotentReplay: true,
-          event: { id: existing.id, type: existing.type },
+          event: { id: existing?.id || tombstone.eventId, type },
           metrics: commercialMetrics(),
         });
       }
@@ -2522,6 +2560,11 @@ async function handleAdmin(req, res, segments) {
     const event = recordMetric(type, {
       ...fields, orgId: project.orgId, cohort: cohortOf(project),
     });
+    if (ledgerKey) {
+      dedupeLedgerAdd(db.metricDedupeLedger, {
+        key: ledgerKey, eventId: event.id, payloadHash, at: event.at,
+      });
+    }
     await persist();
     return sendJson(res, 201, {
       ok: true, event: { id: event.id, type: event.type },
@@ -3334,7 +3377,7 @@ async function handleOrgMonthlyReports(req, res, segments) {
   const projects = db.projects.filter((p) => p.orgId === org.id);
   if (segments.length === 2 && segments[1] === "preview" && method === "GET") {
     const entries = orgProjectReportEntries({
-      projects, month,
+      projects, month, orgId: org.id,
       buildReport: (project) => buildProjectMonthlyReport(project, month),
     });
     const report = monthlyReportForOrg({ org, projectReports: entries, month });
