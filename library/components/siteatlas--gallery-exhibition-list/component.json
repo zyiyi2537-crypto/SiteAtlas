@@ -1,0 +1,85 @@
+{
+  "id": "siteatlas--gallery-exhibition-list",
+  "name": "GalleryExhibitionList",
+  "kind": "archive",
+  "purpose": "画廊展览索引列表（本站原创）：日期列 + 衬线大标题 + 状态签 + 缩略图的编辑式索引，适合展览、品牌与文创。",
+  "styles": [
+    "gallery"
+  ],
+  "source": {
+    "repository": "siteatlas/original-components",
+    "commit": "c58ed6f4b6d3d6976e296fc62c3d25d42436f980",
+    "path": "src/blocks/GalleryExhibitionList/Component.tsx",
+    "license": "MIT"
+  },
+  "parameters": [
+    {
+      "name": "heading",
+      "type": "text",
+      "required": true,
+      "description": "区块标题",
+      "range": "短文本"
+    },
+    {
+      "name": "description",
+      "type": "textarea",
+      "required": false,
+      "description": "区块说明",
+      "range": "多行文本，可空"
+    },
+    {
+      "name": "exhibitions",
+      "type": "array",
+      "required": true,
+      "description": "展览组（title/venue/dateLabel/status/href/image）",
+      "range": "至少 1 场"
+    },
+    {
+      "name": "virtualLabel",
+      "type": "text",
+      "required": true,
+      "description": "虚拟产品图片的可见标注",
+      "range": "短文本"
+    }
+  ],
+  "files": [
+    {
+      "targetPath": "src/blocks/GalleryExhibitionList/Component.tsx",
+      "upstreamPath": "src/blocks/GalleryExhibitionList/Component.tsx",
+      "sha256": "bd97696524029d9a0e59fa1b871ba30bc93e5c0d5727d58fc1114add9d5a1d8d",
+      "bytes": 5740
+    },
+    {
+      "targetPath": "src/blocks/GalleryExhibitionList/config.ts",
+      "upstreamPath": "src/blocks/GalleryExhibitionList/config.ts",
+      "sha256": "8958d565b9553e6f1c1d95335f7b09e6f6d91d1b060f987d982d7a0f2af3df64",
+      "bytes": 1743
+    }
+  ],
+  "integration": {
+    "target": "payload-website (Next.js + Payload, pinned template)",
+    "notes": "自包含原创块：仅依赖 react 与 Tailwind 工具类，props 为纯数据（图片 src/alt/kind），经 Pages layout 字段与 RenderBlocks 注册后渲染；真实渲染预览见 library/previews/real/。",
+    "dependencies": [
+      "payload"
+    ],
+    "registration": {
+      "slug": "galleryExhibitionList",
+      "configExport": "GalleryExhibitionList",
+      "componentExport": "GalleryExhibitionList",
+      "blockDir": "GalleryExhibitionList"
+    }
+  },
+  "adaptations": [
+    "本站原创实现；仅借鉴库内已有通用版式模式，未复制任何上游代码、文案、图片或版式细节。",
+    "图片只取调用方传入素材；kind=virtual 时显示 virtualLabel 可见标注；无图时渲染渐变占位，不引用外部资源。"
+  ],
+  "review": {
+    "status": "approved",
+    "reviewer": "burn4-component-previews-2026-12-22",
+    "licenseVerified": true,
+    "runsInPayload": true,
+    "reviewedAt": "2026-12-22",
+    "evidence": "本站原创、MIT（LICENSE 随条目保存）；代码由 gpt-6.3-astra max 编写、Koda 审查。TSX 经 ci/component-real-previews.mjs 以虚构示例数据真实渲染并截图入 manifest（library/previews/real/）；Payload 整站构建由 component-library-build CI 验证，本分支未本地运行 Payload 构建。"
+  },
+  "preview": "preview.md"
+}

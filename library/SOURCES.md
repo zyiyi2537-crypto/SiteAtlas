@@ -42,6 +42,11 @@ regenerate with: node -e 'import("./src/component-library.js").then(async (m) =>
 - `payload-website--media-block` — MediaBlock · payloadcms/payload @ 31ba7ee8271998ad7aa8963111764cbacf37b157 · MIT · templates/website/src/blocks/MediaBlock/Component.tsx · styles: business-steady, minimal, retail-lively
 - `payload-website--related-posts` — RelatedPosts · payloadcms/payload @ 31ba7ee8271998ad7aa8963111764cbacf37b157 · MIT · templates/website/src/blocks/RelatedPosts/Component.tsx · styles: business-steady, minimal
 - `siteatlas--gallery-collage-hero` — GalleryCollageHero · siteatlas/original-components @ 04721816867d2e07c16b59e51dcce84a832e5b8d · MIT · src/blocks/GalleryCollageHero/Component.tsx · styles: gallery
+- `siteatlas--gallery-exhibition-list` — GalleryExhibitionList · siteatlas/original-components @ c58ed6f4b6d3d6976e296fc62c3d25d42436f980 · MIT · src/blocks/GalleryExhibitionList/Component.tsx · styles: gallery
+- `siteatlas--gallery-quote-wall` — GalleryQuoteWall · siteatlas/original-components @ c58ed6f4b6d3d6976e296fc62c3d25d42436f980 · MIT · src/blocks/GalleryQuoteWall/Component.tsx · styles: gallery, minimal
+- `siteatlas--retail-category-tiles` — RetailCategoryTiles · siteatlas/original-components @ c58ed6f4b6d3d6976e296fc62c3d25d42436f980 · MIT · src/blocks/RetailCategoryTiles/Component.tsx · styles: retail-lively
+- `siteatlas--retail-promo-hero` — RetailPromoHero · siteatlas/original-components @ c58ed6f4b6d3d6976e296fc62c3d25d42436f980 · MIT · src/blocks/RetailPromoHero/Component.tsx · styles: retail-lively
+- `siteatlas--retail-store-info` — RetailStoreInfo · siteatlas/original-components @ c58ed6f4b6d3d6976e296fc62c3d25d42436f980 · MIT · src/blocks/RetailStoreInfo/Component.tsx · styles: retail-lively, traditional
 - `tailark--cta` — TailarkCta · tailark/blocks @ 8139698115c1341bfd2e3e286c04bb4d8146f472 · MIT · registry/bases/radix/mist/blocks/call-to-action/one.tsx · styles: business-steady, tech
 - `tailark--faq` — TailarkFaq · tailark/blocks @ 8139698115c1341bfd2e3e286c04bb4d8146f472 · MIT · registry/bases/radix/mist/blocks/faqs/one.tsx · styles: minimal, business-steady
 - `tailark--features` — TailarkFeatures · tailark/blocks @ 8139698115c1341bfd2e3e286c04bb4d8146f472 · MIT · registry/bases/radix/mist/blocks/features/two.tsx · styles: tech, business-steady

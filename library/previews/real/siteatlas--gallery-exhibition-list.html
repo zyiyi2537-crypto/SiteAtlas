@@ -1,0 +1,744 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline';">
+<title>GalleryExhibitionList — 真实组件预览</title>
+<style>/*! tailwindcss v4.3.5 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer theme, base, components, utilities;
+@layer theme {
+  :root, :host {
+    --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue",
+      "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji",
+      "Segoe UI Symbol", "Noto Color Emoji";
+    --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
+      "Courier New", monospace;
+    --color-white: #fff;
+    --spacing: 0.25rem;
+    --container-lg: 32rem;
+    --container-3xl: 48rem;
+    --container-6xl: 72rem;
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+    --text-sm: 0.875rem;
+    --text-sm--line-height: calc(1.25 / 0.875);
+    --text-base: 1rem;
+    --text-base--line-height: calc(1.5 / 1);
+    --text-lg: 1.125rem;
+    --text-lg--line-height: calc(1.75 / 1.125);
+    --text-2xl: 1.5rem;
+    --text-2xl--line-height: calc(2 / 1.5);
+    --text-3xl: 1.875rem;
+    --text-3xl--line-height: calc(2.25 / 1.875);
+    --text-4xl: 2.25rem;
+    --text-4xl--line-height: calc(2.5 / 2.25);
+    --text-5xl: 3rem;
+    --text-5xl--line-height: 1;
+    --text-6xl: 3.75rem;
+    --text-6xl--line-height: 1;
+    --font-weight-medium: 500;
+    --font-weight-semibold: 600;
+    --leading-tight: 1.25;
+    --radius-sm: 0.25rem;
+    --default-transition-duration: 150ms;
+    --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    --default-font-family: var(--font-sans);
+    --default-mono-font-family: var(--font-mono);
+  }
+}
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  html, :host {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    tab-size: 4;
+    font-family: var(--default-font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", "Noto Sans", Arial, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji");
+    font-feature-settings: var(--default-font-feature-settings, normal);
+    font-variation-settings: var(--default-font-variation-settings, normal);
+    -webkit-tap-highlight-color: transparent;
+  }
+  hr {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+  abbr:where([title]) {
+    -webkit-text-decoration: underline dotted;
+    text-decoration: underline dotted;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  a {
+    color: inherit;
+    -webkit-text-decoration: inherit;
+    text-decoration: inherit;
+  }
+  b, strong {
+    font-weight: bolder;
+  }
+  code, kbd, samp, pre {
+    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);
+    font-feature-settings: var(--default-mono-font-feature-settings, normal);
+    font-variation-settings: var(--default-mono-font-variation-settings, normal);
+    font-size: 1em;
+  }
+  small {
+    font-size: 80%;
+  }
+  sub, sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  sub {
+    bottom: -0.25em;
+  }
+  sup {
+    top: -0.5em;
+  }
+  table {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+  :-moz-focusring:where(:not(iframe)) {
+    outline: auto;
+  }
+  progress {
+    vertical-align: baseline;
+  }
+  summary {
+    display: list-item;
+  }
+  ol, ul, menu {
+    list-style: none;
+  }
+  img, svg, video, canvas, audio, iframe, embed, object {
+    display: block;
+    vertical-align: middle;
+  }
+  img, video {
+    max-width: 100%;
+    height: auto;
+  }
+  button, input, select, optgroup, textarea, ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  :where(select:is([multiple], [size])) optgroup {
+    font-weight: bolder;
+  }
+  :where(select:is([multiple], [size])) optgroup option {
+    padding-inline-start: 20px;
+  }
+  ::file-selector-button {
+    margin-inline-end: 4px;
+  }
+  ::placeholder {
+    opacity: 1;
+  }
+  @supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {
+    ::placeholder {
+      color: currentcolor;
+      @supports (color: color-mix(in lab, red, red)) {
+        color: color-mix(in oklab, currentcolor 50%, transparent);
+      }
+    }
+  }
+  textarea {
+    resize: vertical;
+  }
+  ::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+  ::-webkit-date-and-time-value {
+    min-height: 1lh;
+    text-align: inherit;
+  }
+  ::-webkit-datetime-edit {
+    display: inline-flex;
+  }
+  ::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
+  }
+  ::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {
+    padding-block: 0;
+  }
+  ::-webkit-calendar-picker-indicator {
+    line-height: 1;
+  }
+  :-moz-ui-invalid {
+    box-shadow: none;
+  }
+  button, input:where([type="button"], [type="reset"], [type="submit"]), ::file-selector-button {
+    appearance: button;
+  }
+  ::-webkit-inner-spin-button, ::-webkit-outer-spin-button {
+    height: auto;
+  }
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+@layer utilities {
+  .absolute {
+    position: absolute;
+  }
+  .relative {
+    position: relative;
+  }
+  .bottom-2 {
+    bottom: calc(var(--spacing) * 2);
+  }
+  .left-2 {
+    left: calc(var(--spacing) * 2);
+  }
+  .mx-auto {
+    margin-inline: auto;
+  }
+  .mt-3 {
+    margin-top: calc(var(--spacing) * 3);
+  }
+  .mb-3 {
+    margin-bottom: calc(var(--spacing) * 3);
+  }
+  .mb-4 {
+    margin-bottom: calc(var(--spacing) * 4);
+  }
+  .mb-8 {
+    margin-bottom: calc(var(--spacing) * 8);
+  }
+  .ml-auto {
+    margin-left: auto;
+  }
+  .flex {
+    display: flex;
+  }
+  .grid {
+    display: grid;
+  }
+  .hidden {
+    display: none;
+  }
+  .inline-flex {
+    display: inline-flex;
+  }
+  .h-10 {
+    height: calc(var(--spacing) * 10);
+  }
+  .h-24 {
+    height: calc(var(--spacing) * 24);
+  }
+  .h-full {
+    height: 100%;
+  }
+  .h-px {
+    height: 1px;
+  }
+  .min-h-32 {
+    min-height: calc(var(--spacing) * 32);
+  }
+  .w-10 {
+    width: calc(var(--spacing) * 10);
+  }
+  .w-16 {
+    width: calc(var(--spacing) * 16);
+  }
+  .w-32 {
+    width: calc(var(--spacing) * 32);
+  }
+  .w-full {
+    width: 100%;
+  }
+  .max-w-3xl {
+    max-width: var(--container-3xl);
+  }
+  .max-w-6xl {
+    max-width: var(--container-6xl);
+  }
+  .max-w-lg {
+    max-width: var(--container-lg);
+  }
+  .min-w-0 {
+    min-width: 0px;
+  }
+  .flex-1 {
+    flex: 1;
+  }
+  .shrink-0 {
+    flex-shrink: 0;
+  }
+  .flex-wrap {
+    flex-wrap: wrap;
+  }
+  .place-items-center {
+    place-items: center;
+  }
+  .items-center {
+    align-items: center;
+  }
+  .gap-4 {
+    gap: calc(var(--spacing) * 4);
+  }
+  .gap-5 {
+    gap: calc(var(--spacing) * 5);
+  }
+  .gap-x-3 {
+    column-gap: calc(var(--spacing) * 3);
+  }
+  .gap-y-2 {
+    row-gap: calc(var(--spacing) * 2);
+  }
+  :where(.divide-y > :not(:last-child)) {
+    --tw-divide-y-reverse: 0;
+    border-bottom-style: var(--tw-border-style);
+    border-top-style: var(--tw-border-style);
+    border-top-width: calc(1px * var(--tw-divide-y-reverse));
+    border-bottom-width: calc(1px * calc(1 - var(--tw-divide-y-reverse)));
+  }
+  :where(.divide-\[\#d9d7d0\] > :not(:last-child)) {
+    border-color: #d9d7d0;
+  }
+  .overflow-hidden {
+    overflow: hidden;
+  }
+  .rounded-full {
+    border-radius: calc(infinity * 1px);
+  }
+  .rounded-sm {
+    border-radius: var(--radius-sm);
+  }
+  .border {
+    border-style: var(--tw-border-style);
+    border-width: 1px;
+  }
+  .border-b {
+    border-bottom-style: var(--tw-border-style);
+    border-bottom-width: 1px;
+  }
+  .border-\[\#d6d3ca\] {
+    border-color: #d6d3ca;
+  }
+  .border-\[\#d9d7d0\] {
+    border-color: #d9d7d0;
+  }
+  .bg-\[\#8b897f\] {
+    background-color: #8b897f;
+  }
+  .bg-\[\#242420\]\/80 {
+    background-color: color-mix(in oklab, #242420 80%, transparent);
+  }
+  .bg-\[\#e8e5df\] {
+    background-color: #e8e5df;
+  }
+  .bg-\[\#e8eee7\] {
+    background-color: #e8eee7;
+  }
+  .bg-\[\#efedeb\] {
+    background-color: #efedeb;
+  }
+  .bg-\[\#f1ece2\] {
+    background-color: #f1ece2;
+  }
+  .bg-\[\#faf9f6\] {
+    background-color: #faf9f6;
+  }
+  .object-cover {
+    object-fit: cover;
+  }
+  .px-2 {
+    padding-inline: calc(var(--spacing) * 2);
+  }
+  .px-2\.5 {
+    padding-inline: calc(var(--spacing) * 2.5);
+  }
+  .px-5 {
+    padding-inline: calc(var(--spacing) * 5);
+  }
+  .py-1 {
+    padding-block: var(--spacing);
+  }
+  .py-6 {
+    padding-block: calc(var(--spacing) * 6);
+  }
+  .py-14 {
+    padding-block: calc(var(--spacing) * 14);
+  }
+  .pb-7 {
+    padding-bottom: calc(var(--spacing) * 7);
+  }
+  .font-mono {
+    font-family: var(--font-mono);
+  }
+  .font-serif {
+    font-family: var(--font-serif);
+  }
+  .text-2xl {
+    font-size: var(--text-2xl);
+    line-height: var(--tw-leading, var(--text-2xl--line-height));
+  }
+  .text-4xl {
+    font-size: var(--text-4xl);
+    line-height: var(--tw-leading, var(--text-4xl--line-height));
+  }
+  .text-lg {
+    font-size: var(--text-lg);
+    line-height: var(--tw-leading, var(--text-lg--line-height));
+  }
+  .text-sm {
+    font-size: var(--text-sm);
+    line-height: var(--tw-leading, var(--text-sm--line-height));
+  }
+  .text-xs {
+    font-size: var(--text-xs);
+    line-height: var(--tw-leading, var(--text-xs--line-height));
+  }
+  .text-\[10px\] {
+    font-size: 10px;
+  }
+  .leading-6 {
+    --tw-leading: calc(var(--spacing) * 6);
+    line-height: calc(var(--spacing) * 6);
+  }
+  .leading-7 {
+    --tw-leading: calc(var(--spacing) * 7);
+    line-height: calc(var(--spacing) * 7);
+  }
+  .leading-\[1\.05\] {
+    --tw-leading: 1.05;
+    line-height: 1.05;
+  }
+  .leading-tight {
+    --tw-leading: var(--leading-tight);
+    line-height: var(--leading-tight);
+  }
+  .font-medium {
+    --tw-font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-medium);
+  }
+  .font-semibold {
+    --tw-font-weight: var(--font-weight-semibold);
+    font-weight: var(--font-weight-semibold);
+  }
+  .tracking-\[-0\.025em\] {
+    --tw-tracking: -0.025em;
+    letter-spacing: -0.025em;
+  }
+  .tracking-\[-0\.035em\] {
+    --tw-tracking: -0.035em;
+    letter-spacing: -0.035em;
+  }
+  .tracking-\[0\.04em\] {
+    --tw-tracking: 0.04em;
+    letter-spacing: 0.04em;
+  }
+  .tracking-\[0\.08em\] {
+    --tw-tracking: 0.08em;
+    letter-spacing: 0.08em;
+  }
+  .text-\[\#49634d\] {
+    color: #49634d;
+  }
+  .text-\[\#52524c\] {
+    color: #52524c;
+  }
+  .text-\[\#77716d\] {
+    color: #77716d;
+  }
+  .text-\[\#77766e\] {
+    color: #77766e;
+  }
+  .text-\[\#262622\] {
+    color: #262622;
+  }
+  .text-\[\#806742\] {
+    color: #806742;
+  }
+  .text-white {
+    color: var(--color-white);
+  }
+  .ring-1 {
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-\[\#d6e2d4\] {
+    --tw-ring-color: #d6e2d4;
+  }
+  .ring-\[\#e4e1de\] {
+    --tw-ring-color: #e4e1de;
+  }
+  .ring-\[\#e8deca\] {
+    --tw-ring-color: #e8deca;
+  }
+  .transition-colors {
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .ring-inset {
+    --tw-ring-inset: inset;
+  }
+  @media (hover: hover) {
+    :is(:where(.group):hover .group-hover\:border-\[\#5c6057\]) {
+      border-color: #5c6057;
+    }
+    :is(:where(.group):hover .group-hover\:bg-\[\#5c6057\]) {
+      background-color: #5c6057;
+    }
+    :is(:where(.group):hover .group-hover\:text-white) {
+      color: var(--color-white);
+    }
+  }
+  .focus-visible\:outline-2:focus-visible {
+    outline-style: var(--tw-outline-style);
+    outline-width: 2px;
+  }
+  .focus-visible\:outline-offset-2:focus-visible {
+    outline-offset: 2px;
+  }
+  .focus-visible\:outline-\[\#74776d\]:focus-visible {
+    outline-color: #74776d;
+  }
+  @media (width >= 40rem) {
+    .sm\:mb-10 {
+      margin-bottom: calc(var(--spacing) * 10);
+    }
+    .sm\:block {
+      display: block;
+    }
+    .sm\:grid-cols-\[1fr_0\.72fr\] {
+      grid-template-columns: 1fr 0.72fr;
+    }
+    .sm\:items-end {
+      align-items: flex-end;
+    }
+    .sm\:gap-6 {
+      gap: calc(var(--spacing) * 6);
+    }
+    .sm\:gap-10 {
+      gap: calc(var(--spacing) * 10);
+    }
+    .sm\:justify-self-end {
+      justify-self: flex-end;
+    }
+    .sm\:px-8 {
+      padding-inline: calc(var(--spacing) * 8);
+    }
+    .sm\:py-7 {
+      padding-block: calc(var(--spacing) * 7);
+    }
+    .sm\:py-20 {
+      padding-block: calc(var(--spacing) * 20);
+    }
+    .sm\:pb-9 {
+      padding-bottom: calc(var(--spacing) * 9);
+    }
+    .sm\:text-3xl {
+      font-size: var(--text-3xl);
+      line-height: var(--tw-leading, var(--text-3xl--line-height));
+    }
+    .sm\:text-5xl {
+      font-size: var(--text-5xl);
+      line-height: var(--tw-leading, var(--text-5xl--line-height));
+    }
+    .sm\:text-base {
+      font-size: var(--text-base);
+      line-height: var(--tw-leading, var(--text-base--line-height));
+    }
+    .sm\:text-sm {
+      font-size: var(--text-sm);
+      line-height: var(--tw-leading, var(--text-sm--line-height));
+    }
+    .sm\:text-\[11px\] {
+      font-size: 11px;
+    }
+  }
+  @media (width >= 64rem) {
+    .lg\:h-28 {
+      height: calc(var(--spacing) * 28);
+    }
+    .lg\:w-40 {
+      width: calc(var(--spacing) * 40);
+    }
+    .lg\:gap-8 {
+      gap: calc(var(--spacing) * 8);
+    }
+    .lg\:px-12 {
+      padding-inline: calc(var(--spacing) * 12);
+    }
+    .lg\:py-24 {
+      padding-block: calc(var(--spacing) * 24);
+    }
+    .lg\:text-4xl {
+      font-size: var(--text-4xl);
+      line-height: var(--tw-leading, var(--text-4xl--line-height));
+    }
+    .lg\:text-6xl {
+      font-size: var(--text-6xl);
+      line-height: var(--tw-leading, var(--text-6xl--line-height));
+    }
+  }
+}
+@property --tw-divide-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-border-style {
+  syntax: "*";
+  inherits: false;
+  initial-value: solid;
+}
+@property --tw-leading {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-font-weight {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-tracking {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-inset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-ring-inset {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-offset-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tw-ring-offset-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: #fff;
+}
+@property --tw-ring-offset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-outline-style {
+  syntax: "*";
+  inherits: false;
+  initial-value: solid;
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: block))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-divide-y-reverse: 0;
+      --tw-border-style: solid;
+      --tw-leading: initial;
+      --tw-font-weight: initial;
+      --tw-tracking: initial;
+      --tw-shadow: 0 0 #0000;
+      --tw-shadow-color: initial;
+      --tw-shadow-alpha: 100%;
+      --tw-inset-shadow: 0 0 #0000;
+      --tw-inset-shadow-color: initial;
+      --tw-inset-shadow-alpha: 100%;
+      --tw-ring-color: initial;
+      --tw-ring-shadow: 0 0 #0000;
+      --tw-inset-ring-color: initial;
+      --tw-inset-ring-shadow: 0 0 #0000;
+      --tw-ring-inset: initial;
+      --tw-ring-offset-width: 0px;
+      --tw-ring-offset-color: #fff;
+      --tw-ring-offset-shadow: 0 0 #0000;
+      --tw-outline-style: solid;
+    }
+  }
+}
+
+body{margin:0;font-family:ui-sans-serif,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f5f5f7;color:#171717}
+img{max-width:100%;height:auto}
+figure{margin:0}
+figcaption{font-size:11px;color:#7a5b00;padding-top:4px}
+input,textarea,select{border:1px solid #d2d2d7;border-radius:8px;padding:8px 10px;background:#fff;font:inherit}
+button{font:inherit;cursor:pointer}
+.rp-page{min-height:100vh}
+.rp-banner{box-sizing:border-box;background:#fff7d6;border-bottom:1px solid #e7d48b;color:#3b3213;padding:14px 20px;font-size:13px;line-height:1.5}
+.rp-banner p{margin:0 0 7px}
+.rp-meta{display:flex;flex-wrap:wrap;gap:7px 14px;color:#514a35}
+.rp-meta strong{color:#211d12}
+.rp-stage{box-sizing:border-box;min-height:calc(100vh - 76px);padding:24px;background:#fff;overflow:hidden}
+.rp-state{box-sizing:border-box;margin:24px auto;max-width:900px;padding:20px;border:1px solid #d6d6d6;border-radius:8px;background:#fafafa;color:#252525;white-space:pre-wrap;overflow-wrap:anywhere}
+.rp-state-failed{border-color:#e6a5a5;background:#fff1f1;color:#781c1c}
+.rp-state-pending{border-color:#e2cf91;background:#fff9e7;color:#594916}
+</style>
+</head>
+<body>
+<div class="rp-page">
+<header class="rp-banner">
+<p>此预览使用虚构样例数据（示例企业/示例产品），并非真实客户内容；虚拟图片均标注“虚拟产品仅供浏览”。</p>
+<div class="rp-meta"><span><strong>组件：</strong>GalleryExhibitionList</span><span><strong>ID：</strong>siteatlas--gallery-exhibition-list</span><span><strong>类型：</strong>archive</span><span><strong>样式：</strong>gallery</span></div>
+</header>
+<main class="rp-stage"><section aria-label="示例展览列表" class="bg-[#faf9f6] px-5 py-14 text-[#262622] sm:px-8 sm:py-20 lg:px-12 lg:py-24"><div class="mx-auto max-w-6xl"><header class="mb-8 grid gap-5 border-b border-[#d9d7d0] pb-7 sm:mb-10 sm:grid-cols-[1fr_0.72fr] sm:items-end sm:gap-10 sm:pb-9"><div><p class="mb-4 h-px w-16 bg-[#8b897f]"></p><h2 class="font-serif text-4xl leading-[1.05] tracking-[-0.035em] sm:text-5xl lg:text-6xl">示例展览列表</h2></div><p class="max-w-lg text-sm leading-7 text-[#77766e] sm:justify-self-end sm:text-base">以下展览信息及图片均为虚构示例。</p></header><ol class="divide-y divide-[#d9d7d0] border-b border-[#d9d7d0]"><li class="group"><a class="flex min-h-32 items-center gap-4 py-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#74776d] sm:gap-6 sm:py-7 lg:gap-8" href="#"><div class="min-w-0 flex-1"><div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2"><p class="font-mono text-xs tracking-[0.08em] text-[#77766e] sm:text-sm">示例日期（虚构）</p><span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-[0.04em] ring-1 ring-inset sm:text-[11px] bg-[#e8eee7] text-[#49634d] ring-[#d6e2d4]">展出中</span></div><h3 class="max-w-3xl font-serif text-2xl leading-tight tracking-[-0.025em] sm:text-3xl lg:text-4xl">示例展览一</h3><p class="mt-3 text-sm leading-6 text-[#77766e]">示例展厅（虚构）</p></div><div class="relative hidden h-24 w-32 shrink-0 overflow-hidden rounded-sm bg-[#e8e5df] sm:block lg:h-28 lg:w-40"><img alt="示例图片（虚构）" class="h-full w-full object-cover" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221200%22%20height%3D%22800%22%20viewBox%3D%220%200%201200%20800%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%234776a8%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%238e54a8%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%221200%22%20height%3D%22800%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22990%22%20cy%3D%22170%22%20r%3D%22150%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%22.14%22%2F%3E%3Ccircle%20cx%3D%22180%22%20cy%3D%22680%22%20r%3D%22210%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%22.1%22%2F%3E%3Ctext%20x%3D%22600%22%20y%3D%22365%22%20text-anchor%3D%22middle%22%20fill%3D%22%23ffffff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2262%22%20font-weight%3D%22700%22%3E%E7%A4%BA%E4%BE%8B%E5%9B%BE%E7%89%87%3C%2Ftext%3E%3Ctext%20x%3D%22600%22%20y%3D%22430%22%20text-anchor%3D%22middle%22%20fill%3D%22%23ffffff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2228%22%3E%E8%99%9A%E6%8B%9F%E4%BA%A7%E5%93%81%E4%BB%85%E4%BE%9B%E6%B5%8F%E8%A7%88%3C%2Ftext%3E%3C%2Fsvg%3E"/><span class="absolute bottom-2 left-2 rounded-full bg-[#242420]/80 px-2 py-1 text-[10px] font-medium text-white">虚拟产品仅供浏览</span></div><span aria-hidden="true" class="ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#d6d3ca] text-lg text-[#52524c] transition-colors group-hover:border-[#5c6057] group-hover:bg-[#5c6057] group-hover:text-white">↗</span></a></li><li class="group"><a class="flex min-h-32 items-center gap-4 py-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#74776d] sm:gap-6 sm:py-7 lg:gap-8" href="#"><div class="min-w-0 flex-1"><div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2"><p class="font-mono text-xs tracking-[0.08em] text-[#77766e] sm:text-sm">示例日期（虚构）</p><span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-[0.04em] ring-1 ring-inset sm:text-[11px] bg-[#f1ece2] text-[#806742] ring-[#e8deca]">即将开幕</span></div><h3 class="max-w-3xl font-serif text-2xl leading-tight tracking-[-0.025em] sm:text-3xl lg:text-4xl">示例展览二</h3><p class="mt-3 text-sm leading-6 text-[#77766e]">示例展厅（虚构）</p></div><div class="relative hidden h-24 w-32 shrink-0 overflow-hidden rounded-sm bg-[#e8e5df] sm:block lg:h-28 lg:w-40"><img alt="示例图片（虚构）" class="h-full w-full object-cover" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221200%22%20height%3D%22800%22%20viewBox%3D%220%200%201200%20800%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23d97758%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23e8b65b%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%221200%22%20height%3D%22800%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22990%22%20cy%3D%22170%22%20r%3D%22150%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%22.14%22%2F%3E%3Ccircle%20cx%3D%22180%22%20cy%3D%22680%22%20r%3D%22210%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%22.1%22%2F%3E%3Ctext%20x%3D%22600%22%20y%3D%22365%22%20text-anchor%3D%22middle%22%20fill%3D%22%23ffffff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2262%22%20font-weight%3D%22700%22%3E%E7%A4%BA%E4%BE%8B%E5%9B%BE%E7%89%87%3C%2Ftext%3E%3Ctext%20x%3D%22600%22%20y%3D%22430%22%20text-anchor%3D%22middle%22%20fill%3D%22%23ffffff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2228%22%3E%E8%99%9A%E6%8B%9F%E4%BA%A7%E5%93%81%E4%BB%85%E4%BE%9B%E6%B5%8F%E8%A7%88%3C%2Ftext%3E%3C%2Fsvg%3E"/><span class="absolute bottom-2 left-2 rounded-full bg-[#242420]/80 px-2 py-1 text-[10px] font-medium text-white">虚拟产品仅供浏览</span></div><span aria-hidden="true" class="ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#d6d3ca] text-lg text-[#52524c] transition-colors group-hover:border-[#5c6057] group-hover:bg-[#5c6057] group-hover:text-white">↗</span></a></li><li class="group"><a class="flex min-h-32 items-center gap-4 py-6 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#74776d] sm:gap-6 sm:py-7 lg:gap-8" href="#"><div class="min-w-0 flex-1"><div class="mb-3 flex flex-wrap items-center gap-x-3 gap-y-2"><p class="font-mono text-xs tracking-[0.08em] text-[#77766e] sm:text-sm">示例日期（虚构）</p><span class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-semibold tracking-[0.04em] ring-1 ring-inset sm:text-[11px] bg-[#efedeb] text-[#77716d] ring-[#e4e1de]">已闭幕</span></div><h3 class="max-w-3xl font-serif text-2xl leading-tight tracking-[-0.025em] sm:text-3xl lg:text-4xl">示例展览三</h3><p class="mt-3 text-sm leading-6 text-[#77766e]">示例展厅（虚构）</p></div><div class="relative hidden h-24 w-32 shrink-0 overflow-hidden rounded-sm bg-[#e8e5df] sm:block lg:h-28 lg:w-40"><img alt="示例图片（虚构）" class="h-full w-full object-cover" src="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%221200%22%20height%3D%22800%22%20viewBox%3D%220%200%201200%20800%22%3E%3Cdefs%3E%3ClinearGradient%20id%3D%22g%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23397f77%22%2F%3E%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%2366a6a1%22%2F%3E%3C%2FlinearGradient%3E%3C%2Fdefs%3E%3Crect%20width%3D%221200%22%20height%3D%22800%22%20fill%3D%22url(%23g)%22%2F%3E%3Ccircle%20cx%3D%22990%22%20cy%3D%22170%22%20r%3D%22150%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%22.14%22%2F%3E%3Ccircle%20cx%3D%22180%22%20cy%3D%22680%22%20r%3D%22210%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%22.1%22%2F%3E%3Ctext%20x%3D%22600%22%20y%3D%22365%22%20text-anchor%3D%22middle%22%20fill%3D%22%23ffffff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2262%22%20font-weight%3D%22700%22%3E%E7%A4%BA%E4%BE%8B%E5%9B%BE%E7%89%87%3C%2Ftext%3E%3Ctext%20x%3D%22600%22%20y%3D%22430%22%20text-anchor%3D%22middle%22%20fill%3D%22%23ffffff%22%20font-family%3D%22sans-serif%22%20font-size%3D%2228%22%3E%E8%99%9A%E6%8B%9F%E4%BA%A7%E5%93%81%E4%BB%85%E4%BE%9B%E6%B5%8F%E8%A7%88%3C%2Ftext%3E%3C%2Fsvg%3E"/><span class="absolute bottom-2 left-2 rounded-full bg-[#242420]/80 px-2 py-1 text-[10px] font-medium text-white">虚拟产品仅供浏览</span></div><span aria-hidden="true" class="ml-auto grid h-10 w-10 shrink-0 place-items-center rounded-full border border-[#d6d3ca] text-lg text-[#52524c] transition-colors group-hover:border-[#5c6057] group-hover:bg-[#5c6057] group-hover:text-white">↗</span></a></li></ol></div></section></main>
+</div>
+</body>
+</html>
