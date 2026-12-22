@@ -1,0 +1,1508 @@
+{
+ "frozenAt": "2026-12-22",
+ "note": "FROZEN evaluation fixture. All companies, people, phone numbers, certificates and figures are fictional, authored for retrieval measurement only; nothing here is a customer fact. Queries run against ONE project's evidence at a time, mirroring production (the delivery index is built per customer from that customer's own materials). Changing any document, query or gold label requires a version bump and a re-run of scripts/retrieval-eval.mjs; the SHA-256 of this file is pinned in test/retrieval-eval.test.js.",
+ "projects": [
+  {
+   "documents": [
+    {
+     "id": "a-name",
+     "role": "companyName",
+     "source": "materials.company.name",
+     "text": "苏州恒力精密五金有限公司"
+    },
+    {
+     "id": "a-intro",
+     "role": "intro",
+     "source": "materials.company.intro",
+     "text": "苏州恒力精密五金有限公司成立于2012年，是一家专注于精密冲压件与钣金件生产的制造企业。公司始终坚持以客户为中心，为客户提供优质的产品和专业的服务，公司产品广泛应用于汽车零部件、家电、电子设备等行业。公司拥有完整的生产体系和专业的服务团队，从产品设计、模具开发到批量生产，公司都严格把控每一个环节，确保产品质量稳定可靠。公司秉承诚信经营、客户至上的理念，致力于成为客户长期信赖的合作伙伴，为客户创造价值，与客户共同成长。公司产品远销国内外市场，深受客户好评。"
+    },
+    {
+     "id": "a-audience",
+     "role": "audience",
+     "source": "materials.audience",
+     "text": "主要服务汽车零部件一级供应商、家电制造商和工业设备厂商，也承接贸易商的出口订单。"
+    },
+    {
+     "id": "a-sp-custom",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[0]",
+     "text": "支持按客户图纸加工非标件，来图来样均可，48小时内给出报价单。"
+    },
+    {
+     "id": "a-sp-leadtime",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[1]",
+     "text": "常规订单交付周期7至10天，急单可协商加急排产。"
+    },
+    {
+     "id": "a-sp-warranty",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[2]",
+     "text": "产品提供一年保修期，保修期内非人为损坏免费维修或更换。"
+    },
+    {
+     "id": "a-sp-moq",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[3]",
+     "text": "最小订单量500件起，样品制作周期7天，样品费在量产订单中抵扣。"
+    },
+    {
+     "id": "a-p1-name",
+     "role": "productName",
+     "source": "materials.products[0].name",
+     "text": "精密冲压件"
+    },
+    {
+     "id": "a-p1-desc",
+     "role": "productDescription",
+     "source": "materials.products[0].description",
+     "text": "采用不锈钢与冷轧钢板冲压成型，适用于支架、弹片、连接片等结构件，表面可做电镀、喷涂处理。"
+    },
+    {
+     "id": "a-p1-spec",
+     "role": "productSpec",
+     "source": "materials.products[0].specs[0]",
+     "text": "精密冲压件 · 材料 · SUS304不锈钢，板厚0.3至3.0毫米，公差正负0.05毫米"
+    },
+    {
+     "id": "a-p2-name",
+     "role": "productName",
+     "source": "materials.products[1].name",
+     "text": "钣金机箱外壳"
+    },
+    {
+     "id": "a-p2-desc",
+     "role": "productDescription",
+     "source": "materials.products[1].description",
+     "text": "激光切割、折弯、焊接、喷涂一体化加工，适用于配电柜、控制箱、设备外壳。"
+    },
+    {
+     "id": "a-p2-spec",
+     "role": "productSpec",
+     "source": "materials.products[1].specs[0]",
+     "text": "钣金机箱外壳 · 最大尺寸 · 1200乘800毫米，板厚1.0至2.5毫米"
+    },
+    {
+     "id": "a-p3-name",
+     "role": "productName",
+     "source": "materials.products[2].name",
+     "text": "不锈钢紧固件"
+    },
+    {
+     "id": "a-p3-desc",
+     "role": "productDescription",
+     "source": "materials.products[2].description",
+     "text": "螺丝、螺母、垫片等标准紧固件，规格齐全，现货供应，支持整箱批发。"
+    },
+    {
+     "id": "a-factory",
+     "role": "factoryIntro",
+     "source": "materials.factory.intro",
+     "text": "厂房面积8000平方米，月产能300万件，现有员工86人，其中技术人员12人。"
+    },
+    {
+     "id": "a-process",
+     "role": "factoryProcess",
+     "source": "materials.factory.processes[0]",
+     "text": "冲压成型 · 开料、冲压、去毛刺、表面处理、包装入库"
+    },
+    {
+     "id": "a-equipment",
+     "role": "factoryEquipment",
+     "source": "materials.factory.equipment[0]",
+     "text": "200吨高速冲床 · 共6台，配合激光切割机与数控折弯机"
+    },
+    {
+     "id": "a-qc",
+     "role": "qualityCheck",
+     "source": "materials.factory.qualityChecks[0]",
+     "text": "出厂检验 · 每批产品抽检尺寸，使用三坐标测量仪复核关键尺寸，不合格品隔离处理并记录"
+    },
+    {
+     "id": "a-cert",
+     "role": "certification",
+     "source": "materials.factory.certifications[0]",
+     "text": "ISO9001质量管理体系认证 · 证书编号示例，覆盖冲压件与钣金件生产"
+    },
+    {
+     "id": "a-history",
+     "role": "historyIntro",
+     "source": "materials.history.intro",
+     "text": "2012年在苏州工业园区创立，从一家冲压小作坊逐步发展为集模具开发与批量生产于一体的制造企业，2019年迁入现厂房。"
+    },
+    {
+     "id": "a-contact",
+     "role": "contact",
+     "source": "materials.company.address",
+     "text": "苏州工业园区示例路88号，电话0512-00000000，邮箱sales@example.invalid"
+    },
+    {
+     "id": "a-article",
+     "source": "cms.articles[0].title",
+     "role": "articleTitle",
+     "text": "五金行业质量检验与交付周期趋势观察"
+    },
+    {
+     "id": "a-article-sum",
+     "source": "cms.articles[0].summary",
+     "role": "articleSummary",
+     "text": "本文讨论冲压行业如何通过过程检验缩短交付周期，以及客户对产品质量的普遍要求，与本公司具体产品无关。"
+    },
+    {
+     "id": "a-banner",
+     "source": "cms.banners[0].title",
+     "role": "bannerTitle",
+     "text": "精密制造 品质为先 欢迎咨询产品与服务"
+    },
+    {
+     "id": "a-alt",
+     "source": "assets[0].alt",
+     "role": "assetAlt",
+     "text": "工厂车间冲压设备照片"
+    }
+   ],
+   "id": "hardware",
+   "industry": "精密五金加工"
+  },
+  {
+   "documents": [
+    {
+     "id": "b-name",
+     "role": "companyName",
+     "source": "materials.company.name",
+     "text": "杭州木语家居有限公司"
+    },
+    {
+     "id": "b-intro",
+     "role": "intro",
+     "source": "materials.company.intro",
+     "text": "杭州木语家居有限公司专注于全屋定制服务，为客户提供从设计、生产到安装的一站式家居解决方案。公司坚持以客户需求为导向，用心服务每一位客户，公司产品涵盖衣柜、橱柜、木门、榻榻米等全屋品类。公司拥有专业的设计团队和安装团队，注重产品细节与服务体验，致力于为客户打造舒适、环保、美观的居住空间。公司服务范围覆盖杭州及周边城市，凭借优质的产品和贴心的服务赢得了客户的广泛认可与信赖。"
+    },
+    {
+     "id": "b-audience",
+     "role": "audience",
+     "source": "materials.audience",
+     "text": "主要面向新房装修业主、二手房改造家庭以及精装房局部改造客户。"
+    },
+    {
+     "id": "b-sp-measure",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[0]",
+     "text": "免费上门量尺并出设计方案，设计师一对一沟通户型与收纳需求。"
+    },
+    {
+     "id": "b-sp-eco",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[1]",
+     "text": "全线板材达到E0级环保标准，甲醛释放量低于国家标准，可提供检测报告。"
+    },
+    {
+     "id": "b-sp-warranty",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[2]",
+     "text": "柜体质保五年，五金件质保两年，终身提供有偿维修服务。"
+    },
+    {
+     "id": "b-sp-cycle",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[3]",
+     "text": "下单后生产周期25至35天，安装工期一般为2至3天。"
+    },
+    {
+     "id": "b-p1-name",
+     "role": "productName",
+     "source": "materials.products[0].name",
+     "text": "定制衣柜"
+    },
+    {
+     "id": "b-p1-desc",
+     "role": "productDescription",
+     "source": "materials.products[0].description",
+     "text": "到顶设计不留卫生死角，内部挂衣区、叠放区、抽屉按生活习惯分区，门板可选肤感膜、烤漆、实木贴皮。"
+    },
+    {
+     "id": "b-p1-spec",
+     "role": "productSpec",
+     "source": "materials.products[0].specs[0]",
+     "text": "定制衣柜 · 板材厚度 · 柜体18毫米，背板9毫米，层板承重25公斤"
+    },
+    {
+     "id": "b-p2-name",
+     "role": "productName",
+     "source": "materials.products[1].name",
+     "text": "整体橱柜"
+    },
+    {
+     "id": "b-p2-desc",
+     "role": "productDescription",
+     "source": "materials.products[1].description",
+     "text": "石英石台面防渗耐磨，地柜抽屉阻尼缓冲，吊柜配升降拉篮，适合小户型厨房。"
+    },
+    {
+     "id": "b-p2-spec",
+     "role": "productSpec",
+     "source": "materials.products[1].specs[0]",
+     "text": "整体橱柜 · 台面 · 石英石厚度20毫米，台面高度可按身高定制"
+    },
+    {
+     "id": "b-p3-name",
+     "role": "productName",
+     "source": "materials.products[2].name",
+     "text": "实木复合门"
+    },
+    {
+     "id": "b-p3-desc",
+     "role": "productDescription",
+     "source": "materials.products[2].description",
+     "text": "桥洞力学板填充，隔音降噪，表面免漆工艺，适合卧室与书房。"
+    },
+    {
+     "id": "b-factory",
+     "role": "factoryIntro",
+     "source": "materials.factory.intro",
+     "text": "自有生产基地位于杭州临平区，占地12000平方米，引进德国豪迈封边生产线。"
+    },
+    {
+     "id": "b-process",
+     "role": "factoryProcess",
+     "source": "materials.factory.processes[0]",
+     "text": "板材开料 · 电子开料锯下料，封边、排钻、试装后打包发货"
+    },
+    {
+     "id": "b-qc",
+     "role": "qualityCheck",
+     "source": "materials.factory.qualityChecks[0]",
+     "text": "出厂前逐件检查封边与孔位，试装确认无误后才打包，破损件免费补发"
+    },
+    {
+     "id": "b-cert",
+     "role": "certification",
+     "source": "materials.factory.certifications[0]",
+     "text": "中国环境标志产品认证 · 十环认证，覆盖定制柜类产品"
+    },
+    {
+     "id": "b-history",
+     "role": "historyIntro",
+     "source": "materials.history.intro",
+     "text": "2015年从一家木作工作室起步，2018年建成自有工厂，累计服务杭州本地家庭超过三千户。"
+    },
+    {
+     "id": "b-contact",
+     "role": "contact",
+     "source": "materials.company.address",
+     "text": "杭州拱墅区示例家居广场三楼，预约电话0571-00000000，营业时间9点至18点"
+    },
+    {
+     "id": "b-article",
+     "source": "cms.articles[0].title",
+     "role": "articleTitle",
+     "text": "全屋定制环保板材选购指南"
+    },
+    {
+     "id": "b-article-sum",
+     "source": "cms.articles[0].summary",
+     "role": "articleSummary",
+     "text": "介绍衣柜橱柜板材环保等级与甲醛释放的行业常识，帮助业主理解检测报告。"
+    },
+    {
+     "id": "b-banner",
+     "source": "cms.banners[0].title",
+     "role": "bannerTitle",
+     "text": "全屋定制 免费设计 品质家居生活"
+    },
+    {
+     "id": "b-alt",
+     "source": "assets[0].alt",
+     "role": "assetAlt",
+     "text": "定制衣柜卧室效果图"
+    }
+   ],
+   "id": "home",
+   "industry": "全屋定制家居"
+  },
+  {
+   "documents": [
+    {
+     "id": "c-name",
+     "role": "companyName",
+     "source": "materials.company.name",
+     "text": "汕头市嘉禾包装有限公司"
+    },
+    {
+     "id": "c-intro",
+     "role": "intro",
+     "source": "materials.company.intro",
+     "text": "汕头市嘉禾包装有限公司是一家专业生产食品复合包装袋的企业，公司产品包括自立袋、八边封袋、真空袋、卷膜等，广泛应用于坚果、茶叶、调味品、宠物食品等行业。公司坚持质量第一、客户至上，为客户提供从包装设计、制版印刷到成品交付的一站式服务。公司拥有多条复合、印刷、分切生产线，严格执行食品包装卫生规范，确保每一批产品安全、卫生、可靠，深受客户信赖，产品销往全国各地。"
+    },
+    {
+     "id": "c-audience",
+     "role": "audience",
+     "source": "materials.audience",
+     "text": "主要服务食品加工企业、茶叶品牌商、坚果炒货厂家和电商食品卖家。"
+    },
+    {
+     "id": "c-sp-moq",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[0]",
+     "text": "起订量低至一万个，支持小批量试产，新品牌可先做小单验证市场。"
+    },
+    {
+     "id": "c-sp-print",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[1]",
+     "text": "十色凹版印刷，图案还原度高，免费协助调整包装设计稿与条码位置。"
+    },
+    {
+     "id": "c-sp-leadtime",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[2]",
+     "text": "新版打样5天出样，量产订单出货周期12至15天。"
+    },
+    {
+     "id": "c-sp-barrier",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[3]",
+     "text": "高阻隔复合结构，防潮防氧化，延长食品保质期，适合坚果与茶叶。"
+    },
+    {
+     "id": "c-p1-name",
+     "role": "productName",
+     "source": "materials.products[0].name",
+     "text": "自立拉链袋"
+    },
+    {
+     "id": "c-p1-desc",
+     "role": "productDescription",
+     "source": "materials.products[0].description",
+     "text": "底部自立站稳货架，拉链可反复开合密封，适合坚果、糖果、宠物零食分装。"
+    },
+    {
+     "id": "c-p1-spec",
+     "role": "productSpec",
+     "source": "materials.products[0].specs[0]",
+     "text": "自立拉链袋 · 材质结构 · PET加PE复合，总厚度120微米，可定制尺寸"
+    },
+    {
+     "id": "c-p2-name",
+     "role": "productName",
+     "source": "materials.products[1].name",
+     "text": "真空包装袋"
+    },
+    {
+     "id": "c-p2-desc",
+     "role": "productDescription",
+     "source": "materials.products[1].description",
+     "text": "尼龙复合结构耐穿刺，抽真空后贴合产品，适合腊味、海鲜、冷冻食品。"
+    },
+    {
+     "id": "c-p2-spec",
+     "role": "productSpec",
+     "source": "materials.products[1].specs[0]",
+     "text": "真空包装袋 · 耐温范围 · 零下40度至100度，可水煮杀菌"
+    },
+    {
+     "id": "c-p3-name",
+     "role": "productName",
+     "source": "materials.products[2].name",
+     "text": "茶叶铝箔袋"
+    },
+    {
+     "id": "c-p3-desc",
+     "role": "productDescription",
+     "source": "materials.products[2].description",
+     "text": "铝箔层避光防潮，锁住茶香，配单向排气阀可选。"
+    },
+    {
+     "id": "c-factory",
+     "role": "factoryIntro",
+     "source": "materials.factory.intro",
+     "text": "洁净车间3000平方米，月产量800万个包装袋，配备溶剂残留检测设备。"
+    },
+    {
+     "id": "c-process",
+     "role": "factoryProcess",
+     "source": "materials.factory.processes[0]",
+     "text": "复合熟化 · 印刷、复合、熟化、分切、制袋、检验包装"
+    },
+    {
+     "id": "c-qc",
+     "role": "qualityCheck",
+     "source": "materials.factory.qualityChecks[0]",
+     "text": "每批检测封口强度与溶剂残留，留样保存至保质期结束，检测记录可追溯"
+    },
+    {
+     "id": "c-cert",
+     "role": "certification",
+     "source": "materials.factory.certifications[0]",
+     "text": "食品用塑料包装生产许可 · 持有食品相关产品生产许可证，编号示例"
+    },
+    {
+     "id": "c-history",
+     "role": "historyIntro",
+     "source": "materials.history.intro",
+     "text": "2009年在汕头创立，最初为本地食品厂配套做简易包装，逐步升级为复合包装专业厂家。"
+    },
+    {
+     "id": "c-contact",
+     "role": "contact",
+     "source": "materials.company.address",
+     "text": "汕头市龙湖区示例工业园，业务电话0754-00000000，可寄送样品册"
+    },
+    {
+     "id": "c-article",
+     "source": "cms.articles[0].title",
+     "role": "articleTitle",
+     "text": "食品包装袋阻隔性能与保质期关系解析"
+    },
+    {
+     "id": "c-article-sum",
+     "source": "cms.articles[0].summary",
+     "role": "articleSummary",
+     "text": "讨论复合包装印刷、封口强度与食品保质期的行业知识，以及起订量对成本的影响。"
+    },
+    {
+     "id": "c-banner",
+     "source": "cms.banners[0].title",
+     "role": "bannerTitle",
+     "text": "食品包装一站式服务 品质保障"
+    },
+    {
+     "id": "c-alt",
+     "source": "assets[0].alt",
+     "role": "assetAlt",
+     "text": "包装袋印刷车间照片"
+    }
+   ],
+   "id": "packaging",
+   "industry": "食品复合包装"
+  },
+  {
+   "documents": [
+    {
+     "id": "d-name",
+     "role": "companyName",
+     "source": "materials.company.name",
+     "text": "东莞市联信电子有限公司"
+    },
+    {
+     "id": "d-intro",
+     "role": "intro",
+     "source": "materials.company.intro",
+     "text": "东莞市联信电子有限公司专业从事电子线束与连接线加工，公司产品包括汽车线束、家电线束、工业设备线束、USB数据线等。公司坚持以品质求生存、以服务求发展，为客户提供从线材选型、端子压接、组装测试到包装出货的完整服务。公司拥有自动裁线机、端子机、导通测试仪等设备，严格执行过程检验，确保每一根线束导通可靠、绝缘安全，产品深受客户好评，与多家整机厂商建立了长期合作关系。"
+    },
+    {
+     "id": "d-audience",
+     "role": "audience",
+     "source": "materials.audience",
+     "text": "主要客户为小家电品牌商、工业控制设备厂商和汽车后装电子企业。"
+    },
+    {
+     "id": "d-sp-small",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[0]",
+     "text": "支持小批量多品种订单，一百套起做，适合新产品试产阶段。"
+    },
+    {
+     "id": "d-sp-sample",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[1]",
+     "text": "打样周期3天，样品附导通测试报告，确认后再排量产。"
+    },
+    {
+     "id": "d-sp-wire",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[2]",
+     "text": "线材选用UL认证阻燃线，耐温105度，通过环保RoHS要求。"
+    },
+    {
+     "id": "d-sp-price",
+     "role": "sellingPoint",
+     "source": "materials.sellingPoints[3]",
+     "text": "按BOM清单核价，线材与端子价格透明，量大有阶梯折扣。"
+    },
+    {
+     "id": "d-p1-name",
+     "role": "productName",
+     "source": "materials.products[0].name",
+     "text": "汽车线束"
+    },
+    {
+     "id": "d-p1-desc",
+     "role": "productDescription",
+     "source": "materials.products[0].description",
+     "text": "用于车载导航、倒车影像、行车记录仪的电源与信号连接，带保险丝座可选。"
+    },
+    {
+     "id": "d-p1-spec",
+     "role": "productSpec",
+     "source": "materials.products[0].specs[0]",
+     "text": "汽车线束 · 线径 · 0.5至2.5平方毫米，端子镀金或镀锡可选"
+    },
+    {
+     "id": "d-p2-name",
+     "role": "productName",
+     "source": "materials.products[1].name",
+     "text": "家电内部线束"
+    },
+    {
+     "id": "d-p2-desc",
+     "role": "productDescription",
+     "source": "materials.products[1].description",
+     "text": "电饭煲、空气炸锅、净水器内部连接线，耐高温硅胶线可选，插头防呆设计。"
+    },
+    {
+     "id": "d-p2-spec",
+     "role": "productSpec",
+     "source": "materials.products[1].specs[0]",
+     "text": "家电内部线束 · 耐温 · 硅胶线耐温200度，普通PVC线耐温105度"
+    },
+    {
+     "id": "d-p3-name",
+     "role": "productName",
+     "source": "materials.products[2].name",
+     "text": "工业设备线束"
+    },
+    {
+     "id": "d-p3-desc",
+     "role": "productDescription",
+     "source": "materials.products[2].description",
+     "text": "PLC控制柜、伺服电机信号线，屏蔽层抗干扰，长度按图纸定制。"
+    },
+    {
+     "id": "d-factory",
+     "role": "factoryIntro",
+     "source": "materials.factory.intro",
+     "text": "生产车间2000平方米，月加工能力50万套线束，员工45人。"
+    },
+    {
+     "id": "d-process",
+     "role": "factoryProcess",
+     "source": "materials.factory.processes[0]",
+     "text": "端子压接 · 裁线、剥皮、压接、穿壳、导通测试、包装"
+    },
+    {
+     "id": "d-qc",
+     "role": "qualityCheck",
+     "source": "materials.factory.qualityChecks[0]",
+     "text": "百分之百导通测试，拉力测试抽检端子压接强度，不良品返工复测"
+    },
+    {
+     "id": "d-cert",
+     "role": "certification",
+     "source": "materials.factory.certifications[0]",
+     "text": "ISO9001质量管理体系认证 · 线材与端子均有供应商检测报告备查"
+    },
+    {
+     "id": "d-history",
+     "role": "historyIntro",
+     "source": "materials.history.intro",
+     "text": "2016年在东莞长安镇创立，从为周边小家电厂配套加工起步，2021年扩建第二车间。"
+    },
+    {
+     "id": "d-contact",
+     "role": "contact",
+     "source": "materials.company.address",
+     "text": "东莞市长安镇示例科技园，联系电话0769-00000000，微信同号"
+    },
+    {
+     "id": "d-article",
+     "source": "cms.articles[0].title",
+     "role": "articleTitle",
+     "text": "电子线束导通测试与阻燃线材选型要点"
+    },
+    {
+     "id": "d-article-sum",
+     "source": "cms.articles[0].summary",
+     "role": "articleSummary",
+     "text": "介绍线束压接、导通测试、耐温等级的行业常识，帮助采购理解检测报告。"
+    },
+    {
+     "id": "d-banner",
+     "source": "cms.banners[0].title",
+     "role": "bannerTitle",
+     "text": "线束加工小批量快交期 欢迎询价"
+    },
+    {
+     "id": "d-alt",
+     "source": "assets[0].alt",
+     "role": "assetAlt",
+     "text": "线束生产车间端子机照片"
+    }
+   ],
+   "id": "harness",
+   "industry": "电子线束加工"
+  }
+ ],
+ "queries": [
+  {
+   "category": "slot",
+   "id": "slot-hero-hardware",
+   "project": "hardware",
+   "query": "company introduction audience 公司 介绍 简介 客户 服务",
+   "relevant": {
+    "a-audience": 2,
+    "a-intro": 2,
+    "a-name": 1
+   },
+   "roles": [
+    "intro",
+    "audience",
+    "companyName"
+   ],
+   "set": "production-slot"
+  },
+  {
+   "category": "slot",
+   "id": "slot-about-hardware",
+   "project": "hardware",
+   "query": "company introduction 公司 简介 介绍",
+   "relevant": {
+    "a-intro": 2
+   },
+   "roles": [
+    "intro"
+   ],
+   "set": "production-slot"
+  },
+  {
+   "category": "slot",
+   "id": "slot-audience-home",
+   "project": "home",
+   "query": "audience customers who we serve 目标 客户 服务对象",
+   "relevant": {
+    "b-audience": 2
+   },
+   "roles": [
+    "audience"
+   ],
+   "set": "production-slot"
+  },
+  {
+   "category": "slot",
+   "id": "slot-hero-packaging",
+   "project": "packaging",
+   "query": "company introduction audience 公司 介绍 简介 客户 服务",
+   "relevant": {
+    "c-audience": 2,
+    "c-intro": 2,
+    "c-name": 1
+   },
+   "roles": [
+    "intro",
+    "audience",
+    "companyName"
+   ],
+   "set": "production-slot"
+  },
+  {
+   "category": "slot",
+   "id": "slot-hero-harness",
+   "project": "harness",
+   "query": "company introduction audience 公司 介绍 简介 客户 服务",
+   "relevant": {
+    "d-audience": 2,
+    "d-intro": 2,
+    "d-name": 1
+   },
+   "roles": [
+    "intro",
+    "audience",
+    "companyName"
+   ],
+   "set": "production-slot"
+  },
+  {
+   "category": "slot",
+   "id": "slot-audience-hardware",
+   "project": "hardware",
+   "query": "audience customers who we serve 目标 客户 服务对象",
+   "relevant": {
+    "a-audience": 2
+   },
+   "roles": [
+    "audience"
+   ],
+   "set": "production-slot"
+  },
+  {
+   "category": "synonym",
+   "id": "a-q-qc",
+   "project": "hardware",
+   "query": "质检怎么做",
+   "relevant": {
+    "a-cert": 1,
+    "a-qc": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "a-q-leadtime",
+   "project": "hardware",
+   "query": "交货要多久",
+   "relevant": {
+    "a-sp-leadtime": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "a-q-warranty",
+   "project": "hardware",
+   "query": "售后保修几年",
+   "relevant": {
+    "a-sp-warranty": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "a-q-moq",
+   "project": "hardware",
+   "query": "起订量是多少",
+   "relevant": {
+    "a-sp-moq": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "a-q-sample",
+   "project": "hardware",
+   "query": "可以打样吗",
+   "relevant": {
+    "a-sp-custom": 1,
+    "a-sp-moq": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "a-q-cert",
+   "project": "hardware",
+   "query": "有什么资质证书",
+   "relevant": {
+    "a-cert": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "spec-model",
+   "id": "a-q-spec",
+   "project": "hardware",
+   "query": "SUS304板厚范围",
+   "relevant": {
+    "a-p1-desc": 1,
+    "a-p1-spec": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "a-q-cabinet",
+   "project": "hardware",
+   "query": "钣金机箱最大尺寸",
+   "relevant": {
+    "a-p2-name": 1,
+    "a-p2-spec": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "paraphrase",
+   "id": "a-q-custom",
+   "project": "hardware",
+   "query": "按图纸做非标件",
+   "relevant": {
+    "a-sp-custom": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "a-q-capacity",
+   "project": "hardware",
+   "query": "月产能多少",
+   "relevant": {
+    "a-factory": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "a-q-contact",
+   "project": "hardware",
+   "query": "工厂地址和联系电话",
+   "relevant": {
+    "a-contact": 2,
+    "a-history": 1
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "common-noise",
+   "id": "a-q-main",
+   "project": "hardware",
+   "query": "公司主要产品有哪些",
+   "relevant": {
+    "a-intro": 1,
+    "a-p1-name": 2,
+    "a-p2-name": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "a-q-price",
+   "project": "hardware",
+   "query": "报价要多久",
+   "relevant": {
+    "a-sp-custom": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "a-q-equipment",
+   "project": "hardware",
+   "query": "有哪些生产设备冲床",
+   "relevant": {
+    "a-equipment": 2,
+    "a-factory": 1
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "b-q-measure",
+   "project": "home",
+   "query": "量房设计收费吗",
+   "relevant": {
+    "b-sp-measure": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "b-q-eco",
+   "project": "home",
+   "query": "板材环保甲醛标准",
+   "relevant": {
+    "b-cert": 1,
+    "b-sp-eco": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "b-q-warranty",
+   "project": "home",
+   "query": "售后质保多久",
+   "relevant": {
+    "b-sp-warranty": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "b-q-cycle",
+   "project": "home",
+   "query": "定制周期多长时间安装",
+   "relevant": {
+    "b-sp-cycle": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "spec-model",
+   "id": "b-q-wardrobe-spec",
+   "project": "home",
+   "query": "衣柜板材厚度承重",
+   "relevant": {
+    "b-p1-spec": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "paraphrase",
+   "id": "b-q-kitchen",
+   "project": "home",
+   "query": "小户型厨房橱柜台面",
+   "relevant": {
+    "b-p2-desc": 2,
+    "b-p2-name": 1,
+    "b-p2-spec": 1
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "paraphrase",
+   "id": "b-q-door",
+   "project": "home",
+   "query": "卧室门隔音效果",
+   "relevant": {
+    "b-p3-desc": 2,
+    "b-p3-name": 1
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "b-q-factory",
+   "project": "home",
+   "query": "工厂在哪里封边生产线",
+   "relevant": {
+    "b-factory": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "b-q-qc",
+   "project": "home",
+   "query": "出厂质检试装",
+   "relevant": {
+    "b-qc": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "b-q-cert",
+   "project": "home",
+   "query": "环保认证十环",
+   "relevant": {
+    "b-cert": 2,
+    "b-sp-eco": 1
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "b-q-store",
+   "project": "home",
+   "query": "门店地址营业时间",
+   "relevant": {
+    "b-contact": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "common-noise",
+   "id": "b-q-main",
+   "project": "home",
+   "query": "公司主要做哪些产品",
+   "relevant": {
+    "b-intro": 1,
+    "b-p1-name": 2,
+    "b-p2-name": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "c-q-moq",
+   "project": "packaging",
+   "query": "最小起订量小批量",
+   "relevant": {
+    "c-sp-moq": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "c-q-print",
+   "project": "packaging",
+   "query": "印刷几色设计稿",
+   "relevant": {
+    "c-sp-print": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "c-q-leadtime",
+   "project": "packaging",
+   "query": "交期出货多久打样",
+   "relevant": {
+    "c-sp-leadtime": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "paraphrase",
+   "id": "c-q-barrier",
+   "project": "packaging",
+   "query": "防潮防氧化延长保质期",
+   "relevant": {
+    "c-p3-desc": 1,
+    "c-sp-barrier": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "c-q-zip",
+   "project": "packaging",
+   "query": "自立袋拉链密封厚度",
+   "relevant": {
+    "c-p1-desc": 1,
+    "c-p1-spec": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "numeric-unit",
+   "id": "c-q-vacuum-temp",
+   "project": "packaging",
+   "query": "真空袋耐温水煮杀菌",
+   "relevant": {
+    "c-p2-desc": 1,
+    "c-p2-spec": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "paraphrase",
+   "id": "c-q-tea",
+   "project": "packaging",
+   "query": "茶叶避光防潮锁香",
+   "relevant": {
+    "c-p3-desc": 2,
+    "c-p3-name": 1
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "c-q-qc",
+   "project": "packaging",
+   "query": "质检封口强度溶剂残留",
+   "relevant": {
+    "c-factory": 1,
+    "c-qc": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "c-q-cert",
+   "project": "packaging",
+   "query": "食品包装生产许可证资质",
+   "relevant": {
+    "c-cert": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "c-q-capacity",
+   "project": "packaging",
+   "query": "月产量产能多少",
+   "relevant": {
+    "c-factory": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "c-q-sample-book",
+   "project": "packaging",
+   "query": "寄样品册联系电话",
+   "relevant": {
+    "c-contact": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "common-noise",
+   "id": "c-q-main",
+   "project": "packaging",
+   "query": "公司产品有哪些包装袋",
+   "relevant": {
+    "c-intro": 1,
+    "c-p1-name": 2,
+    "c-p2-name": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "d-q-small",
+   "project": "harness",
+   "query": "小批量起订量多少套",
+   "relevant": {
+    "d-sp-small": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "d-q-sample",
+   "project": "harness",
+   "query": "打样几天测试报告",
+   "relevant": {
+    "d-qc": 1,
+    "d-sp-sample": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "mixed-en",
+   "id": "d-q-wire",
+   "project": "harness",
+   "query": "UL阻燃线耐温RoHS",
+   "relevant": {
+    "d-p2-spec": 1,
+    "d-sp-wire": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "d-q-price",
+   "project": "harness",
+   "query": "报价核价折扣",
+   "relevant": {
+    "d-sp-price": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "numeric-unit",
+   "id": "d-q-auto-spec",
+   "project": "harness",
+   "query": "汽车线束线径平方毫米",
+   "relevant": {
+    "d-p1-name": 1,
+    "d-p1-spec": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "d-q-appliance-temp",
+   "project": "harness",
+   "query": "家电硅胶线耐高温200度",
+   "relevant": {
+    "d-p2-desc": 1,
+    "d-p2-spec": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "paraphrase",
+   "id": "d-q-industrial",
+   "project": "harness",
+   "query": "伺服电机信号线屏蔽抗干扰",
+   "relevant": {
+    "d-p3-desc": 2,
+    "d-p3-name": 1
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "d-q-qc",
+   "project": "harness",
+   "query": "质检导通测试拉力",
+   "relevant": {
+    "d-process": 1,
+    "d-qc": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "mixed-en",
+   "id": "d-q-cert",
+   "project": "harness",
+   "query": "ISO9001认证检测报告",
+   "relevant": {
+    "d-cert": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "synonym",
+   "id": "d-q-capacity",
+   "project": "harness",
+   "query": "月加工能力产能",
+   "relevant": {
+    "d-factory": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "exact",
+   "id": "d-q-contact",
+   "project": "harness",
+   "query": "联系电话微信地址",
+   "relevant": {
+    "d-contact": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "category": "common-noise",
+   "id": "d-q-main",
+   "project": "harness",
+   "query": "公司主要产品线束有哪些",
+   "relevant": {
+    "d-intro": 1,
+    "d-p1-name": 2,
+    "d-p2-name": 2
+   },
+   "set": "evidence-question"
+  },
+  {
+   "id": "a-q-hard-broken",
+   "project": "hardware",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "东西做坏了怎么办",
+   "relevant": {
+    "a-sp-warranty": 2
+   }
+  },
+  {
+   "id": "a-q-hard-minorder",
+   "project": "hardware",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "最少订多少才接单",
+   "relevant": {
+    "a-sp-moq": 2
+   }
+  },
+  {
+   "id": "a-q-hard-try",
+   "project": "hardware",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "能不能先做几个看看效果",
+   "relevant": {
+    "a-sp-moq": 2,
+    "a-sp-custom": 1
+   }
+  },
+  {
+   "id": "a-q-hard-scale",
+   "project": "hardware",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "你们厂子规模大不大多少人",
+   "relevant": {
+    "a-factory": 2,
+    "a-history": 1
+   }
+  },
+  {
+   "id": "a-q-hard-wait",
+   "project": "hardware",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "下单后要等很久吗",
+   "relevant": {
+    "a-sp-leadtime": 2
+   }
+  },
+  {
+   "id": "b-q-hard-smell",
+   "project": "home",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "装修完味道大不大",
+   "relevant": {
+    "b-sp-eco": 2
+   }
+  },
+  {
+   "id": "b-q-hard-fix",
+   "project": "home",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "柜子坏了找谁修",
+   "relevant": {
+    "b-sp-warranty": 2
+   }
+  },
+  {
+   "id": "b-q-hard-months",
+   "project": "home",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "从下单到装好要几个月",
+   "relevant": {
+    "b-sp-cycle": 2
+   }
+  },
+  {
+   "id": "b-q-hard-measurefee",
+   "project": "home",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "量尺寸要收钱吗",
+   "relevant": {
+    "b-sp-measure": 2
+   }
+  },
+  {
+   "id": "c-q-hard-leak",
+   "project": "packaging",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "袋子会不会受潮漏气",
+   "relevant": {
+    "c-sp-barrier": 2,
+    "c-p1-desc": 1
+   }
+  },
+  {
+   "id": "c-q-hard-logo",
+   "project": "packaging",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "印logo清楚吗",
+   "relevant": {
+    "c-sp-print": 2
+   }
+  },
+  {
+   "id": "c-q-hard-trial",
+   "project": "packaging",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "先做一小批试试行不行",
+   "relevant": {
+    "c-sp-moq": 2
+   }
+  },
+  {
+   "id": "c-q-hard-safe",
+   "project": "packaging",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "装吃的东西安全吗",
+   "relevant": {
+    "c-cert": 2,
+    "c-qc": 1
+   }
+  },
+  {
+   "id": "d-q-hard-fire",
+   "project": "harness",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "线会不会烧起来",
+   "relevant": {
+    "d-sp-wire": 2
+   }
+  },
+  {
+   "id": "d-q-hard-small",
+   "project": "harness",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "量少能不能做",
+   "relevant": {
+    "d-sp-small": 2
+   }
+  },
+  {
+   "id": "d-q-hard-price",
+   "project": "harness",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "价格怎么算",
+   "relevant": {
+    "d-sp-price": 2
+   }
+  },
+  {
+   "id": "d-q-hard-plug",
+   "project": "harness",
+   "set": "evidence-question",
+   "category": "paraphrase-hard",
+   "query": "插头插反会不会出问题",
+   "relevant": {
+    "d-p2-desc": 2
+   }
+  },
+  {
+   "id": "a-q-confuse-thick",
+   "project": "hardware",
+   "set": "evidence-question",
+   "category": "confusable",
+   "query": "机箱板厚和冲压件板厚",
+   "relevant": {
+    "a-p2-spec": 2,
+    "a-p1-spec": 2
+   }
+  },
+  {
+   "id": "c-q-confuse-bag",
+   "project": "packaging",
+   "set": "evidence-question",
+   "category": "confusable",
+   "query": "装腊味抽真空用哪款袋子",
+   "relevant": {
+    "c-p2-desc": 2,
+    "c-p2-name": 1
+   }
+  },
+  {
+   "id": "d-q-confuse-temp",
+   "project": "harness",
+   "set": "evidence-question",
+   "category": "confusable",
+   "query": "哪种线耐温更高硅胶还是PVC",
+   "relevant": {
+    "d-p2-spec": 2
+   }
+  },
+  {
+   "id": "b-q-confuse-board",
+   "project": "home",
+   "set": "evidence-question",
+   "category": "confusable",
+   "query": "衣柜和橱柜板材厚度区别",
+   "relevant": {
+    "b-p1-spec": 2,
+    "b-p2-spec": 1
+   }
+  },
+  {
+   "id": "a-q-none-plastic",
+   "project": "hardware",
+   "set": "no-answer",
+   "category": "no-answer",
+   "query": "塑料注塑件模具开发",
+   "relevant": {}
+  },
+  {
+   "id": "b-q-none-sofa",
+   "project": "home",
+   "set": "no-answer",
+   "category": "no-answer",
+   "query": "真皮沙发茶几套餐",
+   "relevant": {}
+  },
+  {
+   "id": "c-q-none-bottle",
+   "project": "packaging",
+   "set": "no-answer",
+   "category": "no-answer",
+   "query": "玻璃瓶罐头封口机",
+   "relevant": {}
+  },
+  {
+   "id": "d-q-none-pcb",
+   "project": "harness",
+   "set": "no-answer",
+   "category": "no-answer",
+   "query": "PCB电路板贴片加工",
+   "relevant": {}
+  }
+ ],
+ "version": 1
+}

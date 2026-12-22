@@ -55,6 +55,14 @@ export const CONFIG_REGISTRY = Object.freeze([
   entry("delivery", "SITEATLAS_RETRIEVAL_COMMAND", { purpose: "Retrieval module stdio entry point executable (internal wiring; defaults to the module venv's codeatlas-mcp)" }),
   entry("delivery", "SITEATLAS_OPS_DB_FILE", { purpose: "Operations store path (SQLite): servers, deployments, backups, health, orders (Phase 4, module 4)" }),
   entry("delivery", "SITEATLAS_OPS_BACKUP_DIR", { purpose: "Backup target root on managed hosts (Phase 4, O-8)" }),
+  // Embedding provider reservation (burn3 retrieval eval): env-only
+  // interface, no implementation wired. resolveEmbeddingProvider()
+  // reports mode "lexical" in every state; semantic retrieval is P2
+  // until measured lexical failure (docs/retrieval-eval-report.md).
+  entry("delivery", "SITEATLAS_EMBEDDING_PROVIDER", { purpose: "Reserved embedding provider name for delivery evidence retrieval (not implemented; retrieval stays lexical)" }),
+  entry("delivery", "SITEATLAS_EMBEDDING_BASE_URL", { purpose: "Reserved embedding provider base URL (not implemented; retrieval stays lexical)" }),
+  entry("delivery", "SITEATLAS_EMBEDDING_MODEL", { purpose: "Reserved embedding model name (not implemented; retrieval stays lexical)" }),
+  entry("delivery", "SITEATLAS_EMBEDDING_API_KEY", { secret: true, delivery: "vault-ref", purpose: "Reserved embedding provider API key (not implemented; never read by current lexical retrieval)" }),
 
   // --- Retrieval module (CodeAtlas backend, modules/retrieval) ---
   entry("retrieval", "CODEATLAS_ENV", { purpose: "Runtime environment name" }),
