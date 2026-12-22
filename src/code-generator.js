@@ -93,6 +93,14 @@ img { max-width: 100%; display: block; }
 .sp-nav { display: flex; gap: 4px; }
 .sp-nav a { font-weight: 600; font-size: 0.9375rem; padding: 9px 15px; border-radius: 999px; transition: background 0.2s ease; }
 .sp-nav a:hover { background: rgb(255 255 255 / 0.13); }
+/* Nav active state (ported from pilot inner-page review 2026-12-19):
+   NAV_ACTIVE_SCRIPT in the generated layout marks the current route;
+   siblings dim, the active item is underlined. No-JS: no highlight. */
+.sp-header.sp-has-active .sp-nav a { opacity: 0.72; }
+.sp-header.sp-has-active .sp-nav a:hover { opacity: 1; }
+.sp-header .sp-nav a.sp-nav-active { opacity: 1; font-weight: 800; box-shadow: inset 0 -2px 0 var(--sp-amber); border-radius: 999px 999px 4px 4px; }
+.sp-menu-panel a.sp-nav-active { background: rgb(255 255 255 / 0.14); box-shadow: inset 2px 0 0 var(--sp-amber); }
+.sp-footer .sp-nav a.sp-nav-active { color: #fff; font-weight: 800; }
 .sp-header-cta { font-weight: 700; font-size: 0.9375rem; padding: 11px 24px; border-radius: 999px; background: var(--sp-cream); color: var(--sp-pine) !important; transition: transform 0.18s var(--sp-ease), background 0.18s ease; }
 .sp-header-cta:hover { transform: translateY(-1px); background: #fff; }
 .sp-menu { display: none; position: relative; }
@@ -271,6 +279,7 @@ img { max-width: 100%; display: block; }
 .sp-form input:focus, .sp-form textarea:focus, .sp-form select:focus { outline: none; border-color: var(--sp-primary); background: #fff; box-shadow: 0 0 0 4px color-mix(in srgb, var(--sp-primary) 12%, transparent); }
 .sp-form .sp-consent { display: flex; align-items: flex-start; gap: 12px; font-weight: 500; cursor: pointer; }
 .sp-form .sp-consent input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; margin-top: 3px; accent-color: var(--sp-primary); }
+.sp-required-tag { margin-left: auto; flex: 0 0 auto; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: var(--sp-amber); }
 .sp-form [data-sitepilot-privacy-note] { color: var(--sp-muted); font-size: 0.9375rem; }
 .sp-form [data-sitepilot-inquiry-status] { border-radius: 14px; padding: 16px 20px; background: color-mix(in srgb, var(--sp-primary) 9%, transparent); border: 1px solid var(--sp-line); font-weight: 600; }
 .sp-form button { justify-self: start; min-height: 52px; padding: 14px 38px; background: var(--sp-primary); color: var(--sp-cream); border: 0; border-radius: 999px; font: inherit; font-weight: 700; cursor: pointer; transition: transform 0.18s var(--sp-ease), background 0.18s ease; }
@@ -1859,6 +1868,14 @@ export function evidencedCounters(products = [], evidenceText = "") {
 // customer display names, a footer, and the theme stylesheet import.
 // It deliberately imports nothing from the template: the generated
 // site owns its frontend shell.
+// Nav active state (pilot inner-page review 2026-12-19, ported
+// 2026-12-22): the shared layout is route-agnostic, so a tiny inline
+// script marks links matching the current pathname (trailing slash
+// normalized; hash CTAs like /#contact never match). aria-current is
+// set only on the first header/menu match — footer duplicates get
+// the visual class only, so assistive tech sees one current page.
+const NAV_ACTIVE_SCRIPT = "(function(){var path=window.location.pathname.replace(/\\/+$/,'')||'/';var hit=false;var current=false;document.querySelectorAll('.sp-header .sp-nav a,.sp-menu-panel a,.sp-footer .sp-nav a').forEach(function(a){var href=a.getAttribute('href');if(!href)return;var clean=href.replace(/\\/+$/,'')||'/';if(clean===path){a.classList.add('sp-nav-active');hit=true;if(!current&&!a.closest('.sp-footer')){a.setAttribute('aria-current','page');current=true;}}});if(hit){var h=document.querySelector('.sp-header');if(h)h.classList.add('sp-has-active');}})();";
+
 export function layoutSource({ plan, wordmark, lang } = {}) {
   const routes = Array.isArray(plan?.routes) ? plan.routes : [];
   const nav = routes.map((route) => `            <a href=${JSON.stringify(route.route)}>${jsxText(route.displayName || route.page)}</a>`).join("\n");
@@ -1886,6 +1903,13 @@ ${nav}
             </nav>
             <a className="sp-header-cta" href=${JSON.stringify(contactRoute)}>Send an inquiry</a>
           </div>
+          <details className="sp-menu">
+            <summary aria-label="Menu"><span></span></summary>
+            <div className="sp-menu-panel">
+${nav}
+              <a className="sp-menu-cta" href=${JSON.stringify(contactRoute)}>Send an inquiry</a>
+            </div>
+          </details>
         </header>
         {children}
         <footer className="sp-footer">
@@ -1914,6 +1938,7 @@ ${nav}
           <a className="sp-sticky-primary" href=${JSON.stringify(contactRoute)}>Send an inquiry</a>
         </div>
         <script dangerouslySetInnerHTML={{ __html: "(function(){var bar=document.querySelector('.sp-sticky-cta');if(!bar)return;var form=document.getElementById('contact');var overForm=false;function update(){bar.classList.toggle('sp-sticky-visible',window.scrollY>560&&!overForm);}window.addEventListener('scroll',update,{passive:true});if(form&&'IntersectionObserver' in window){new IntersectionObserver(function(entries){overForm=entries[0].isIntersecting;update();}).observe(form);}update();})();" }} />
+        <script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(NAV_ACTIVE_SCRIPT)} }} />
         <script dangerouslySetInnerHTML={{ __html: ${JSON.stringify(dynamicMotionScript())} }} />
       </body>
     </html>
@@ -1986,7 +2011,7 @@ export function inquiryFormFieldsMarkup() {
     const required = field.required ? " required" : "";
     const autoComplete = field.autoComplete ? ` autoComplete="${field.autoComplete}"` : "";
     if (field.kind === "checkbox") {
-      return `<label className="sp-consent" htmlFor="${id}"><input id="${id}" name="${field.name}" type="checkbox" value="yes"${required} /><span>${field.label}</span></label>`;
+      return `<label className="sp-consent" htmlFor="${id}"><input id="${id}" name="${field.name}" type="checkbox" value="yes"${required} /><span>${field.label}</span>${field.required ? `<span className="sp-required-tag">必填</span>` : ""}</label>`;
     }
     // The form's maxLength mirrors the submit route's server limit
     // from the same spec (correction round 4 review: the route used
@@ -2109,7 +2134,14 @@ async function readSubmission(request: NextRequest): Promise<Record<string, unkn
     return body && typeof body === "object" ? (body as Record<string, unknown>) : {};
   }
   const form = await request.formData();
-  return Object.fromEntries(form.entries());
+  // Multi-value fields (e.g. product-line pills on a delivered page)
+  // join into one stored value instead of Object.fromEntries keeping
+  // only the last selection (pilot fix, ported 2026-12-22).
+  const entries: Record<string, unknown> = {};
+  for (const [key, value] of form.entries()) {
+    entries[key] = key in entries ? String(entries[key]) + ", " + String(value) : value;
+  }
+  return entries;
 }
 
 function wantsJson(request: NextRequest): boolean {
