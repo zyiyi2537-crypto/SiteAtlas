@@ -402,3 +402,39 @@ test("redeploy refuses explicit releaseId that relabels another image", (t) => {
   assert.match(r.stderr, /does not match image tag/);
   assert.doesNotMatch(f.calls(), /docker run/);
 });
+
+test("redeploy fail-closed: missing env file refuses before touching containers", (t) => {
+  const f = redeployFixture(t, "sha-abc123");
+  const r = f.run({ SITEATLAS_ENV_FILE: path.join(f.dir, "does-not-exist.env") });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /refusing to start containers without it/);
+  assert.doesNotMatch(f.calls(), /docker (rm|run|pull)/);
+});
+
+test("redeploy fail-closed: env path not a regular file refuses (2026-12-23 incident mode)", (t) => {
+  const f = redeployFixture(t, "sha-abc123");
+  // A directory stands in for the unreadable-by-non-root case
+  // (root-run tests bypass chmod 000); both hit the same refusal.
+  const r = f.run({ SITEATLAS_ENV_FILE: f.dir });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /refusing to start containers without it/);
+  assert.doesNotMatch(f.calls(), /docker (rm|run|pull)/);
+});
+
+test("redeploy supports SITEATLAS_DOCKER_CMD wrapper (sudo docker path)", (t) => {
+  const f = redeployFixture(t, "sha-abc123");
+  const wrapper = stub(f.dir, "sudo-docker.sh",
+    `echo "sudo-docker $*" >> "${f.dir}/calls.log"\nexit 0`);
+  const r = f.run({ SITEATLAS_DOCKER_CMD: wrapper });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(f.calls(), /sudo-docker run -d --name siteatlas-console/);
+  assert.match(f.calls(), /--env-file .* -e SITEATLAS_RELEASE_ID=sha-abc123/);
+});
+
+test("redeploy fail-closed: docker unreachable refuses before touching containers", (t) => {
+  const f = redeployFixture(t, "sha-abc123");
+  const broken = stub(f.dir, "broken-docker.sh", "exit 1");
+  const r = f.run({ SITEATLAS_DOCKER_CMD: broken });
+  assert.equal(r.status, 2, r.stdout + r.stderr);
+  assert.match(r.stderr, /docker unreachable or permission denied/);
+});

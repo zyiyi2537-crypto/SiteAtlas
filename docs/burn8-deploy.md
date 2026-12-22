@@ -82,7 +82,7 @@
 
 ## 3. 测试
 
-- `test/deploy-verify.test.js`（23 项，stub docker/curl/nginx/probe +
+- `test/deploy-verify.test.js`（27 项，stub docker/curl/nginx/probe +
   本地 stub HTTP 表面跑真探针）：releaseId 注入与探针参数、unverifiable
   exit 3 且不提升 last-good、gate warn/off 标注、probe fail 回滚容器+
   nginx、探针缺失不假 pass、latest/非法 tag 拒绝、state 注入惰性、
@@ -106,6 +106,30 @@
   若官网仍缺 HSTS，先查 `/var/www/atcode-web/conf/` 与 active 软链；
 - 预期 verdict：门禁全配 → ready（exit 0）；有门禁未配 → not-ready
   exit 1（实测 fail）或 3（仍有 unverifiable），按报告逐项关。
+
+## 4.1 事故实测（2026-12-23 集成负责人部署 main sha-4dca5fd）
+
+服务器 `~/redeploy.sh` 以 koda 用户运行时，`[ -f
+/etc/siteatlas/console.env ]` 因 `/etc/siteatlas` 是 root 0700 而为假，
+旧脚本 WARN 后**无 env-file 启动容器**——门禁全 not_configured，差点
+打坏生产。集成负责人用 sudo docker 带 `--env-file` +
+`-e SITEATLAS_RELEASE_ID=sha-4dca5fd` 重建恢复（releaseId 注入路径
+实测可行）。恢复后探针：**pass 22/27、fail 1（notify 未配置，待用户
+选通道）、warn 4（HSTS×2、GEO demo、custom-domain off）、
+unverifiable 0**——gates/releaseId 已从不可验证变实测，§4 预期成立；
+HSTS warn 仍在（官网+控制台 conf 尚未同步到含 HSTS 版，见 §5.3）。
+
+本分支针对该事故模式的修复（`console/deploy/redeploy.sh`）：
+- env 文件缺失/非普通文件/不可读 → **fail-closed**：在 pull/rm/run
+  之前 exit 2 拒绝，绝不无 env 启动，无 override 开关；错误信息区分
+  缺失与不可读（后者提示 root 运行方式）。
+- docker 预检（`$DOCKER info`）同样在动容器前；`SITEATLAS_DOCKER_CMD`
+  支持 sudo-docker wrapper。手动 root 运行须
+  `sudo env CONSOLE_IMAGE=... VISUAL_IMAGE=... sh console/deploy/redeploy.sh`
+  （裸 `sudo sh` 会丢镜像 env 变量）；服务器上 `~/redeploy.sh` 是旧
+  副本，应改用仓库内脚本，避免再跑无 fail-closed 的旧版。
+- stub 测试覆盖：env 缺失拒绝且零 docker rm/run/pull、env 非普通
+  文件拒绝、DOCKER_CMD wrapper 路径、docker 不可达拒绝。
 
 ## 5. 仍需运营者/集成确认项
 
