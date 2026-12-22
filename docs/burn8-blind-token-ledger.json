@@ -37,13 +37,30 @@
       "chunks": 459,
       "latencySeconds": 195.5,
       "error": null
+    },
+    {
+      "purpose": "blind-prod-followup-diff-review",
+      "at": "2026-12-22T16:38:38.177223+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 4250,
+        "completion_tokens": 11110,
+        "total_tokens": 15360,
+        "completion_tokens_details": {
+          "reasoning_tokens": 10247
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 904,
+      "latencySeconds": 215.7,
+      "error": null
     }
   ],
   "totals": {
-    "calls": 2,
-    "promptTokens": 6433,
-    "completionTokens": 21708,
-    "reasoningTokens": 19680,
-    "totalTokens": 28141
+    "calls": 3,
+    "promptTokens": 10683,
+    "completionTokens": 32818,
+    "reasoningTokens": 29927,
+    "totalTokens": 43501
   }
 }

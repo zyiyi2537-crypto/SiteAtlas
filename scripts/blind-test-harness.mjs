@@ -25,10 +25,10 @@
 //                   reasons. Journey stops at the gate by design.
 //   --mode external --base https://host  run against an already
 //                   running console (real gates). Refuses
-//                   *.atcode.asia unless BLIND_ALLOW_PROD=1 is set;
-//                   account deletion is not available, so cleanup is
-//                   unpublish + logout and the account remains —
-//                   recorded as an intervention.
+//                   *.atcode.asia unless BLIND_ALLOW_PROD=1 is set.
+//                   Cleanup unpublishes and deletes the fresh (and
+//                   stranger) org via the account-deletion API; a
+//                   failed deletion is a residual-account intervention.
 //
 // Usage:
 //   node scripts/blind-test-harness.mjs [--mode stub|nogates|external]
@@ -243,8 +243,9 @@ async function main() {
     if (/(^|\.)atcode\.asia$/.test(host) && process.env.BLIND_ALLOW_PROD !== "1") {
       console.error("refusing production host without BLIND_ALLOW_PROD=1"); process.exit(2);
     }
-    report.interventions.push({ step: "cleanup", kind: "residual-account",
-      note: "external mode: no account-deletion API; fresh account + project remain after unpublish" });
+    // Account-deletion API is deployed: cleanup deletes the fresh
+    // org (and the cross-tenant stranger org) instead of leaving
+    // residual accounts; failure is recorded as an intervention.
   } else {
     let extraEnv = {};
     if (MODE === "stub") {
@@ -262,6 +263,7 @@ async function main() {
   const user = client(base);
   const stranger = client(base);
   let projectId = null;
+  let strangerRegistered = false;
   const materials = (marker) => ({
     company: { name: "盲测示例制造有限公司",
       intro: `盲测示例制造有限公司生产精密连接件，按客户图纸组织生产与检验。${marker}`,
@@ -277,7 +279,9 @@ async function main() {
   try {
     await step("healthz + console page", async () => {
       assertStatus(await anon.get("/healthz"), 200, "healthz");
-      const page = await anon.get("/console");
+      // /console without trailing slash 301s on production nginx;
+      // the canonical entry is /console/ (prod run 2026-12-23).
+      const page = await anon.get("/console/");
       assertStatus(page, 200, "console page");
       assert(/衡图/.test(page.text), "console page missing brand");
     });
@@ -355,6 +359,48 @@ async function main() {
       const r = await user.put(`/api/projects/${projectId}/materials`, materials(MARKER1));
       assertStatus(r, 200, "materials");
       assert(r.json.completeness.requiredComplete === true, "materials should complete requirements");
+    });
+    await step("probe: pending-placeholder materials surfaced in guidance", async () => {
+      // Prod external run 2026-12-23: materials passed completeness
+      // (requiredComplete) yet missing history/factory rendered
+      // Pending panels on about/factory-quality and the real visual
+      // gate failed generation with raw-JSON guidance. Before
+      // generating, completeness/checklist/recovery must surface
+      // those two gaps with actionable hints — a stranger must not
+      // learn about them only from a failed generation.
+      const r = await user.get(`/api/projects/${projectId}/completeness`);
+      assertStatus(r, 200, "completeness (pending guidance probe)");
+      assert(r.json.requiredComplete === true, "fixture materials should be required-complete");
+      const gapCodes = r.json.gaps.map((g) => g.code);
+      for (const code of ["company_history", "factory_quality"]) {
+        assert(gapCodes.includes(code),
+          `completeness gaps ${gapCodes} miss ${code}: pending-placeholder material not surfaced before generate`);
+      }
+      const items = (r.json.checklist || []).flatMap((sec) => sec.items || []);
+      for (const [code, hintPart] of [["company_history", "公司历程"], ["factory_quality", "工厂"]]) {
+        const item = items.find((i) => i.code === code);
+        assert(item, `checklist item ${code} missing`);
+        assert(item.status === "missing", `checklist ${code} status ${item.status}, want missing`);
+        assert((item.hint || "").includes(hintPart), `checklist ${code} hint not actionable: ${item.hint}`);
+      }
+      const rec = await user.get(`/api/projects/${projectId}/recovery`);
+      const recCodes = (rec.json.recovery?.gaps || []).map((g) => g.code);
+      for (const code of ["company_history", "factory_quality"]) {
+        assert(recCodes.includes(code), `recovery gaps ${recCodes} miss ${code}`);
+      }
+      // Partial fill: any history content clears the history gap
+      // (delivery Pending is whole-group-empty), factory gap stays.
+      const partial = materials(MARKER1);
+      partial.history = { intro: "盲测示例历程简介。" };
+      assertStatus(await user.put(`/api/projects/${projectId}/materials`, partial),
+        200, "partial history materials");
+      const r2 = await user.get(`/api/projects/${projectId}/completeness`);
+      const codes2 = r2.json.gaps.map((g) => g.code);
+      assert(!codes2.includes("company_history"), `history gap should clear on partial fill: ${codes2}`);
+      assert(codes2.includes("factory_quality"), `factory gap should remain: ${codes2}`);
+      assertStatus(await user.put(`/api/projects/${projectId}/materials`, materials(MARKER1)),
+        200, "restore fixture materials");
+      return { gapCodes };
     });
     await step("generate (job to ready, gate states recorded)", async () => {
       const started = await user.post(`/api/projects/${projectId}/generate`);
@@ -565,6 +611,7 @@ async function main() {
       const reg = await stranger.post("/api/auth/register",
         { email: `blind-other-${runId}@example.com`, password, companyName: "另一家公司", identityDeclaration: true });
       assertStatus(reg, 201, "stranger register");
+      strangerRegistered = true;
       assertStatus(await stranger.get(`/api/projects/${projectId}`), 404, "cross-tenant project read");
       assertStatus(await stranger.get(`/api/sites/${slug}/admin`), 404, "cross-tenant admin read");
       assertStatus(await stranger.post(`/api/projects/${projectId}/publish`), 404, "cross-tenant publish");
@@ -612,14 +659,40 @@ async function main() {
     }, { required: false });
     report.verdict = "journey-complete";
   } finally {
-    // Cleanup: unpublish (site offline), logout, kill local console,
-    // remove temp data unless --keep.
-    const cleanup = { unpublish: null, siteOffline: null, logout: null, dataDirRemoved: null };
-    try {
-      if (projectId) cleanup.unpublish = (await user.post(`/api/projects/${projectId}/unpublish`)).status;
-      cleanup.siteOffline = (await anon.get(`/sites/${slug}/`)).status;
-      cleanup.logout = (await user.post("/api/auth/logout")).status;
-    } catch (err) { cleanup.error = String(err?.message || err); }
+    // Cleanup: unpublish (site offline), delete the fresh account/org
+    // via the account-deletion API (explicit skipExport: blind-test
+    // data is disposable), same for the cross-tenant stranger org,
+    // kill local console, remove temp data unless --keep. A failed
+    // deletion is a residual-account intervention, never silent.
+    const cleanup = { unpublish: null, siteOffline: null, accountDeleted: null,
+      strangerDeleted: null, accountGone: null, strangerGone: null,
+      logout: null, dataDirRemoved: null };
+    const deleteAccount = async (clientObj) => (await clientObj.post("/api/account/delete",
+      { password, confirm: "DELETE", exportAcknowledged: true, skipExport: true })).status;
+    // Each cleanup action is independently guarded: a network error
+    // in one must never skip account deletion, and a deletion throw
+    // or non-200 is a residual-account intervention (diff review).
+    const attempt = async (fn) => { try { return await fn(); } catch (err) {
+      cleanup.error = String(err?.message || err); return null; } };
+    if (projectId) cleanup.unpublish = await attempt(
+      async () => (await user.post(`/api/projects/${projectId}/unpublish`)).status);
+    cleanup.siteOffline = await attempt(async () => (await anon.get(`/sites/${slug}/`)).status);
+    if (strangerRegistered) {
+      cleanup.strangerDeleted = await attempt(() => deleteAccount(stranger));
+      if (cleanup.strangerDeleted === 200) cleanup.strangerGone = await attempt(
+        async () => (await stranger.get("/api/auth/me")).status);
+      if (cleanup.strangerDeleted !== 200) report.interventions.push(
+        { step: "cleanup", kind: "residual-account",
+          note: `stranger account deletion HTTP ${cleanup.strangerDeleted}` });
+    }
+    cleanup.accountDeleted = await attempt(() => deleteAccount(user));
+    if (cleanup.accountDeleted === 200) cleanup.accountGone = await attempt(
+      async () => (await user.get("/api/auth/me")).status);
+    if (cleanup.accountDeleted !== 200) {
+      report.interventions.push({ step: "cleanup", kind: "residual-account",
+        note: `account deletion HTTP ${cleanup.accountDeleted}; fresh account + project remain` });
+      cleanup.logout = await attempt(async () => (await user.post("/api/auth/logout")).status);
+    }
     if (child) child.kill("SIGTERM");
     for (const s of stubs) s.close();
     if (dataDir && !KEEP) { fs.rmSync(dataDir, { recursive: true, force: true }); cleanup.dataDirRemoved = true; }
