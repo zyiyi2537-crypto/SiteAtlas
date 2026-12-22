@@ -1646,7 +1646,7 @@ ${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-
       const secondCard = second
         ? `<figure class="sp-hero-figure-second">${imgTag(second, { src: `${assetPrefixCore}assets/${second.fileName}`, alt: second.alt || productFor(second)?.name || companyName })}${virtualChip(second)}</figure>`
         : "";
-      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure">${imgTag(main, { src: `${assetPrefixCore}assets/${main.fileName}`, alt: main.alt || caption || companyName, lcp: true })}${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
+      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure">${imgTag(main, { src: `${assetPrefixCore}assets/${main.fileName}`, alt: main.alt || caption || companyName, lcp: true })}${caption ? `<figcaption class="sp-hero-caption"><span class="sp-hero-caption-name">${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
     }
     if (m.products.length) {
       const rows = m.products.slice(0, 4).map((prod) => {
@@ -1742,16 +1742,14 @@ ${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-
         });
         const heroCandidate = heroIntro || copy.heroLede?.text || "";
         const heroText = overlapsAbout(heroCandidate) ? "" : heroCandidate;
-        const hasIntroMaterial = Boolean(m.company.intro || m.audience || heroIntro);
-        // No intro material: omit the lede rather than headline the
-        // hero with a Pending tag — the gap stays explicitly Pending
-        // on the about page, and the product-line index below the
-        // CTAs carries what the supplier actually supplied.
-        const lede = heroText
-          ? `<p class="sp-hero-lede">${esc(heroText)}</p>`
-          : hasIntroMaterial
-            ? `<p class="sp-hero-lede">${esc(L.heroKickers?.about || L.about)}</p>`
-            : "";
+        // No hero copy: omit the lede entirely (burn8). The old
+        // fallback rendered the about-page kicker ("公司介绍与服务
+        // 对象") as the hero subtitle, which read as a placeholder
+        // on every no-model generation; splicing selling points or
+        // repeating the audience eyebrow would invent or duplicate
+        // copy. The gap stays explicitly Pending on the about page.
+        const ledeText = typeof heroText === "string" ? heroText.trim() : "";
+        const lede = ledeText ? `<p class="sp-hero-lede">${esc(ledeText)}</p>` : "";
         const heroTitle = m.pages?.homeHeroTitle || companyName;
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "), L.productLines);
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
@@ -2595,6 +2593,45 @@ export function deliveryRecovery(error, context = {}) {
           affected: findings.slice(0, 5).map((finding) => ({ finding })),
           zh: { happened: `独立审查发现 ${findings.length} 项阻断问题，站点未发布。${repetition ? "其中包含跨页逐字重复段落。" : ""}${forbiddenHit ? "其中包含您在「禁止出现内容」中列出的词。" : ""}`, tried: "系统已运行证据追溯、禁用词与重复段落检查，并保留具体问题清单。", action: { kind: forbiddenHit ? "edit_field" : "retry", target: forbiddenHit ? "materials.forbiddenContent" : null, available: true, label: forbiddenHit ? "检查「禁止出现内容」与公司简介/产品描述是否冲突（同一词既被禁止又出现在资料里），改一处后重新生成。" : repetition ? "直接重新生成一次（系统会换一种文案组织）；仍重复则缩短公司简介中与首页介绍相同的句子后重试。" : "直接重新生成一次；同一问题连续出现两次，复制问题清单联系支持。" }, avoid: "不要靠增加材料掩盖审查问题；问题清单已指明具体页面与内容。" },
           en: { happened: `Independent review found ${findings.length} blocking issue(s); the site was not published.${repetition ? " This includes a paragraph repeated verbatim across pages." : ""}${forbiddenHit ? " This includes a term from your forbidden-content list." : ""}`, tried: "Evidence tracing, forbidden-term and repetition checks ran; the specific findings are preserved.", action: { kind: forbiddenHit ? "edit_field" : "retry", target: forbiddenHit ? "materials.forbiddenContent" : null, available: true, label: forbiddenHit ? "Check whether forbidden content conflicts with the introduction/product descriptions (same term banned and present), fix one side and regenerate." : repetition ? "Regenerate once (copy will be reorganized); if it repeats, shorten the introduction sentence duplicated on the home page and retry." : "Regenerate once; if the same issue appears twice, copy the findings and contact support." }, avoid: "Do not add material to mask a review issue; the findings name the exact page and content." },
+        });
+      }
+      case "VISUAL_REVIEW_FAILED": {
+        // Screenshot visual gate failed (burn8 production finding):
+        // sparse materials leave about/factory-quality as Pending
+        // panels, placeholder floor blocks publish, and the customer
+        // saw raw JSON. Name the missing material groups from the
+        // plan's pending gaps (context.pending) in plain language;
+        // never suggest inventing history/factory facts or lowering
+        // the gate. Callers must render this guidance, not the
+        // verdict JSON.
+        const pendingKeys = (context.pending || []).map((gap) => gap?.labelKey || gap).filter(Boolean);
+        const missing = pendingKeys.filter((key) => PENDING_GUIDANCE[key]);
+        const zhNames = { companyDetailsPending: "公司历程与团队", factoryPending: "工厂与品质", introPending: "公司简介", sellingPending: "卖点", productsPending: "产品", contactPending: "联系方式" };
+        const enNames = { companyDetailsPending: "company history & team", factoryPending: "factory & quality", introPending: "company introduction", sellingPending: "selling points", productsPending: "products", contactPending: "contact details" };
+        const first = missing[0];
+        return guidanceItem({
+          code, cls: "visual_review", phase: "visual_review",
+          attempted: [{ step: "visual_review", result: "below_threshold" }],
+          affected: [
+            ...missing.map((key) => ({ page: PENDING_GUIDANCE[key].page, labelKey: key, fieldPath: PENDING_GUIDANCE[key].fieldPath })),
+            ...findings.slice(0, 5).map((finding) => ({ finding: typeof finding === "string" ? finding : finding?.message || String(finding) })),
+          ],
+          zh: {
+            happened: `页面已生成，但视觉验收未通过，站点未发布。${missing.length ? `主要原因是${missing.map((key) => `「${zhNames[key] || key}」`).join("、")}资料尚未提供，相关页面只能以「待补充」呈现，看起来像未完成的占位页。` : "评审认为页面呈现未达到可交付标准，具体问题见清单。"}`,
+            tried: "系统已按现有资料生成全部页面并完成截图视觉验收；缺失资料没有被编造填充。",
+            action: first
+              ? { kind: "edit_field", target: PENDING_GUIDANCE[first].fieldPath, available: true, label: `${PENDING_GUIDANCE[first].zh.action}补齐后重新生成；其余缺项见「待补充资料」清单。` }
+              : { kind: "retry", target: null, available: true, label: "按问题清单调整资料或风格后重新生成；连续两次同一问题，复制清单联系支持。" },
+            avoid: "不要填写未经确认的历程、产能、认证或客户案例来填充页面；也不要要求降低视觉验收标准。",
+          },
+          en: {
+            happened: `Pages were generated but failed the visual acceptance gate; nothing was published.${missing.length ? ` The main cause: ${missing.map((key) => enNames[key] || key).join(", ")} material has not been supplied, so those pages show "to be supplied" panels and read as unfinished placeholders.` : " The reviewer judged the presentation below the deliverable bar; see the findings list."}`,
+            tried: "All pages were generated from the available evidence and screenshot-reviewed; missing material was not invented.",
+            action: first
+              ? { kind: "edit_field", target: PENDING_GUIDANCE[first].fieldPath, available: true, label: `${PENDING_GUIDANCE[first].en.action} Then regenerate; remaining gaps are listed under pending material.` }
+              : { kind: "retry", target: null, available: true, label: "Adjust materials or style per the findings and regenerate; if the same issue repeats, copy the list and contact support." },
+            avoid: "Do not enter unconfirmed history, capacity, certifications or customer cases to fill pages, and do not ask for the visual bar to be lowered.",
+          },
         });
       }
       case "DELIVERY_RENDER_FAILED":

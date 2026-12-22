@@ -287,3 +287,29 @@ test("model copy near-duplicate slots are rejected for regeneration", async () =
   assert.equal(report.modelCopy.state, "passed");
   assert.equal(report.modelCopy.attempts, 2, "near-duplicate first attempt regenerated");
 });
+
+// Burn8: visual-gate failure guidance names missing material groups
+// in plain language instead of raw verdict JSON.
+test("visual review failure guidance names pending history/factory gaps", () => {
+  const error = Object.assign(new Error("visualReview failed"), { code: "VISUAL_REVIEW_FAILED" });
+  const recovery = deliveryRecovery(error, {
+    language: "zh",
+    pending: [
+      { page: "about", labelKey: "companyDetailsPending" },
+      { page: "factory-quality", labelKey: "factoryPending" },
+    ],
+    findings: [{ severity: "high", route: "/factory-quality", message: "pending panel dominates" }],
+  });
+  const item = recovery.items[0];
+  assert.equal(item.code, "VISUAL_REVIEW_FAILED");
+  assert.match(item.guidance.zh.happened, /视觉验收未通过/);
+  assert.match(item.guidance.zh.happened, /公司历程与团队/);
+  assert.match(item.guidance.zh.happened, /工厂与品质/);
+  assert.equal(item.guidance.zh.action.target, "materials.history");
+  assert.match(item.guidance.zh.avoid, /不要填写未经确认/);
+  assert.ok(item.affected.some((a) => a.fieldPath === "materials.factory"));
+  // No pending context: still human guidance, never raw JSON.
+  const bare = deliveryRecovery(error, { language: "zh", findings: [] });
+  assert.match(bare.items[0].guidance.zh.happened, /视觉验收未通过/);
+  assert.doesNotMatch(JSON.stringify(bare.items[0].guidance), /visualReview failed/);
+});
