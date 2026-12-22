@@ -1,0 +1,2098 @@
+{
+  "note": "Fictional customer materials for the 20 calibration fixture sites, authored by gpt-6.3-astra (see token-ledger.json) and sanitized locally (tier emptiness + fictional markers enforced in scripts/calibration-astra.py). Every company is fictional and labeled as such in its rendered name; contacts use example.com / 0000 numbers. No prices, certifications, customer cases or real brands.",
+  "authoredBy": "gpt-6.3-astra",
+  "sites": {
+    "site-01": {
+      "materials": {
+        "company": {
+          "name": "栖衡精机制造（虚构校准样本）",
+          "intro": "栖衡精机围绕数控机床的换刀、排屑与工件夹持环节，制造刀柄拉钉、冷却液喷嘴、伸缩防护罩和定位夹具等附件，主要供机床装配厂、设备维修部门及小批量自动化集成团队选型。图纸确认后，团队按材料牌号和装配边界拆分工序，进行车削、铣削、磨削或钣金成形，再完成去毛刺、表面处理与尺寸复核。常规部件按系列备料，非标件以样件核对接口和行程；发货时按设备型号分格标识并附装配要点，方便现场领用与替换。对涉及冷却液或切屑环境的部件，会在沟通中记录介质、安装空间和维护方式，减少到场后的二次改配。",
+          "contactEmail": "sales@site-01.example.com",
+          "phone": "0512-0000-0017",
+          "address": "虚构市虚构路18号"
+        },
+        "brand": {
+          "logoText": "栖衡"
+        },
+        "products": [
+          {
+            "name": "机床刀柄拉钉",
+            "description": "用于主轴拉紧结构的连接件，按螺纹规格与端部锥面配合制作，便于刀柄在换刀过程中保持定位。可选用不同长度和拉爪接触形式，交付前复核螺纹、锥面及端面尺寸。",
+            "specs": [
+              {
+                "label": "螺纹规格",
+                "value": "M16"
+              },
+              {
+                "label": "锥面形式",
+                "value": "7:24"
+              },
+              {
+                "label": "长度",
+                "value": "45毫米"
+              }
+            ],
+            "imageAlt": "数控机床主轴用金属刀柄拉钉"
+          },
+          {
+            "name": "伸缩式导轨防护罩",
+            "description": "罩体用于覆盖机床导轨与丝杠移动区，采用折弯薄板或柔性风琴片分段组合，随滑台伸缩时减少切屑直接落入导向部位。可依据安装宽度、行程和固定孔位调整节数。",
+            "specs": [
+              {
+                "label": "罩体形式",
+                "value": "折叠式"
+              },
+              {
+                "label": "适配行程",
+                "value": "900毫米"
+              },
+              {
+                "label": "安装方式",
+                "value": "端面螺栓固定"
+              }
+            ],
+            "imageAlt": "覆盖机床导轨的分节伸缩防护罩"
+          },
+          {
+            "name": "可调式冷却液喷嘴",
+            "description": "针对机床内部冷却液落点制作定向喷嘴，可在弯管段设置调节接头或采用固定角度出液口。接口尺寸与孔径根据泵路和刀具区域选择，拆装时便于清理喷口内的细屑。",
+            "specs": [
+              {
+                "label": "接口螺纹",
+                "value": "G1/4"
+              },
+              {
+                "label": "喷口直径",
+                "value": "1.5毫米"
+              },
+              {
+                "label": "主体材料",
+                "value": "黄铜"
+              }
+            ],
+            "imageAlt": "带弯管调节接头的机床冷却液喷嘴"
+          },
+          {
+            "name": "模块化工件定位夹具",
+            "description": "用于装夹小批量工件的组合式定位组件，由底板、定位销和压紧块构成，可按孔位及基准边调整布置。各配件编号收纳，换件时参照装配示意复位，适合设备试制与维修台使用。",
+            "specs": [
+              {
+                "label": "底板尺寸",
+                "value": "80×80毫米"
+              },
+              {
+                "label": "定位销直径",
+                "value": "8毫米"
+              },
+              {
+                "label": "夹紧形式",
+                "value": "螺栓压紧"
+              }
+            ],
+            "imageAlt": "由底板和定位销组成的模块化工件夹具"
+          }
+        ],
+        "audience": "面向数控机床装配企业、设备维修工位及需要小批量定制夹具的自动化集成团队。",
+        "sellingPoints": [
+          "按主轴锥孔、螺纹与拉爪尺寸分别建卡，订单复核时逐项对照，减少相近规格混装。",
+          "防护罩折弯前先核算滑台全行程和线缆避让区，装配样件确认无干涉后再安排批次。",
+          "喷嘴依泵路接口和目标冷却区域选择孔径，可配调节喷口或定向硬管结构。",
+          "非标件使用批次标签对应图纸版本，分隔包装，并在随货清单中注明安装朝向。"
+        ],
+        "factory": {
+          "intro": "车间按棒料、板材与外购标准件分区存放，先依据图纸确定基准面和夹持方案，再安排切削、成形及表面整理。不同附件在装配台按接口尺寸配套，易损件单独装袋并标注批次。成品复测后放入分隔包装，随箱附部件清单和安装方向说明；遇到非标行程或特殊冷却路径，则先以样件核对空间。",
+          "location": "虚构市虚构路18号",
+          "processes": [
+            {
+              "name": "车削与内孔加工",
+              "description": "棒料按基准端找正后进行外圆和螺纹切削，配合面预留精加工余量。"
+            },
+            {
+              "name": "钣金折弯焊接",
+              "description": "罩体板材依展开尺寸下料，折弯后检查连接边，再处理焊缝和毛刺。"
+            },
+            {
+              "name": "去毛刺与表面整理",
+              "description": "切削件清理锐边后按部件用途进行表面处理，并保持配合区域可复核。"
+            }
+          ],
+          "equipment": [
+            {
+              "name": "数控车床",
+              "description": "用于拉钉、喷嘴接头等回转件的外圆、端面和螺纹加工。"
+            },
+            {
+              "name": "立式加工中心",
+              "description": "承担夹具底板孔位、定位槽和局部基准面的铣削任务。"
+            },
+            {
+              "name": "折弯机",
+              "description": "按展开图制作防护罩板件的折边与连接结构。"
+            }
+          ],
+          "qualityChecks": [
+            {
+              "name": "螺纹与锥面复核",
+              "description": "使用对应量规和轮廓样板检查拉钉的螺纹状态及锥面尺寸。"
+            },
+            {
+              "name": "罩体行程检查",
+              "description": "将防护罩置于模拟导向架上往复移动，观察折叠段和固定边是否干涉。"
+            },
+            {
+              "name": "夹具孔位测量",
+              "description": "依据图纸基准测量底板孔距，并确认定位销插入与拆卸顺畅。"
+            }
+          ],
+          "certifications": []
+        },
+        "history": {
+          "intro": "企业从通用夹持件的加工需求起步，逐步增加导轨防护与冷却附件品类。目前以图纸拆解、样件核验和小批分组交付作为日常协作方式，并把常见接口尺寸整理为内部作业卡，方便车间和装配端传递信息。",
+          "founded": "2012年",
+          "milestones": [
+            {
+              "period": "2012年",
+              "title": "设立车削工位",
+              "description": "开始加工机床拉紧件和常用金属连接件，逐步整理螺纹与配合面的检验记录。"
+            },
+            {
+              "period": "2017年",
+              "title": "增加防护附件",
+              "description": "引入板材折弯工序，将导轨防护罩纳入产品范围，并完善分节装配流程。"
+            },
+            {
+              "period": "2021年",
+              "title": "整理接口作业卡",
+              "description": "针对常见喷嘴与夹具接口归纳图纸要点，用于缩短样件沟通中的尺寸核对环节。"
+            }
+          ],
+          "team": [
+            {
+              "name": "阮知衡",
+              "role": "工艺协调",
+              "description": "负责拆解零件图纸并安排车削、铣削及后续复核工序。"
+            },
+            {
+              "name": "沈沐遥",
+              "role": "装配跟单",
+              "description": "跟进非标附件样件的空间核验，并整理随货部件清单。"
+            }
+          ]
+        },
+        "pages": {
+          "homeHeroTitle": "让机床附件按工位节拍稳定接入",
+          "homeHeroIntro": "从主轴接口到工作台周边，按设备空间与工况整理附件组合；加工完成后复核配合尺寸，并以部件清单协助装配和替换。",
+          "aboutIntro": "栖衡精机把机床附件视作设备周边的功能接口。接到需求后，先梳理主轴、导轨或工作台的安装条件，再讨论材质、运动范围和维护频率；加工环节围绕关键配合面安排工序，装配人员以实物复核孔位与行程。产品可按部件类别分箱，便于设备制造和维修现场查找。"
+        }
+      },
+      "authoredAt": "2026-12-22T08:33:45+00:00",
+      "sanitizeProblems": []
+    },
+    "site-02": {
+      "materials": {
+        "company": {
+          "name": "岚汀输送设备（虚构校准样本）",
+          "intro": "岚汀输送设备设计和组装皮带机、滚筒线及转弯输送段，面向仓储周转区域、包装工位和轻型装配线提供物料移送设备，可按现场线体方向选择基本段型。",
+          "contactEmail": "sales@site-02.example.com",
+          "phone": "0512-0000-0026",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "岚汀"
+        },
+        "products": [
+          {
+            "name": "短距皮带输送机",
+            "description": "用于工位间短距离平面移载，带面宽度与机架长度可按现场接口组合，适合纸箱和周转筐输送。",
+            "specs": [
+              {
+                "label": "带面宽度",
+                "value": "400毫米"
+              }
+            ],
+            "imageAlt": ""
+          },
+          {
+            "name": "无动力滚筒线",
+            "description": "由无动力滚筒与侧梁构成，可衔接包装台或暂存区，按物料底面和线体方向选定滚筒间距。",
+            "specs": [],
+            "imageAlt": ""
+          },
+          {
+            "name": "弧形转弯输送段",
+            "description": "用于输送路径改变方向的连接段，采用弧形导向与侧边限位结构，便于接入前后直线输送机。",
+            "specs": [
+              {
+                "label": "转弯角度",
+                "value": "90度"
+              }
+            ],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "适合规划仓库出入料线、包装工位衔接段及轻型装配线的设备布置人员。",
+        "sellingPoints": [
+          "机架段按进料端和出料端标记，现场拼接时可对照线体方向排布。",
+          "滚筒间距可随周转箱底面调整，减少窄底物料跨越间隙时的晃动。"
+        ],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "依现场动线组合直线与转弯输送段",
+          "homeHeroIntro": "围绕仓内周转与包装工位，组合直线、滚筒及转弯段，便于按现场进出料方向规划设备接口。",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:33:45+00:00",
+      "sanitizeProblems": []
+    },
+    "site-03": {
+      "materials": {
+        "company": {
+          "name": "澄弦互连电子（虚构校准样本）",
+          "intro": "澄弦互连从事电子连接器及配套端子的设计加工，产品覆盖线对板插座、圆形线束接头、压接端子和小型板端接口，服务于控制柜装配、仪器布线、照明模组及专用设备研发团队。沟通时先根据导线截面、针位数量、安装方向和工作环境确认接口边界，再安排铜合金带材冲压、端子折弯、塑件注射与组件装配。样件阶段核对插拔方向、压接高度及线缆出线空间，定型后按料号分批生产，端子与壳体分别盘装或袋装，并附针位图和装配提示，供客户在自有工序中接续使用。线束组合需求则依图纸拆分端子、护套和配套附件清单，方便领料与装配。",
+          "contactEmail": "sales@site-03.example.com",
+          "phone": "0512-0000-0038",
+          "address": "虚构市虚构路42号"
+        },
+        "brand": {
+          "logoText": "澄弦"
+        },
+        "products": [
+          {
+            "name": "线对板插座",
+            "description": "用于控制板与线束之间的信号或电源连接，壳体设有防呆导向，端子腔按针位排列。可配合不同线径端子，装配前通过样件确认插拔方向及板边净空。",
+            "specs": [
+              {
+                "label": "针距",
+                "value": "2.0毫米"
+              },
+              {
+                "label": "针位数",
+                "value": "2至8位"
+              },
+              {
+                "label": "安装方向",
+                "value": "直插式"
+              }
+            ],
+            "imageAlt": "带多针位排列的线对板塑壳插座"
+          },
+          {
+            "name": "圆形线束接头",
+            "description": "适合设备内部线缆分支和面板穿接，圆形外壳便于按键位方向装配，端子位可按回路数量组合。壳体、端子与尾部护套分开备料，方便线束工序依次压接和收口。",
+            "specs": [
+              {
+                "label": "外壳直径",
+                "value": "18毫米"
+              },
+              {
+                "label": "触点数量",
+                "value": "3至6位"
+              },
+              {
+                "label": "出线形式",
+                "value": "后端出线"
+              }
+            ],
+            "imageAlt": "用于设备线束分支的圆形连接器壳体与端子"
+          },
+          {
+            "name": "冲压压接端子",
+            "description": "由铜合金带材冲切成形，按导线截面配置压接翼和接触区，可选直插或卷带供料形式。面向线束加工工位使用，配套壳体可按针位与线色逐项核对。",
+            "specs": [
+              {
+                "label": "适配导线截面",
+                "value": "0.5至1.0平方毫米"
+              },
+              {
+                "label": "材料",
+                "value": "铜合金"
+              },
+              {
+                "label": "供料形式",
+                "value": "卷带"
+              }
+            ],
+            "imageAlt": "卷带供料的铜合金压接端子"
+          },
+          {
+            "name": "板端直角连接器",
+            "description": "用于控制板边缘或小型模块的直角出线连接，塑件定位脚与焊接针脚分区布置，方便在有限高度内安排线缆走向。可按排数、针距和固定方式调整组合，样件阶段复查焊盘位置。",
+            "specs": [
+              {
+                "label": "针距",
+                "value": "2.54毫米"
+              },
+              {
+                "label": "排数",
+                "value": "双排"
+              },
+              {
+                "label": "安装形式",
+                "value": "直角板装"
+              }
+            ],
+            "imageAlt": "针脚朝侧向布置的板端直角连接器"
+          }
+        ],
+        "audience": "面向控制柜制造、仪器线束加工、照明模组装配及专用设备电子设计团队。",
+        "sellingPoints": [
+          "针位图与壳体料号同步编排，装袋前按编号核对端子腔的数量和排列方向。",
+          "冲压端子依据导线截面调整压接翼尺寸，试压后测量压接高度并留存设定记录。",
+          "圆形接头的壳体、触点和尾部护套分项备料，线束端可按回路次序领用组合。",
+          "板端接口先制作小批样件复查焊盘位置和出线净空，再安排后续成形工序。"
+        ],
+        "factory": {
+          "intro": "生产区域按金属冲压、塑件成形与端子装配划分工位，原料入线后先核对材料批次和卷料宽度，再依模具节拍安排成形。壳体注射后进行去浇口与外观整理，端子经压接和插入检查再配套装袋。针位图与料号标签随工序流转，组件完成后抽样复查插拔及导通表现。",
+          "location": "虚构市虚构路42号",
+          "processes": [
+            {
+              "name": "端子连续冲压",
+              "description": "铜合金卷料经过送料与模具冲切，形成触点轮廓、压接翼和定位结构。"
+            },
+            {
+              "name": "塑件注射成形",
+              "description": "壳体原料按设定模腔成形，脱模后修整浇口并检查端子腔轮廓。"
+            },
+            {
+              "name": "端子装配与压接",
+              "description": "根据针位图装入触点，并用对应压接模具完成线端连接试装。"
+            }
+          ],
+          "equipment": [
+            {
+              "name": "连续冲床",
+              "description": "用于卷料端子的连续送料、冲切和折弯成形。"
+            },
+            {
+              "name": "塑料注射机",
+              "description": "加工连接器壳体及线束接头的绝缘外壳部件。"
+            },
+            {
+              "name": "端子压接机",
+              "description": "配合可换模具完成导线与端子的压接作业。"
+            }
+          ],
+          "qualityChecks": [
+            {
+              "name": "端子外形复测",
+              "description": "以投影轮廓和卡尺检查端子关键宽度、折弯位置及压接翼尺寸。"
+            },
+            {
+              "name": "压接截面观察",
+              "description": "抽取试压件观察导线与压接翼的贴合状态，并测量压接高度。"
+            },
+            {
+              "name": "组件导通检查",
+              "description": "按针位顺序接入测试治具，核对连接路径并检查相邻触点是否误通。"
+            }
+          ],
+          "certifications": []
+        },
+        "history": {
+          "intro": "澄弦互连最初围绕线束端子的加工需求开展业务，随后增加连接器塑壳与板端接口品类。团队逐渐把针位图、样件记录和压接参数纳入同一套内部流转资料，以便设计沟通、车间备料与装配核验彼此衔接。",
+          "founded": "2014年",
+          "milestones": [
+            {
+              "period": "2014年",
+              "title": "开展端子加工",
+              "description": "从铜合金带材冲压和线端压接起步，建立端子尺寸与工序记录。"
+            },
+            {
+              "period": "2018年",
+              "title": "增加塑壳配套",
+              "description": "引入连接器壳体成形工序，开始按针位组合壳体和端子附件。"
+            },
+            {
+              "period": "2023年",
+              "title": "完善样件核对流程",
+              "description": "将导线截面、插拔方向及板边空间纳入接口样件的检查清单。"
+            }
+          ],
+          "team": [
+            {
+              "name": "陶未棠",
+              "role": "产品工程",
+              "description": "根据针位和安装空间整理接口图纸，并跟进连接器样件核验。"
+            },
+            {
+              "name": "简以舟",
+              "role": "生产协调",
+              "description": "安排冲压、注塑与装配工序衔接，维护料号和批次标识。"
+            }
+          ]
+        },
+        "pages": {
+          "homeHeroTitle": "为紧凑布线设计易装配连接接口",
+          "homeHeroIntro": "从线端压接到板端插接，按针位、导线截面和装配空间梳理连接方案；样件核对后再分批配套壳体与端子。",
+          "aboutIntro": "澄弦互连关注连接器在整机布线中的安装关系，提供端子、塑壳和接口组件的加工配套。设计沟通从线缆尺寸与回路数量入手，样件阶段再观察出线方向、焊盘位置和压接效果。各部件按料号分开整理，随附针位说明，便于线束加工和设备装配人员依照图纸接续作业。"
+        }
+      },
+      "authoredAt": "2026-12-22T08:33:45+00:00",
+      "sanitizeProblems": []
+    },
+    "site-04": {
+      "materials": {
+        "company": {
+          "name": "见澜传感（虚构校准样本）",
+          "intro": "",
+          "contactEmail": "sales@site-04.example.com",
+          "phone": "",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "见澜"
+        },
+        "products": [
+          {
+            "name": "温度传感探头",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "",
+        "sellingPoints": [],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "",
+          "homeHeroIntro": "",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:33:45+00:00",
+      "sanitizeProblems": []
+    },
+    "site-05": {
+      "materials": {
+        "company": {
+          "name": "砾序铝构（虚构校准样本）",
+          "intro": "砾序铝构加工建筑用铝合金门窗型材，提供断桥窗框、推拉门框及阳光房结构料等品类，面向门窗加工门店、装饰施工团队和小型幕墙装配单位供应按截面分类的材料。",
+          "contactEmail": "sales@site-05.example.com",
+          "phone": "0512-0000-0053",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "砾序"
+        },
+        "products": [
+          {
+            "name": "断桥隔热窗框型材",
+            "description": "用于外开窗框体拼装，隔热条槽口与排水腔按截面分区，便于配套胶条和角码。",
+            "specs": [
+              {
+                "label": "框料宽度",
+                "value": "70毫米"
+              }
+            ],
+            "imageAlt": ""
+          },
+          {
+            "name": "推拉门窗轨道型材",
+            "description": "适配室内外推拉扇框制作，轨道边缘便于配置滑轮，常用于阳台隔断与通行门扇。",
+            "specs": [],
+            "imageAlt": ""
+          },
+          {
+            "name": "采光结构立柱型材",
+            "description": "作为轻型采光结构的边柱或横梁，截面预留连接腔，可配套角码完成框架组装。",
+            "specs": [
+              {
+                "label": "截面高度",
+                "value": "90毫米"
+              }
+            ],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "适合承接门窗框扇加工、装饰施工和小型采光结构组装的材料采购人员。",
+        "sellingPoints": [
+          "型材按截面型号分架码放，拣料时可对照标签区分相近槽口。",
+          "依据门窗分格图核对框扇系列和角部连接方式，再整理相应型材清单。"
+        ],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "按门窗分格匹配铝型材截面组合",
+          "homeHeroIntro": "围绕框扇结构和开合方式整理型材品类，按截面分类供料，方便门窗加工环节查找对应材料。",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:33:45+00:00",
+      "sanitizeProblems": []
+    },
+    "site-06": {
+      "materials": {
+        "company": {
+          "name": "汐垣防水材料制造（虚构校准样本）",
+          "intro": "汐垣为屋面、地下空间与市政管沟配套生产卷材和涂膜类防水材料，日常供货对象包括防水施工队、建材经销门店及小型工程承包方。配方按基层状态与施工方式区分，覆盖聚合物改性沥青、自粘胶层和水性涂料等路线；生产时核对原料批次，再经配料、混合、涂布或浸渍、冷却成卷与抽样复核。订单依据卷数、规格和包装要求分批备货，并附施工方向提示，便于现场清点、裁切与搭接安排。常见应用包括平屋面节点、卫生间湿区、地下外墙和伸缩缝周边，材料组合由客户按基层与施工做法选择。",
+          "contactEmail": "sales@example.com",
+          "phone": "0512-0000-0021",
+          "address": "虚构市虚构路18号"
+        },
+        "brand": {
+          "logoText": "汐垣"
+        },
+        "products": [
+          {
+            "name": "聚酯胎改性沥青防水卷材",
+            "description": "以聚酯胎基承托改性沥青涂盖层，适用于平屋面、地下外墙等需要连续铺设的部位。卷材可按基层处理方式选用热熔或配套施工做法，铺贴时注意长短边搭接与收头密封，便于施工班组分区展开作业。",
+            "specs": [
+              {
+                "label": "卷材宽度",
+                "value": "1.0 m"
+              },
+              {
+                "label": "公称厚度",
+                "value": "3.0 mm"
+              },
+              {
+                "label": "胎基类型",
+                "value": "聚酯胎"
+              }
+            ],
+            "imageAlt": "聚酯胎改性沥青防水卷材成卷展示"
+          },
+          {
+            "name": "自粘聚合物改性沥青卷材",
+            "description": "卷材底面覆有可揭离型膜，适用于基层较平整且施工方案采用自粘铺设的屋面或地下部位。铺贴前需清理浮灰并按现场要求处理基层，揭膜后逐段压实，使卷材边缘与搭接位置贴合，方便分幅定位。",
+            "specs": [
+              {
+                "label": "卷材宽度",
+                "value": "1.0 m"
+              },
+              {
+                "label": "公称厚度",
+                "value": "2.0 mm"
+              },
+              {
+                "label": "底面结构",
+                "value": "自粘胶层与离型膜"
+              }
+            ],
+            "imageAlt": "底面带离型膜的自粘防水卷材"
+          },
+          {
+            "name": "水性聚合物防水涂料",
+            "description": "桶装水性涂料用于卫生间、阳台及管根周边等细部区域，可配合刷涂或滚涂施工。施工人员可按现场方案分遍涂布，并在转角、地漏与管道根部加强处理；开盖后按说明搅拌，使用工具便于清洗。",
+            "specs": [
+              {
+                "label": "包装容量",
+                "value": "18 kg/桶"
+              },
+              {
+                "label": "颜色",
+                "value": "蓝灰色"
+              },
+              {
+                "label": "施工工具",
+                "value": "滚筒或毛刷"
+              }
+            ],
+            "imageAlt": "用于建筑细部施工的桶装水性防水涂料"
+          },
+          {
+            "name": "聚乙烯丙纶复合防水卷材",
+            "description": "卷材由聚乙烯芯层与丙纶无纺布复合而成，可用于地下室、管沟和室内湿区等部位。铺设时按基层情况选择配套粘结做法，布面便于涂抹粘结材料并进行节点裁切，施工完成后可逐段检查搭接和转角。",
+            "specs": [
+              {
+                "label": "卷材宽度",
+                "value": "1.15 m"
+              },
+              {
+                "label": "公称厚度",
+                "value": "0.8 mm"
+              },
+              {
+                "label": "表面结构",
+                "value": "双面丙纶无纺布"
+              }
+            ],
+            "imageAlt": "双面无纺布结构的复合防水卷材"
+          }
+        ],
+        "audience": "服务于承接屋面翻修、地下外墙和卫生间防水作业的施工班组、区域建材门店及小型工程承包方。",
+        "sellingPoints": [
+          "按胎基克重与涂盖料状态分段记录，换卷时核对卷芯、端面和批号，便于现场区分不同批次。",
+          "自粘卷材出货时检查离型膜完整度、揭膜顺畅度与胶面洁净情况。",
+          "水性涂料按桶装批次留取搅拌样，装车前确认桶盖密合及标签上的施工提示。",
+          "可按屋面、湿区或地下部位分区贴签装箱，仓库依整托或零散卷材安排交接。"
+        ],
+        "factory": {
+          "intro": "厂区按原料存放、热配料、卷材成型和成品暂存划分作业区域。沥青体系经计量加热后送入涂布段，胎基展开并浸涂，再经过压辊定厚、冷却、覆面和卷绕。水性产品在独立搅拌罐内分散，灌装后静置复核；成品按批次码放，出库前逐项核对包装标识与订单清单。",
+          "processes": [
+            {
+              "name": "胎基浸涂",
+              "description": "展开胎基并通过涂盖料槽，使材料连续浸润后进入定厚工位。"
+            },
+            {
+              "name": "卷材覆面与卷绕",
+              "description": "按产品结构覆合表面材料，冷却后修整边缘并卷绕成卷。"
+            },
+            {
+              "name": "水性料分散灌装",
+              "description": "按配方顺序加入原料搅拌，检查分散状态后灌入对应桶型。"
+            }
+          ],
+          "equipment": [
+            {
+              "name": "计量加热罐",
+              "description": "用于沥青类原料的分批升温与定量供料。"
+            },
+            {
+              "name": "涂布压辊线",
+              "description": "控制涂盖层厚度，并衔接冷却、覆面和收卷工位。"
+            },
+            {
+              "name": "立式搅拌罐",
+              "description": "供水性涂料混合分散及灌装前周转使用。"
+            }
+          ],
+          "qualityChecks": [
+            {
+              "name": "卷材尺寸核对",
+              "description": "抽查卷宽、厚度和端面整齐度，并记录对应批次。"
+            },
+            {
+              "name": "离型膜与胶面检查",
+              "description": "查看自粘卷材揭膜状态及胶面异物情况。"
+            },
+            {
+              "name": "桶装产品复核",
+              "description": "检查桶盖密合、净含量标示和外包装完整度。"
+            }
+          ],
+          "certifications": []
+        },
+        "history": {
+          "intro": "团队从屋面修缮用卷材切入，逐步增加湿区涂膜和地下工程配套品类。日常改进围绕胎基浸润、胶层揭膜手感与小批次排产展开，使经销备货和工程领料更容易对照。",
+          "founded": "2014年",
+          "milestones": [
+            {
+              "period": "2014年",
+              "title": "开始卷材加工",
+              "description": "建立改性沥青卷材的配料、浸涂与收卷作业流程。"
+            },
+            {
+              "period": "2018年",
+              "title": "增加自粘品类",
+              "description": "添置离型膜与胶层检查工位，调整小卷规格的包装安排。"
+            },
+            {
+              "period": "2022年",
+              "title": "扩充涂膜产品",
+              "description": "设置水性产品搅拌与桶装区域，补充湿区施工所需材料。"
+            }
+          ],
+          "team": [
+            {
+              "name": "陆青禾",
+              "role": "生产协调",
+              "description": "按原料到货和订单规格安排卷材排产，并跟进卷绕与包装记录。"
+            },
+            {
+              "name": "沈砚秋",
+              "role": "应用支持",
+              "description": "整理基层处理、节点裁切及搭接提示，回应经销与施工人员的材料问题。"
+            }
+          ]
+        },
+        "pages": {
+          "homeHeroTitle": "按施工部位匹配卷材与涂膜防水材料",
+          "homeHeroIntro": "从屋面大面铺贴到卫生间转角节点，提供卷材与水性涂膜的规格信息、包装方式和基层施工提示，方便工程备料及现场搭接安排。",
+          "aboutIntro": "汐垣围绕建筑基层的差异组织防水材料，提供卷材、节点配套品与水性涂膜等品类。产品信息按施工部位标注，便于门店备货人员和现场班组判断尺寸、涂布方式及包装数量。排产时依据原料到位情况安排同类产品加工，并在出库环节核对批次、外包装和装卸要求。"
+        }
+      },
+      "authoredAt": "2026-12-22T08:37:43+00:00",
+      "sanitizeProblems": []
+    },
+    "site-07": {
+      "materials": {
+        "company": {
+          "name": "Orrivane Trail Stitch Works (fictional calibration sample)",
+          "intro": "Orrivane Trail Stitch Works makes trekking tents, tarps, day packs, and overnight packs for outdoor retailers, equipment importers, and private label teams that need repeatable styles in modest production runs. Work begins with a buyer’s use brief: expected weather, carrying load, pole arrangement, fabric hand, and packing volume. Pattern staff translate those details into panel layouts, reinforcement maps, and a sample checklist before fabric is released to cutting. Tent panels may use coated polyester or nylon, with mesh doors, seam tape, and webbing anchors selected for the intended build. Pack orders move through layered cutting, foam and lining preparation, binding, bar tack reinforcement, and fit checks on shoulder harnesses. Staff compare sample units with recorded dimensions, then review selected pieces for seam alignment, zipper travel, buckle engagement, and packed shape. Finished goods are folded or stuffed by style, counted against carton sheets, and marked with neutral size and color labels for export handling. The shop shares material descriptions, care notes, carton details, and production updates with purchasing teams, so design changes can be settled before a run is fully assembled. Seasonal orders are scheduled around fabric arrival and sample sign off, with small batches grouped by construction family to keep work instructions clear.",
+          "contactEmail": "export@example.com",
+          "phone": "0512-0000-0032",
+          "address": "No. 32, Fictional Road, Fictional City"
+        },
+        "brand": {
+          "logoText": "ORRI"
+        },
+        "products": [
+          {
+            "name": "Three Season Ridge Tent",
+            "description": "This two person shelter pairs a coated fly with a sewn floor, mesh inner door, and segmented pole layout for campsite use in changing weather. A vestibule leaves room for footwear and packs outside the sleeping area, while webbing loops mark the main anchor points. The package includes repair fabric and a setup card; buyers can specify color blocking and carton labels when confirming a production run.",
+            "specs": [
+              {
+                "label": "Capacity",
+                "value": "2 people"
+              },
+              {
+                "label": "Fly fabric",
+                "value": "68D coated polyester"
+              },
+              {
+                "label": "Packed length",
+                "value": "46 cm"
+              }
+            ],
+            "imageAlt": "Two person trekking tent with fly, mesh inner door, and vestibule"
+          },
+          {
+            "name": "Compact Trail Tarp",
+            "description": "Cut as a rectangular canopy, this tarp can be pitched with trekking poles or suspended from anchor lines at a basic camp. Reinforced corner patches spread tension around the webbing loops, and the fabric folds into a drawcord sack for packing beside a sleeping kit. Its open layout gives buyers a simple shelter option for cooking cover, gear staging, or a dry break area when a full tent is unnecessary.",
+            "specs": [
+              {
+                "label": "Canopy size",
+                "value": "300 × 300 cm"
+              },
+              {
+                "label": "Fabric",
+                "value": "40D coated nylon"
+              },
+              {
+                "label": "Tie out points",
+                "value": "8"
+              }
+            ],
+            "imageAlt": "Rectangular trail tarp with reinforced corners and webbing loops"
+          },
+          {
+            "name": "Ventilated Day Pack",
+            "description": "A compact pack for day walks carries water, a spare layer, and small trail tools in a shaped main compartment. The back panel uses spaced foam channels, while adjustable shoulder straps and a removable waist belt help distribute a light load. Stretch side pockets hold bottles within reach, and an inner sleeve separates a folded map or tablet from loose items during routine trail movement.",
+            "specs": [
+              {
+                "label": "Volume",
+                "value": "22 L"
+              },
+              {
+                "label": "Shell fabric",
+                "value": "210D ripstop nylon"
+              },
+              {
+                "label": "Back panel",
+                "value": "Spaced foam channels"
+              }
+            ],
+            "imageAlt": "Day pack showing shaped shoulder straps and stretch bottle pockets"
+          },
+          {
+            "name": "Overnight Trek Pack",
+            "description": "Designed around a larger carried load, this pack combines a top opening, floating lid, padded hip belt, and side compression straps. The harness can be adjusted to suit the wearer’s torso range, and the lower compartment is separated by a zip divider for a sleeping bag. Buyers can review pocket placement and attachment loops on a sewn sample before confirming the color and label layout for production.",
+            "specs": [
+              {
+                "label": "Volume",
+                "value": "48 L"
+              },
+              {
+                "label": "Main fabric",
+                "value": "420D polyester"
+              },
+              {
+                "label": "Frame support",
+                "value": "Removable internal stay"
+              }
+            ],
+            "imageAlt": "Overnight trekking pack with floating lid, hip belt, and compression straps"
+          }
+        ],
+        "audience": "Outdoor retailers, equipment importers, and private label buyers sourcing tents and carry packs for walking, campsite, and overnight trip assortments.",
+        "sellingPoints": [
+          "Pattern cards link panel dimensions, reinforcement patches, and component counts to each style code.",
+          "Tent seam tape is applied at a dedicated station after stitching, with tape width matched to the seam layout.",
+          "Pack harness parts are staged in labeled trays so left and right panels stay paired through assembly.",
+          "Carton sheets record style, color, and unit count, giving export receiving teams a clear check against packed goods."
+        ],
+        "factory": {
+          "intro": "The sewing floor handles tents and packs in separate work cells, with cut panels staged beside style cards and component trays. Rolls are relaxed before layout; operators cut shell fabric, mesh, reinforcement patches, and webbing to marked patterns. Tent seams move to tape stations after stitching, while pack bodies pass through binding, zipper insertion, and bar tack reinforcement. Assembly leads review sample pieces at each cell change, then finished units are folded, counted, and packed by style and color for export dispatch.",
+          "processes": [
+            {
+              "name": "Pattern cutting",
+              "description": "Fabric layers are spread by style and cut with marked panel shapes, notches, and reinforcement pieces."
+            },
+            {
+              "name": "Seam construction",
+              "description": "Operators stitch panels in sequence, then apply tape to tent seams called out on the work sheet."
+            },
+            {
+              "name": "Pack harness assembly",
+              "description": "Shoulder straps, hip belts, and adjustment webbing are attached and checked against the style card."
+            }
+          ],
+          "equipment": [
+            {
+              "name": "Layer cutting table",
+              "description": "Provides a flat surface for spreading shell fabric, mesh, and lining before cutting."
+            },
+            {
+              "name": "Walking foot sewing machine",
+              "description": "Feeds layered fabric and webbing through thicker pack seams with controlled movement."
+            },
+            {
+              "name": "Seam tape applicator",
+              "description": "Applies tape along designated tent seams using guided heat and pressure."
+            }
+          ],
+          "qualityChecks": [
+            {
+              "name": "Dimension review",
+              "description": "Measurements from selected sewn pieces are compared with the style sheet."
+            },
+            {
+              "name": "Closure operation",
+              "description": "Zippers and buckles are opened and closed to check alignment and engagement."
+            },
+            {
+              "name": "Pack and fold review",
+              "description": "Finished items are folded or stuffed into their stated bags and counted by carton sheet."
+            }
+          ],
+          "certifications": []
+        },
+        "history": {
+          "intro": "The workshop began with compact shelters for short walking trips and gradually added day packs and overnight carry styles. Its development has followed buyer requests for clearer panel identification, less bulky packed shapes, and repairable stress points. Staff keep pattern notes and material cards with each style so repeat orders can be reviewed before cutting begins.",
+          "founded": "2013",
+          "milestones": [
+            {
+              "period": "2013",
+              "title": "Shelter sewing begins",
+              "description": "A small sewing cell starts producing tarp and tent panels for outdoor trade orders."
+            },
+            {
+              "period": "2017",
+              "title": "Pack construction added",
+              "description": "The floor adds binding and harness assembly steps for day packs and overnight bags."
+            },
+            {
+              "period": "2021",
+              "title": "Export packing records updated",
+              "description": "Style and color details are added to carton sheets to support shipment receiving."
+            }
+          ],
+          "team": [
+            {
+              "name": "Neris Vale",
+              "role": "Pattern Coordinator",
+              "description": "Maintains graded panel layouts and records material changes for tent and pack styles."
+            },
+            {
+              "name": "Tomas Edrin",
+              "role": "Production Lead",
+              "description": "Sequences sewing cells and checks that component trays match each work sheet."
+            }
+          ]
+        },
+        "pages": {
+          "homeHeroTitle": "Shelters and Trail Packs",
+          "homeHeroIntro": "Packable shelters and balanced carry systems start with clear specifications: fly coverage, floor shape, pole layout, harness adjustment, and pocket placement. Orrivane supplies construction notes and carton details alongside finished goods, helping outdoor buyers plan assortment, receiving, and shelf presentation across tent and pack styles.",
+          "aboutIntro": "Orrivane organizes its work around the way outdoor goods are carried, pitched, and packed. Buyers can review fabric choices, panel maps, pocket positions, and carton markings while a sample is being prepared. Separate sewing cells handle shelter seams and pack assemblies, with style cards traveling alongside cut parts. This keeps requested changes visible as materials move from pattern review through stitching, finishing, and shipment preparation."
+        }
+      },
+      "authoredAt": "2026-12-22T08:37:43+00:00",
+      "sanitizeProblems": []
+    },
+    "site-08": {
+      "materials": {
+        "company": {
+          "name": "折野户外用品（虚构校准样本）",
+          "intro": "",
+          "contactEmail": "info@example.com",
+          "phone": "",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "折野"
+        },
+        "products": [
+          {
+            "name": "折叠露营椅",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "",
+        "sellingPoints": [],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "",
+          "homeHeroIntro": "",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:37:43+00:00",
+      "sanitizeProblems": []
+    },
+    "site-09": {
+      "materials": {
+        "company": {
+          "name": "岚钧制动部件（虚构校准样本）",
+          "intro": "岚钧制动部件为汽车维修配件渠道和小型装配企业提供制动系统金属件，产品包括卡钳支架、制动底板与防尘罩，按常见装配部位和零件图样组织生产。",
+          "contactEmail": "parts@example.com",
+          "phone": "0512-0000-0043",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "岚钧"
+        },
+        "products": [
+          {
+            "name": "卡钳支架",
+            "description": "用于连接制动卡钳与转向节，支撑卡钳安装位置并保持装配面稳定。",
+            "specs": [
+              {
+                "label": "材料",
+                "value": "低碳钢"
+              }
+            ],
+            "imageAlt": "汽车制动系统用卡钳支架"
+          },
+          {
+            "name": "制动底板",
+            "description": "为鼓式制动组件提供安装基面，按孔位与边缘轮廓加工，便于配套装配。",
+            "specs": [],
+            "imageAlt": "鼓式制动组件用金属底板"
+          },
+          {
+            "name": "制动防尘罩",
+            "description": "安装在制动盘内侧，减少泥水与碎屑直接进入制动区域，适配相应轮端结构。",
+            "specs": [
+              {
+                "label": "材料",
+                "value": "冲压钢板"
+              }
+            ],
+            "imageAlt": "制动盘内侧使用的金属防尘罩"
+          }
+        ],
+        "audience": "面向汽车维修零件经销商、小型制动部件装配企业及维修配件采购人员。",
+        "sellingPoints": [
+          "按零件图样核对孔位、边缘轮廓与安装面，方便装配前分拣。",
+          "支架与罩壳按零件号分箱标记，减少不同结构件在备货区混放。"
+        ],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "为制动装配提供贴合的金属部件",
+          "homeHeroIntro": "提供卡钳支架、制动底板与防尘罩，按零件图样核对孔位、轮廓和包装标识，方便配件备货与装配使用。",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:37:43+00:00",
+      "sanitizeProblems": []
+    },
+    "site-10": {
+      "materials": {
+        "company": {
+          "name": "Kelvoryn Filter Works (fictional calibration sample)",
+          "intro": "Kelvoryn Filter Works produces replacement air, oil, and cabin filters for parts distributors, independent service networks, and small vehicle assemblers. Product planning begins with the housing envelope, connection geometry, media choice, and service environment supplied by a buyer. Drafting staff turn those inputs into a dimension sheet and bench sample; production leads then assign the media roll, pleat pitch, seal compound, and package identification for each work order. Air elements move through cutting, pleating, end cap bonding, and frame assembly, while oil and cabin units receive a center tube, gasket, or cover arrangement suited to their construction. Separate bins hold metal shells, molded caps, paper media, and labels, reducing mix ups when several part numbers share a shift. Operators verify sample assemblies against the drawing before a run continues. Later checks look at overall height, pleat spacing, bond coverage, gasket seating, and the position of flow arrows. A bench fixture can record airflow or pressure drop readings when those values appear on the buyer’s job sheet. Packed filters carry a part description and handling note, with cartons counted by SKU before handoff to the carrier. Purchasing and engineering contacts receive drawing revisions, sample observations, and packing details in a single order record, helping changes reach the floor with clear instructions.",
+          "contactEmail": "filters@example.com",
+          "phone": "0512-0000-0065",
+          "address": "No. 65, Fictional Road, Fictional City"
+        },
+        "brand": {
+          "logoText": "KELV"
+        },
+        "products": [
+          {
+            "name": "Pleated Engine Air Element",
+            "description": "A panel shaped air element uses pleated paper media held between an outer frame and an inner support grid. The construction is intended for vehicle intake housings where the filter must sit squarely against a sealing edge. Buyers can specify the frame profile, pleat depth, and edge gasket arrangement from a drawing. Each packed unit carries a part description and orientation note to help stockroom staff identify the correct fitment during replenishment.",
+            "specs": [
+              {
+                "label": "Media",
+                "value": "Pleated cellulose blend"
+              },
+              {
+                "label": "Overall length",
+                "value": "245 mm"
+              },
+              {
+                "label": "Seal type",
+                "value": "Foam perimeter gasket"
+              }
+            ],
+            "imageAlt": "Pleated engine air element with framed media and perimeter gasket"
+          },
+          {
+            "name": "Spin On Oil Filter",
+            "description": "This metal canister format contains pleated filter media around a center tube, with a threaded base plate and a fitted sealing gasket. The shell and internal parts are assembled to match the requested connection dimensions and package drawing. A marked flow direction and part description help service staff distinguish the unit at installation. Buyers may review the base plate layout and overall canister height on a sample before placing a repeat order.",
+            "specs": [
+              {
+                "label": "Shell height",
+                "value": "92 mm"
+              },
+              {
+                "label": "Thread",
+                "value": "M20 × 1.5"
+              },
+              {
+                "label": "Gasket material",
+                "value": "Nitrile rubber"
+              }
+            ],
+            "imageAlt": "Spin on oil filter showing metal shell, base plate, and gasket"
+          },
+          {
+            "name": "Cabin Panel Filter",
+            "description": "A pleated cabin filter fits behind a vehicle’s ventilation intake and is offered with a paper or synthetic media option. The perimeter frame keeps the pleats aligned during handling, while the edge profile follows the housing outline on the buyer’s drawing. A directional arrow can be printed on the frame to guide installation. Individual wrapping and carton quantities are set by part number to support shelf storage and workshop issue.",
+            "specs": [
+              {
+                "label": "Media option",
+                "value": "Synthetic nonwoven"
+              },
+              {
+                "label": "Panel size",
+                "value": "220 × 200 mm"
+              },
+              {
+                "label": "Frame",
+                "value": "Folded board"
+              }
+            ],
+            "imageAlt": "Rectangular cabin panel filter with pleated media and airflow arrow"
+          },
+          {
+            "name": "Inline Fuel Filter",
+            "description": "The inline filter layout uses a compact housing with inlet and outlet connections arranged along the flow path. Its internal element is selected for the requested application, and connection size, body length, and hose interface are confirmed from the part drawing. Assembly staff check that the cover and body sit evenly before units are packed. Printed identification helps buyers keep visually similar filter variants in separate bins.",
+            "specs": [
+              {
+                "label": "Body length",
+                "value": "108 mm"
+              },
+              {
+                "label": "Connection size",
+                "value": "8 mm"
+              },
+              {
+                "label": "Housing material",
+                "value": "Plated steel"
+              }
+            ],
+            "imageAlt": "Inline fuel filter with compact housing and aligned hose connections"
+          }
+        ],
+        "audience": "Parts distributors, independent vehicle service networks, and small assemblers sourcing air, oil, cabin, and inline fuel filters by drawing or part number.",
+        "sellingPoints": [
+          "Media rolls are logged by type and work order before pleating, supporting traceability within each production batch.",
+          "End caps are bonded in dedicated fixtures that hold the element square while the adhesive sets.",
+          "Filter variants sharing a shift use separate component bins and part number cards at the assembly bench.",
+          "Carton counts are reconciled against SKU sheets, with orientation notes included where installation direction matters."
+        ],
+        "factory": {
+          "intro": "Filter production is arranged around media preparation, element assembly, and packing benches. Rolls are checked against the work order before operators cut and pleat them to the specified depth. Frames, end caps, center tubes, and gaskets are staged in separate bins for each part number. Assemblies move through bonding or mechanical fitting, followed by dimensional review and seal checks. Finished items are wrapped, labeled, and counted into cartons, with job sheets retained alongside the shipment record.",
+          "processes": [
+            {
+              "name": "Media pleating",
+              "description": "Cut media is fed through a pleater set to the pitch listed on the filter work order."
+            },
+            {
+              "name": "End cap bonding",
+              "description": "Prepared media packs are positioned in a fixture while adhesive joins them to the end caps."
+            },
+            {
+              "name": "Canister assembly",
+              "description": "Oil filter elements, center tubes, base plates, and shells are joined in the order shown on the assembly sheet."
+            }
+          ],
+          "equipment": [
+            {
+              "name": "Rotary media pleater",
+              "description": "Forms repeated folds in paper or synthetic filter media at a selected pitch."
+            },
+            {
+              "name": "Bonding fixture",
+              "description": "Holds filter media and end caps in position during adhesive application and setting."
+            },
+            {
+              "name": "Canister crimping press",
+              "description": "Joins the base plate and shell around the oil filter assembly."
+            }
+          ],
+          "qualityChecks": [
+            {
+              "name": "Profile measurement",
+              "description": "Selected filters are checked for overall length, width, and housing fit dimensions."
+            },
+            {
+              "name": "Pleat and bond inspection",
+              "description": "Operators inspect pleat spacing and look for gaps along bonded edges."
+            },
+            {
+              "name": "Gasket seating review",
+              "description": "Seals are checked for even placement and visible surface damage before packing."
+            }
+          ],
+          "certifications": []
+        },
+        "history": {
+          "intro": "Kelvoryn began with pleated air elements and later added cabin and oil filter formats as buyers requested a wider range of replacement parts. Work instructions have evolved around clearer media identification, separate bins for similar components, and more useful package labels. The team keeps sample notes with drawing revisions so changes to fit or connection details can be reviewed before production resumes.",
+          "founded": "2012",
+          "milestones": [
+            {
+              "period": "2012",
+              "title": "Air element production starts",
+              "description": "The workshop sets up media cutting and pleating for panel style engine filters."
+            },
+            {
+              "period": "2016",
+              "title": "Cabin filter range added",
+              "description": "Frame folding and directional marking steps are introduced for ventilation filters."
+            },
+            {
+              "period": "2020",
+              "title": "Canister assembly area opened",
+              "description": "A dedicated bench sequence is arranged for oil filter shells, base plates, and gaskets."
+            }
+          ],
+          "team": [
+            {
+              "name": "Aven Rusk",
+              "role": "Process Planner",
+              "description": "Prepares work sheets with media type, pleat dimensions, and component counts for each part number."
+            },
+            {
+              "name": "Liora Venn",
+              "role": "Order Coordinator",
+              "description": "Collects drawing revisions and packaging details from purchasing contacts before scheduling production."
+            }
+          ]
+        },
+        "pages": {
+          "homeHeroTitle": "Filters for Daily Miles",
+          "homeHeroIntro": "Air, oil, cabin, and inline fuel filters are built around clear fit details: housing dimensions, media layout, seal shape, and connection style. Kelvoryn shares drawing notes, sample observations, and carton identification to help parts buyers organize replenishment and service stock.",
+          "aboutIntro": "Kelvoryn’s filter work starts with the dimensions and service conditions attached to each part request. Media preparation and component assembly are recorded by work order, while sample notes help purchasing and engineering contacts review fit questions. Dedicated bins keep related parts grouped through assembly, and package labels identify the finished filter for stock handling. This approach supports varied filter formats across distributor, service, and small assembly orders."
+        }
+      },
+      "authoredAt": "2026-12-22T08:37:43+00:00",
+      "sanitizeProblems": []
+    },
+    "site-11": {
+      "materials": {
+        "company": {
+          "name": "麦烘设备（虚构校准样本）",
+          "intro": "提供烘焙生产线配套设备。",
+          "contactEmail": "",
+          "phone": "",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "麦烘"
+        },
+        "products": [
+          {
+            "name": "热风旋转烤炉",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          },
+          {
+            "name": "层式醒发箱",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "",
+        "sellingPoints": [],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "",
+          "homeHeroIntro": "",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:39:55+00:00",
+      "sanitizeProblems": []
+    },
+    "site-12": {
+      "materials": {
+        "company": {
+          "name": "禾封包装机械（虚构校准样本）",
+          "intro": "我们从事纸箱与软包装生产线用包装机械的设计和装配，产品面向食品加工厂、烘焙中央厨房及日用制品小型工厂，提供装箱、封口和贴标等工位设备，并按现场节拍组合交付。",
+          "contactEmail": "sales@site-12.example.com",
+          "phone": "0512-0000-0012",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "禾封"
+        },
+        "products": [
+          {
+            "name": "纸箱折盖封箱机",
+            "description": "用于瓦楞箱上下盖折合与胶带封合，可调导向宽度适配多种箱型，适合连续出料工位。",
+            "specs": [
+              {
+                "label": "适用箱宽",
+                "value": "120–500毫米"
+              }
+            ],
+            "imageAlt": ""
+          },
+          {
+            "name": "预制袋热封机",
+            "description": "针对预制袋袋口进行热压封合，温度与输送速度可分别设定，便于连接前段计量设备。",
+            "specs": [
+              {
+                "label": "封口方式",
+                "value": "连续热压"
+              }
+            ],
+            "imageAlt": ""
+          },
+          {
+            "name": "平面卷标贴标机",
+            "description": "读取包装表面定位标记后贴附卷筒标签，压贴辊可调整角度，适用于平面或轻微弧面。",
+            "specs": [
+              {
+                "label": "标签宽度",
+                "value": "20–120毫米"
+              }
+            ],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "适用于需要将烘焙食品、调味品或日用品装入纸箱与复合袋的中小型生产线。",
+        "sellingPoints": [
+          "封箱导向件采用手轮调节，换箱型时可沿刻度快速复位。",
+          "贴标机预留启停联动端子，便于接入前段输送与计量工位。"
+        ],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "让包装工位顺着产线节拍运行",
+          "homeHeroIntro": "从纸箱封合到袋口热封与卷标贴附，按产品形态配置单机或串联工位。",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:39:55+00:00",
+      "sanitizeProblems": []
+    },
+    "site-13": {
+      "materials": {
+        "company": {
+          "name": "织序家纺面料（虚构校准样本）",
+          "intro": "我们开发并织造用于床品、窗帘及软包配套的家纺面料，面向家居成品加工厂、布艺工作室和需要小批量补单的面料采购团队。常规产品以棉、涤棉和再生涤纶纱线为主，按订单安排喷气织造、坯布检验、前处理、染色或数码印花，再依据手感要求进行柔软、预缩等整理。样布确认后可按卷标注批次、色号与米数，裁切留样并随货提供规格记录；对于花型连续性或幅宽有要求的订单，会先核对织物组织、门幅和后整理方式，再排定分批交付节奏。",
+          "contactEmail": "mianliao@example.com",
+          "phone": "0512-0000-0013",
+          "address": "虚构市虚构路28号"
+        },
+        "brand": {
+          "logoText": "织序"
+        },
+        "products": [
+          {
+            "name": "纯棉提花床品面料",
+            "description": "采用棉纱提花组织形成细密几何纹路，布面保留柔和起伏感，可用于被套、枕套及床尾搭配。织造后进行退浆、预缩与定幅整理，按色号分卷包装，便于成品厂按套裁剪并衔接缝制。",
+            "specs": [
+              {
+                "label": "成分",
+                "value": "棉纤维100%"
+              },
+              {
+                "label": "门幅",
+                "value": "240厘米"
+              },
+              {
+                "label": "组织",
+                "value": "提花组织"
+              }
+            ],
+            "imageAlt": ""
+          },
+          {
+            "name": "涤棉遮光窗帘布",
+            "description": "经纬纱按窗帘垂感需求配置，背面通过多层整理形成遮光效果，适合卧室与起居空间的落地帘制作。布边预留裁剪余量，卷装时分批标记色号，方便窗帘加工环节核对左右幅配色。",
+            "specs": [
+              {
+                "label": "成分",
+                "value": "涤纶65%、棉35%"
+              },
+              {
+                "label": "门幅",
+                "value": "280厘米"
+              },
+              {
+                "label": "整理方式",
+                "value": "背面遮光整理"
+              }
+            ],
+            "imageAlt": ""
+          },
+          {
+            "name": "水洗棉平纹布",
+            "description": "以平纹结构织成轻薄布面，经过水洗与预缩处理后呈现自然褶感，可用于床单、被套和轻便家居罩布。面料按常用色系分卷，裁片前可结合批次标签核对缩水方向与有效幅宽。",
+            "specs": [
+              {
+                "label": "成分",
+                "value": "棉纤维100%"
+              },
+              {
+                "label": "门幅",
+                "value": "230厘米"
+              },
+              {
+                "label": "组织",
+                "value": "平纹"
+              }
+            ],
+            "imageAlt": ""
+          },
+          {
+            "name": "数码印花抱枕布",
+            "description": "选用表面平整的涤纶基布进行数码印花，细线图案与渐变色块可按花稿排版，适合抱枕套及小幅软装布艺。印后经过蒸化、水洗和定幅整理，按图案方向卷装，便于裁片时对花定位。",
+            "specs": [
+              {
+                "label": "成分",
+                "value": "涤纶纤维100%"
+              },
+              {
+                "label": "门幅",
+                "value": "150厘米"
+              },
+              {
+                "label": "印花方式",
+                "value": "数码印花"
+              }
+            ],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "服务于床品缝制厂、窗帘加工间、布艺工作室及承接家居软装配套的小型面料采购团队。",
+        "sellingPoints": [
+          "坯布入染前按批次核对纱线与组织，减少同款面料在后续染整中的批次混淆。",
+          "打样环节留存色样和手感记录，复单时可对照原样确认色号与整理方向。",
+          "卷装标签同时记录米数、门幅和布边方向，方便裁床安排排料与花型定位。",
+          "对提花与印花面料分别标注组织或图案方向，分卷复核后再进入成品包装。"
+        ],
+        "factory": {
+          "intro": "车间按原纱准备、织造、坯布复核和成品卷装分区，坯布依据批号流转；染色与印花工序按样布确认单衔接。卷装前复查门幅、色差和布面外观，并将米数、色号写入卷标，便于后续裁剪和补单核对。",
+          "location": "虚构市虚构路28号",
+          "processes": [
+            {
+              "name": "整经穿综",
+              "description": "按织物组织排列经纱并完成穿综检查，再将纱轴送入织机备织。"
+            },
+            {
+              "name": "喷气织造",
+              "description": "依照设定的经纬密度织出坯布，操作时留意断经、纬缩与布边状态。"
+            },
+            {
+              "name": "成品定幅",
+              "description": "结合面料用途安排柔软或预缩整理，并按样布要求复核幅宽与手感。"
+            }
+          ],
+          "equipment": [
+            {
+              "name": "喷气织机",
+              "description": "用于平纹与提花坯布织造，可按订单切换经纬密度设定。"
+            },
+            {
+              "name": "验布卷布台",
+              "description": "展开布面检查疵点与边部状态，随后计米并整理成卷。"
+            },
+            {
+              "name": "定幅整理机",
+              "description": "对整理后的面料进行幅宽控制和表面平整处理。"
+            }
+          ],
+          "qualityChecks": [
+            {
+              "name": "坯布外观检查",
+              "description": "逐段查看断纱、跳花和污点，并在卷内标注待处理位置。"
+            },
+            {
+              "name": "幅宽复核",
+              "description": "在卷首与卷中测量有效幅宽，记录与订单要求的偏差情况。"
+            },
+            {
+              "name": "色样比对",
+              "description": "将成品布与留存样布置于一致光线下比对色调和批次差异。"
+            }
+          ],
+          "certifications": []
+        },
+        "history": {
+          "intro": "团队从小批量床品坯布配套起步，逐步增加提花、平纹和印花品类；生产记录围绕样布、批次与卷长整理，便于复单时查找花型和色号信息。",
+          "founded": "2016年",
+          "milestones": [
+            {
+              "period": "2016年",
+              "title": "开始织造床品坯布",
+              "description": "先以平纹和常用棉纱品类承接床品加工所需的基础布料。"
+            },
+            {
+              "period": "2019年",
+              "title": "增加提花织造排单",
+              "description": "根据被套与枕套的花型需求，补充提花组织的打样和织造流程。"
+            },
+            {
+              "period": "2023年",
+              "title": "整理卷装批次记录",
+              "description": "将色号、米数与门幅信息并入卷标，方便出货核对和后续补单。"
+            }
+          ],
+          "team": [
+            {
+              "name": "沈禾汀",
+              "role": "面料开发",
+              "description": "负责整理纱线、组织与后整理组合，并跟进样布确认记录。"
+            },
+            {
+              "name": "季闻纱",
+              "role": "生产协调",
+              "description": "依据订单批次衔接织造与成品卷装，核对标签和交付清单。"
+            }
+          ]
+        },
+        "pages": {
+          "homeHeroTitle": "从纱线组织到成品卷装，细化每段交付",
+          "homeHeroIntro": "围绕床品、窗帘与软包用途组织棉纱和涤棉面料，样布确认后安排染整、分色卷装与批次记录。",
+          "aboutIntro": "织序团队围绕家用布艺的裁剪与缝制需求整理面料规格，先核对组织、色号和门幅，再协调织造与后整理批次。成品卷逐一标记米数和检验信息，常备花型按补单记录复核，帮助采购与车间在收货、排料和配套时减少信息往返。"
+        }
+      },
+      "authoredAt": "2026-12-22T08:39:55+00:00",
+      "sanitizeProblems": []
+    },
+    "site-14": {
+      "materials": {
+        "company": {
+          "name": "纬滤织造（虚构校准样本）",
+          "intro": "生产工业过滤用布。",
+          "contactEmail": "",
+          "phone": "",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "纬滤"
+        },
+        "products": [
+          {
+            "name": "涤纶针刺滤布",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          },
+          {
+            "name": "斜纹机织滤布",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "",
+        "sellingPoints": [],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "",
+          "homeHeroIntro": "",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:39:55+00:00",
+      "sanitizeProblems": []
+    },
+    "site-15": {
+      "materials": {
+        "company": {
+          "name": "净屿工业清洗（虚构校准样本）",
+          "intro": "我们配制用于金属零件、塑料周转箱及生产线地面的工业清洗剂，供机械加工车间、装配厂和清洗设备集成商选用，产品覆盖喷淋、浸洗与日常擦洗等常见工序。",
+          "contactEmail": "sales@site-15.example.com",
+          "phone": "0512-0000-0015",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "净屿"
+        },
+        "products": [
+          {
+            "name": "循环喷淋除油剂",
+            "description": "用于钢制零件喷淋清洗，配方侧重乳化切削油与颗粒污物，适合水基循环槽定期补液。",
+            "specs": [
+              {
+                "label": "适用方式",
+                "value": "喷淋循环"
+              }
+            ],
+            "imageAlt": ""
+          },
+          {
+            "name": "铝件浸洗清洁剂",
+            "description": "面向铝合金工件的浸洗工序，采用低泡表面活性体系，便于槽液循环并减少漂洗残留。",
+            "specs": [
+              {
+                "label": "适用基材",
+                "value": "铝合金"
+              }
+            ],
+            "imageAlt": ""
+          },
+          {
+            "name": "周转箱地面清洗剂",
+            "description": "供塑料周转箱和地面擦洗使用，偏中性配方可搭配拖洗机或低压喷淋设备。",
+            "specs": [
+              {
+                "label": "适用方式",
+                "value": "擦洗或低压喷淋"
+              }
+            ],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "适合处理切削油、装配污渍及周转箱积垢的机械加工车间、装配生产线和工业清洗设备配套团队。",
+        "sellingPoints": [
+          "根据油污类型区分喷淋与浸洗配方，选型时可结合循环槽结构和漂洗步骤核对。",
+          "提供小样试洗记录表，记录基材、污物和清洗方式，便于现场调整工序参数。"
+        ],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "让清洗配方贴合现场工序",
+          "homeHeroIntro": "按油污类型、基材和设备方式整理产品选型，覆盖喷淋、浸泡与地面清洁。",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:39:55+00:00",
+      "sanitizeProblems": []
+    },
+    "site-16": {
+      "materials": {
+        "company": {
+          "name": "澄序化工（虚构校准样本）",
+          "intro": "",
+          "contactEmail": "contact16@example.com",
+          "phone": "",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "澄序"
+        },
+        "products": [
+          {
+            "name": "涂料流平助剂",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          },
+          {
+            "name": "涂料消泡助剂",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "",
+        "sellingPoints": [],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "",
+          "homeHeroIntro": "",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:41:48+00:00",
+      "sanitizeProblems": []
+    },
+    "site-17": {
+      "materials": {
+        "company": {
+          "name": "格序办公家具（虚构校准样本）",
+          "intro": "我们围绕企业办公空间制作办公家具，产品覆盖工位桌、会议桌、文件收纳柜与公共区座椅，主要服务需要新设办公室、部门扩容或局部更新的中小企业、园区运营方及设计施工团队。方案可按平面尺寸调整桌面宽度、屏风组合、走线位置和柜体分格；板件经裁切、封边、钻孔后分区装配，金属脚架完成焊接与表面喷涂。出货前按订单清点部件并做试装抽检，桌柜采用拆分包装，附装配标记与五金包，便于现场搬运和安装；批量项目按楼层或区域整理清单，减少到场后的分拣工作。",
+          "contactEmail": "service17@example.com",
+          "phone": "0512-0000-0017",
+          "address": "虚构市虚构路17号"
+        },
+        "brand": {
+          "logoText": "格序"
+        },
+        "products": [
+          {
+            "name": "模块工位桌",
+            "description": "桌面可按工位排布选用直线或转角组合，预留线盒与横梁走线位置，配合侧屏及主机托架，适合行政、财务和研发人员的固定席位；板件封边后再进行孔位加工，便于现场拼装。",
+            "specs": [
+              {
+                "label": "桌面长度",
+                "value": "1200–1600毫米"
+              },
+              {
+                "label": "桌面厚度",
+                "value": "25毫米"
+              },
+              {
+                "label": "桌面材料",
+                "value": "饰面人造板"
+              }
+            ],
+            "imageAlt": "带侧屏与线盒的模块工位桌"
+          },
+          {
+            "name": "组合会议桌",
+            "description": "桌体采用多段拼接结构，可根据会议室形状调整席位排布，中央区域留出走线通道，桌脚与连接件分箱包装，适合日常讨论、内部培训及小型视频会议场景。",
+            "specs": [
+              {
+                "label": "桌面长度",
+                "value": "2400–3600毫米"
+              },
+              {
+                "label": "桌面宽度",
+                "value": "1200毫米"
+              },
+              {
+                "label": "台面材料",
+                "value": "木纹饰面板"
+              }
+            ],
+            "imageAlt": "中央留有走线通道的组合会议桌"
+          },
+          {
+            "name": "分格文件柜",
+            "description": "柜体按日常档案与办公用品的收纳习惯配置层板和门格，部分区域可改为抽屉或开放格；背板和侧板预留固定位置，便于靠墙摆放并保持柜体稳定。",
+            "specs": [
+              {
+                "label": "柜体高度",
+                "value": "1800毫米"
+              },
+              {
+                "label": "柜体宽度",
+                "value": "800毫米"
+              },
+              {
+                "label": "层板数量",
+                "value": "4层"
+              }
+            ],
+            "imageAlt": "带门格和可调层板的分格文件柜"
+          },
+          {
+            "name": "网背会议椅",
+            "description": "椅背采用透气网面，座垫内置成型海绵，扶手高度适合会议桌使用；底座配滑轮与升降结构，椅背弧度照顾长时间交谈和记录时的坐姿变化。",
+            "specs": [
+              {
+                "label": "椅背材料",
+                "value": "网布"
+              },
+              {
+                "label": "座面宽度",
+                "value": "480毫米"
+              },
+              {
+                "label": "升降范围",
+                "value": "80毫米"
+              }
+            ],
+            "imageAlt": "配网布椅背和滑轮底座的会议椅"
+          }
+        ],
+        "audience": "适合正在布置新办公室、扩充工位或更新会议区与档案区的中小企业行政团队及空间施工团队。",
+        "sellingPoints": [
+          "拆单时把桌面、侧屏、柜体和金属脚架分别列入部件清单，方便按区域核对尺寸与数量。",
+          "工位桌可在桌面上预留线盒孔位，并按现场插座位置调整横梁上的线缆通道。",
+          "柜体层板采用可调托件安装，档案盒高度变化时能重新安排内部空间。",
+          "按楼层或房间编号整理包装箱，箱外标注家具类别，现场可依清单分区搬运。"
+        ],
+        "factory": {
+          "intro": "车间按板式部件、金属构件和成品包装分区作业，订单图纸先拆解为板件清单与孔位文件。裁切封边完成后进入钻孔及预装环节，脚架经焊接、打磨和喷涂，再与桌柜部件配套核对；成品按房间编号打包，方便项目现场分批接收。",
+          "processes": [
+            {
+              "name": "板件裁切封边",
+              "description": "按拆单尺寸裁板后处理边缘，再核对封边颜色与板件编号。"
+            },
+            {
+              "name": "孔位钻铣",
+              "description": "依据装配图加工连接孔和线盒孔，并清理孔口毛刺。"
+            },
+            {
+              "name": "金属脚架喷涂",
+              "description": "脚架焊接打磨后清洁表面，再按订单色样进行喷涂。"
+            }
+          ],
+          "equipment": [
+            {
+              "name": "电子开料锯",
+              "description": "用于板材定尺下料，并按部件清单分批标记。"
+            },
+            {
+              "name": "自动封边机",
+              "description": "处理直边与常用圆角边，完成后检查胶线和边口平整度。"
+            },
+            {
+              "name": "多轴钻孔机",
+              "description": "按连接结构加工板件孔位，供桌柜试装时使用。"
+            }
+          ],
+          "qualityChecks": [
+            {
+              "name": "尺寸复核",
+              "description": "抽查桌面、侧板和柜门尺寸，并对照拆单记录。"
+            },
+            {
+              "name": "试装检查",
+              "description": "选取代表性部件试装，查看孔位衔接和五金匹配情况。"
+            },
+            {
+              "name": "包装清点",
+              "description": "按分区清单核对板件、脚架、五金包和安装标记。"
+            }
+          ],
+          "certifications": []
+        },
+        "history": {
+          "intro": "团队从小批量桌柜加工起步，逐渐将设计拆单、板件加工、金属脚架配套和项目包装纳入同一作业流程。现阶段以办公空间的常规尺寸配置与局部调整为主。",
+          "founded": "2016年",
+          "milestones": [
+            {
+              "period": "2016年",
+              "title": "开始制作办公桌柜",
+              "description": "从工位桌和文件柜的板式加工起步，建立基础拆单记录。"
+            },
+            {
+              "period": "2019年",
+              "title": "增加金属脚架配套",
+              "description": "将桌架焊接和表面处理纳入日常排产，扩展桌体组合方式。"
+            },
+            {
+              "period": "2023年",
+              "title": "调整项目分区包装",
+              "description": "按楼层与房间整理部件箱，便于现场分批收货和装配。"
+            }
+          ],
+          "team": [
+            {
+              "name": "林予安",
+              "role": "产品拆单",
+              "description": "根据平面尺寸整理桌柜部件表，并复核线盒与连接孔位置。"
+            },
+            {
+              "name": "周以宁",
+              "role": "生产协调",
+              "description": "安排板件和脚架的加工顺序，跟进试装记录及分区包装清单。"
+            }
+          ]
+        },
+        "pages": {
+          "homeHeroTitle": "让工位布局与收纳配置顺着办公节奏展开",
+          "homeHeroIntro": "从个人席位到会议与档案区域，按空间尺寸组合桌柜和座椅，并把走线、搬运与现场装配要求纳入出货清单。",
+          "aboutIntro": "格序办公制作企业日常使用的桌、柜与座椅配置，从岗位数量和空间尺寸整理家具清单，再核对通道、插座及储物需求。板式产品支持颜色与尺寸调整，金属部件可配合桌体结构修改；发货前依区域分件标记，并提供安装顺序说明，适用于新办公室布置和原有工位补充。"
+        }
+      },
+      "authoredAt": "2026-12-22T08:41:48+00:00",
+      "sanitizeProblems": []
+    },
+    "site-18": {
+      "materials": {
+        "company": {
+          "name": "木栖餐居（虚构校准样本）",
+          "intro": "我们制作实木餐桌、餐椅及成套组合，主要面向需要布置家庭餐厅、民宿餐区和小型餐饮空间的采购者。产品提供不同木种、桌面尺寸与椅型的搭配，可按用餐人数选择整套餐桌椅或补充单件。",
+          "contactEmail": "hello18@example.com",
+          "phone": "0512-0000-0018",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "木栖"
+        },
+        "products": [
+          {
+            "name": "圆角实木餐桌",
+            "description": "桌面边缘做圆角打磨，搭配四角木腿，适合日常家庭用餐，也可按空间尺寸选择不同桌面长宽。",
+            "specs": [
+              {
+                "label": "桌面木种",
+                "value": "榉木或橡木"
+              }
+            ],
+            "imageAlt": "圆角桌面与实木桌腿组成的餐桌"
+          },
+          {
+            "name": "靠背实木餐椅",
+            "description": "椅背采用弧形木条支撑，座面留有舒适承托空间，可与同色桌面搭配用于家庭或民宿餐区。",
+            "specs": [],
+            "imageAlt": "带弧形木条靠背的实木餐椅"
+          },
+          {
+            "name": "长桌餐椅组合",
+            "description": "长桌配套多把餐椅，桌腿连接处加固处理，适合多人共餐的家庭空间或小型餐饮区域。",
+            "specs": [
+              {
+                "label": "组合配置",
+                "value": "一桌六椅"
+              }
+            ],
+            "imageAlt": "长方形实木餐桌与配套餐椅"
+          }
+        ],
+        "audience": "面向家庭餐厅、民宿用餐区及小型餐饮空间的家具采购者。",
+        "sellingPoints": [
+          "桌角与椅背接触处经过多道砂磨，手触位置保留顺滑弧面。",
+          "桌椅可按木种和座位数量组合，补购单件时也便于匹配既有餐区。"
+        ],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "为日常用餐空间配齐实木桌椅",
+          "homeHeroIntro": "从家庭餐桌到民宿餐区，可按空间大小挑选桌面形状、木色和座椅数量，组成便于日常使用的用餐配置。",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:41:48+00:00",
+      "sanitizeProblems": []
+    },
+    "site-19": {
+      "materials": {
+        "company": {
+          "name": "栈光照明（虚构校准样本）",
+          "intro": "我们开发仓库、车间和设备间使用的工业灯具，产品以高棚灯、线型灯和投光灯为主，面向物流仓储、制造厂房及需要替换旧灯具的物业维护团队，可按安装高度与配电条件选择配光和接线方式。",
+          "contactEmail": "inquiry19@example.com",
+          "phone": "0512-0000-0019",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "栈光"
+        },
+        "products": [
+          {
+            "name": "仓库高棚灯",
+            "description": "灯体适合较高顶棚下的集中照明，可搭配吊装或支架安装，用于货架通道和仓储作业区域。",
+            "specs": [
+              {
+                "label": "功率范围",
+                "value": "100–200瓦"
+              }
+            ],
+            "imageAlt": "用于仓库高位安装的圆形高棚灯"
+          },
+          {
+            "name": "车间线型灯",
+            "description": "长条灯体沿生产通道或设备排列安装，出光方向覆盖连续作业面，适合车间检修与日常操作。",
+            "specs": [],
+            "imageAlt": "安装在车间通道上方的线型灯具"
+          },
+          {
+            "name": "户外投光灯",
+            "description": "灯体可调节照射角度，适用于厂房外墙、装卸区域和设备周边的夜间补光。",
+            "specs": [
+              {
+                "label": "防护外壳材料",
+                "value": "压铸铝"
+              }
+            ],
+            "imageAlt": "带可调支架的户外投光灯"
+          }
+        ],
+        "audience": "适合物流仓库、制造厂房及负责设备间照明维护的物业团队。",
+        "sellingPoints": [
+          "提供吊装孔位和支架安装两种结构选项，便于结合现场梁位安排灯具。",
+          "配光角度与接线方向可按通道宽度和电源走线位置进行选配。"
+        ],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "为厂房高位与作业通道安排合适配光",
+          "homeHeroIntro": "围绕仓储货架、生产线和设备区的安装条件，选择灯具形式与出光方向，方便照明改造时逐段规划。",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:41:48+00:00",
+      "sanitizeProblems": []
+    },
+    "site-20": {
+      "materials": {
+        "company": {
+          "name": "庭序灯具（虚构校准样本）",
+          "intro": "",
+          "contactEmail": "",
+          "phone": "0512-0000-0020",
+          "address": ""
+        },
+        "brand": {
+          "logoText": "庭序"
+        },
+        "products": [
+          {
+            "name": "庭院立灯",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          },
+          {
+            "name": "庭院壁灯",
+            "description": "",
+            "specs": [],
+            "imageAlt": ""
+          }
+        ],
+        "audience": "",
+        "sellingPoints": [],
+        "factory": {
+          "intro": "",
+          "location": "",
+          "processes": [],
+          "equipment": [],
+          "qualityChecks": [],
+          "certifications": []
+        },
+        "history": {
+          "intro": "",
+          "founded": "",
+          "milestones": [],
+          "team": []
+        },
+        "pages": {
+          "homeHeroTitle": "",
+          "homeHeroIntro": "",
+          "aboutIntro": ""
+        }
+      },
+      "authoredAt": "2026-12-22T08:41:48+00:00",
+      "sanitizeProblems": []
+    }
+  }
+}

@@ -1920,14 +1920,25 @@ export function evidencedCounters(products = [], evidenceText = "") {
   // evidence review rightly rejects an untraceable rendered number.
   const WORDS = { 2: "two", 3: "three", 4: "four", 5: "five", 6: "six" };
   const corpus = String(evidenceText).toLowerCase();
-  if (products.length >= 2 && (corpus.includes(String(products.length)) || (WORDS[products.length] && corpus.includes(WORDS[products.length])))) {
-    counters.push({ value: products.length, suffix: "", label: "Product lines" });
+  // Standalone token only: a substring match lets "42号" or "2.54毫米"
+  // "evidence" a rendered counter of 4, which the deterministic review
+  // then rejects as an untraceable number (found by the burn4
+  // calibration fixtures, site-03). The digit must not be part of a
+  // larger number or decimal; the English word needs word boundaries.
+  const digitStated = new RegExp(`(?<![\\d.,])${products.length}(?![\\d.,])`).test(corpus);
+  const wordStated = WORDS[products.length]
+    && new RegExp(`\\b${WORDS[products.length]}\\b`).test(corpus);
+  if (products.length >= 2 && (digitStated || wordStated)) {
+    counters.push({ value: String(products.length), suffix: "", label: "Product lines" });
   }
   for (const product of products) {
     for (const spec of product?.specs || []) {
       const match = String(spec?.value || "").match(/^(\d+(?:\.\d+)?)\s*(kg|g|cm|mm|m|W|h|levels?|级)?$/i);
       if (match && counters.length < 4) {
-        counters.push({ value: Number(match[1]), suffix: match[2] ? ` ${match[2]}` : "", label: `${product.name} · ${spec.label}` });
+        // Keep the supplied numeric text verbatim: Number("1.0") renders
+        // "1", a token the evidence never stated, and the deterministic
+        // review rejects it (burn4 calibration fixture site-06).
+        counters.push({ value: match[1], suffix: match[2] ? ` ${match[2]}` : "", label: `${product.name} · ${spec.label}` });
         break;
       }
     }

@@ -21,7 +21,17 @@ test("counters only from evidenced numbers", () => {
     { name: "Tables", specs: [{ label: "Assembly", value: "Tool-free assembly" }] },
     { name: "Lanterns", specs: [{ label: "Brightness", value: "3" }] },
   ], "three outdoor lines");
-  assert.deepEqual(counters.map((c) => c.value), [3, 150, 3]);
+  assert.deepEqual(counters.map((c) => c.value), ["3", "150", "3"]);
+  // Verbatim numeric text: "1.0 m" must render 1.0, not 1 (site-06).
+  assert.deepEqual(evidencedCounters([{ name: "Roll", specs: [{ label: "Width", value: "1.0 m" }] }], "")
+    .map((c) => c.value), ["1.0"]);
+  // Substring is not evidence: "42号"/"2.54毫米" must not state a
+  // product-line count of 4 (burn4 calibration fixture site-03 hit
+  // exactly this: counter rendered 4, evidence review rejected it).
+  const four = [{ name: "A" }, { name: "B" }, { name: "C" }, { name: "D" }];
+  assert.deepEqual(evidencedCounters(four, "虚构市虚构路42号，针距2.54毫米").map((c) => c.value), []);
+  assert.deepEqual(evidencedCounters(four, "共4个产品系列").map((c) => c.value), ["4"]);
+  assert.deepEqual(evidencedCounters(four, "four product lines").map((c) => c.value), ["4"]);
   assert.equal(evidencedCounters([]).length, 0);
   assert.equal(evidencedCounters([{ name: "X", specs: [{ label: "Revenue", value: "global leader" }] }]).length, 0);
 });

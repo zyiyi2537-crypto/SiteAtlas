@@ -14,3 +14,7 @@ db.json
 *.key
 library/prompt-sources/superdesign/
 library/prompt-sources/awesome-web-prompts/
+
+# Calibration fixture regeneration outputs (hashes in manifest.json bind labels; frames are reproducible via scripts/calibration-fixtures.mjs)
+calibration/visual-review/sites/
+calibration/visual-review/screenshots/
