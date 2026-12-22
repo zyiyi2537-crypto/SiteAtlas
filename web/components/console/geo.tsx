@@ -198,6 +198,9 @@ function normalize(raw: unknown) {
   return {
     demo: geo.demo === true || geo.status === 'demo' || data.demo === true,
     status: valueText(geo.status) || (geo.demo ? 'demo' : ''),
+    partial: geo.partial === true || data.partial === true,
+    bannerText: valueText(asRecord(geo.banner).text),
+    awaiting: valueText(geo.awaiting),
     provider: valueText(geo.provider || data.provider) || '独角兽GEO',
     source: valueText(geo.source || data.source),
     syncedAt: geo.syncedAt || data.syncedAt || geo.lastSyncAt || null,
@@ -1200,7 +1203,17 @@ function GeoPanel({ projectId }: { projectId: string }) {
             </p>
           </div>
           <div className='flex flex-wrap items-center gap-3'>
-            <Badge variant={geo.demo ? 'warning' : 'success'}>{geo.demo ? '演示模式' : '已接通'}</Badge>
+            <Badge variant={geo.status === 'connected' && !geo.partial ? 'success' : 'warning'}>
+              {geo.demo
+                ? '演示模式'
+                : geo.status === 'scope_mismatch'
+                  ? '工作区映射已变更'
+                  : geo.status === 'awaiting_sync'
+                    ? '待首次同步'
+                    : geo.partial
+                      ? '部分数据未更新'
+                      : '已接通'}
+            </Badge>
             <Button
               type='button'
               variant='outline'
@@ -1213,6 +1226,12 @@ function GeoPanel({ projectId }: { projectId: string }) {
             </Button>
           </div>
         </div>
+        {!geo.demo && geo.bannerText && (
+          <div role='note' className='flex min-w-0 items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900'>
+            <AlertTriangle className='mt-0.5 h-5 w-5 shrink-0 text-amber-600' aria-hidden='true' />
+            <p className='min-w-0'>{geo.bannerText}{geo.awaiting ? ` ${geo.awaiting}。` : ''}</p>
+          </div>
+        )}
         {geo.demo && (
           <div role='note' className='flex min-w-0 items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-6 text-amber-900'>
             <AlertTriangle className='mt-0.5 h-5 w-5 shrink-0 text-amber-600' aria-hidden='true' />

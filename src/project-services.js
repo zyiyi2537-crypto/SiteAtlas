@@ -370,11 +370,13 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
     },
     geo: geoMirror
       ? {
-        status: geoMirror.demo ? "demo" : "connected",
+        status: geoMirror.status || (geoMirror.demo ? "demo" : "connected"),
         demo: geoMirror.demo === true,
         source: geoMirror.demo
           ? "演示数据（未接通独角兽GEO）"
-          : "本地 GEO 镜像数据",
+          : geoMirror.status === "scope_mismatch"
+            ? "工作区映射已变更，旧镜像已停止展示"
+            : "本地 GEO 镜像数据",
         syncedAt: geoMirror.syncedAt || null,
         brandMentions: Number.isFinite(geoMirror.brandMentions) ? geoMirror.brandMentions : null,
         citations: Number.isFinite(geoMirror.citations) ? geoMirror.citations : null,
@@ -386,7 +388,11 @@ export function monthlyReport({ project, leads = [], jobs = [], order = null, he
         label: geoMirror.label || null,
         note: geoMirror.demo
           ? "GEO 尚未接通独角兽GEO，以上为明确标注的演示数据，不代表真实监测结果。"
-          : "数值为镜像同步时点的统计；字段缺失显示为 null，不做估算填充。",
+          : geoMirror.status === "scope_mismatch"
+            ? "独角兽GEO key/workspace 已变更，旧镜像属于其他数据范围，本报告不展示其数字；核对配置并重新同步后恢复。"
+            : geoMirror.partial
+              ? "最近一次同步部分数据集未更新，相关板块为上一镜像数据；字段缺失显示为 null，不做估算填充。"
+              : "数值为镜像同步时点的统计；字段缺失显示为 null，不做估算填充。",
       }
       : {
         status: "not_connected",
