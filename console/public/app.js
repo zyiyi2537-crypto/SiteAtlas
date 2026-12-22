@@ -978,6 +978,7 @@ function renderMaterials(body) {
   const products = Array.isArray(materials.products) ? materials.products : [];
   const maxProducts = Number(project.limits?.maxProducts) > 0 ? Number(project.limits.maxProducts) : 12;
   const assets = Array.isArray(project.assets) ? project.assets : [];
+  const documents = Array.isArray(project.documents) ? project.documents : [];
 
   const percent = Math.max(0, Math.min(100, Number(project.completeness?.percent) || 0));
   body.innerHTML = `
@@ -1097,6 +1098,31 @@ function renderMaterials(body) {
         </label>
         <button id="upload-asset" class="btn btn-ghost" type="button">上传图片</button>
       </div>
+    </details>
+
+    <details class="card mat-section" open data-mat-section="documents">
+      <summary><h2>公司文档</h2><span class="muted small">PDF / Word，最多 10 份</span></summary>
+      <p class="muted small">上传公司介绍、产品手册等 PDF 或 .docx，系统提取文字作为建站资料。扫描件、加密文件会明确提示处理方式，不会假装提取成功。</p>
+      <div class="grid">
+        ${
+          documents.length
+            ? documents.map((doc) => `
+              <article class="card">
+                <p>${esc(doc.fileName || "未命名文件")} <span class="muted small">${esc(String(doc.kind || "").toUpperCase())} · ${Number(doc.charCount) || 0} 字${doc.pageCount ? ` · ${doc.pageCount} 页` : ""}</span></p>
+                <p class="muted small">${esc(doc.preview || "")}</p>
+                ${(doc.warnings || []).map((w) => `<p class="muted small">${esc(w)}</p>`).join("")}
+                <button class="btn btn-danger btn-small" type="button" data-delete-document="${esc(doc.id)}">删除</button>
+              </article>`).join("")
+            : `<p class="empty">尚未上传公司文档。</p>`
+        }
+      </div>
+      <div class="upload-drop">
+        <label class="field">
+          <span>选择文档，最大 8 MB</span>
+          <input id="document-file" type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document">
+        </label>
+        <button id="upload-document" class="btn btn-ghost" type="button">上传文档</button>
+      </div>
     </details>`;
 
   if (window.matchMedia("(max-width: 640px)").matches) {
@@ -1141,6 +1167,18 @@ function renderMaterials(body) {
     });
   });
   body.querySelector("#upload-asset")?.addEventListener("click", uploadAsset);
+  body.querySelector("#upload-document")?.addEventListener("click", uploadDocument);
+  body.querySelectorAll("[data-delete-document]").forEach((button) => {
+    button.addEventListener("click", async () => {
+      try {
+        await api(`/api/projects/${encodeURIComponent(project.id)}/documents/${encodeURIComponent(button.dataset.deleteDocument)}`, { method: "DELETE" });
+        await openProject(project.id);
+        toast("文档已删除");
+      } catch (error) {
+        toast(error.message, true);
+      }
+    });
+  });
 }
 
 function collectProducts(editor) {
@@ -1263,6 +1301,36 @@ async function uploadAsset() {
     });
     await openProject(project.id);
     toast("图片已上传");
+  } catch (error) {
+    toast(error.message, true);
+  }
+}
+
+async function uploadDocument() {
+  const project = state.project;
+  const file = document.querySelector("#document-file")?.files?.[0];
+  if (!file) {
+    toast("请先选择 PDF 或 Word 文档", true);
+    return;
+  }
+  if (file.size > 8 * 1024 * 1024) {
+    toast("单份文档不能超过 8 MB，请压缩或拆分后上传", true);
+    return;
+  }
+  try {
+    const dataBase64 = await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+      reader.onerror = () => reject(new Error("读取文档失败"));
+      reader.readAsDataURL(file);
+    });
+    const result = await api(`/api/projects/${encodeURIComponent(project.id)}/documents`, {
+      method: "POST",
+      body: JSON.stringify({ fileName: file.name, dataBase64 })
+    });
+    await openProject(project.id);
+    const warnings = result.document?.warnings || [];
+    toast(warnings.length ? `文档已上传并提取 ${result.document.charCount} 字。${warnings[0]}` : `文档已上传并提取 ${result.document?.charCount || 0} 字`);
   } catch (error) {
     toast(error.message, true);
   }

@@ -44,6 +44,7 @@ import { buildArticleRoutes } from "./article-routes.js";
 import { auditGeneratedSite } from "./perf-budget.js";
 import { overlayScorePenalty } from "./component-feedback.js";
 import { EvidenceStore } from "./evidence.js";
+import { documentEvidenceChunks, DOCUMENT_LIMITS } from "./document-intake.js";
 import {
   libraryEvidence,
   loadComponentLibrary,
@@ -326,6 +327,25 @@ function normalizeProject(project) {
       pages,
     },
     assets,
+    // Customer documents (PDF/DOCX, burn8): extracted text only,
+    // re-capped defensively. Customer self-reported evidence, same
+    // trust level as typed materials — never verified fact.
+    documents: (() => {
+      let total = 0;
+      return (Array.isArray(project.documents) ? project.documents : [])
+        .slice(0, DOCUMENT_LIMITS.maxDocumentsPerProject)
+        .map((doc) => {
+          const segments = (Array.isArray(doc?.segments) ? doc.segments : [])
+            .slice(0, 5000)
+            .map((segment) => ({ locator: str(segment?.locator, 300), text: str(segment?.text, DOCUMENT_LIMITS.maxTextChars) }))
+            .filter((segment) => segment.text);
+          const text = segments.length ? "" : str(doc?.text, DOCUMENT_LIMITS.maxTextChars);
+          total += segments.reduce((sum, segment) => sum + segment.text.length, 0) + text.length;
+          const overBudget = total > DOCUMENT_LIMITS.maxProjectTextChars;
+          return { id: str(doc?.id, 80), fileName: str(doc?.fileName, 200), kind: str(doc?.kind, 10), segments, text, overBudget };
+        })
+        .filter((doc) => doc.id && (doc.segments.length || doc.text) && !doc.overBudget);
+    })(),
   };
 }
 
@@ -391,6 +411,12 @@ function evidenceFields(project) {
     [item.name, item.role, item.description].filter(Boolean).join(" · "),
   ));
   project.assets.forEach((asset, i) => add(`assets[${i}].alt`, "assetAlt", asset.alt));
+  // Customer document chunks (burn8): source carries document id +
+  // page/paragraph locator; role customerDocument marks them as
+  // customer self-reported material, not verified fact.
+  for (const chunk of documentEvidenceChunks(project.documents)) {
+    add(chunk.source, chunk.role, chunk.text);
+  }
   (project.cms?.articles||[]).forEach((a,i)=>{add(`cms.articles[${i}].title`,"articleTitle",a.title);add(`cms.articles[${i}].summary`,"articleSummary",a.summary);add(`cms.articles[${i}].body`,"articleBody",a.body);add(`cms.articles[${i}].columnName`,"articleColumn",a.columnName);add(`cms.articles[${i}].updatedAt`,"articleDate",a.updatedAt);(a.tags||[]).forEach((t,j)=>add(`cms.articles[${i}].tags[${j}]`,"articleTag",t));});
   (project.cms?.columns||[]).forEach((c,i)=>add(`cms.columns[${i}].name`,"cmsColumn",c.name));
   (project.cms?.tags||[]).forEach((t,i)=>add(`cms.tags[${i}].name`,"cmsTag",t.name));
