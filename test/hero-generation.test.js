@@ -59,7 +59,7 @@ test("hero shows supplied imagery with product caption and virtual labels", asyn
   const home = pages.home;
   assert.match(home, /sp-hero-visual/);
   assert.match(home, /sp-hero-figure"><img src="assets\/vise\.jpg"/);
-  assert.match(home, /sp-hero-caption"><span>精密虎钳<\/span>/);
+  assert.match(home, /sp-hero-caption"><span class="sp-hero-caption-name">精密虎钳<\/span>/);
   // Both virtual images carry the label (main caption + second card).
   assert.equal(home.split("虚拟产品仅供浏览").length - 1 >= 2, true);
   assert.match(home, /sp-hero-figure-second/);
@@ -131,4 +131,35 @@ test("dark presets keep dark banner and two-column hero", () => {
   const css = themeCss({}, "modern");
   assert.match(css, /\.sp-hero-grid:has\(> \.sp-hero-visual\) \{ display: grid; grid-template-columns: minmax\(0, 1\.04fr\)/);
   assert.doesNotMatch(css, /sp-preset-modern \.sp-hero-banner::before \{ background:\s*radial-gradient\(42rem 30rem at 82% 12%, color-mix\(in srgb, var\(--sp-primary\) 20%/);
+});
+
+// Burn8 hero quality: lede placeholder, sparse card, long-copy wrap.
+test("hero without model copy omits lede instead of about-page kicker", async () => {
+  const { pages } = await runDeliveryPipeline({ project: project(), chat: null });
+  assert.doesNotMatch(pages.home, /<p class="sp-hero-lede">/);
+  assert.doesNotMatch(pages.home, /公司介绍与服务对象/);
+});
+
+test("admin-supplied hero intro still renders as lede verbatim", async () => {
+  const p = project();
+  p.materials.pages = { homeHeroIntro: "为整机厂提供可复检的装夹附件。" };
+  const { pages } = await runDeliveryPipeline({ project: p, chat: null });
+  assert.match(pages.home, /sp-hero-lede">为整机厂提供可复检的装夹附件。</);
+});
+
+test("hero long-copy and sparse-card CSS guards are in base theme", () => {
+  const css = themeCss({});
+  // Overflow protection at base layer, not only <=480px.
+  assert.match(css, /\.sp-hero-title \{[^}]*overflow-wrap: anywhere; \}/);
+  assert.match(css, /\.sp-hero \.sp-eyebrow \{[^}]*letter-spacing: 0\.14em;[^}]*overflow-wrap: anywhere; \}/);
+  // Caption name shrinkable/wrapping; virtual label never squeezed.
+  assert.match(css, /\.sp-hero-caption \{[^}]*flex-wrap: wrap;/);
+  assert.match(css, /\.sp-hero-caption-name \{ flex: 1 1 10rem; min-width: 0; overflow-wrap: anywhere;/);
+  // Sparse index/pending card has designed height, centered content.
+  assert.match(css, /\.sp-hero-index \{ display: flex; flex-direction: column; justify-content: center; min-height: clamp\(11rem, 20vw, 15rem\);/);
+  assert.match(css, /\.sp-hero-index:has\(> ul > li:only-child\) li \{ padding-block: 22px; \}/);
+  // Counters shrink and wrap full evidence labels (no truncation).
+  assert.match(css, /\.sp-counter \{ flex: 1 1 8\.5rem; min-width: 0; \}/);
+  assert.match(css, /\.sp-counter-label \{[^}]*overflow-wrap: anywhere; \}/);
+  assert.doesNotMatch(css, /\.sp-counter-label \{[^}]*line-clamp/);
 });

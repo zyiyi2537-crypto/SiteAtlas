@@ -1646,7 +1646,7 @@ ${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-
       const secondCard = second
         ? `<figure class="sp-hero-figure-second">${imgTag(second, { src: `${assetPrefixCore}assets/${second.fileName}`, alt: second.alt || productFor(second)?.name || companyName })}${virtualChip(second)}</figure>`
         : "";
-      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure">${imgTag(main, { src: `${assetPrefixCore}assets/${main.fileName}`, alt: main.alt || caption || companyName, lcp: true })}${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
+      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure">${imgTag(main, { src: `${assetPrefixCore}assets/${main.fileName}`, alt: main.alt || caption || companyName, lcp: true })}${caption ? `<figcaption class="sp-hero-caption"><span class="sp-hero-caption-name">${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
     }
     if (m.products.length) {
       const rows = m.products.slice(0, 4).map((prod) => {
@@ -1742,16 +1742,14 @@ ${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-
         });
         const heroCandidate = heroIntro || copy.heroLede?.text || "";
         const heroText = overlapsAbout(heroCandidate) ? "" : heroCandidate;
-        const hasIntroMaterial = Boolean(m.company.intro || m.audience || heroIntro);
-        // No intro material: omit the lede rather than headline the
-        // hero with a Pending tag — the gap stays explicitly Pending
-        // on the about page, and the product-line index below the
-        // CTAs carries what the supplier actually supplied.
-        const lede = heroText
-          ? `<p class="sp-hero-lede">${esc(heroText)}</p>`
-          : hasIntroMaterial
-            ? `<p class="sp-hero-lede">${esc(L.heroKickers?.about || L.about)}</p>`
-            : "";
+        // No hero copy: omit the lede entirely (burn8). The old
+        // fallback rendered the about-page kicker ("公司介绍与服务
+        // 对象") as the hero subtitle, which read as a placeholder
+        // on every no-model generation; splicing selling points or
+        // repeating the audience eyebrow would invent or duplicate
+        // copy. The gap stays explicitly Pending on the about page.
+        const ledeText = typeof heroText === "string" ? heroText.trim() : "";
+        const lede = ledeText ? `<p class="sp-hero-lede">${esc(ledeText)}</p>` : "";
         const heroTitle = m.pages?.homeHeroTitle || companyName;
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "), L.productLines);
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
