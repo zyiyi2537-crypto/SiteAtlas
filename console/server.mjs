@@ -1236,6 +1236,39 @@ function sanitizeMaterials(input) {
       .map((point) => str(point, 300)).filter(Boolean).slice(0, 10),
     forbiddenContent: str(src.forbiddenContent, 2000),
     internalNotes: str(src.internalNotes, 8000),
+    // Factory/history intake (2026-12-22): whitelisted here so the
+    // console materials API can actually carry them into delivery;
+    // delivery-service re-normalizes defensively. String-or-object
+    // entries, same caps as the delivery model.
+    factory: (() => {
+      const f = src.factory && typeof src.factory === "object" ? src.factory : {};
+      const named = (v, cap) => (Array.isArray(v) ? v : []).slice(0, cap)
+        .map((item) => (typeof item === "string"
+          ? { name: str(item, 200), description: "" }
+          : { name: str(item?.name ?? item?.title, 200), description: str(item?.description, 1000) }))
+        .filter((item) => item.name || item.description);
+      return {
+        intro: str(f.intro, 4000), location: str(f.location, 300),
+        processes: named(f.processes, 12), equipment: named(f.equipment, 12),
+        qualityChecks: named(f.qualityChecks, 12), certifications: named(f.certifications, 8),
+      };
+    })(),
+    history: (() => {
+      const h = src.history && typeof src.history === "object" ? src.history : {};
+      return {
+        intro: str(h.intro, 4000), founded: str(h.founded, 60),
+        milestones: (Array.isArray(h.milestones) ? h.milestones : []).slice(0, 20)
+          .map((item) => (typeof item === "string"
+            ? { period: "", title: str(item, 200), description: "" }
+            : { period: str(item?.period ?? item?.year, 60), title: str(item?.title ?? item?.name, 200), description: str(item?.description, 1000) }))
+          .filter((item) => item.period || item.title || item.description),
+        team: (Array.isArray(h.team) ? h.team : []).slice(0, 20)
+          .map((item) => (typeof item === "string"
+            ? { name: str(item, 120), role: "", description: "" }
+            : { name: str(item?.name, 120), role: str(item?.role, 120), description: str(item?.description, 600), visibility: item?.visibility === undefined || item?.visibility === "public" ? "public" : "internal" }))
+          .filter((item) => item.name || item.role || item.description),
+      };
+    })(),
     pages: {
       homeHeroTitle: str(src.pages?.homeHeroTitle, 200),
       homeHeroIntro: str(src.pages?.homeHeroIntro, 2000),
@@ -1390,6 +1423,11 @@ function materialsFromContent(content, baseMaterials = {}, project = null) {
     sellingPoints: content.sellingPoints,
     forbiddenContent: content.forbiddenContent,
     internalNotes: base.internalNotes || "",
+    // Factory/history live in materials (no site-content editor yet);
+    // preserve the base values across content rebuilds like
+    // internalNotes, or every CMS edit would erase the intake.
+    factory: base.factory,
+    history: base.history,
     pages: {
       homeHeroTitle: content.pages.home.heroTitle,
       homeHeroIntro: content.pages.home.heroIntro,

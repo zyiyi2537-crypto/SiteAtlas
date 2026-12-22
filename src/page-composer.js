@@ -75,6 +75,83 @@ export function blocksForPage(page, rawBlockNames) {
   return blockNames.filter((name) => !["ContactForm", "ProductGrid", "ProductCompare", "BuyerGuide"].includes(name));
 }
 
+
+// ------------------------------------------------------------------
+// Inner-page structure (2026-12-22, Lanfeng inner-page system ported
+// generic): the pilot's inner pages were NOT compact heroes — they
+// opened with a typographic pagehead band (breadcrumb, kicker, large
+// title, rule), a sticky anchor bar over the page's own sections,
+// fact blocks, ledger tables and disclosure rows. That system lived
+// only in pilot CSS (87 selectors, hardcoded pilot colors/facts), so
+// generated inner pages reused the hero. The composer now emits the
+// structure as data; renderers (delivery-service static HTML,
+// code-generator TSX scaffold) realize it with the shared sp-*
+// theme, whose colors come only from preset CSS variables.
+//
+// `items` are the page's anchorable sections in render order:
+// {key, label} where key is a block name (composer) or a section
+// role (delivery). The pagehead itself is never an anchor target.
+// Anchor ids are deterministic and unique per page; labels are the
+// caller's (already localized) section titles — the composer never
+// invents customer copy, it only sequences structure.
+const BLOCK_ANCHOR_LABELS = {
+  CompanyContext: "Company context",
+  BuyerGuide: "Buyer guide",
+  ProductGrid: "Products",
+  ProductCompare: "Compare",
+  ProcessSteps: "How it works",
+  TrustStrip: "At a glance",
+  TechnicalProof: "Specifications",
+  FAQ: "FAQ",
+  CTA: "Send an inquiry",
+  ContactForm: "Send an inquiry",
+};
+
+export function anchorIdFor(key, seen = new Map()) {
+  const base = `sp-sec-${String(key || "section")
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "") || "section"}`;
+  const count = (seen.get(base) || 0) + 1;
+  seen.set(base, count);
+  return count === 1 ? base : `${base}-${count}`;
+}
+
+export function innerPageStructure({ page, displayName, items = [], homeLabel = "Home" } = {}) {
+  const name = pageName(page);
+  const title = typeof displayName === "string" && displayName.trim() ? displayName.trim() : name;
+  const seen = new Map();
+  const anchors = (Array.isArray(items) ? items : [])
+    .filter((item) => item && item.key && !["Hero", "hero-home", "pagehead", "CTA", "cta"].includes(item.key))
+    .map((item) => ({
+      id: anchorIdFor(item.key, seen),
+      key: item.key,
+      label: typeof item.label === "string" && item.label.trim()
+        ? item.label.trim()
+        : (BLOCK_ANCHOR_LABELS[item.key] || String(item.key).replace(/([a-z0-9])([A-Z])/g, "$1 $2")),
+    }));
+  if (name === "home") {
+    // Home keeps the hero; no pagehead, no crumb, no anchor bar.
+    return Object.freeze({ kind: "home", pagehead: null, anchors: Object.freeze([]) });
+  }
+  return Object.freeze({
+    kind: "inner-page",
+    pagehead: Object.freeze({
+      title,
+      crumb: Object.freeze([
+        Object.freeze({ label: homeLabel, route: "/" }),
+        Object.freeze({ label: title, route: `/${name}`, current: true }),
+      ]),
+    }),
+    // An anchor bar over a single section is chrome without a job,
+    // and the contact page's form is its one obvious destination;
+    // ids are always emitted so sections keep stable fragments.
+    anchors: Object.freeze(anchors.map((anchor) => Object.freeze(anchor))),
+    anchorBar: anchors.length >= 2 && !/contact/.test(name),
+  });
+}
+
 export function composePagePlan({ strategy, registry, projectId, runId } = {}) {
   if (!strategy || !registry) throw new PolicyError("Strategy and block registry are required", "CONFIG_REQUIRED");
   const pages = Array.isArray(strategy.pageHierarchy) ? strategy.pageHierarchy : [];
@@ -127,6 +204,11 @@ export function composePagePlan({ strategy, registry, projectId, runId } = {}) {
       // (LANFENG pilot review #2, finding 2); the slug stays the route.
       displayName: typeof strategy.pageDisplayNames?.[name] === "string" && strategy.pageDisplayNames[name].trim() ? strategy.pageDisplayNames[name].trim() : name,
       route: name === "home" ? "/" : `/${name}`,
+      structure: innerPageStructure({
+        page: name,
+        displayName: typeof strategy.pageDisplayNames?.[name] === "string" && strategy.pageDisplayNames[name].trim() ? strategy.pageDisplayNames[name].trim() : name,
+        items: blocksForPage(name, blockNames).map((blockName) => ({ key: blockName })),
+      }),
       file: name === "home" ? "src/app/(frontend)/page.tsx" : `src/app/(frontend)/${name}/page.tsx`,
       components: blocksForPage(name, blockNames).map((blockName) => ({
         name: blockName,

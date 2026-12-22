@@ -47,20 +47,20 @@ function sparseProject() {
   };
 }
 
-test("inner heroes and CTAs rotate across reviewed components with layout variants", async () => {
+test("inner pageheads and CTAs rotate across reviewed components with layout variants", async () => {
   const { pages, report } = await runDeliveryPipeline({ project: zhProject() });
   const heroIds = ["about", "products", "factory-quality", "contact"].map((page) =>
-    report.plan.pages[page].find((section) => section.role === "hero-inner").componentId);
-  assert.equal(new Set(heroIds).size, 4, `inner heroes distinct: ${heroIds}`);
+    report.plan.pages[page].find((section) => section.role === "pagehead").componentId);
+  assert.equal(new Set(heroIds).size, 4, `inner pageheads distinct: ${heroIds}`);
   assert.ok(!heroIds.includes("siteatlas--gallery-collage-hero"));
   const ctaIds = ["home", "products", "factory-quality"].map((page) =>
     report.plan.pages[page].find((section) => section.role === "cta").componentId);
   assert.equal(new Set(ctaIds).size, 3, `CTAs distinct: ${ctaIds}`);
   // Layout variants are rendered, not only different component ids.
-  assert.match(pages.about, /sp-hero-variant-0/);
-  assert.match(pages.products, /sp-hero-variant-1/);
-  assert.match(pages["factory-quality"], /sp-hero-variant-2/);
-  assert.match(pages.contact, /sp-hero-variant-3/);
+  assert.match(pages.about, /sp-pagehead-variant-0/);
+  assert.match(pages.products, /sp-pagehead-variant-1/);
+  assert.match(pages["factory-quality"], /sp-pagehead-variant-2/);
+  assert.match(pages.contact, /sp-pagehead-variant-3/);
   assert.match(pages.products, /sp-cta-variant-1/);
 });
 
@@ -96,13 +96,14 @@ test("sparse site: Pending is honest, repetition index does not punish material 
   assert.ok(Object.values(pages).join("").includes("Pending"));
   assert.equal(report.repetition.findings.filter((f) => f.kind === "component_reuse").length, 0);
   assert.ok(report.repetition.metrics.pendingByLabel.sellingPending >= 1);
-  // Recovery names exact fields; factory/history honestly have none.
+  // Recovery names exact fields, including the factory/history intake.
   assert.equal(report.recovery.status, "pending");
   const byCode = new Map(report.recovery.items.map((item) => [item.code, item]));
   assert.equal(byCode.get("PENDING_sellingPending").guidance.zh.action.target, "materials.sellingPoints");
   assert.equal(byCode.get("PENDING_productsPending").guidance.zh.action.target, "materials.products");
-  assert.equal(byCode.get("PENDING_factoryPending").guidance.zh.action.available, false);
-  assert.match(byCode.get("PENDING_factoryPending").guidance.zh.action.label, /暂无此录入入口/);
+  assert.equal(byCode.get("PENDING_factoryPending").guidance.zh.action.available, true);
+  assert.equal(byCode.get("PENDING_factoryPending").guidance.zh.action.target, "materials.factory");
+  assert.match(byCode.get("PENDING_factoryPending").guidance.zh.action.label, /工厂与品质/);
   for (const item of report.recovery.items) {
     assert.ok(item.guidance.zh.happened && item.guidance.zh.tried && item.guidance.zh.action.label);
     assert.ok(item.guidance.en.happened && item.guidance.en.action.label);
@@ -217,7 +218,7 @@ test("binding matrix: gallery hero never leaves home; rotation stays in taxonomy
     const { report } = await runDeliveryPipeline({ project: zhProject({ style }) });
     const taxonomy = report.plan.taxonomy;
     for (const page of ["about", "products", "factory-quality", "contact"]) {
-      const hero = report.plan.pages[page].find((section) => section.role === "hero-inner");
+      const hero = report.plan.pages[page].find((section) => section.role === "pagehead");
       assert.notEqual(hero.componentId, "siteatlas--gallery-collage-hero", `${style}/${page}`);
       // Where the taxonomy has hero candidates, the bound hero is one.
       const matched = library.entries.filter((e) => e.kind === "hero" && e.styles.includes(taxonomy)
