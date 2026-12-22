@@ -462,9 +462,11 @@ async function main() {
         deliveryReview: job.report?.delivery?.review?.state,
         modelCopy: job.report?.delivery?.modelCopy?.state,
         checks: (job.report?.checks || []).map((c) => `${c.key}:${c.status}`),
+        visualDetail: job.report?.visualReview?.detail || null,
+        visualNote: job.report?.visualReview?.note || null,
       };
-      assert(job.state === "ready", `job state ${job.state}: ${JSON.stringify(
-        job.report?.delivery?.recovery?.items?.map((i) => i.affected) || job.report?.checks || job).slice(0, 500)}`);
+      assert(job.state === "ready", `job state ${job.state}: visual=${JSON.stringify(
+        job.report?.visualReview || null).slice(0, 900)}`);
       return { jobState: job.state, ...report.gateStates };
     });
     await step("authenticated preview renders materials", async () => {
@@ -526,6 +528,8 @@ async function main() {
         deliveryReview: job.report?.delivery?.review?.state,
         modelCopy: job.report?.delivery?.modelCopy?.state,
         checks: (job.report?.checks || []).map((c) => `${c.key}:${c.status}`),
+        visualDetail: job.report?.visualReview?.detail || null,
+        visualNote: job.report?.visualReview?.note || null,
       };
       assert(job.state === "ready", `regenerate job state ${job.state}`);
       const proj = await user.get(`/api/projects/${projectId}`);
@@ -568,6 +572,8 @@ async function main() {
         deliveryReview: job.report?.delivery?.review?.state,
         modelCopy: job.report?.delivery?.modelCopy?.state,
         checks: (job.report?.checks || []).map((c) => `${c.key}:${c.status}`),
+        visualDetail: job.report?.visualReview?.detail || null,
+        visualNote: job.report?.visualReview?.note || null,
       };
       assertStatus(await user.post(`/api/projects/${projectId}/confirm`, { comment: "盲测再次确认" }),
         200, "re-confirm (non-draft change)");
