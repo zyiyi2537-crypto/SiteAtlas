@@ -1346,7 +1346,6 @@ function pendingMini(L, items) {
   return `<div class="sp-pending-mini"><p class="sp-pending-mini-title"><span class="sp-pending-tag">Pending</span><span>${esc(L.pendingProductTitle)}</span></p><ul>${items.map((item) => `<li><span>${esc(item)}</span><span class="sp-pending-status">${esc(L.pendingStatus)}</span></li>`).join("")}</ul></div>`;
 }
 
-<<<<<<< HEAD
 // Relative href from a page directory (segments from site root) to a
 // target page (segments from site root; [] = primary home). Always
 // ./- or ../-prefixed so console QA link checking sees it.
@@ -1360,8 +1359,6 @@ function relativeHref(fromDir, toSegs) {
   return "../".repeat(ups) + rest;
 }
 
-function productMedia(project, product, L, assetPrefix = "") {
-=======
 // One <img> shape for every generated image (perf budget, burn7):
 // known intrinsic size is written as width/height so the browser can
 // reserve the box before download (complements the aspect-ratio
@@ -1378,8 +1375,7 @@ function imgTag(asset, { src, alt, lcp = false }) {
   return `<img src="${esc(src)}" alt="${esc(alt)}"${dims}${priority}>`;
 }
 
-function productMedia(project, product, L) {
->>>>>>> burn7/perf-budget
+function productMedia(project, product, L, assetPrefix = "") {
   const asset = project.assets.find((a) => a.id && a.id === product.assetId)
     || (product.imageAlt ? project.assets.find((a) => a.alt && a.alt === product.imageAlt) : null);
   // Effective provenance: explicit product kind wins, then the asset's
@@ -1389,11 +1385,7 @@ function productMedia(project, product, L) {
   const virtualLabel = kind === "virtual"
     ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : "";
   if (asset) {
-<<<<<<< HEAD
-    return `<figure class="sp-media"><img src="${assetPrefix}assets/${esc(asset.fileName)}" alt="${esc(product.imageAlt || asset.alt || product.name)}" loading="lazy">${virtualLabel}</figure>`;
-=======
-    return `<figure class="sp-media">${imgTag(asset, { src: `assets/${asset.fileName}`, alt: product.imageAlt || asset.alt || product.name })}${virtualLabel}</figure>`;
->>>>>>> burn7/perf-budget
+    return `<figure class="sp-media">${imgTag(asset, { src: `${assetPrefix}assets/${asset.fileName}`, alt: product.imageAlt || asset.alt || product.name })}${virtualLabel}</figure>`;
   }
   const mark = esc(String(product.name || "").trim().charAt(0).toUpperCase());
   const placeholderInner = `${mark ? `<span class="sp-image-placeholder-mark" aria-hidden="true">${mark}</span>` : ""}<span class="sp-image-placeholder-note">${esc(L.photoPending)}</span>`;
@@ -1479,11 +1471,7 @@ function galleryHero({ project, heroTitle, companyName, heroText, attrs, L, asse
       : "";
 
     return `<figure class="sp-gallery-card ${tileClass}"${animated ? ' data-sp-gallery-tile=""' : ""}${style}>
-<<<<<<< HEAD
-      <img src="${assetPrefix}assets/${esc(asset.fileName)}" alt="${esc(asset.alt || "")}" loading="${index === 0 ? "eager" : "lazy"}" decoding="async"${index === 0 ? ' fetchpriority="high"' : ""}>
-=======
-      ${imgTag(asset, { src: `assets/${asset.fileName}`, alt: asset.alt || "", lcp: index === 0 })}
->>>>>>> burn7/perf-budget
+      ${imgTag(asset, { src: `${assetPrefix}assets/${asset.fileName}`, alt: asset.alt || "", lcp: index === 0 })}
       ${virtualLabel}
     </figure>`;
   };
@@ -1656,15 +1644,9 @@ ${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-
       const virtualChip = (asset) => asset.kind === "virtual"
         ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : "";
       const secondCard = second
-<<<<<<< HEAD
-        ? `<figure class="sp-hero-figure-second"><img src="${assetPrefixCore}assets/${esc(second.fileName)}" alt="${esc(second.alt || productFor(second)?.name || companyName)}" loading="lazy" decoding="async">${virtualChip(second)}</figure>`
+        ? `<figure class="sp-hero-figure-second">${imgTag(second, { src: `${assetPrefixCore}assets/${second.fileName}`, alt: second.alt || productFor(second)?.name || companyName })}${virtualChip(second)}</figure>`
         : "";
-      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure"><img src="${assetPrefixCore}assets/${esc(main.fileName)}" alt="${esc(main.alt || caption || companyName)}" loading="eager" decoding="async" fetchpriority="high">${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
-=======
-        ? `<figure class="sp-hero-figure-second">${imgTag(second, { src: `assets/${second.fileName}`, alt: second.alt || productFor(second)?.name || companyName })}${virtualChip(second)}</figure>`
-        : "";
-      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure">${imgTag(main, { src: `assets/${main.fileName}`, alt: main.alt || caption || companyName, lcp: true })}${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
->>>>>>> burn7/perf-budget
+      return `<div class="sp-hero-panel sp-hero-visual"><figure class="sp-hero-figure">${imgTag(main, { src: `${assetPrefixCore}assets/${main.fileName}`, alt: main.alt || caption || companyName, lcp: true })}${caption ? `<figcaption class="sp-hero-caption"><span>${esc(caption)}</span>${virtualChip(main)}</figcaption>` : virtualChip(main)}</figure>${secondCard}</div>`;
     }
     if (m.products.length) {
       const rows = m.products.slice(0, 4).map((prod) => {
@@ -1859,11 +1841,7 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.specsTitle)}</h2></div>${ledgerTable(L.specsTitle, rows.map((row) => ({ head: `${row.product} · ${row.label}`, body: row.value })))}</section>`;
       }
       case "media":
-<<<<<<< HEAD
-        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media"><img src="${assetPrefixCore}assets/${esc(a.fileName)}" alt="${esc(a.alt || companyName)}" loading="lazy">${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
-=======
-        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media">${imgTag(a, { src: `assets/${a.fileName}`, alt: a.alt || companyName })}${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
->>>>>>> burn7/perf-budget
+        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media">${imgTag(a, { src: `${assetPrefixCore}assets/${a.fileName}`, alt: a.alt || companyName })}${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
       case "content-contact": {
         const facts = [
           ...(visibleContact.email ? [{ label: L.emailLabel, value: visibleContact.email }] : []),
@@ -1876,11 +1854,7 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L, language)}</div></section>`;
       case "cms-banners": {
         const banners = project.cms.banners.map((b) => {
-<<<<<<< HEAD
-          const img = b.image ? `<figure class="sp-media" style="position:relative"><img src="${assetPrefixCore}assets/${esc(b.image.fileName)}" alt="${esc(b.image.alt || b.title)}" loading="lazy">${b.image.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
-=======
-          const img = b.image ? `<figure class="sp-media" style="position:relative">${imgTag(b.image, { src: `assets/${b.image.fileName}`, alt: b.image.alt || b.title })}${b.image.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
->>>>>>> burn7/perf-budget
+          const img = b.image ? `<figure class="sp-media" style="position:relative">${imgTag(b.image, { src: `${assetPrefixCore}assets/${b.image.fileName}`, alt: b.image.alt || b.title })}${b.image.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
           return `<article class="sp-card">${img}<h3>${esc(b.title)}</h3>${b.subtitle ? `<p>${esc(b.subtitle)}</p>` : ""}${/^https?:\/\//.test(b.linkUrl) ? `<p><a href="${esc(b.linkUrl)}" target="_blank" rel="noopener noreferrer">${esc(b.title)}</a></p>` : ""}</article>`;
         }).join("");
         return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${banners}</div></section>`;
@@ -1898,11 +1872,7 @@ ${heroPanel()}
         const columns = articleRoutes.columns.length
           ? `<p>${articleRoutes.columns.map((c) => `<a class="sp-chip" href=".${esc(c.path)}">${esc(c.name)}</a>`).join(" ")}</p>` : "";
         const articles = articleRoutes.articles.slice(0, 6).map((a) => {
-<<<<<<< HEAD
-          const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="${assetPrefixCore}assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
-=======
-          const cover = a.cover ? `<figure class="sp-media" style="position:relative">${imgTag(a.cover, { src: `assets/${a.cover.fileName}`, alt: a.cover.alt || a.title })}${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
->>>>>>> burn7/perf-budget
+          const cover = a.cover ? `<figure class="sp-media" style="position:relative">${imgTag(a.cover, { src: `${assetPrefixCore}assets/${a.cover.fileName}`, alt: a.cover.alt || a.title })}${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
           return `<article class="sp-card">${cover}${columnChip(a)}<h3><a href=".${esc(a.path)}">${esc(a.title)}</a></h3>${a.summary ? `<p>${esc(a.summary)}</p>` : ""}${a.tags.length ? `<p>${a.tags.map((t) => `<span class="sp-chip">${esc(t)}</span>`).join(" ")}</p>` : ""}<p><a class="sp-card-link" href=".${esc(a.path)}">${esc(L.readMore)}</a></p></article>`;
         }).join("");
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.articlesTitle)}</h2>${columns}</div><div class="sp-grid" data-reveal-group>${articles}</div>${articleRoutes.index ? `<p style="margin-top:24px"><a class="sp-card-link" href="./articles">${esc(L.viewAllArticles)}</a></p>` : ""}</section>`;
@@ -1920,7 +1890,19 @@ ${heroPanel()}
   const sectionsByPage = new Map(DELIVERY_PAGES.map((page) => [page, []]));
   for (const section of bound.sections) sectionsByPage.get(section.page).push(section);
 
-<<<<<<< HEAD
+  // LCP preload derived from the rendered main itself: the single
+  // fetchpriority="high" img (hero / gallery lead / article cover)
+  // is preloaded with the exact same relative path, so preload and
+  // img can never point at different files or depths. No LCP img
+  // (no imagery) -> no preload, nothing wasted.
+  const lcpPreload = (main) => {
+    const match = String(main).match(/<img src="([^"]+)"[^>]*fetchpriority="high"/);
+    if (!match) return "";
+    const type = /\.webp$/i.test(match[1]) ? "image/webp"
+      : /\.png$/i.test(match[1]) ? "image/png"
+      : /\.jpe?g$/i.test(match[1]) ? "image/jpeg" : "";
+    return `\n<link rel="preload" as="image" href="${match[1]}" fetchpriority="high"${type ? ` type="${type}"` : ""}>`;
+  };
   // pageKey = logical page segments inside this language tree
   // ([] home, ["about"], ["articles"], ["articles", slug], ...);
   // depth = directory depth inside the tree (detail pages 1).
@@ -1942,23 +1924,6 @@ ${heroPanel()}
       : "";
     return `<!doctype html>
 <html lang="${HTML_LANG[language]}">
-=======
-  // LCP preload derived from the rendered main itself: the single
-  // fetchpriority="high" img (hero / gallery lead / article cover)
-  // is preloaded with the exact same relative path, so preload and
-  // img can never point at different files or depths. No LCP img
-  // (no imagery) -> no preload, nothing wasted.
-  const lcpPreload = (main) => {
-    const match = String(main).match(/<img src="([^"]+)"[^>]*fetchpriority="high"/);
-    if (!match) return "";
-    const type = /\.webp$/i.test(match[1]) ? "image/webp"
-      : /\.png$/i.test(match[1]) ? "image/png"
-      : /\.jpe?g$/i.test(match[1]) ? "image/jpeg" : "";
-    return `\n<link rel="preload" as="image" href="${match[1]}" fetchpriority="high"${type ? ` type="${type}"` : ""}>`;
-  };
-  const pageShell = ({ title, description, main, prefix = "./", gallery = false }) => `<!doctype html>
-<html lang="${project.language === "en" ? "en" : "zh-CN"}">
->>>>>>> burn7/perf-budget
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -1968,13 +1933,8 @@ ${heroPanel()}
 <meta property="og:locale:alternate" content="${OG_LOCALE[other]}">` : ""}${alternates ? `
 ${alternates}` : ""}${project.cms?.settings?.seoKeywords ? `
 <meta name="keywords" content="${esc(excerpt(project.cms.settings.seoKeywords, 300))}">` : ""}${project.cms?.settings?.favicon ? `
-<<<<<<< HEAD
 <link rel="icon" href="${assetPrefix}assets/${esc(project.cms.settings.favicon.fileName)}">` : ""}
-<style>${css}${roleCss}</style>
-=======
-<link rel="icon" href="${prefix === "./" ? "" : prefix}assets/${esc(project.cms.settings.favicon.fileName)}">` : ""}
 ${lcpPreload(main)}\n<style>${css}${roleCss}</style>
->>>>>>> burn7/perf-budget
 </head>
 <body class="sp-preset-${esc(project.style)}">
 <header class="sp-header" data-component-id="${esc(bound.header.id)}" data-component-kind="${esc(bound.header.kind)}" data-role="header"${companyEvidenceAttr}><a class="sp-wordmark" href="${prefix}">${esc(wordmark)}</a><nav class="sp-nav" aria-label="${esc(L.ariaPrimary)}">${navFor(prefix)}${switcher}</nav><details class="sp-menu"><summary aria-label="${esc(L.ariaMenu)}"><span></span></summary><div class="sp-menu-panel">${navFor(prefix)}${switcher}<a class="sp-menu-cta" href="${prefix}contact">${esc(L.sendInquiry)}</a></div></details></header><main class="sp-main">${main}</main>
@@ -2035,13 +1995,8 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
       .map((record) => record.id);
     const dateLabel = (article) => (article.lastmod
       ? `${L.updatedLabel} ${article.lastmod.slice(0, 10)}` : "");
-<<<<<<< HEAD
     const articleCard = (a, prefix, assetPrefix) => {
-      const cover = a.cover ? `<figure class="sp-media" style="position:relative"><img src="${assetPrefix}assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="lazy">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
-=======
-    const articleCard = (a, prefix) => {
-      const cover = a.cover ? `<figure class="sp-media" style="position:relative">${imgTag(a.cover, { src: `${prefix}assets/${a.cover.fileName}`, alt: a.cover.alt || a.title })}${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
->>>>>>> burn7/perf-budget
+      const cover = a.cover ? `<figure class="sp-media" style="position:relative">${imgTag(a.cover, { src: `${assetPrefix}assets/${a.cover.fileName}`, alt: a.cover.alt || a.title })}${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
       const column = a.columnName
         ? (a.columnPath
           ? `<p><a class="sp-chip" href="${prefix}${esc(a.columnPath.slice(1))}">${esc(a.columnName)}</a></p>`
@@ -2079,11 +2034,7 @@ ${project.cms?.links?.length?`<div><span class="sp-footer-name">${esc(L.friendLi
         .filter((other) => other !== a && a.columnId && other.columnId === a.columnId)
         .slice(0, 3);
       const ids = [...evidenceIdsFor(a), ...related.flatMap(evidenceIdsFor)];
-<<<<<<< HEAD
-      const cover = a.cover ? `<figure class="sp-article-cover"><img src="${"../".repeat(baseDepth + 1)}assets/${esc(a.cover.fileName)}" alt="${esc(a.cover.alt || a.title)}" loading="eager" decoding="async">${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
-=======
-      const cover = a.cover ? `<figure class="sp-article-cover">${imgTag(a.cover, { src: `../assets/${a.cover.fileName}`, alt: a.cover.alt || a.title, lcp: true })}${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
->>>>>>> burn7/perf-budget
+      const cover = a.cover ? `<figure class="sp-article-cover">${imgTag(a.cover, { src: `${"../".repeat(baseDepth + 1)}assets/${a.cover.fileName}`, alt: a.cover.alt || a.title, lcp: true })}${a.cover.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>` : "";
       const meta = [
         a.columnName
           ? (a.columnPath
@@ -2981,15 +2932,12 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
       })),
     },
     repetition,
-<<<<<<< HEAD
     i18n: i18nReport,
-=======
     // Static performance budget audit (src/perf-budget.js): measured
     // bytes/LCP hints + graded findings. Warnings (oversized legacy
     // images, non-WebP) never block generation; the console QA gate
     // fails only on severity:"fail" contract violations.
     performance: auditGeneratedSite({ pages, extraPages, assets: project.assets }),
->>>>>>> burn7/perf-budget
     recovery: pendingRecovery(plan, project.language),
   };
   if (findings.length) {
