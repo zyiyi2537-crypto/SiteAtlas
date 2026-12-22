@@ -15,9 +15,15 @@ Daily backup of the production server state that cannot be rebuilt from git:
 Destination: `/var/backups/siteatlas/siteatlas-YYYYMMDD-HHMMSS.tar.gz`
 (dir `0700`, archive `0600`, plus `.sha256`), rotation keeps the newest 7.
 
-**Same-disk only.** This protects against accidental deletion/corruption,
-not disk or host loss. Offsite copy (object storage / another host) is
-still TODO and needs the owner's choice of destination + credentials.
+**Same-disk only until offsite is configured.** This protects against
+accidental deletion/corruption, not disk or host loss. The offsite
+copy is implemented (env-reserved S3/OSS, client-side AES-256-GCM,
+manifest-last commit marker, local restore drill — see
+`ops/OFFSITE-BACKUP.md`) and `siteatlas-backup.sh` already calls it
+after packing; it stays honestly `pending` until the owner fills
+`/etc/siteatlas/offsite-backup.env` (0600, server only). Partial
+config or upload failure fails the backup run; the local archive is
+always kept. Drill without credentials: `npm run backup:drill`.
 
 ## Install (server)
 
