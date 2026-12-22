@@ -44,6 +44,7 @@ export type Order = Record<string, unknown> & {
 
 export type ConsoleView =
   | "dashboard"
+  | "sandbox"
   | "notifications"
   | "members"
   | "sku"

@@ -13,6 +13,7 @@ import {
   ChevronRight,
   House,
   LayoutDashboard,
+  FlaskConical,
   LogOut,
   Menu,
   Package,
@@ -41,6 +42,11 @@ const NAV_ITEMS = [
     view: "dashboard",
     label: "项目总览",
     icon: LayoutDashboard,
+  },
+  {
+    view: "sandbox",
+    label: "体验岚峰",
+    icon: FlaskConical,
   },
   {
     view: "notifications",

@@ -54,6 +54,8 @@ type DashboardProps = {
   onRetry: () => void;
   onOpenProject: (project: Project) => void;
   onCreated: (project: Project) => void;
+  onOpenSandbox: () => void;
+  initialStyle?: string;
   onNavigate: (view: "dashboard" | "notifications" | "members" | "sku" | "project") => void;
 };
 
@@ -475,6 +477,8 @@ export function Dashboard({
   onRetry,
   onOpenProject,
   onCreated,
+  onOpenSandbox,
+  initialStyle,
 }: DashboardProps) {
   const [createOverride, setCreateOverride] = useState<boolean>();
   const defaultShowCreate = !loading && projects.length === 0;
@@ -485,7 +489,7 @@ export function Dashboard({
       typeof next === "function" ? next(prev ?? defaultShowCreate) : next,
     );
   }
-  const [selectedStyle, setSelectedStyle] = useState("modern");
+  const [selectedStyle, setSelectedStyle] = useState(initialStyle || "modern");
 const [styleIndustryFilter, setStyleIndustryFilter] =
   useState<StyleIndustryFilter>("全部");
 
@@ -652,6 +656,61 @@ const getIndustryCount = (industry: StyleIndustryFilter) =>
             {showCreate ? "收起创建表单" : "新建项目"}
           </Button>
         ) : null}
+      </section>
+
+      <section
+        className="grid min-w-0 grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2"
+        aria-label="开始方式"
+      >
+        <Card className="min-w-0 rounded-3xl border-border bg-white">
+          <CardContent className="flex min-h-[150px] flex-col justify-between gap-4 p-5 sm:p-6">
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                  体验岚峰示例
+                </h2>
+                <Badge variant="secondary">虚构示例 · 私有沙盒</Badge>
+              </div>
+              <p className="text-sm leading-6 text-muted-foreground">
+                先摸一摸成品后台：改文案、换风格、让 AI 改写一段。岚峰是虚构外贸示例，你的改动只属于你的账户，不会公开上线、不接收真实询盘。
+              </p>
+            </div>
+            <div>
+              <Button type="button" size="sm" onClick={onOpenSandbox}>
+                进入我的岚峰沙盒
+                <ArrowRight className="ml-2 size-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+        <Card className="min-w-0 rounded-3xl border-border bg-white">
+          <CardContent className="flex min-h-[150px] flex-col justify-between gap-4 p-5 sm:p-6">
+            <div className="space-y-2">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
+                上传资料，开始创建自己的站
+              </h2>
+              <p className="text-sm leading-6 text-muted-foreground">
+                跳过体验也可以：创建项目、选好风格，填写企业与产品材料，AI 按你的材料建站，你确认后上线。
+              </p>
+            </div>
+            <div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  setShowCreate(true);
+                  document
+                    .getElementById("create-card")
+                    ?.scrollIntoView({ behavior: "smooth", block: "start" });
+                }}
+              >
+                创建我的网站项目
+                <ArrowRight className="ml-2 size-4" aria-hidden="true" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </section>
 
       {projects.length ? (

@@ -6,6 +6,7 @@ import { LoaderCircle } from "lucide-react";
 
 import { AuthScreen } from "@/components/console/auth";
 import { Dashboard } from "@/components/console/dashboard";
+import { SandboxPanel } from "@/components/console/sandbox";
 import { ProjectWorkspace } from "@/components/console/project";
 import type { ProjectTab } from "@/components/console/project";
 import {
@@ -79,6 +80,7 @@ function routeFromLocation(): RouteState {
   }
 
   if (
+    requestedView === "sandbox" ||
     requestedView === "notifications" ||
     requestedView === "members" ||
     requestedView === "sku"
@@ -127,6 +129,8 @@ export default function ConsolePage() {
   const [view, setView] = useState<ConsoleView>("dashboard");
   const [projectId, setProjectId] = useState<string | null>(null);
   const [projectTab, setProjectTab] = useState<string | null>(null);
+  const [carryStyle, setCarryStyle] = useState<string | undefined>(undefined);
+  const [dashboardKey, setDashboardKey] = useState(0);
   const authAttemptRef = useRef(0);
 
   const loadData = useCallback(async (attempt: number) => {
@@ -390,7 +394,18 @@ export default function ConsolePage() {
   let content: ReactNode;
   let breadcrumb: string[];
 
-  if (view === "notifications") {
+  if (view === "sandbox") {
+    breadcrumb = ["体验岚峰"];
+    content = (
+      <SandboxPanel
+        onUseStyle={(stylePreset) => {
+          setCarryStyle(stylePreset);
+          setDashboardKey((k) => k + 1);
+          updateRoute("dashboard");
+        }}
+      />
+    );
+  } else if (view === "notifications") {
     breadcrumb = ["通知"];
     content = (
       <NotificationsPanel
@@ -443,6 +458,7 @@ export default function ConsolePage() {
     breadcrumb = ["项目总览"];
     content = (
       <Dashboard
+        key={dashboardKey}
         me={me}
         projects={projects}
         order={order}
@@ -452,6 +468,8 @@ export default function ConsolePage() {
         onOpenProject={handleOpenProject}
         onCreated={handleCreated}
         onNavigate={handleNavigate}
+        onOpenSandbox={() => updateRoute("sandbox")}
+        initialStyle={carryStyle}
       />
     );
   }
