@@ -257,6 +257,14 @@ export function PublishTab({
   const [slugError, setSlugError] = useState("");
   const [slugNotice, setSlugNotice] = useState("");
 
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deletePassword, setDeletePassword] = useState("");
+  const [deleteConfirm, setDeleteConfirm] = useState("");
+  const [deleteSkipExport, setDeleteSkipExport] = useState(false);
+  const [deleteBusy, setDeleteBusy] = useState(false);
+  const [deleteError, setDeleteError] = useState("");
+  const [deleteNotice, setDeleteNotice] = useState("");
+
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState("");
   const [exportNotice, setExportNotice] = useState("");
@@ -652,6 +660,43 @@ export function PublishTab({
       if (isCurrent(version, projectId)) setExportError(errorText(error));
     } finally {
       if (isCurrent(version, projectId)) setExportBusy(false);
+    }
+  }
+
+  // Account/org deletion (export-first): download the full account
+  // export, then password + typed DELETE. Owner deletes the whole
+  // org; member deletes only their own account (server decides).
+  async function exportAccount() {
+    const response = await fetch("/api/account/export", { credentials: "same-origin" });
+    if (!response.ok) throw new Error(`账号数据导出失败（${response.status}）`);
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = "siteatlas-account-export.json";
+    anchor.click();
+    URL.revokeObjectURL(objectUrl);
+  }
+
+  async function deleteAccount() {
+    if (deleteBusy) return;
+    setDeleteBusy(true);
+    setDeleteError("");
+    setDeleteNotice("");
+    try {
+      if (!deleteSkipExport) await exportAccount();
+      await post<unknown>("/api/account/delete", {
+        password: deletePassword,
+        confirm: deleteConfirm,
+        exportAcknowledged: true,
+        skipExport: deleteSkipExport,
+      });
+      setDeleteNotice("账号已注销，正在退出…");
+      window.location.assign("/console");
+    } catch (error) {
+      setDeleteError(errorText(error));
+    } finally {
+      setDeleteBusy(false);
     }
   }
 
@@ -1565,6 +1610,88 @@ export function PublishTab({
             ) : null}
           </div>
         </div>
+      </section>
+
+      <section className="min-w-0 rounded-3xl border border-destructive/40 bg-white p-6 sm:p-8">
+        <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+          注销账号
+        </h2>
+        <p className="mt-3 break-words text-sm leading-6 text-muted-foreground">
+          组织所有者注销将删除组织全部账号、站点、询盘与文件，站点地址永久保留、不会被他人占用；成员注销仅删除自己的账号。
+          注销不可恢复，执行前会先自动导出全部数据（JSON）供您保存。
+        </p>
+        {!deleteOpen ? (
+          <Button
+            type="button"
+            variant="outline"
+            className="mt-5"
+            onClick={() => setDeleteOpen(true)}
+          >
+            <AlertTriangle className="mr-2 h-4 w-4" aria-hidden="true" />
+            注销账号…
+          </Button>
+        ) : (
+          <div className="mt-5 grid min-w-0 gap-3">
+            <label className="grid min-w-0 gap-2 text-sm">
+              <span className="text-muted-foreground">当前密码</span>
+              <Input
+                type="password"
+                autoComplete="current-password"
+                value={deletePassword}
+                onChange={(event) => setDeletePassword(event.currentTarget.value)}
+              />
+            </label>
+            <label className="grid min-w-0 gap-2 text-sm">
+              <span className="text-muted-foreground">输入 DELETE 确认注销</span>
+              <Input
+                value={deleteConfirm}
+                onChange={(event) => setDeleteConfirm(event.currentTarget.value)}
+                placeholder="DELETE"
+              />
+            </label>
+            <label className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground">
+              <input
+                type="checkbox"
+                className="mt-1"
+                checked={deleteSkipExport}
+                onChange={(event) => setDeleteSkipExport(event.currentTarget.checked)}
+              />
+              <span>我已自行保存数据，放弃注销前自动导出</span>
+            </label>
+            <div className="flex min-w-0 flex-wrap gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                className="border-destructive/50 text-destructive hover:border-destructive"
+                disabled={deleteBusy || !deletePassword || deleteConfirm !== "DELETE"}
+                onClick={() => void deleteAccount()}
+              >
+                {deleteBusy ? (
+                  <LoaderCircle className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : null}
+                {deleteSkipExport ? "确认注销（不导出）" : "导出数据并确认注销"}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={deleteBusy}
+                onClick={() => setDeleteOpen(false)}
+              >
+                取消
+              </Button>
+            </div>
+          </div>
+        )}
+        {deleteNotice ? (
+          <p role="status" className="mt-4 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">
+            {deleteNotice}
+          </p>
+        ) : null}
+        {deleteError ? (
+          <p role="alert" className="mt-4 break-words text-sm text-destructive">
+            {deleteError}
+          </p>
+        ) : null}
       </section>
     </div>
   );

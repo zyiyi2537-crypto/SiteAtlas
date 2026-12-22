@@ -65,6 +65,14 @@ import {
   createModuleEventBus, createJsonlOutbox,
 } from "../src/module-events.js";
 import {
+  notificationChannelStatus, enqueueNotification,
+  dispatchNotificationOutbox, publicNotificationEntry, outboxSummary,
+} from "../src/notification-outbox.js";
+import {
+  planOrgDeletion, applyOrgDeletion,
+  planMemberDeletion, applyMemberDeletion,
+} from "../src/account-deletion.js";
+import {
   sanitizeOperations, applyOperations, parseInstruction,
   clusterImportText, matchImportImages, importItemsToOperations,
   extractTextFile,
@@ -482,22 +490,62 @@ function timingEq(a, b) {
 }
 
 
-// Mail route: no SMTP credentials exist on the server. If
-// MAIL_WEBHOOK_URL is configured we POST JSON there; otherwise mail is
-// appended to a 0600 outbox file in DATA_DIR (honest, inspectable) and
-// the UI tells the user delivery is not yet configured.
-const MAIL_OUTBOX_FILE = path.join(DATA_DIR, "mail-outbox.jsonl");
-async function sendMail({ to, subject, text }) {
-  const webhook = process.env.MAIL_WEBHOOK_URL;
-  if (webhook) {
-    try {
-      const r = await fetch(webhook, { method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ to, subject, text }), signal: AbortSignal.timeout(10000) });
-      if (r.ok) return { delivered: true, via: "webhook" };
-    } catch { /* fall through to outbox */ }
+// Notification outbox (burn4 A): inquiry / password-reset mail goes
+// through src/notification-outbox.js. Channel is env-reserved only:
+// NOTIFY_WEBHOOK_URL (or legacy MAIL_WEBHOOK_URL) delivers via webhook;
+// SMTP_* is parsed and reported as reserved_not_implemented until an
+// SMTP transport + credentials are configured by the operator. When
+// no channel is configured the entry stays queued with a blockedReason
+// — delivery is NEVER faked as sent. Sensitive mail (password reset
+// token) is never persisted in the outbox: it is dispatched once and
+// scrubbed, or recorded blocked with the token omitted.
+async function sendMail({ to, subject, text, kind = "mail", dedupeKey = null,
+  orgId = null, projectId = null, sensitive = false }) {
+  if (!Array.isArray(db.notificationOutbox)) db.notificationOutbox = [];
+  const channel = notificationChannelStatus(process.env);
+  const key = dedupeKey || `${kind}:${id("msg")}`;
+  if (sensitive && !channel.configured) {
+    const { entry } = enqueueNotification(db.notificationOutbox, {
+      dedupeKey: key, orgId, projectId, kind, to, subject,
+      text: "[敏感内容已隐去：通知通道未配置，未发送]",
+    }, { idGen: () => id("ntf") });
+    entry.status = "dead";
+    entry.blockedReason = channel.state;
+    entry.lastError = "channel_not_configured_sensitive_not_stored";
+    entry.updatedAt = nowIso();
+    // Pre-existing operator fallback (0600 file, same trust boundary
+    // as the data dir): the reset link stays retrievable by the
+    // operator until a channel exists; it never rests in db.json.
+    await fsp.appendFile(path.join(DATA_DIR, "mail-outbox.jsonl"),
+      JSON.stringify({ to, subject, text, queuedAt: nowIso(), kind }) + "\n",
+      { encoding: "utf8", mode: 0o600 });
+    await persist();
+    return { delivered: false, via: "outbox", status: entry.status,
+      channelState: channel.state, entryId: entry.id };
   }
-  await fsp.appendFile(MAIL_OUTBOX_FILE, JSON.stringify({ to, subject, text, queuedAt: nowIso() }) + "\n", { encoding: "utf8", mode: 0o600 });
-  return { delivered: false, via: "outbox" };
+  const { entry } = enqueueNotification(db.notificationOutbox, {
+    dedupeKey: key, orgId, projectId, kind, to, subject, text,
+  }, { idGen: () => id("ntf") });
+  await persist(); // durable before dispatch (outbox discipline)
+  const summary = await dispatchNotificationOutbox(db.notificationOutbox, {
+    env: process.env, timeoutMs: 5000, limit: 20,
+  });
+  if (sensitive) {
+    // Token must not rest in db.json (passwordResets stores only its
+    // hash). Scrub after the single dispatch attempt; a failed
+    // sensitive entry is terminal — user re-requests a fresh link.
+    entry.text = "[敏感内容已隐去]";
+    if (entry.status !== "sent") {
+      entry.status = "dead";
+      entry.lastError = entry.lastError || "sensitive_dispatch_failed_not_retried";
+    }
+    entry.updatedAt = nowIso();
+  }
+  await persist();
+  return { delivered: entry.status === "sent",
+    via: entry.channel || "outbox", status: entry.status,
+    channelState: summary.channelStatus?.state || channel.state,
+    entryId: entry.id };
 }
 function notify(orgId, type, title, body, projectId = null) {
   db.notifications.push({ id: id("ntf"), orgId, projectId, type, title, body, readAt: null, createdAt: nowIso() });
@@ -690,7 +738,7 @@ function emptyDb() {
   // (SESSION_SECRET was removed 2026-12-17 audit fix; it was unused.)
   return {
     version: 1,
-    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [], orgMonthlyReports: [], metricDedupeLedger: [], modelUsageOutbox: [], slugReservations: [],
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [], orgMonthlyReports: [], metricDedupeLedger: [], modelUsageOutbox: [], slugReservations: [], notificationOutbox: [], deletionAudit: [],
     users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [],
     componentFeedback: ensureFeedbackStore(null),
   };
@@ -700,7 +748,7 @@ let db;
 if (fs.existsSync(DB_FILE)) {
   db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
   delete db.secret; // legacy field: never persist key material in db.json
-  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents", "orgMonthlyReports", "metricDedupeLedger", "modelUsageOutbox", "slugReservations"]) {
+  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents", "orgMonthlyReports", "metricDedupeLedger", "modelUsageOutbox", "slugReservations", "notificationOutbox", "deletionAudit"]) {
     if (!Array.isArray(db[key])) db[key] = [];
   }
   db.componentFeedback = ensureFeedbackStore(db.componentFeedback);
@@ -3540,7 +3588,9 @@ async function handleAuth(req, res, action) {
           tokenHash: crypto.createHash("sha256").update(token).digest("hex"),
           expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(), usedAt: null, createdAt: nowIso() });
         await persist();
-        await sendMail({ to: email, subject: "SiteAtlas 密码重置",
+        await sendMail({ to: email, subject: "SiteAtlas 密码重置", kind: "password_reset",
+          dedupeKey: `password_reset:${db.passwordResets.at(-1).id}`,
+          orgId: user.orgId, sensitive: true,
           text: `您好，点击链接在 1 小时内重置密码：${PUBLIC_BASE}/console?reset=${token}\n如非本人操作请忽略。` });
       }
     }
@@ -3751,6 +3801,7 @@ async function handleProjects(req, res, segments, url) {
         const existing = db.projects.find((pr) => pr.id === replay.resourceId && pr.orgId === auth.user.orgId);
         if (existing) return sendJson(res, 200, { project: publicProject(existing), idempotentReplay: true });
       }
+      if (deletingOrgs.has(auth.user.orgId)) throw new HttpError(409, "组织注销进行中，不能新建站点");
       const ent = entitlementView(auth.user.orgId);
       if (ent && ent.usage.sitesUsed >= ent.usage.sitesLimit) {
         throw new HttpError(403, `已达服务权益站点上限（${ent.usage.sitesLimit} 个），请升级/续约后再建站`);
@@ -3965,6 +4016,7 @@ async function handleProjects(req, res, segments, url) {
         const existingJob = db.jobs.find((j) => j.id === replay.resourceId && j.orgId === auth.user.orgId);
         if (existingJob) return sendJson(res, 200, { job: publicJob(existingJob), idempotentReplay: true });
       }
+      if (deletingOrgs.has(auth.user.orgId)) throw new HttpError(409, "组织注销进行中，不能生成");
       if (project.takedown?.state === "active") throw new HttpError(403, "站点因投诉下架中，申诉处理前不能生成/发布");
       const ent = entitlementView(auth.user.orgId);
       if (ent?.usage.expired) throw new HttpError(403, "服务已到期，生成已暂停；站点在宽限期内保持在线，请续约");
@@ -5781,6 +5833,201 @@ async function handleMembers(req, res, segments) {
   throw new HttpError(405, "方法不支持");
 }
 
+
+// ---------------------------------------------------------------- account deletion + notification outbox (burn4 A)
+//
+// Export-first account/org deletion. Owner deletes the whole org
+// (all projects/leads/users, slug tombstones so addresses can never
+// be reclaimed, files removed, PII-free audit retained); a member
+// deletes only their own account. Deletion requires CSRF + password
+// re-entry + typed confirm + a recorded account export within 7 days
+// (or an explicit skipExport waiver recorded in the audit).
+const deletingOrgs = new Set();
+const EXPORT_RECEIPT_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+async function projectExportBundle(project, budget) {
+  const assetFiles = [];
+  for (const asset of project.assets || []) {
+    try {
+      const data = await fsp.readFile(path.join(projectAssetsDir(project.id), asset.fileName));
+      if (budget.used + data.length > budget.max) {
+        assetFiles.push({ id: asset.id, omitted: "图片总量超过导出上限，未包含此文件" });
+      } else {
+        budget.used += data.length;
+        assetFiles.push({ id: asset.id, base64: data.toString("base64") });
+      }
+    } catch {
+      assetFiles.push({ id: asset.id, omitted: "文件缺失，未包含" });
+    }
+  }
+  return buildExportBundle({
+    project,
+    leads: db.leads.filter((l) => l.projectId === project.id),
+    order: orderForOrg(project.orgId),
+    assetFiles,
+  });
+}
+
+async function handleAccount(req, res, segments) {
+  const auth = requireAuth(req);
+  const orgId = auth.user.orgId;
+  const isOwner = (auth.user.role || "owner") === "owner";
+  const org = db.orgs.find((o) => o.id === orgId) || null;
+
+  if (segments[0] === "export" && segments.length === 1 && req.method === "GET") {
+    const projects = db.projects.filter((pr) => pr.orgId === orgId);
+    const budget = { used: 0, max: 32 * 1024 * 1024 };
+    const bundles = [];
+    if (isOwner) {
+      for (const project of projects) bundles.push(await projectExportBundle(project, budget));
+    }
+    const exportedAt = nowIso();
+    auth.user.lastAccountExportAt = exportedAt;
+    await persist();
+    return sendJson(res, 200, {
+      format: "siteatlas-account-export-v1",
+      exportedAt,
+      note: isOwner
+        ? "本文件包含您组织全部项目的数据（资料、站点内容、图片、询盘）与成员名单。不包含密码、会话或令牌。"
+        : "本文件包含您的账号资料与所属组织信息。不包含密码、会话或令牌；项目数据请由组织所有者导出。",
+      user: publicUser(auth.user),
+      organization: org ? { id: org.id, name: org.name, createdAt: org.createdAt } : null,
+      members: isOwner
+        ? db.users.filter((u) => u.orgId === orgId).map(publicUser) : undefined,
+      projects: isOwner ? bundles
+        : projects.map((pr) => ({ id: pr.id, name: pr.name, slug: pr.slug, status: pr.status })),
+      exportReceipt: { exportedAt },
+    }, { "content-disposition": 'attachment; filename="siteatlas-account-export.json"' });
+  }
+
+  if (segments[0] === "deletion-preview" && segments.length === 1 && req.method === "GET") {
+    if (!isOwner) {
+      const plan = planMemberDeletion(db, auth.user.id);
+      return sendJson(res, 200, { scope: "member", counts: plan.counts, slugs: [],
+        runningJobs: 0, exportRequired: true,
+        note: "仅删除您的账号与会话；组织、站点与询盘保留。" });
+    }
+    const plan = planOrgDeletion(db, orgId);
+    if (!plan) throw new HttpError(404, "组织不存在");
+    return sendJson(res, 200, { scope: "org", counts: plan.counts, slugs: plan.slugs,
+      runningJobs: plan.runningJobIds.length, exportRequired: true,
+      note: "删除组织全部账号、站点、询盘与文件；站点地址将永久保留（墓碑），不会被其他组织占用。此操作不可恢复，请先导出数据。" });
+  }
+
+  if (segments[0] === "delete" && segments.length === 1 && req.method === "POST") {
+    requireCsrf(req, auth);
+    if (rateLimited(`account-delete:${auth.user.id}`, 5, 60 * 60 * 1000)) {
+      throw new HttpError(429, "尝试过于频繁，请稍后再试");
+    }
+    const body = await readBody(req);
+    if (body.confirm !== "DELETE") {
+      throw new HttpError(400, "请在确认框输入 DELETE 以确认注销");
+    }
+    const password = typeof body.password === "string" ? body.password : "";
+    if (!password || password.length > MAX_PASSWORD_LENGTH
+        || !(await verifyPassword(password, auth.user.passwordHash))) {
+      throw new HttpError(403, "密码不正确");
+    }
+    const exportedAt = auth.user.lastAccountExportAt || null;
+    const exportFresh = exportedAt
+      && Date.now() - Date.parse(exportedAt) <= EXPORT_RECEIPT_TTL_MS;
+    const skippedExport = body.skipExport === true;
+    if (body.exportAcknowledged !== true || (!exportFresh && !skippedExport)) {
+      throw new HttpError(409,
+        "注销前请先导出数据（GET /api/account/export，7 天内有效）；如确认放弃导出，请显式传 skipExport=true 并 exportAcknowledged=true。");
+    }
+    const exportReceipt = { exportedAt: exportFresh ? exportedAt : null, skippedExport };
+
+    if (!isOwner) {
+      let result;
+      try {
+        result = applyMemberDeletion(db, auth.user.id,
+          { actorEmail: auth.user.email, now: nowIso(), idGen: () => id("del"), exportReceipt });
+      } catch (error) {
+        throw new HttpError(error.code === "OWNER_MUST_DELETE_ORG" ? 409 : 400, error.message);
+      }
+      await persist();
+      return sendJson(res, 200, { ok: true, scope: "member", deleted: result.summary,
+        slugsTombstoned: [] }, { "set-cookie": sessionCookie(req, "", 0) });
+    }
+
+    const plan = planOrgDeletion(db, orgId);
+    if (!plan) throw new HttpError(404, "组织不存在");
+    if (plan.runningJobIds.length) {
+      throw new HttpError(409, "有生成任务进行中，请等任务结束后再注销组织");
+    }
+    if (deletingOrgs.has(orgId)) throw new HttpError(409, "组织注销正在进行中");
+    deletingOrgs.add(orgId);
+    try {
+      // Files first (plan is the manifest), then the db mutation, so a
+      // crash mid-way leaves a still-loginable org, not orphaned rows
+      // pointing at deleted files.
+      for (const project of db.projects.filter((pr) => pr.orgId === orgId)) {
+        await fsp.rm(projectGeneratedDir(project.id), { recursive: true, force: true });
+        await fsp.rm(projectFailedDir(project.id), { recursive: true, force: true });
+        await fsp.rm(projectAssetsDir(project.id), { recursive: true, force: true });
+        await fsp.rm(path.join(DATA_DIR, "geo-mirror", `${project.id}.json`), { force: true });
+        for (const slug of [project.slug, ...slugHistoryOf(project).map((h) => h.slug)]) {
+          await fsp.rm(publishedDir(slug), { recursive: true, force: true });
+          await fsp.rm(publishedPreviousDir(slug), { recursive: true, force: true });
+        }
+        for (const parent of ["generated", "published"]) {
+          const dir = path.join(DATA_DIR, parent);
+          for (const entry of await fsp.readdir(dir).catch(() => [])) {
+            if (entry.startsWith(`${project.id}.staging-`) || entry.startsWith(`${project.id}.retired-`)
+                || entry.startsWith(`${project.slug}.staging-`) || entry.startsWith(`${project.slug}.rollback-`)) {
+              await fsp.rm(path.join(dir, entry), { recursive: true, force: true });
+            }
+          }
+        }
+      }
+      let result;
+      try {
+        result = applyOrgDeletion(db, orgId,
+          { actorEmail: auth.user.email, now: nowIso(), idGen: () => id("del"), exportReceipt });
+      } catch (error) {
+        throw new HttpError(error.code === "RUNNING_JOBS" ? 409 : 400, error.message);
+      }
+      await persist();
+      return sendJson(res, 200, { ok: true, scope: "org", deleted: result.summary,
+        slugsTombstoned: result.slugs, auditId: result.auditId },
+        { "set-cookie": sessionCookie(req, "", 0) });
+    } finally {
+      deletingOrgs.delete(orgId);
+    }
+  }
+  throw new HttpError(405, "方法不支持");
+}
+
+async function handleNotificationOutbox(req, res, segments) {
+  const auth = requireAuth(req);
+  if (!Array.isArray(db.notificationOutbox)) db.notificationOutbox = [];
+  const channel = notificationChannelStatus(process.env);
+  if (segments[0] === "channel" && segments.length === 1 && req.method === "GET") {
+    return sendJson(res, 200, { channel, summary: outboxSummary(db.notificationOutbox, auth.user.orgId) });
+  }
+  if (segments.length === 0 && req.method === "GET") {
+    const entries = db.notificationOutbox
+      .filter((e) => e.orgId === auth.user.orgId)
+      .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+      .slice(0, 100).map(publicNotificationEntry);
+    return sendJson(res, 200, { entries, channel,
+      summary: outboxSummary(db.notificationOutbox, auth.user.orgId) });
+  }
+  if (segments[0] === "dispatch" && segments.length === 1 && req.method === "POST") {
+    requireCsrf(req, auth);
+    requireOwner(auth);
+    const dispatch = await dispatchNotificationOutbox(db.notificationOutbox, {
+      env: process.env, timeoutMs: 5000, limit: 50,
+      orgId: auth.user.orgId,
+    });
+    await persist();
+    return sendJson(res, 200, { dispatch, channel: dispatch.channelStatus || channel,
+      summary: outboxSummary(db.notificationOutbox, auth.user.orgId) });
+  }
+  throw new HttpError(405, "方法不支持");
+}
+
 // Impersonation complaint + platform takedown flow.
 async function handleComplaint(req, res, slug) {
   if (rateLimited(`complaint:${slug}:${clientIp(req)}`, 5, 60 * 60 * 1000)) throw new HttpError(429, "提交过于频繁");
@@ -5858,10 +6105,22 @@ async function handleSiteInquiry(req, res, slug) {
   db.leads.push(lead);
   notify(project.orgId, "inquiry", "收到新询盘", `${lead.company || lead.email}：${lead.message.slice(0, 120)}`, project.id);
   await persist();
-  const owner = db.users.find((u) => u.orgId === project.orgId);
-  if (owner) sendMail({ to: owner.email, subject: `【SiteAtlas】${project.name} 收到新询盘`,
-    text: `公司：${lead.company}\n联系人：${lead.contactPerson}\n邮箱：${lead.email}\n留言：${lead.message}\n查看：${PUBLIC_BASE}/console` }).catch(() => {});
-  if (wantsJson) return sendJson(res, 201, { ok: true, leadId: lead.id });
+  // Notification outbox: queued durably, dispatched if a channel is
+  // configured, honestly reported queued/not_configured otherwise.
+  // The lead is already stored either way; mail failure never loses it.
+  const owner = db.users.find((u) => u.orgId === project.orgId && (u.role || "owner") === "owner")
+    || db.users.find((u) => u.orgId === project.orgId);
+  let notification = { delivered: false, status: "no_recipient", channelState: notificationChannelStatus(process.env).state };
+  if (owner) {
+    notification = await sendMail({ to: owner.email, kind: "inquiry",
+      dedupeKey: `inquiry:${lead.id}`, orgId: project.orgId, projectId: project.id,
+      subject: `【SiteAtlas】${project.name} 收到新询盘`,
+      text: `公司：${lead.company}\n联系人：${lead.contactPerson}\n邮箱：${lead.email}\n留言：${lead.message}\n查看：${PUBLIC_BASE}/console` })
+      .catch((error) => ({ delivered: false, status: "queued",
+        channelState: notificationChannelStatus(process.env).state,
+        error: String(error?.message || error).slice(0, 200) }));
+  }
+  if (wantsJson) return sendJson(res, 201, { ok: true, leadId: lead.id, notification });
   return redirectBackToForm(req, res, "received");
 }
 
@@ -6058,6 +6317,13 @@ async function route(req, res) {
       if (segments[2] !== "me" && req.method !== "POST") throw new HttpError(405, "方法不支持");
       return handleAuth(req, res, segments[2]);
     }
+    if (segments[1] === "account") return handleAccount(req, res, segments.slice(2));
+    if (segments[1] === "notifications" && segments[2] === "outbox") {
+      return handleNotificationOutbox(req, res, segments.slice(3));
+    }
+    if (segments[1] === "notifications" && segments[2] === "channel") {
+      return handleNotificationOutbox(req, res, ["channel"]);
+    }
     if (segments[1] === "notifications") {
       const auth = requireAuth(req);
       if (req.method === "GET") {
@@ -6135,6 +6401,23 @@ const server = http.createServer((req, res) => {
     sendJson(res, status, { ok: false, error: error.message || "服务器错误" });
   });
 });
+
+// Notification retry sweep: queued/retry entries (e.g. inquiry mail
+// queued while no channel was configured) dispatch once a channel is
+// configured, with backoff inside the outbox module. Interval 0 off.
+const NOTIFY_SWEEP_MS = Number(process.env.NOTIFY_DISPATCH_INTERVAL_MS ?? 300000);
+async function sweepNotificationOutbox() {
+  if (!Array.isArray(db.notificationOutbox) || !db.notificationOutbox.length) return;
+  if (!notificationChannelStatus(process.env).configured) return;
+  const summary = await dispatchNotificationOutbox(db.notificationOutbox, {
+    env: process.env, timeoutMs: 5000, limit: 50,
+  }).catch((error) => { console.error("[console] notify sweep failed:", error?.message); return null; });
+  if (summary && (summary.attempted || summary.blocked)) await persist();
+}
+sweepNotificationOutbox();
+if (NOTIFY_SWEEP_MS > 0) {
+  setInterval(sweepNotificationOutbox, NOTIFY_SWEEP_MS).unref();
+}
 
 server.listen(PORT, HOST, () => {
   console.log(JSON.stringify({ event: "listening", service: "siteatlas-console", host: HOST, port: server.address().port, dataDir: DATA_DIR }));

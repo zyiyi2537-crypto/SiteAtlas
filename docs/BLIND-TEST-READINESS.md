@@ -47,8 +47,8 @@ nogates 门禁状态实测：`visualReview: not_configured`、`modelCopy: not_co
 | # | 缺口 | 为什么阻塞盲测 | 谁能关 |
 |---|---|---|---|
 | P0-1 | 生产环境真实门禁状态未在本轮核实（模型/视觉评审是否配置、视觉评审服务镜像是否最新） | 若生产门禁 not_configured，陌生人 publish 必被拦，盲测测的是配置不是产品 | 运营者/部署侧核实（本轮禁止生产写，未查） |
-| P0-2 | 询盘通知通道未接（邮件 SMTP/webhook 待定） | 陌生人提交询盘后客户无通知，闭环体验断裂；harness 只证明 leads 入库 | 运营者选通道 |
-| P0-3 | 无账号/项目删除 API | external/生产盲测后残留账号与项目，cleanup 不完整 | 产品补删除或运营者手工清理流程 |
+| P0-2 | 询盘通知通道接口已建（burn4 A，2026-12-22）：notification outbox（`src/notification-outbox.js`）入队/重试退避/幂等/诚实 not_configured；`NOTIFY_WEBHOOK_URL`（或旧 `MAIL_WEBHOOK_URL`）配置即投递，`SMTP_*` env 预留但 transport 未实现（状态 `reserved_not_implemented`，不假装已发） | 通道未配置时客户仍无邮件通知，只有控制台通知 + outbox 排队记录；闭环体验仍断在运营者选通道这一步 | 运营者选通道并在服务器 env 配置（SMTP 凭据待用户提供） |
+| P0-3 | 账号/组织删除 API 已建（burn4 A，2026-12-22）：`GET /api/account/export`（导出优先）→ `POST /api/account/delete`（密码+DELETE 确认；owner 删整组织含文件/slug 墓碑/无 PII 审计，member 仅删自己）；web console 发布页有注销入口。未部署生产前盲测 cleanup 仍需等合并部署 | 合并部署后 external 盲测可自助 cleanup，不再残留 | 合并+部署（本轮不 merge/deploy） |
 | P0-4 | 定价待定 + 注册订单 `activationGate: pending_confirmation`、价格「待定/开通后确认」 | 陌生人无法理解付费/开通语义，S0 无法盲测通过，只能观察困惑点 | 运营者定价决策（已明确后置） |
 | P0-5 | UI 旅程未被 API harness 覆盖（console SPA、移动端、预设风格选择、材料上传格式） | API 通 ≠ 界面通；历史教训是界面层反复出问题 | 真人盲测本身 + 移动端截图评审 |
 | P0-6 | GEO 真实同步待独角兽 key/workspace/档位（现 demo 标注） | S6 只能测 demo 标注是否诚实，不能测真实监测 | 运营者提供凭据（不经 chat） |
