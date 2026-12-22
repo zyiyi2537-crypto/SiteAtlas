@@ -785,11 +785,15 @@ function timingEq(a, b) {
 
 
 // Notification outbox (burn4 A): inquiry / password-reset mail goes
-// through src/notification-outbox.js. Channel is env-reserved only:
-// NOTIFY_WEBHOOK_URL (or legacy MAIL_WEBHOOK_URL) delivers via webhook;
-// SMTP_* is parsed and reported as reserved_not_implemented until an
-// SMTP transport + credentials are configured by the operator. When
-// no channel is configured the entry stays queued with a blockedReason
+// through src/notification-outbox.js. Channel is env-configured only:
+// NOTIFY_WEBHOOK_URL (or legacy MAIL_WEBHOOK_URL) delivers via webhook
+// and takes precedence; otherwise SMTP_HOST/SMTP_FROM (+ optional
+// SMTP_PORT/SMTP_USER/SMTP_PASS/SMTP_SECURE) delivers via the real
+// SMTP transport in src/smtp-transport.js (STARTTLS required by
+// default, implicit TLS with SMTP_SECURE=true, plaintext only with
+// explicit SMTP_ALLOW_PLAINTEXT=1). Credentials come from env only and
+// are never logged or persisted. When no channel is configured the
+// entry stays queued with a blockedReason
 // — delivery is NEVER faked as sent. Sensitive mail (password reset
 // token) is never persisted in the outbox: it is dispatched once and
 // scrubbed, or recorded blocked with the token omitted.

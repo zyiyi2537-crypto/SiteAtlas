@@ -1,13 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
-const SMTP_ENV_NAMES = [
-  'SMTP_HOST',
-  'SMTP_PORT',
-  'SMTP_USER',
-  'SMTP_PASS',
-  'SMTP_FROM',
-  'SMTP_SECURE',
-];
+import {
+  SMTP_ENV_NAMES,
+  SMTP_ERROR_CODES,
+  parseSmtpConfig,
+  sendSmtpMail,
+} from './smtp-transport.js';
+
+const SMTP_ERROR_CODE_SET = new Set(SMTP_ERROR_CODES);
 
 function envValue(env, name) {
   return env && env[name] !== undefined && env[name] !== null
@@ -46,7 +46,7 @@ function getWebhookConfig(env) {
   }
 }
 
-function resolveChannelStatus(env = {}, smtpAvailable = false) {
+function resolveChannelStatus(env = {}) {
   const smtpReserved = SMTP_ENV_NAMES.filter((name) => envValue(env, name) !== '');
   const webhook = getWebhookConfig(env);
 
@@ -77,16 +77,29 @@ function resolveChannelStatus(env = {}, smtpAvailable = false) {
     };
   }
 
-  const hasSmtpHost = envValue(env, 'SMTP_HOST') !== '';
-  const hasSmtpFrom = envValue(env, 'SMTP_FROM') !== '';
-  if (hasSmtpHost && hasSmtpFrom) {
+  const smtp = parseSmtpConfig(env);
+
+  if (smtp.config) {
     return {
       status: {
-        // configured means ready to send; reserved SMTP is not.
-        configured: smtpAvailable,
+        configured: true,
         channel: 'smtp',
-        state: smtpAvailable ? 'ready' : 'reserved_not_implemented',
-        reasons: smtpAvailable ? [] : ['smtp_transport_not_implemented'],
+        state: 'ready',
+        reasons: [],
+        envReserved: smtpReserved,
+      },
+      webhookUrl: null,
+      smtpConfig: smtp.config,
+    };
+  }
+
+  if (!smtp.reasons.includes('incomplete_smtp_config')) {
+    return {
+      status: {
+        configured: false,
+        channel: 'smtp',
+        state: 'invalid_config',
+        reasons: smtp.reasons,
         envReserved: smtpReserved,
       },
       webhookUrl: null,
@@ -110,7 +123,7 @@ function resolveChannelStatus(env = {}, smtpAvailable = false) {
 }
 
 export function notificationChannelStatus(env = {}) {
-  return resolveChannelStatus(env, false).status;
+  return resolveChannelStatus(env).status;
 }
 
 function ensureOutbox(store) {
@@ -185,20 +198,6 @@ export function enqueueNotification(
 function dateMs(value) {
   const parsed = Date.parse(value);
   return Number.isFinite(parsed) ? parsed : NaN;
-}
-
-function smtpConfigFromEnv(env) {
-  const port = envValue(env, 'SMTP_PORT');
-  const secure = envValue(env, 'SMTP_SECURE').toLowerCase();
-
-  return {
-    host: envValue(env, 'SMTP_HOST'),
-    port: port === '' ? undefined : Number.isFinite(Number(port)) ? Number(port) : port,
-    user: envValue(env, 'SMTP_USER') || undefined,
-    pass: envValue(env, 'SMTP_PASS') || undefined,
-    from: envValue(env, 'SMTP_FROM'),
-    secure: secure === 'true' || secure === '1',
-  };
 }
 
 function makeTimeoutPromise(timeoutMs, onTimeout) {
@@ -283,7 +282,7 @@ export async function dispatchNotificationOutbox(
   const safeLimit = Number.isFinite(numericLimit)
     ? Math.max(0, Math.floor(numericLimit))
     : 20;
-  const channelResolution = resolveChannelStatus(env, typeof smtpSend === 'function');
+  const channelResolution = resolveChannelStatus(env);
   const channelStatus = channelResolution.status;
   const entries = selectDueEntries(outbox, currentTime, safeLimit, orgId);
   const summary = {
@@ -364,18 +363,30 @@ export async function dispatchNotificationOutbox(
           timeoutResult.clear();
         }
       } else {
+        const controller = new AbortController();
+        const sender = typeof smtpSend === 'function' ? smtpSend : sendSmtpMail;
         let timedOut = false;
         const timeoutResult = makeTimeoutPromise(timeout, () => {
           timedOut = true;
+          controller.abort();
         });
 
         try {
           await Promise.race([
-            Promise.resolve().then(() => smtpSend(entry, smtpConfigFromEnv(env))),
+            Promise.resolve().then(() => sender(entry, channelResolution.smtpConfig, {
+              timeoutMs: timeout,
+              signal: controller.signal,
+            })),
             timeoutResult.promise,
           ]);
-        } catch {
-          failureCode = timedOut ? 'smtp_timeout' : 'smtp_send_failed';
+        } catch (error) {
+          // Only recognized codes may reach persisted entries. Unknown injected
+          // errors can contain secrets in their message or code.
+          failureCode = timedOut
+            ? 'smtp_timeout'
+            : SMTP_ERROR_CODE_SET.has(error?.code)
+              ? error.code
+              : 'smtp_send_failed';
         } finally {
           timeoutResult.clear();
         }

@@ -36,7 +36,7 @@ function enqueue(store, overrides = {}) {
   });
 }
 
-test('notification channel status covers absent, webhook, reserved SMTP, and invalid URL', () => {
+test('notification channel status covers absent, webhook, ready SMTP, and invalid URL', () => {
   assert.deepEqual(notificationChannelStatus({}), {
     configured: false,
     channel: null,
@@ -60,13 +60,14 @@ test('notification channel status covers absent, webhook, reserved SMTP, and inv
   const smtp = notificationChannelStatus({
     SMTP_HOST: 'smtp.example.test',
     SMTP_FROM: 'noreply@example.test',
+    SMTP_USER: 'smtp-user',
     SMTP_PASS: 'smtp-secret',
   });
-  // Reserved SMTP is NOT configured-to-send until a transport exists.
-  assert.equal(smtp.configured, false);
+  assert.equal(smtp.configured, true);
   assert.equal(smtp.channel, 'smtp');
-  assert.equal(smtp.state, 'reserved_not_implemented');
-  assert.deepEqual(smtp.envReserved, ['SMTP_HOST', 'SMTP_PASS', 'SMTP_FROM']);
+  assert.equal(smtp.state, 'ready');
+  assert.deepEqual(smtp.reasons, []);
+  assert.deepEqual(smtp.envReserved, ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'SMTP_FROM']);
   assert.equal(JSON.stringify(smtp).includes('smtp-secret'), false);
 
   const invalid = notificationChannelStatus({ NOTIFY_WEBHOOK_URL: 'file:///tmp/mail' });
@@ -184,7 +185,7 @@ test('webhook failures retry with exponential backoff and eventually become dead
   assert.equal(calls, 2);
 });
 
-test('SMTP dispatch is ready only when an injected sender is available', async () => {
+test('SMTP dispatch retains support for an injected sender with validated config', async () => {
   const store = notificationStore();
   const { entry } = enqueue(store);
   let receivedConfig;
@@ -194,6 +195,7 @@ test('SMTP dispatch is ready only when an injected sender is available', async (
       SMTP_HOST: 'smtp.example.test',
       SMTP_PORT: '587',
       SMTP_FROM: 'noreply@example.test',
+      SMTP_USER: 'smtp-user',
       SMTP_PASS: 'smtp-secret',
     },
     smtpSend: async (_entry, config) => {
@@ -206,6 +208,7 @@ test('SMTP dispatch is ready only when an injected sender is available', async (
   assert.equal(summary.sent, 1);
   assert.equal(entry.channel, 'smtp');
   assert.equal(receivedConfig.host, 'smtp.example.test');
+  assert.equal(receivedConfig.user, 'smtp-user');
   assert.equal(receivedConfig.pass, 'smtp-secret');
 });
 
