@@ -55,8 +55,9 @@ import { listSkus, getSku } from "../src/sku-catalog.js";
 import {
   ensureGeo, normalizeGeoConfig, geoEstimate, geoOverview, syncGeo,
   generateArticleDrafts, buildGeoReport, geoLedgerSummary,
-  geoMirrorForReport, GEO_DEMO_LABEL,
+  geoMirrorForReport, GEO_DEMO_LABEL, geoApiKey, geoWorkspaceId,
 } from "../src/geo-console.js";
+import { VISUAL_RUBRIC_VERSION } from "../src/visual-review.js";
 import {
   auditSite, contentSeoCheck, suggestFixes, createKeywordProvider,
   normalizeKeywords, seoReportSection,
@@ -7122,6 +7123,116 @@ async function handlePublishedSite(req, res, segments, search = "") {
   return serveFile(res, filePath, "public, max-age=60");
 }
 
+// ---------------------------------------------------------------- healthz
+//
+// Production gate configuration must be verifiable from outside without
+// secrets (blind-test P0-1): /healthz reports gate PRESENCE as booleans
+// / enums only — never values, hosts, model names or token material.
+// `ok` stays console liveness only (the monitor keys on HTTP 200); a
+// missing gate is visible in `gates`, it does not fake or break ok.
+// The visual-review service is internal-only, so its own /healthz
+// (rubric version + presence booleans, already secret-free by design)
+// is relayed through a whitelist with a short timeout + cache: a slow
+// or dead reviewer can delay /healthz by at most the timeout and can
+// never turn it into a 5xx. The relay target is derived solely from
+// the operator-set VISUAL_REVIEW_URL origin with a fixed /healthz
+// path, no auth header, redirects refused — no request input reaches it.
+let visualServiceHealthCache = { at: 0, value: null };
+let visualServiceHealthInflight = null;
+async function visualServiceHealth() {
+  const raw = String(process.env.VISUAL_REVIEW_URL || "").trim();
+  if (!raw) return null;
+  const now = Date.now();
+  if (visualServiceHealthCache.value && now - visualServiceHealthCache.at < 30000) {
+    return { ...visualServiceHealthCache.value, cached: true,
+      ageSeconds: Math.round((now - visualServiceHealthCache.at) / 1000) };
+  }
+  // Coalesce concurrent probes: a healthz burst must not fan out into
+  // a burst against the reviewer.
+  if (visualServiceHealthInflight) return visualServiceHealthInflight;
+  visualServiceHealthInflight = (async () => {
+  let value;
+  try {
+    const configured = new URL(raw);
+    if (!["http:", "https:"].includes(configured.protocol)
+      || configured.username || configured.password) {
+      throw new Error("invalid visual review URL");
+    }
+    const target = new URL("/healthz", configured.origin);
+    const response = await fetch(target, {
+      method: "GET", redirect: "manual",
+      signal: AbortSignal.timeout(2000),
+    });
+    const body = JSON.parse((await response.text()).slice(0, 4096));
+    const rubric = typeof body?.rubricVersion === "string"
+      && /^[0-9A-Za-z._-]{1,40}$/.test(body.rubricVersion)
+      ? body.rubricVersion : null;
+    value = {
+      reachable: true,
+      ok: response.ok && body?.ok === true,
+      rubricVersion: rubric,
+      chromiumPresent: body?.chromiumPresent === true,
+      modelConfigured: body?.modelConfigured === true,
+      tokenConfigured: body?.tokenConfigured === true,
+      busy: body?.busy === true,
+    };
+  } catch {
+    value = { reachable: false, ok: false, rubricVersion: null,
+      chromiumPresent: false, modelConfigured: false,
+      tokenConfigured: false, busy: false };
+  }
+  value.observedAt = new Date(now).toISOString();
+  visualServiceHealthCache = { at: now, value };
+  return { ...value, cached: false, ageSeconds: 0 };
+  })();
+  try { return await visualServiceHealthInflight; }
+  finally { visualServiceHealthInflight = null; }
+}
+
+async function healthzBody() {
+  const providers = providersFromEnv(process.env);
+  const notify = notificationChannelStatus(process.env);
+  const geoKey = Boolean(geoApiKey(process.env));
+  const releaseId = String(process.env.SITEATLAS_RELEASE_ID || "").trim();
+  return {
+    ok: true,
+    service: "siteatlas-console",
+    // Deploy identity (operator-set, e.g. image tag/date; never a
+    // source hash or secret) so an external probe can tell WHICH
+    // build it observed. Null when the deploy does not set it.
+    releaseId: /^[0-9A-Za-z._-]{1,64}$/.test(releaseId) ? releaseId : null,
+    gates: {
+      visualReview: {
+        urlConfigured: Boolean(String(process.env.VISUAL_REVIEW_URL || "").trim()),
+        tokenConfigured: Boolean(String(process.env.VISUAL_REVIEW_TOKEN || "").trim()),
+        rubricVersionExpected: VISUAL_RUBRIC_VERSION,
+        service: await visualServiceHealth(),
+      },
+      modelCopy: {
+        primaryConfigured: providers.some((p) => p.label === "primary"),
+        fallbackConfigured: providers.some((p) => p.label === "fallback"),
+      },
+      // Delivery review is local code in the pipeline; it has no env
+      // switch and cannot be configured away.
+      deliveryReview: { configured: true },
+      notify: {
+        configured: notify.configured === true,
+        channel: notify.channel || null,
+        state: notify.state || "not_configured",
+      },
+      geo: {
+        apiKeyConfigured: geoKey,
+        workspaceConfigured: Boolean(geoWorkspaceId(process.env)),
+        demo: !geoKey,
+      },
+      customDomainRouting: {
+        enabled: process.env.CUSTOM_DOMAIN_ROUTING_ENABLED === "1",
+      },
+      siteDomainConfigured: Boolean(SITE_DOMAIN),
+    },
+  };
+}
+
 // ---------------------------------------------------------------- router
 
 async function route(req, res) {
@@ -7130,7 +7241,7 @@ async function route(req, res) {
   const segments = pathname.split("/").filter(Boolean);
   applySecurityHeaders(req, res, pathname);
 
-  if (pathname === "/healthz") return sendJson(res, 200, { ok: true, service: "siteatlas-console" });
+  if (pathname === "/healthz") return sendJson(res, 200, await healthzBody());
 
   // Subdomain form: <slug>.<SITE_DOMAIN> serves the published site at
   // the root. The inquiry form posts to /api/sites/<slug>/inquiry
