@@ -2,6 +2,9 @@ name: visual-review-image
 
 # SiteAtlas visual-review service image: built in CI (server never
 # compiles), pulled on the Aliyun host via ghcr.dockerproxy.net mirror.
+# Path filters must cover EVERY file the Dockerfile copies — a stale
+# image silently reviewing with an old rubric/model-fallback is a
+# fail-open. Keep this list in sync with visual-review-service/Dockerfile.
 on:
   workflow_dispatch:
   push:
@@ -9,13 +12,20 @@ on:
     paths:
       - visual-review-service/**
       - src/visual-review.js
+      - src/model-fallback.js
       - test/visual-review-service.test.js
       - test/visual-review.test.js
+      - test/visual-rubric.test.js
+      - test/frame-diff.test.js
       - .github/workflows/visual-review-image.yml
 
 permissions:
   contents: read
   packages: write
+
+concurrency:
+  group: visual-review-image-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -23,20 +33,73 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      # Dependency-free suites only: visual-review.test.js pulls the
+      # full QA stack (npm deps) and runs in the full test suite, not
+      # here. These three import only the shipped service/rubric code.
       - name: Visual review tests
-        run: node --test test/visual-review-service.test.js
+        run: >-
+          node --test test/visual-review-service.test.js
+          test/visual-rubric.test.js test/frame-diff.test.js
       - uses: docker/login-action@v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      # Build + load first, smoke, and only then push: a broken image
+      # must never reach the registry tag the server pulls.
       - uses: docker/build-push-action@v6
         with:
           context: .
           file: visual-review-service/Dockerfile
-          push: true
+          load: true
+          push: false
           tags: |
             ghcr.io/zyiyi2537-crypto/siteatlas-visual-review:latest
             ghcr.io/zyiyi2537-crypto/siteatlas-visual-review:sha-${{ github.sha }}
           labels: |
             org.opencontainers.image.source=https://github.com/zyiyi2537-crypto/SiteAtlas
+            org.opencontainers.image.revision=${{ github.sha }}
+      # Smoke the exact built image before pushing: boot, honest
+      # /healthz, unauthenticated fail-closed, and an authenticated
+      # dummy review that must complete real Chromium capture (12
+      # screenshots + motion evidence) and then fail closed on the
+      # invalid dummy model endpoint. Dummy config only, no secrets.
+      # A COPY/Chromium/CDP breakage fails here in CI, not on the
+      # 1.8GiB production host.
+      - name: Smoke built image
+        run: |
+          docker run -d --name visual-review-smoke -p 127.0.0.1:3340:3340 \
+            -e VISUAL_REVIEW_TOKEN=ci-smoke-token \
+            -e MODEL_API_URL=https://relay.invalid/v1 \
+            -e MODEL_API_KEY=ci-smoke-key \
+            ghcr.io/zyiyi2537-crypto/siteatlas-visual-review:sha-${{ github.sha }}
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:3340/healthz > /tmp/healthz.json; then break; fi
+            sleep 1
+          done
+          cat /tmp/healthz.json
+          grep -q '"ok":true' /tmp/healthz.json
+          grep -q '"chromiumPresent":true' /tmp/healthz.json
+          grep -q '"rubricVersion"' /tmp/healthz.json
+          # Unauthenticated review must fail closed, never pass.
+          code=$(curl -s -o /tmp/review.json -w '%{http_code}' -X POST \
+            http://127.0.0.1:3340/review -H 'content-type: application/json' -d '{}')
+          test "$code" = "401"
+          grep -q '"pass":false' /tmp/review.json
+          python3 - <<'PYEOF'
+          import json
+          page = "<!doctype html><html><head><meta charset=utf-8><style>body{margin:0;font-family:sans-serif}.hero{height:90vh;background:#123;color:#fff;padding:40px}</style></head><body><div class=hero><h1>Smoke Supplier</h1><p>Real facts.</p></div><section><form><label>Name<input></label><button>Send inquiry</button></form></section></body></html>"
+          pages = {name: page for name in ["home", "about", "products", "factory-quality", "contact"]}
+          json.dump({"pagesHtml": pages, "assets": {}}, open("/tmp/review-body.json", "w"))
+          PYEOF
+          code=$(curl -s -o /tmp/review2.json -w '%{http_code}' -X POST             http://127.0.0.1:3340/review -H 'content-type: application/json'             -H 'authorization: Bearer ci-smoke-token' --data @/tmp/review-body.json)
+          cat /tmp/review2.json
+          test "$code" = "502"
+          grep -q '"pass":false' /tmp/review2.json
+          grep -q '"screenshots":12' /tmp/review2.json
+          grep -q '"state":"not_applicable"' /tmp/review2.json
+          docker rm -f visual-review-smoke
+      - name: Push smoked image
+        run: |
+          docker push ghcr.io/zyiyi2537-crypto/siteatlas-visual-review:latest
+          docker push ghcr.io/zyiyi2537-crypto/siteatlas-visual-review:sha-${{ github.sha }}

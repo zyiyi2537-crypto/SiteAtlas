@@ -8,11 +8,11 @@ import { findRepeatedCopy } from "../src/agent-supervisor.js";
 import { themeCss } from "../src/code-generator.js";
 
 const goodVerdict = JSON.stringify({
-  scores: { trust: 8, hierarchy: 8, whitespace: 7, repetition: 9, placeholder: 7, form: 8 },
+  scores: { trust: 8, hero: 8, hierarchy: 8, whitespace: 7, repetition: 9, placeholder: 7, mobile: 8, form: 8 },
   overall: 8, deliverable: true, findings: [],
 });
 const badVerdict = JSON.stringify({
-  scores: { trust: 2, hierarchy: 3, whitespace: 4, repetition: 2, placeholder: 3, form: 4 },
+  scores: { trust: 2, hero: 2, hierarchy: 3, whitespace: 4, repetition: 2, placeholder: 3, mobile: 3, form: 4 },
   overall: 3, deliverable: false,
   findings: [{ severity: "high", route: "/", message: "Hero sentence repeats inside the products card." }],
 });
@@ -27,6 +27,10 @@ test("visual verdict parsing is strict and threshold-bound", () => {
 
 test("visual checker fails closed and carries findings", async () => {
   const checker = createVisualReviewChecker({
+    motion: [
+      { viewport: "desktop", state: "not_applicable", pass: true, message: "static" },
+      { viewport: "mobile", state: "not_applicable", pass: true, message: "static" },
+    ],
     chat: async () => badVerdict,
     readScreenshot: async () => "data:image/png;base64,AAAA",
   });
@@ -35,7 +39,9 @@ test("visual checker fails closed and carries findings", async () => {
   assert.equal(result.findings[0].route, "/");
   assert.equal(result.scores.trust, 2);
 
-  const broken = createVisualReviewChecker({ chat: async () => { throw new Error("down"); }, readScreenshot: async () => "data:image/png;base64,AAAA" });
+  const broken = createVisualReviewChecker({ motion: [ { viewport: "desktop", state: "not_applicable", pass: true, message: "static" }, { viewport: "mobile", state: "not_applicable", pass: true, message: "static" },
+    ],
+    chat: async () => { throw new Error("down"); }, readScreenshot: async () => "data:image/png;base64,AAAA" });
   const failed = await broken({ observations: [{ route: "/", viewport: { width: 1440, height: 900 }, screenshot: "/tmp/x.png" }], routes: ["/"] });
   assert.equal(failed.passed, false, "model failure fails closed");
 });
@@ -44,7 +50,9 @@ test("quality adapter merges structural + judged visual and preserves findings",
   const checks = { links: { passed: true }, locale: { passed: true }, responsive: { passed: true }, form: { passed: true }, seo: { passed: true }, visual: { passed: true, details: "structural ok" } };
   const adapter = new QualityAdapter({
     preview: { inspect: async () => ({ checks, observations: [{ route: "/", viewport: { width: 1440, height: 900 }, screenshot: "/tmp/x.png" }] }) },
-    checkers: { visual: createVisualReviewChecker({ chat: async () => badVerdict, readScreenshot: async () => "data:image/png;base64,AAAA" }) },
+    checkers: { visual: createVisualReviewChecker({ motion: [ { viewport: "desktop", state: "not_applicable", pass: true, message: "static" }, { viewport: "mobile", state: "not_applicable", pass: true, message: "static" },
+    ],
+    chat: async () => badVerdict, readScreenshot: async () => "data:image/png;base64,AAAA" }) },
   });
   const report = await adapter.run({ candidateId: "c1", candidateHash: "h1", qaPreviewId: "q1", checkProfile: "website" });
   assert.equal(report.passed, false, "judged failure fails QA even when structural passes");
@@ -80,3 +88,4 @@ test("theme carries the designed system, not flat rules", () => {
     assert.ok(css.includes(hook), `theme includes ${hook}`);
   }
 });
+
