@@ -5,7 +5,6 @@ import {
   useSyncExternalStore,
   type FormEvent,
 } from "react";
-import Link from "next/link";
 import { ArrowLeft, LoaderCircle } from "lucide-react";
 import { BorderBeam } from "border-beam";
 
@@ -635,9 +634,8 @@ export function AuthScreen({
     <div className="min-h-dvh min-w-0 bg-[#f5f5f7] text-[#1d1d1f]">
       <div className="mx-auto flex min-h-dvh w-full max-w-6xl min-w-0 flex-col px-4 sm:px-8 lg:px-10">
         <header className="flex min-w-0 flex-wrap items-center justify-between gap-3 py-5 sm:py-7">
-          <Link
+          <a
             href="/"
-            prefetch={false}
             aria-label="衡图 SITEATLAS，返回官网主页"
             className={cn(
               "inline-flex min-w-0 items-center gap-2.5 rounded-xl",
@@ -658,11 +656,10 @@ export function AuthScreen({
             <span className="hidden shrink-0 border-l border-border pl-3 text-xs font-medium text-muted-foreground sm:inline">
               全自动托管
             </span>
-          </Link>
+          </a>
 
-          <Link
+          <a
             href="/"
-            prefetch={false}
             className={cn(
               "inline-flex shrink-0 items-center gap-1.5 rounded-lg px-1 py-2 text-sm text-muted-foreground transition-colors hover:text-primary",
               focusClass,
@@ -674,7 +671,7 @@ export function AuthScreen({
               aria-hidden="true"
             />
             返回官网主页
-          </Link>
+          </a>
         </header>
 
         <main className="grid min-w-0 flex-1 grid-cols-1 items-center gap-12 pt-5 pb-12 sm:pt-8 sm:pb-16 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:gap-14 lg:pt-10 lg:pb-24 xl:gap-20">
