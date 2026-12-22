@@ -50,6 +50,8 @@ import {
   flushModelUsageOutbox, isModelUsageOrigin, dedupeLedgerHas, dedupeLedgerAdd,
 } from "../src/commercial-metrics.js";
 import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
+import { buildArticleRoutes, isSafeExtraPageFile, publicPathForFile } from "../src/article-routes.js";
+import { buildFrontCollections } from "../src/payload-collections.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
 import { finalArtifactProblems } from "../src/final-artifact-guard.js";
 import { listSkus, getSku } from "../src/sku-catalog.js";
@@ -956,41 +958,100 @@ function applySeoMetaToHtml(html, meta, pageUrl) {
   return out;
 }
 
+// Every HTML file actually present in a site directory (core pages
+// + article/column routes), as relative paths. The sitemap and
+// canonical set derive from this scan — never from a hardcoded page
+// list or a draft URL list — so a deleted/draft article can never
+// be listed and a published one can never be missed.
+function listSiteHtmlFiles(dir) {
+  const out = [];
+  const walk = (rel, depth) => {
+    let entries = [];
+    try { entries = fs.readdirSync(path.join(dir, rel), { withFileTypes: true }); }
+    catch { return; }
+    for (const entry of entries) {
+      const child = rel ? `${rel}/${entry.name}` : entry.name;
+      if (entry.isDirectory() && depth < 1 && entry.name !== "assets") walk(child, depth + 1);
+      else if (entry.isFile() && /\.html?$/i.test(entry.name)) out.push(child);
+    }
+  };
+  walk("", 0);
+  const rank = (file) => {
+    const core = Object.values(PAGE_FILES).indexOf(file);
+    if (core >= 0) return core;
+    if (file === "articles.html") return 10;
+    if (file.startsWith("columns/")) return 20;
+    if (file.startsWith("articles/")) return 30;
+    return 40;
+  };
+  return out.sort((a, b) => (rank(a) - rank(b)) || a.localeCompare(b)).slice(0, 500);
+}
+
 async function writeSeoArtifacts(dir, project, { applyDraftSeo = false } = {}) {
   const base = siteBaseUrl(project.slug);
-  const paths = ["/", "/about.html", "/products.html", "/factory-quality.html", "/contact.html"];
   // Draft SEO (confirmed fixes) is applied only on the publish staging
   // copy. The lazy sitemap/robots backfill for an already-live site
   // calls this without applyDraftSeo and must never let unconfirmed /
   // unpublished draft fixes leak onto the live site.
   const seo = applyDraftSeo ? ensureSeo(project) : null;
-  const draftSitemap = seo?.sitemapUrls?.length
-    && seo.sitemapUrls.every((u) => u === `${base}/` || u.startsWith(`${base}/`))
-    ? seo.sitemapUrls : null;
-  await fsp.writeFile(path.join(dir, "sitemap.xml"), draftSitemap
-    ? `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${draftSitemap.map((u) => `  <url><loc>${esc(u)}</loc></url>`).join("\n")}\n</urlset>\n`
-    : sitemapXml(base, paths));
+  const files = listSiteHtmlFiles(dir);
+  // lastmod only for article routes whose file is actually being
+  // published; the CMS source matches what is going live (the draft
+  // being published, or the published snapshot on lazy backfill).
+  const cmsSource = applyDraftSeo ? project.cms : (project.cmsPublished || project.cms);
+  const routes = buildArticleRoutes(buildFrontCollections({ ...project, cms: cmsSource }));
+  const lastmodByPath = new Map(routes.articles
+    .filter((a) => a.lastmod && files.includes(a.file))
+    .map((a) => [a.path, a.lastmod]));
+  const entries = files.map((file) => {
+    const publicPath = publicPathForFile(file);
+    return { path: publicPath, lastmod: lastmodByPath.get(publicPath) || "" };
+  });
+  // A customer-confirmed draft sitemap cannot resurrect a deleted or
+  // draft URL, nor drop a live article: the published file set is
+  // authoritative (astra review 2026-12-22). Draft pageMeta/robots
+  // fixes below still apply on publish.
+  await fsp.writeFile(path.join(dir, "sitemap.xml"), sitemapXml(base, entries));
   const draftRobots = seo?.robotsTxt
     && (!/^\s*sitemap\s*:/im.test(seo.robotsTxt)
       || seo.robotsTxt.includes(`Sitemap: ${base}/sitemap.xml`))
     ? seo.robotsTxt : null;
   await fsp.writeFile(path.join(dir, "robots.txt"),
     draftRobots ? (draftRobots.endsWith("\n") ? draftRobots : `${draftRobots}\n`) : robotsTxt(base));
-  for (const page of PAGES) {
-    const f = path.join(dir, PAGE_FILES[page]);
-    if (!fs.existsSync(f)) continue;
+  for (const file of files) {
+    const f = path.join(dir, file);
     let html = await fsp.readFile(f, "utf8");
-    const url = page === "home" ? `${base}/` : `${base}/${PAGE_FILES[page]}`;
-    const meta = seo?.pageMeta?.[page === "home" ? "/" : `/${PAGE_FILES[page]}`];
+    const publicPath = publicPathForFile(file);
+    const url = publicPath === "/" ? `${base}/` : `${base}${publicPath}`;
+    // pageMeta keys are public paths; legacy drafts keyed by
+    // /about.html still resolve.
+    const meta = seo?.pageMeta?.[publicPath]
+      || seo?.pageMeta?.[`/${file}`];
     if (meta) {
-      const next = applySeoMetaToHtml(html, meta, url);
+      let next = applySeoMetaToHtml(html, meta, url);
+      // Canonical is structural, not a draft choice: every published
+      // page carries one pointing at itself, meta fix or not.
+      if (!/rel\s*=\s*["'][^"']*\bcanonical\b/i.test(next)) {
+        next = applySeoMetaToHtml(next, { canonical: true }, url);
+      }
       if (next !== html) await fsp.writeFile(f, next);
       continue;
     }
-    if (html.includes('rel="canonical"')) continue;
+    const existing = (html.match(/<link\b[^>]*\brel\s*=\s*["'][^"']*\bcanonical\b[^"']*["'][^>]*\bhref\s*=\s*["']([^"']*)["']/i)
+      || html.match(/<link\b[^>]*\bhref\s*=\s*["']([^"']*)["'][^>]*\brel\s*=\s*["'][^"']*\bcanonical\b[^"']*["']/i))?.[1];
+    if (existing === url) continue;
+    if (existing) {
+      // Stale canonical (old .html form or old slug/base): rewrite to
+      // this page's own extensionless URL instead of leaving a
+      // duplicate-URL signal on the live site.
+      const next = applySeoMetaToHtml(html, { canonical: true }, url);
+      if (next !== html) await fsp.writeFile(f, next);
+      continue;
+    }
     const title = (html.match(/<title>([^<]*)<\/title>/i) || [])[1] || project.name;
     const desc = (html.match(/<meta name="description" content="([^"]*)"/i) || [])[1] || "";
-    html = html.replace(/<\/head>/i, `${seoMetaTags({ title, description: desc, url })}\n</head>`);
+    html = html.replace(/<\/head>/i,
+      `${seoMetaTags({ title, description: desc, url, type: file.startsWith("articles/") ? "article" : "website" })}\n</head>`);
     await fsp.writeFile(f, html);
   }
 }
@@ -2547,18 +2608,38 @@ function stripTags(html) {
     .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function runQa(project, pages) {
+function runQa(project, pages, extraPages = {}) {
   const checks = [];
   const add = (key, label, ok, detail = "") => checks.push({ key, label, status: ok ? "pass" : "fail", detail });
 
-  // Internal links resolve to generated pages (assets checked on disk).
+  // Internal links resolve to generated pages — core pages plus
+  // article/column routes (assets checked on disk). Links are
+  // relative (./ or ../ by page depth); resolve against the linking
+  // page's directory before checking the target exists.
   const broken = [];
-  for (const [page, html] of Object.entries(pages)) {
-    for (const match of html.matchAll(/href="\.\/([^"#?]*)"/g)) {
-      const target = match[1] === "" ? "home" : match[1];
-      if (!PAGES.includes(target)) broken.push(`${page} -> ${match[1]}`);
+  const allPages = { ...pages, ...extraPages };
+  const knownPaths = new Set([
+    ...PAGES.map((page) => (page === "home" ? "" : page)),
+    ...Object.keys(extraPages).map((file) => publicPathForFile(file).slice(1)),
+  ]);
+  for (const [page, html] of Object.entries(allPages)) {
+    const dir = page.includes("/") ? page.split("/").slice(0, -1) : [];
+    for (const match of html.matchAll(/href="((?:\.\.?\/)+[^"#?]*)"/g)) {
+      const parts = [...dir];
+      for (const seg of match[1].split("/")) {
+        if (seg === "" || seg === ".") continue;
+        if (seg === "..") parts.pop();
+        else parts.push(seg);
+      }
+      const target = parts.join("/");
+      if (target.startsWith("assets/")) {
+        // Favicon/asset hrefs resolve against the asset library.
+        if (!project.assets.some((a) => a.fileName === target.slice(7))) {
+          broken.push(`${page} -> ${match[1]}`);
+        }
+      } else if (!knownPaths.has(target)) broken.push(`${page} -> ${match[1]}`);
     }
-    for (const match of html.matchAll(/src="assets\/([^"]+)"/g)) {
+    for (const match of html.matchAll(/src="(?:\.\.\/)?assets\/([^"]+)"/g)) {
       if (!project.assets.some((a) => a.fileName === match[1])) broken.push(`${page} -> assets/${match[1]}`);
     }
   }
@@ -2568,11 +2649,15 @@ function runQa(project, pages) {
     pages.contact.includes(`action="/api/sites/${project.slug}/inquiry"`)
     && pages.contact.includes('name="email"') && pages.contact.includes('name="consent"'));
 
-  const metaMissing = PAGES.filter((page) => !/<title>[^<]+<\/title>/.test(pages[page])
-    || !/<meta name="description" content="[^"]+"/.test(pages[page]));
+  const metaMissing = Object.entries(allPages)
+    .filter(([, html]) => !/<title>[^<]+<\/title>/.test(html)
+      || !/<meta name="description" content="[^"]+"/.test(html))
+    .map(([page]) => page);
   add("meta", "每页 title 与 meta description 齐全", metaMissing.length === 0, metaMissing.join(", "));
 
-  // No verbatim long-paragraph repetition across pages. Template chrome
+  // No verbatim long-paragraph repetition across core pages (article
+  // listing summaries legitimately repeat on index/column/detail).
+  // Template chrome
   // (footer note, Pending-panel explanation) repeats by design and is
   // not customer content, so it is excluded from the scan.
   const seen = new Map();
@@ -2592,7 +2677,7 @@ function runQa(project, pages) {
 
   // Price / certification words only when the customer supplied them.
   const materialsText = JSON.stringify(project.materials).toLowerCase();
-  const allText = PAGES.map((page) => stripTags(pages[page])).join(" ").toLowerCase();
+  const allText = Object.values(allPages).map((html) => stripTags(html)).join(" ").toLowerCase();
   const invented = PRICE_CERT_WORDS.filter((word) => allText.includes(word) && !materialsText.includes(word));
   add("evidence_red_line", "无材料外价格/认证表述", invented.length === 0, invented.join(", "));
 
@@ -2604,7 +2689,7 @@ function runQa(project, pages) {
 
   // Final-artifact evidence red line: title/meta/OG/alt/JSON-LD/
   // counters/images/deleted/internal leakage (gpt-6.3 P0).
-  const artifactProblems = finalArtifactProblems(project, pages);
+  const artifactProblems = finalArtifactProblems(project, allPages);
   add("final_artifact_evidence", "最终成品证据红线（含 SEO/结构化数据/图片标注）",
     artifactProblems.length === 0, artifactProblems.join("; "));
 
@@ -2972,6 +3057,15 @@ function deliverySummary(report) {
     // 补材料 labels. Null when the pipeline did not emit them.
     recovery: recoverySummary(src.recovery),
     repetition: repetitionSummary(src.repetition),
+    // Article/column routes rendered for this version (published CMS
+    // only), so the console can show exactly which extra pages exist.
+    articleRoutes: src.articleRoutes && typeof src.articleRoutes === "object" ? {
+      index: src.articleRoutes.index?.path || null,
+      articles: (Array.isArray(src.articleRoutes.articles) ? src.articleRoutes.articles : [])
+        .slice(0, 200).map((a) => ({ title: str(a.title, 200), path: str(a.path, 200) })),
+      columns: (Array.isArray(src.articleRoutes.columns) ? src.articleRoutes.columns : [])
+        .slice(0, 50).map((c) => ({ name: str(c.name, 120), path: str(c.path, 200) })),
+    } : null,
   };
 }
 
@@ -3425,13 +3519,9 @@ function readSeoSiteFiles(project) {
   if (project.publish) candidates.push({ source: "published", dir: publishedDir(project.slug) });
   candidates.push({ source: "generated", dir: projectGeneratedDir(project.id) });
   for (const { source, dir } of candidates) {
-    let entries = [];
-    try { entries = fs.readdirSync(dir); } catch { continue; }
-    const known = PAGES.map((page) => PAGE_FILES[page]).filter((f) => entries.includes(f));
-    const extra = entries
-      .filter((f) => /\.html?$/i.test(f) && !known.includes(f))
-      .sort().slice(0, 45);
-    const files = [...known, ...extra];
+    // Core pages + article/column routes (recursive scan); audit
+    // paths are the public extensionless form canonical/sitemap use.
+    const files = listSiteHtmlFiles(dir).slice(0, 50);
     if (!files.length) continue;
     const readCapped = (file, cap) => {
       try {
@@ -3444,8 +3534,9 @@ function readSeoSiteFiles(project) {
         } finally { fs.closeSync(fd); }
       } catch { return null; }
     };
+    const entries = (() => { try { return fs.readdirSync(dir); } catch { return []; } })();
     const pages = files.map((file) => ({
-      path: file === "index.html" ? "/" : `/${file}`,
+      path: publicPathForFile(file),
       html: readCapped(file, 5_000_000) || "",
     }));
     return {
@@ -3698,6 +3789,15 @@ async function processJob(job) {
       throw new Error(`交付流水线未返回完整页面（缺：${missing.join(", ")}），请重试或联系服务方。`);
     }
     const delivery = deliverySummary(result.report);
+    // Article/column extra pages: whitelist by file shape before any
+    // write, so a pipeline bug can never write outside the site dir.
+    const extraPages = {};
+    for (const [file, html] of Object.entries(result?.extraPages || {})) {
+      if (!isSafeExtraPageFile(file) || typeof html !== "string" || !html.trim()) {
+        throw new Error(`交付流水线返回了非法文章页面路径（${file}），请重试或联系服务方。`);
+      }
+      extraPages[file] = html;
+    }
 
     // Stage to a temp dir; the live preview/confirmed version is only
     // swapped in after every QA gate passes. A QA-failed generation
@@ -3707,11 +3807,15 @@ async function processJob(job) {
     for (const page of PAGES) {
       await fsp.writeFile(path.join(stagingDir, PAGE_FILES[page]), pages[page], "utf8");
     }
+    for (const [file, html] of Object.entries(extraPages)) {
+      await fsp.mkdir(path.dirname(path.join(stagingDir, file)), { recursive: true });
+      await fsp.writeFile(path.join(stagingDir, file), html, "utf8");
+    }
 
     jobLog(job, "qa", "执行质量门禁：链接、表单、Meta、重复段落、证据红线、视觉评审…");
     await persist(); await tick();
 
-    const checks = runQa(snapshot, pages);
+    const checks = runQa(snapshot, pages, extraPages);
     const visualReview = await visualReviewGate(snapshot, pages);
     if (visualReview.state === "failed") {
       if (!Array.isArray(project.visualRejects)) project.visualRejects = [];
@@ -3738,7 +3842,8 @@ async function processJob(job) {
       evidenceCount: delivery.evidenceCount,
       componentsUsed: delivery.componentsUsed,
       libraryVersion: delivery.libraryVersion,
-      gaps: gaps.gaps, completenessPercent: gaps.percent, pages: PAGES, versionHash,
+      gaps: gaps.gaps, completenessPercent: gaps.percent, pages: PAGES,
+      extraPages: Object.keys(extraPages), versionHash,
     };
     // Console QA + visual review fail the generation (nothing swaps
     // into preview). Delivery-review / model-copy states do not: the
@@ -4442,6 +4547,13 @@ async function handleProjects(req, res, segments, url) {
     try {
       for (const page of PAGES) {
         await fsp.copyFile(path.join(generatedDir, PAGE_FILES[page]), path.join(stagingDir, PAGE_FILES[page]));
+      }
+      // Article/column pages ride along (whitelisted shapes only);
+      // writeSeoArtifacts then sitemaps/canonicals exactly this set.
+      for (const file of listSiteHtmlFiles(generatedDir)) {
+        if (!isSafeExtraPageFile(file)) continue;
+        await fsp.mkdir(path.dirname(path.join(stagingDir, file)), { recursive: true });
+        await fsp.copyFile(path.join(generatedDir, file), path.join(stagingDir, file));
       }
       await writeSeoArtifacts(stagingDir, project, { applyDraftSeo: true });
     } catch (error) {
@@ -7076,6 +7188,24 @@ async function handleConsoleStatic(req, res, pathname) {
   return serveFile(res, path.join(PUBLIC_DIR, "index.html"));
 }
 
+// URL segments after the site slug/project -> generated file, or
+// null. Core pages plus article index/detail and column routes;
+// slug segments are whitelist-validated, so no traversal and no
+// draft article can be addressed (drafts have no file at all).
+function resolveSiteFile(rest) {
+  const seg = (rest || []).map((part) => String(part).replace(/\.html$/, ""));
+  if (!seg.length || (seg.length === 1 && (seg[0] === "index" || seg[0] === ""))) {
+    return PAGE_FILES.home;
+  }
+  if (seg.length === 1 && PAGES.includes(seg[0])) return PAGE_FILES[seg[0]];
+  if (seg.length === 1 && seg[0] === "articles") return "articles.html";
+  if (seg.length === 2 && (seg[0] === "articles" || seg[0] === "columns")
+      && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(seg[1])) {
+    return `${seg[0]}/${seg[1]}.html`;
+  }
+  return null;
+}
+
 async function handlePreview(req, res, segments) {
   const auth = requireAuth(req);
   const project = ownProject(auth, segments[0]);
@@ -7084,11 +7214,11 @@ async function handlePreview(req, res, segments) {
     if (!asset) throw new HttpError(404, "图片不存在");
     return serveFile(res, path.join(projectAssetsDir(project.id), asset.fileName), "private, max-age=300");
   }
-  const page = !segments[1] || segments[1] === "index" ? "home" : segments[1].replace(/\.html$/, "");
-  if (!PAGES.includes(page)) throw new HttpError(404, "页面不存在");
+  const siteFile = resolveSiteFile(segments.slice(1));
+  if (!siteFile) throw new HttpError(404, "页面不存在");
   const wantFailed = new URL(req.url, "http://localhost").searchParams.get("failed") === "1";
-  const filePath = path.join(projectGeneratedDir(project.id), PAGE_FILES[page]);
-  const failedPath = path.join(projectFailedDir(project.id), PAGE_FILES[page]);
+  const filePath = path.join(projectGeneratedDir(project.id), siteFile);
+  const failedPath = path.join(projectFailedDir(project.id), siteFile);
   if (wantFailed || !fs.existsSync(filePath)) {
     if (fs.existsSync(failedPath)) {
       const html = await fsp.readFile(failedPath, "utf8");
@@ -7134,9 +7264,9 @@ async function handlePublishedSite(req, res, segments, search = "") {
     res.writeHead(200, { "content-type": segments[1].endsWith(".xml") ? "application/xml; charset=utf-8" : "text/plain; charset=utf-8", "cache-control": "public, max-age=3600" });
     return res.end(await fsp.readFile(f));
   }
-  const page = !segments[1] || segments[1] === "index" ? "home" : segments[1].replace(/\.html$/, "");
-  if (!PAGES.includes(page)) throw new HttpError(404, "页面不存在");
-  const filePath = path.join(publishedDir(slug), PAGE_FILES[page]);
+  const siteFile = resolveSiteFile(segments.slice(1));
+  if (!siteFile) throw new HttpError(404, "页面不存在");
+  const filePath = path.join(publishedDir(slug), siteFile);
   if (!fs.existsSync(filePath)) throw new HttpError(404, "页面不存在");
   return serveFile(res, filePath, "public, max-age=60");
 }
