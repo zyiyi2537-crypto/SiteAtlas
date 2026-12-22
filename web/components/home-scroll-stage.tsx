@@ -510,12 +510,19 @@ function HeroBackground({
               tabIndex={-1}
               onError={() => setFailed(true)}
               className="absolute inset-0 h-full w-full object-center"
-              style={{ objectFit: mobile ? "contain" : "cover" }}
+              style={{
+                objectFit: mobile ? "contain" : "cover",
+                // 方块拼装区下移，避开标题与要点行，不与文案重叠
+                transform: mobile
+                  ? "translateY(14svh) scale(.96)"
+                  : "translateY(11svh) scale(.93)",
+              }}
             />
           )}
         </motion.div>
 
         <div className="sa-film-mask" />
+        <div className="sa-grid-lines" />
       </motion.div>
 
     </>
@@ -1264,7 +1271,7 @@ const STAGE_CSS = `
   min-height: var(--sa-peek);
   align-items: flex-start;
   justify-content: center;
-  padding: calc(var(--sa-nav) + 6svh) 64px 28px;
+  padding: calc(var(--sa-nav) + 2.5svh) 64px 28px;
   text-align: center;
 }
 
@@ -1312,6 +1319,20 @@ const STAGE_CSS = `
       rgba(245, 245, 247, .75) 94%,
       rgba(245, 245, 247, 1) 100%
     );
+}
+
+/* 背景细横竖线网格：发丝线、低对比，呼应方块拼装的网格，不抢标题 */
+.sa-grid-lines {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image:
+    linear-gradient(to right, rgba(29, 29, 31, .055) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(29, 29, 31, .055) 1px, transparent 1px);
+  background-size: 72px 72px;
+  background-position: center top;
+  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 38%, black 30%, transparent 78%);
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 38%, black 30%, transparent 78%);
 }
 
 .sa-home[data-mode="static"] .sa-environment::after {
@@ -1434,9 +1455,16 @@ const STAGE_CSS = `
   align-items: center;
   justify-content: center;
   gap: 8px 28px;
-  margin: 20px 0 0;
-  padding: 0;
-  color: rgba(43, 41, 38, .72);
+  width: fit-content;
+  max-width: 100%;
+  margin: 18px auto 0;
+  padding: 9px 20px;
+  border: 1px solid rgba(29, 29, 31, .06);
+  border-radius: 999px;
+  background: rgba(245, 245, 247, .78);
+  -webkit-backdrop-filter: blur(10px) saturate(1.4);
+  backdrop-filter: blur(10px) saturate(1.4);
+  color: rgba(43, 41, 38, .78);
   font-size: 14px;
   line-height: 1.5;
   list-style: none;
