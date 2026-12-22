@@ -2595,6 +2595,45 @@ export function deliveryRecovery(error, context = {}) {
           en: { happened: `Independent review found ${findings.length} blocking issue(s); the site was not published.${repetition ? " This includes a paragraph repeated verbatim across pages." : ""}${forbiddenHit ? " This includes a term from your forbidden-content list." : ""}`, tried: "Evidence tracing, forbidden-term and repetition checks ran; the specific findings are preserved.", action: { kind: forbiddenHit ? "edit_field" : "retry", target: forbiddenHit ? "materials.forbiddenContent" : null, available: true, label: forbiddenHit ? "Check whether forbidden content conflicts with the introduction/product descriptions (same term banned and present), fix one side and regenerate." : repetition ? "Regenerate once (copy will be reorganized); if it repeats, shorten the introduction sentence duplicated on the home page and retry." : "Regenerate once; if the same issue appears twice, copy the findings and contact support." }, avoid: "Do not add material to mask a review issue; the findings name the exact page and content." },
         });
       }
+      case "VISUAL_REVIEW_FAILED": {
+        // Screenshot visual gate failed (burn8 production finding):
+        // sparse materials leave about/factory-quality as Pending
+        // panels, placeholder floor blocks publish, and the customer
+        // saw raw JSON. Name the missing material groups from the
+        // plan's pending gaps (context.pending) in plain language;
+        // never suggest inventing history/factory facts or lowering
+        // the gate. Callers must render this guidance, not the
+        // verdict JSON.
+        const pendingKeys = (context.pending || []).map((gap) => gap?.labelKey || gap).filter(Boolean);
+        const missing = pendingKeys.filter((key) => PENDING_GUIDANCE[key]);
+        const zhNames = { companyDetailsPending: "公司历程与团队", factoryPending: "工厂与品质", introPending: "公司简介", sellingPending: "卖点", productsPending: "产品", contactPending: "联系方式" };
+        const enNames = { companyDetailsPending: "company history & team", factoryPending: "factory & quality", introPending: "company introduction", sellingPending: "selling points", productsPending: "products", contactPending: "contact details" };
+        const first = missing[0];
+        return guidanceItem({
+          code, cls: "visual_review", phase: "visual_review",
+          attempted: [{ step: "visual_review", result: "below_threshold" }],
+          affected: [
+            ...missing.map((key) => ({ page: PENDING_GUIDANCE[key].page, labelKey: key, fieldPath: PENDING_GUIDANCE[key].fieldPath })),
+            ...findings.slice(0, 5).map((finding) => ({ finding: typeof finding === "string" ? finding : finding?.message || String(finding) })),
+          ],
+          zh: {
+            happened: `页面已生成，但视觉验收未通过，站点未发布。${missing.length ? `主要原因是${missing.map((key) => `「${zhNames[key] || key}」`).join("、")}资料尚未提供，相关页面只能以「待补充」呈现，看起来像未完成的占位页。` : "评审认为页面呈现未达到可交付标准，具体问题见清单。"}`,
+            tried: "系统已按现有资料生成全部页面并完成截图视觉验收；缺失资料没有被编造填充。",
+            action: first
+              ? { kind: "edit_field", target: PENDING_GUIDANCE[first].fieldPath, available: true, label: `${PENDING_GUIDANCE[first].zh.action}补齐后重新生成；其余缺项见「待补充资料」清单。` }
+              : { kind: "retry", target: null, available: true, label: "按问题清单调整资料或风格后重新生成；连续两次同一问题，复制清单联系支持。" },
+            avoid: "不要填写未经确认的历程、产能、认证或客户案例来填充页面；也不要要求降低视觉验收标准。",
+          },
+          en: {
+            happened: `Pages were generated but failed the visual acceptance gate; nothing was published.${missing.length ? ` The main cause: ${missing.map((key) => enNames[key] || key).join(", ")} material has not been supplied, so those pages show "to be supplied" panels and read as unfinished placeholders.` : " The reviewer judged the presentation below the deliverable bar; see the findings list."}`,
+            tried: "All pages were generated from the available evidence and screenshot-reviewed; missing material was not invented.",
+            action: first
+              ? { kind: "edit_field", target: PENDING_GUIDANCE[first].fieldPath, available: true, label: `${PENDING_GUIDANCE[first].en.action} Then regenerate; remaining gaps are listed under pending material.` }
+              : { kind: "retry", target: null, available: true, label: "Adjust materials or style per the findings and regenerate; if the same issue repeats, copy the list and contact support." },
+            avoid: "Do not enter unconfirmed history, capacity, certifications or customer cases to fill pages, and do not ask for the visual bar to be lowered.",
+          },
+        });
+      }
       case "DELIVERY_RENDER_FAILED":
         return guidanceItem({
           code, cls: "render", phase: "generating",

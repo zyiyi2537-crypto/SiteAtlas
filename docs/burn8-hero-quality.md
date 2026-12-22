@@ -36,3 +36,20 @@
 - 无像素截图：本机无 Chromium，320/375/768/900px 实际渲染、长文案下虚拟标签完整可见、移动端首屏构成均未做视觉验收，仅 HTML/CSS 层证据。
 - 移动端 visual 仍在 counters 之后（见不采纳理由）。
 - 有模型文案（chat 非空）路径未实测，lede 仅验证 admin heroIntro 与无文案两路。
+
+## 补充：稀疏材料 visualReview 失败（生产 sha-4dca5fd 实测）
+
+现象：generate 时 modelCopy/deliveryReview passed，visualReview failed——`materials.history`/`materials.factory` 缺失使 about/factory-quality 页 pending 占位，completeness 未要求这两项，客户看到不可读 JSON 失败信息。
+
+本地复现证据（rich fixture 本就无 history/factory，`runDeliveryPipeline` 实测）：about 页有真实 intro+audience + 一个 companyDetailsPending 面板（3 项「待补充」清单）；**factory-quality 页 = pagehead + 唯一一个 factoryPending 面板（4 项「待补充」）+ CTA**，pending 支配整条核心路由。按 `src/visual-review.js` rubric（placeholder floor 7；「pending/empty UI dominates a core route」→ placeholder ≤4、deliverable=false），**门禁判失败是按设计工作，不是误杀**，不放松阈值。
+
+修复方向判断（三选一结论）：
+1. **completeness 硬性前置要求 history/factory：不推荐。** 会把稀疏材料 SMB 挡在生成门外，与 Pending 诚实状态设计冲突；且 completeness 计算在 server/console（`web/components/console/generate.tsx` 读 `project.completeness`），不在本 worker 所有权。
+2. **pending 页设计不拖垮视觉门：已基本做到，不再化妆。** burn6 已把 pending 做成 designed topic ledger；factory 页的问题是整页只有一个 pending 面板，再缩小/美化面板只是骗门。结构性选项（需父级决策、爆炸半径大）：factory 完全无材料时不进导航/不生成该页——`DELIVERY_PAGES` 固定五页，牵动 QA 路由/sitemap/多处测试，并行 burn 中不做。用产品规格填充 factory 页违反既有设计注释（规格/产品图不作工厂证明）且造成跨页重复，不做。
+3. **失败指引人话化 + completeness 前置提示：正确方向。** 生成侧其实已有结构化人话指引：成功报告 `report.recovery = pendingRecovery(plan)` 含 companyDetailsPending/factoryPending 的 zh happened/action（点名字段 `materials.history`/`materials.factory`）。客户看到 JSON 说明 visual 失败路径（server/console）没有把 `report.recovery` + visual findings 合并渲染成人话。
+
+本 worker 已修（生成侧）：`deliveryRecovery` 新增 `VISUAL_REVIEW_FAILED` case——传入 `context.pending`（plan.pending）时，人话点名缺失资料组（公司历程与团队/工厂与品质）、给出第一缺项的具体补法与 fieldPath、明确禁止编造填充/要求降门；无 pending 上下文也有人话兜底。测试：`test/repetition-recovery.test.js` 新增用例，22/22 pass（含 hero-generation）。
+
+仍需其他 owner 落地（记录建议）：
+- **server/console**：visual 门失败时调用 `deliveryRecovery(error{code:"VISUAL_REVIEW_FAILED"}, {pending: report.plan.pending, findings})` 并渲染 guidance（发生了什么/你需要做/请避免），禁止把 verdict JSON 直出客户。
+- **completeness（server 计算）**：gaps 应包含 history/factory 两项并标注后果（「未填则关于/工厂页以待补充呈现，视觉验收可能不通过」），生成前提示但不硬挡；客户确认后可按基础版生成，失败时走上条人话指引。
