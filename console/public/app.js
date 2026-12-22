@@ -488,6 +488,90 @@ function nextStepFor(project) {
   };
 }
 
+// Org monthly report card: rollup across all of the org's sites.
+// Draft preview writes nothing; freezing stores an immutable
+// snapshot. Nothing is auto-sent. Null totals render as 暂无样本,
+// GEO demo projects stay labelled and out of the real GEO sums.
+function orgReportCardHtml() {
+  const month = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 7);
+  return `
+    <section class="card" id="org-report-card">
+      <div class="eyebrow">组织月报</div>
+      <h2>全部站点的月度汇总</h2>
+      <p class="muted small">汇总本组织所有站点的询盘、生成、托管健康与 GEO 状态。预览是草稿，不保存、不发送；冻结后保存为不可改的月度快照。</p>
+      <div class="actions">
+        <label class="field" style="min-width:160px"><span>报告月份</span>
+          <input id="org-report-month" type="month" value="${month}"></label>
+        <button id="org-report-preview" class="btn btn-ghost" type="button">预览组织月报</button>
+        <button id="org-report-freeze" class="btn btn-primary" type="button">冻结本月快照</button>
+      </div>
+      <div id="org-report-body" aria-live="polite"></div>
+    </section>`;
+}
+
+function orgReportHtml(report, frozenInfo) {
+  const num = value => value === null || value === undefined ? "暂无样本" : esc(value);
+  const cmp = report.comparison?.inquiries || {};
+  const geo = report.geo || {};
+  const demoNote = (geo.demoProjects || []).length
+    ? `；含 ${(geo.demoProjects || []).length} 个 GEO 演示项目（未接通独角兽GEO，演示数据不计入真实汇总）`
+    : "";
+  const rows = (report.projects || []).map(p => `
+    <tr>
+      <td>${esc(p.projectName || p.slug || p.projectId)}</td>
+      <td>${num(p.inquiries?.total)}</td>
+      <td>${num(p.generation?.succeeded)} / ${num(p.generation?.jobsInMonth)}</td>
+      <td>${p.hosting?.published ? "已发布" : "未发布"} · 健康 ${esc(p.hosting?.health?.status || "unknown")}</td>
+      <td>${p.geo?.demo ? "GEO 演示数据" : p.geo?.status === "connected" ? "GEO 已接通" : "GEO 未接通"}</td>
+      <td>${p.frozen ? "已冻结" : "草稿"}</td>
+    </tr>`).join("");
+  return `
+    <dl class="kv">
+      <dt>月份</dt><dd>${esc(report.month)}${report.frozen ? `（已冻结快照 ${esc(report.snapshotId || "")}）` : "（草稿预览）"}</dd>
+      <dt>纳入站点</dt><dd>${esc(report.sample?.projectReportsIncluded ?? 0)} 个${report.sample?.partial ? `，${esc(report.sample.projectReportsMissing)} 个项目报告缺失（部分汇总，缺失不按 0 计算）` : ""}</dd>
+      <dt>本月询盘</dt><dd>${num(report.inquiries?.total)} 条</dd>
+      <dt>本月生成</dt><dd>${num(report.generation?.jobsInMonth)} 次，成功 ${num(report.generation?.succeeded)}，失败 ${num(report.generation?.failed)}</dd>
+      <dt>托管健康</dt><dd>已发布 ${esc(report.hosting?.publishedProjects ?? 0)} 个，未发布 ${esc(report.hosting?.unpublishedProjects ?? 0)} 个；健康未知 ${esc(report.hosting?.health?.unknownProjects ?? 0)} 个</dd>
+      <dt>GEO</dt><dd>已接通 ${esc(geo.statusCounts?.connected ?? 0)}，演示 ${esc(geo.statusCounts?.demo ?? 0)}，未接通 ${esc(geo.statusCounts?.not_connected ?? 0)}；真实品牌提及 ${num(geo.real?.brandMentions)}，引用 ${num(geo.real?.citations)}${esc(demoNote)}</dd>
+      <dt>询盘环比</dt><dd>${cmp.current === null || cmp.current === undefined
+        ? "暂无共同样本（上月月初已存在的站点）"
+        : `共同样本 ${esc(report.comparison?.commonSampleProjects ?? 0)} 个站点：本月 ${esc(cmp.current)}，上月 ${esc(cmp.previous)}，变化 ${esc(cmp.delta)}${cmp.deltaPct === null ? "（上月为 0，不计算百分比）" : `（${esc(cmp.deltaPct)}%）`}`}</dd>
+      ${frozenInfo ? `<dt>已冻结快照</dt><dd>${esc(frozenInfo.snapshotId)} · ${esc(dateText(frozenInfo.frozenAt))}</dd>` : ""}
+    </dl>
+    ${rows ? `<div class="table-wrap"><table>
+      <thead><tr><th>站点</th><th>询盘</th><th>生成成功/总</th><th>托管</th><th>GEO</th><th>报告</th></tr></thead>
+      <tbody>${rows}</tbody></table></div>` : ""}
+    <p class="muted small">${esc(report.deliveryNote || "")}</p>`;
+}
+
+function bindOrgReport() {
+  const body = document.getElementById("org-report-body");
+  if (!body) return;
+  const monthOf = () => document.getElementById("org-report-month")?.value || "";
+  document.getElementById("org-report-preview")?.addEventListener("click", async () => {
+    body.textContent = "正在生成组织月报预览…";
+    try {
+      const { report, frozenSnapshot } = await api(
+        `/api/org/monthly-reports/${encodeURIComponent(monthOf())}/preview`);
+      body.innerHTML = orgReportHtml(report, frozenSnapshot);
+    } catch (error) {
+      body.innerHTML = `<p role="alert">预览失败：${esc(errorText(error))}</p>`;
+    }
+  });
+  document.getElementById("org-report-freeze")?.addEventListener("click", async () => {
+    body.textContent = "正在冻结组织月报（先冻结各站点月报）…";
+    try {
+      const { report, created } = await post(
+        `/api/org/monthly-reports/${encodeURIComponent(monthOf())}/freeze`, {});
+      body.innerHTML = orgReportHtml(report, null)
+        + `<p class="muted small">${created ? "已冻结保存。" : "该月已冻结，返回已有快照，未重复生成。"}</p>`;
+      toast(created ? "组织月报已冻结" : "该月组织月报已冻结");
+    } catch (error) {
+      body.innerHTML = `<p role="alert">冻结失败：${esc(errorText(error))}</p>`;
+    }
+  });
+}
+
 function renderDashboard() {
   const projects = Array.isArray(state.projects) ? state.projects : [];
   const organizationName = state.me?.organization?.name || "您的团队";
@@ -623,11 +707,13 @@ function renderDashboard() {
         
       </section>
     `}
+    ${projects.length ? orgReportCardHtml() : ""}
     ${orderCard(state.order)}
   `;
 
   document.getElementById("app").innerHTML = shellHtml("dashboard", "总览", inner);
   bindShell();
+  bindOrgReport();
 
   document.getElementById("toggle-create").addEventListener("click", () => {
     state.showCreate = !state.showCreate;

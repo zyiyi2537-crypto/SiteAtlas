@@ -41,9 +41,12 @@ import {
   normalizeDomain, newDomainBinding, verifyDomainBinding, publicDomain,
   buildExportBundle, monthlyReport, freezeMonthlyReport, publicRenewal,
   requestRenewal, confirmRenewal, cancelRenewal, rejectRenewal,
+  appendHealthMonthlySnapshot, monthlyReportForOrg,
+  orgProjectReportEntries, freezeOrgMonthlyReportOrchestrated, parseMonth,
 } from "../src/project-services.js";
 import {
   computeCommercialMetrics, cohortOfProject, validateMetricEventInput,
+  flushGenerationUsageOutbox, dedupeLedgerHas, dedupeLedgerAdd,
 } from "../src/commercial-metrics.js";
 import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
@@ -657,7 +660,7 @@ function emptyDb() {
   // (SESSION_SECRET was removed 2026-12-17 audit fix; it was unused.)
   return {
     version: 1,
-    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [],
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [], orgMonthlyReports: [], metricDedupeLedger: [],
     users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [],
     componentFeedback: ensureFeedbackStore(null),
   };
@@ -667,7 +670,7 @@ let db;
 if (fs.existsSync(DB_FILE)) {
   db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
   delete db.secret; // legacy field: never persist key material in db.json
-  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents"]) {
+  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents", "orgMonthlyReports", "metricDedupeLedger"]) {
     if (!Array.isArray(db[key])) db[key] = [];
   }
   db.componentFeedback = ensureFeedbackStore(db.componentFeedback);
@@ -742,6 +745,10 @@ function persist() {
   }).catch((error) => console.error("[console] persist failed:", error));
   return saveChain;
 }
+// Crash recovery for generation cost attribution: usage saved to a
+// job outbox but not yet recorded becomes a deduped token event now;
+// replaying an already-recorded call is a no-op by dedupeKey.
+flushUsageOutbox();
 persist();
 
 const projectAssetsDir = (projectId) => path.join(DATA_DIR, "assets", projectId);
@@ -753,13 +760,51 @@ const projectFailedDir = (projectId) => path.join(DATA_DIR, "generated", `${proj
 // Cohort separates internal/test runs from customer runs so test data
 // never inflates 无人干预率. No PII in metric events.
 function cohortOf(project) { return cohortOfProject(project, db.users); }
-function recordMetric(type, fields = {}) {
+function capMetricEvents() {
   if (!Array.isArray(db.metricEvents)) db.metricEvents = [];
-  db.metricEvents.push({ id: id("met"), type, at: nowIso(), ...fields });
   if (db.metricEvents.length > 5000) {
     db.metricEvents = db.metricEvents.slice(-5000);
     db.metricEventsTruncated = true; // surfaced in metrics, never silent
   }
+}
+function recordMetric(type, fields = {}) {
+  if (!Array.isArray(db.metricEvents)) db.metricEvents = [];
+  const event = { id: id("met"), type, at: nowIso(), ...fields };
+  db.metricEvents.push(event);
+  capMetricEvents();
+  return event;
+}
+// Generation usage outbox drain: pending entries become deduped
+// token-only model_cost events (prices 待定, never converted).
+// "started" entries (crash before usage was saved) stay uncollected
+// gaps — counted in the job report, never fabricated.
+function flushUsageOutbox(jobs = db.jobs) {
+  if (!Array.isArray(db.metricEvents)) db.metricEvents = [];
+  if (!Array.isArray(db.metricDedupeLedger)) db.metricDedupeLedger = [];
+  const summary = flushGenerationUsageOutbox({
+    jobStore: jobs, metricEventStore: db.metricEvents,
+    dedupeLedger: db.metricDedupeLedger,
+  });
+  capMetricEvents();
+  return summary;
+}
+// Per-job attribution summary for the job report: recorded tokens
+// from the metric events themselves; no recorded usage => null
+// total (unknown), uncollected calls disclosed as a gap count.
+function jobModelUsage(job) {
+  const outbox = Array.isArray(job.usageOutbox) ? job.usageOutbox : [];
+  const events = (db.metricEvents || []).filter(
+    (e) => e.origin === "generation" && e.jobId === job.id);
+  const tokenEvents = events.filter((e) => Number.isFinite(e.tokens));
+  return {
+    calls: outbox.length,
+    recordedEvents: events.length,
+    totalTokens: tokenEvents.length
+      ? tokenEvents.reduce((sum, e) => sum + e.tokens, 0) : null,
+    uncollectedCalls: outbox.filter((e) => ["started", "uncollected"].includes(e.status)).length,
+    noUsageCalls: outbox.filter((e) => e.status === "no_usage").length,
+    note: "模型用量按 provider 返回 usage 自动归集，只记 token；价格待定，不换算人民币成本。",
+  };
 }
 function commercialMetrics() {
   return computeCommercialMetrics({
@@ -2109,7 +2154,13 @@ async function visualReviewGate(project, pages) {
 // chat(input) accepts "prompt", {prompt, system?, images?} or
 // {messages, temperature?, maxTokens?, responseFormat?/json?} and
 // resolves to the reply text (same convention as src/visual-review.js).
-function buildModelChat(env = process.env) {
+// hooks (generation cost attribution, optional): onCallStart fires
+// before each real provider request with a fresh callId (a fallback
+// retry is a new call), onUsage fires with the provider's reported
+// usage — including on failed/empty replies that still carry usage.
+// No hooks => no collection; token counts are never estimated and
+// prices stay 待定 (no CNY conversion anywhere here).
+function buildModelChat(env = process.env, hooks = null) {
   const providers = providersFromEnv(env);
   if (!providers.length) return null;
   const timeoutMs = Math.min(300000, Math.max(1000, Number(env.MODEL_TIMEOUT_MS) || 120000));
@@ -2156,14 +2207,40 @@ function buildModelChat(env = process.env) {
     if (responseFormat) baseBody.response_format = responseFormat;
     try {
       const { value } = await callWithFallback(providers, async (provider) => {
+        const callId = hooks ? id("call") : null;
+        if (hooks?.onCallStart) {
+          await hooks.onCallStart({
+            callId, provider: provider.label || null, model: provider.model,
+          });
+        }
         const response = await fetch(provider.endpoint, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${provider.apiKey}` },
           body: JSON.stringify({ ...baseBody, model: provider.model }),
           signal: AbortSignal.timeout(timeoutMs),
         });
-        if (!response.ok) throw new ModelHttpError(response.status);
         const payload = await response.json().catch(() => null);
+        if (hooks?.onUsage && payload && typeof payload === "object") {
+          // Only an explicit billed amount + currency pair is passed
+          // through; a bare cost number is never assumed to be CNY.
+          const usage = payload.usage && typeof payload.usage === "object"
+            ? payload.usage : null;
+          // usage.cost is not a standard billing field (may be an
+          // estimate or unit-unknown): only an operator who verified
+          // the provider's billing contract enables it, otherwise
+          // the event stays price_pending token-only.
+          const billed = env.MODEL_USAGE_COST_TRUSTED === "1" && usage
+            && Number.isFinite(usage.cost)
+            && typeof usage.currency === "string" && usage.currency.trim()
+            ? { billedAmount: usage.cost, billedCurrency: usage.currency }
+            : {};
+          await hooks.onUsage({
+            callId, provider: provider.label || null, model: provider.model,
+            providerRequestId: typeof payload.id === "string" ? payload.id : null,
+            usage, ...billed,
+          });
+        }
+        if (!response.ok) throw new ModelHttpError(response.status);
         const content = payload?.choices?.[0]?.message?.content ?? payload?.output_text;
         const text = typeof content === "string" ? content
           : Array.isArray(content)
@@ -2566,9 +2643,63 @@ async function handleAdmin(req, res, segments) {
     const project = db.projects.find((pr) => pr.id === validated.event.projectId);
     if (!project) throw new HttpError(404, "项目不存在");
     const { type, ...fields } = validated.event;
-    recordMetric(type, { ...fields, orgId: project.orgId, cohort: cohortOf(project) });
+    // Admin bill retry dedupe via the tombstone ledger (survives
+    // metric-event truncation): same key + same payload replays,
+    // same key + different payload is a conflict, never a silent
+    // return of the old bill.
+    if (!Array.isArray(db.metricDedupeLedger)) db.metricDedupeLedger = [];
+    let ledgerKey = null;
+    let payloadHash = null;
+    if (fields.idempotencyKey) {
+      ledgerKey = `admin:${fields.idempotencyKey}`;
+      payloadHash = crypto.createHash("sha256")
+        .update(JSON.stringify(validated.event)).digest("hex");
+      const tombstone = dedupeLedgerHas(db.metricDedupeLedger, ledgerKey);
+      const existing = db.metricEvents.find(
+        (e) => e.type === type && e.idempotencyKey === fields.idempotencyKey);
+      if (tombstone || existing) {
+        if (tombstone?.payloadHash && tombstone.payloadHash !== payloadHash) {
+          throw new HttpError(409, "idempotencyKey 已用于不同内容的账单，请换一个键");
+        }
+        return sendJson(res, 200, {
+          ok: true, idempotentReplay: true,
+          event: { id: existing?.id || tombstone.eventId, type },
+          metrics: commercialMetrics(),
+        });
+      }
+    }
+    // Related usage must be this project's own generation events,
+    // each covered by at most one admin bill — otherwise two bills
+    // could claim the same calls and double-count cost.
+    if (fields.relatedUsageEventIds?.length) {
+      const alreadyCovered = new Set(db.metricEvents
+        .filter((e) => e.type === "model_cost" && e.origin !== "generation")
+        .flatMap((e) => e.relatedUsageEventIds || []));
+      for (const relatedId of fields.relatedUsageEventIds) {
+        const target = db.metricEvents.find((e) => e.id === relatedId);
+        if (!target || target.origin !== "generation"
+          || target.projectId !== project.id) {
+          throw new HttpError(400,
+            `relatedUsageEventIds 包含不存在或不属于该项目的 generation 事件：${relatedId}`);
+        }
+        if (alreadyCovered.has(relatedId)) {
+          throw new HttpError(409, `generation 事件已被其他账单覆盖：${relatedId}`);
+        }
+      }
+    }
+    const event = recordMetric(type, {
+      ...fields, orgId: project.orgId, cohort: cohortOf(project),
+    });
+    if (ledgerKey) {
+      dedupeLedgerAdd(db.metricDedupeLedger, {
+        key: ledgerKey, eventId: event.id, payloadHash, at: event.at,
+      });
+    }
     await persist();
-    return sendJson(res, 201, { ok: true, metrics: commercialMetrics() });
+    return sendJson(res, 201, {
+      ok: true, event: { id: event.id, type: event.type },
+      metrics: commercialMetrics(),
+    });
   }
   throw new HttpError(404, "接口不存在");
 }
@@ -3018,7 +3149,38 @@ async function processJob(job) {
       await persist();
     };
 
-    const chat = buildModelChat();
+    // Generation cost attribution: every real provider call gets a
+    // callId persisted on the job before the request; reported usage
+    // lands in the job outbox and is flushed into deduped token-only
+    // model_cost events (prices 待定 — tokens only, no CNY invented).
+    if (!Array.isArray(job.usageOutbox)) job.usageOutbox = [];
+    const usageHooks = {
+      onCallStart: async ({ callId, provider, model }) => {
+        job.usageOutbox.push({
+          callId, status: "started", at: nowIso(), provider, model,
+          projectId: project.id, orgId: project.orgId, cohort: cohortOf(project),
+        });
+        await persist();
+      },
+      onUsage: async ({ callId, provider, model, providerRequestId, usage, billedAmount, billedCurrency }) => {
+        const entry = job.usageOutbox.find((e) => e.callId === callId);
+        if (!entry) return;
+        entry.status = "pending";
+        entry.at = nowIso();
+        entry.provider = provider;
+        entry.model = model;
+        entry.providerRequestId = providerRequestId;
+        entry.usage = usage;
+        if (billedAmount !== undefined) {
+          entry.billedAmount = billedAmount;
+          entry.billedCurrency = billedCurrency;
+        }
+        await persist(); // usage durable before recording (outbox)
+        flushUsageOutbox([job]);
+        await persist();
+      },
+    };
+    const chat = buildModelChat(process.env, usageHooks);
     const result = await runDeliveryPipeline({ project: snapshot, chat, onStage, componentOverlay: db.componentFeedback.overlay });
     const pages = result?.pages;
     const missing = PAGES.filter((page) => typeof pages?.[page] !== "string" || !pages[page].trim());
@@ -3059,8 +3221,10 @@ async function processJob(job) {
     checks.push(gateCheck("visual_review", "视觉评审", visualReview));
     checks.push(gateCheck("delivery_review", "交付评审", delivery.review));
     checks.push(gateCheck("model_copy", "模型文案", delivery.modelCopy));
+    flushUsageOutbox([job]);
     job.report = {
       checks, visualReview, delivery,
+      modelUsage: jobModelUsage(job),
       evidenceCount: delivery.evidenceCount,
       componentsUsed: delivery.componentsUsed,
       libraryVersion: delivery.libraryVersion,
@@ -3159,6 +3323,7 @@ async function processJob(job) {
         durationMs: job.startedAt ? Date.now() - Date.parse(job.startedAt) : null });
       job.metricRecorded = true;
     }
+    flushUsageOutbox([job]); // failed generations still attribute real usage
     jobLog(job, "failed", `${error.message}（下一步：${job.failure.next}）`);
     job.finishedAt = nowIso();
     if (project.status === "generating") {
@@ -3296,6 +3461,127 @@ async function handleAuth(req, res, action) {
   const { token, session } = createSession(user.id);
   await persist();
   return sendJson(res, 200, mePayload({ session, user }), { "set-cookie": sessionCookie(req, token, SESSION_TTL_MS / 1000) });
+}
+
+// One project monthly report, exactly as the project route builds
+// it (SEO section included), shared by the org rollup so frozen
+// project snapshots are identical whichever path froze them.
+// recordHealth persists the live S5 check as this month's snapshot
+// (freeze paths only — previews/GETs write nothing, and a live check
+// never backfills a past month's health).
+function liveHealthOf(project) {
+  const filesOk = project.publish && PAGES.every((page) =>
+    fs.existsSync(path.join(publishedDir(project.slug), PAGE_FILES[page])));
+  return {
+    status: !project.publish ? "not_published" : filesOk ? "live" : "degraded",
+    checkedAt: nowIso(),
+  };
+}
+function buildProjectMonthlyReport(project, month, { recordHealth = false } = {}) {
+  const health = liveHealthOf(project);
+  if (recordHealth) {
+    appendHealthMonthlySnapshot(project, health, { checkId: id("hc") });
+  }
+  const report = monthlyReport({
+    project,
+    leads: db.leads.filter((l) => l.projectId === project.id),
+    jobs: db.jobs.filter((j) => j.projectId === project.id),
+    order: orderForOrg(project.orgId),
+    health,
+    geoMirror: readGeoMirror(project.id) || geoMirrorForReport(project, process.env),
+    month,
+  });
+  const seoRun = runSeoAudit(project);
+  report.seo = seoReportSection(
+    seoRun.audit.pages.length ? seoRun.audit : null, report.month);
+  report.seo.source = seoRun.source;
+  return report;
+}
+
+// Org monthly report (S678-NEXT-DESIGN A): rollup of the org's
+// project monthly reports. Org is implicit from the session (same
+// convention as /api/org/entitlement); projects are scoped to the
+// caller's org only. Preview writes nothing and sends nothing;
+// freeze first freezes missing project reports, then the org
+// snapshot — a project failure writes no org snapshot and the retry
+// reuses the project snapshots already created.
+async function handleOrgMonthlyReports(req, res, segments) {
+  const auth = requireAuth(req);
+  const method = req.method;
+  const org = db.orgs.find((o) => o.id === auth.user.orgId)
+    || { id: auth.user.orgId, name: null };
+  if (!Array.isArray(db.orgMonthlyReports)) db.orgMonthlyReports = [];
+  const mine = () => db.orgMonthlyReports
+    .filter((r) => r.orgId === org.id)
+    .sort((a, b) => b.month.localeCompare(a.month));
+  if (segments.length === 0 && method === "GET") {
+    return sendJson(res, 200, {
+      reports: mine().map((r) => ({
+        month: r.month, frozen: true, frozenAt: r.frozenAt,
+        snapshotId: r.snapshotId, contentHash: r.contentHash,
+        sample: r.sample,
+      })),
+    });
+  }
+  const month = segments[0] || "";
+  if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) {
+    throw new HttpError(400, "月份格式必须是 YYYY-MM");
+  }
+  const projects = db.projects.filter((p) => p.orgId === org.id);
+  if (segments.length === 2 && segments[1] === "preview" && method === "GET") {
+    const entries = orgProjectReportEntries({
+      projects, month, orgId: org.id,
+      buildReport: (project) => buildProjectMonthlyReport(project, month),
+    });
+    const report = monthlyReportForOrg({ org, projectReports: entries, month });
+    const frozen = mine().find((r) => r.month === month) || null;
+    return sendJson(res, 200, {
+      report, frozenSnapshot: frozen
+        ? { snapshotId: frozen.snapshotId, contentHash: frozen.contentHash, frozenAt: frozen.frozenAt }
+        : null,
+    });
+  }
+  if (segments.length === 2 && segments[1] === "freeze" && method === "POST") {
+    requireCsrf(req, auth);
+    await readBody(req).catch(() => ({}));
+    const result = freezeOrgMonthlyReportOrchestrated({
+      store: db.orgMonthlyReports, org, projects, month,
+      buildReport: (project) => buildProjectMonthlyReport(project, month, { recordHealth: true }),
+    });
+    if (!result.ok) {
+      // Project snapshots created before the failure are kept for
+      // the retry; persist them even though no org snapshot exists.
+      await persist();
+      return sendJson(res, 409, {
+        ok: false, error: result.error,
+        failedProjectIds: result.failedProjectIds,
+        failedProjects: result.failedProjectIds.length,
+      });
+    }
+    if (result.created) {
+      recordMetric("org_monthly_report_frozen", {
+        orgId: org.id, month,
+        projectCount: result.report.sample?.projectCount ?? null,
+        geoDemoProjects: result.report.geo?.demoProjects?.length ?? 0,
+      });
+      await persist();
+    }
+    return sendJson(res, result.created ? 201 : 200, {
+      report: result.report, created: result.created,
+      projectSnapshots: result.projectSnapshots,
+    });
+  }
+  if (segments.length === 1 && method === "GET") {
+    const frozen = mine().find((r) => r.month === month) || null;
+    if (!frozen) {
+      return sendJson(res, 200, {
+        frozen: false, month, report: null,
+        note: "该月组织月报尚未冻结；可先预览草稿，确认后冻结保存快照（不自动发送）。",
+      });
+    }
+    return sendJson(res, 200, { frozen: true, report: frozen });
+  }
+  throw new HttpError(405, "方法不支持");
 }
 
 async function handleProjects(req, res, segments, url) {
@@ -3740,15 +4026,22 @@ async function handleProjects(req, res, segments, url) {
     }
     const leads = db.leads.filter((l) => l.projectId === project.id);
     const allFilesOk = Object.values(files).every(Boolean);
+    const status = !project.publish ? "not_published" : allFilesOk ? "live" : "degraded";
+    const checkedAt = nowIso();
+    // A real S5 check is recorded as this Beijing month's health
+    // snapshot (idempotent by checkId) so monthly reports read
+    // history instead of backfilling from a later live check.
+    appendHealthMonthlySnapshot(project, { status, checkedAt }, { checkId: id("hc") });
+    await persist();
     return sendJson(res, 200, {
-      status: !project.publish ? "not_published" : allFilesOk ? "live" : "degraded",
+      status,
       published: Boolean(project.publish),
       url: project.publish ? sitePublicUrl(project.slug) : null,
       files,
       assetsCount: project.assets.length,
       leadsCount: leads.length,
       lastInquiryAt: leads.length ? leads.at(-1).createdAt : null,
-      checkedAt: nowIso(),
+      checkedAt,
     });
   }
 
@@ -3836,29 +4129,13 @@ async function handleProjects(req, res, segments, url) {
 
   if (sub === "report" && (method === "GET" || method === "POST")) {
     if (method === "POST") requireCsrf(req, auth);
-    const filesOk = project.publish && PAGES.every((page) =>
-      fs.existsSync(path.join(publishedDir(project.slug), PAGE_FILES[page])));
-    const report = monthlyReport({
-      project,
-      leads: db.leads.filter((l) => l.projectId === project.id),
-      jobs: db.jobs.filter((j) => j.projectId === project.id),
-      order: orderForOrg(project.orgId),
-      health: {
-        status: !project.publish ? "not_published" : filesOk ? "live" : "degraded",
-        checkedAt: nowIso(),
-      },
-      geoMirror: readGeoMirror(project.id) || geoMirrorForReport(project, process.env),
-      // Strict body parse on POST: a malformed/oversized body must
-      // 4xx, never silently freeze the default month.
-      month: url.searchParams.get("month")
-        || (method === "POST" ? str((await readBody(req)).month, 7) : undefined),
+    // Strict body parse on POST: a malformed/oversized body must
+    // 4xx, never silently freeze the default month.
+    const reportMonth = url.searchParams.get("month")
+      || (method === "POST" ? str((await readBody(req)).month, 7) : undefined);
+    const report = buildProjectMonthlyReport(project, reportMonth, {
+      recordHealth: method === "POST",
     });
-    // SEO section from a fresh audit of the published/generated pages.
-    // No pages yet => honest not_available, never a fabricated score.
-    const seoRun = runSeoAudit(project);
-    report.seo = seoReportSection(
-      seoRun.audit.pages.length ? seoRun.audit : null, report.month);
-    report.seo.source = seoRun.source;
     if (!Array.isArray(project.monthlyReports)) project.monthlyReports = [];
     if (method === "POST") {
       // G-15/G-16: freeze this month's snapshot; re-freezing returns
@@ -5552,6 +5829,9 @@ async function route(req, res) {
     }
     if (segments[1] === "projects") return handleProjects(req, res, segments.slice(2), url);
     if (segments[1] === "org" && segments[2] === "members") return handleMembers(req, res, segments.slice(3));
+    if (segments[1] === "org" && segments[2] === "monthly-reports") {
+      return handleOrgMonthlyReports(req, res, segments.slice(3));
+    }
     if (segments[1] === "org" && segments[2] === "entitlement" && req.method === "GET") {
       const auth = requireAuth(req);
       return sendJson(res, 200, { order: entitlementView(auth.user.orgId) });

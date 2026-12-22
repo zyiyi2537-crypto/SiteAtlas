@@ -12,6 +12,15 @@
 //   generation when it happens no later than the first publish;
 //   later ops work (takedown, renewal confirm, ...) does not
 //   retroactively rewrite the first-delivery outcome.
+// - generation model calls are auto-collected as token-only
+//   model_cost events (origin "generation", dedupeKey
+//   generation:<jobId>:<callId>): prices are 待定, so no CNY amount
+//   is invented from tokens. costCny appears only from a real bill
+//   (admin-recorded, or a provider-billed CNY amount); other
+//   currencies are stored raw and never converted without a settled
+//   rate. Token-only events never enter 单站成本 or its denominator.
+
+import crypto from "node:crypto";
 
 const finite = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
 // Strict numeric input: Number(null)/Number("")/Number(false) are 0
@@ -65,7 +74,36 @@ export function validateMetricEventInput(body = {}) {
       if (tokens === null || tokens < 0 || tokens > 1e9) return { ok: false, error: "tokens 不合法" };
       event.tokens = Math.round(tokens);
     }
-    event.source = typeof body.source === "string" ? body.source.trim().slice(0, 60) : "admin_bill";
+    event.source = typeof body.source === "string" && body.source.trim()
+      ? body.source.trim().slice(0, 60) : "admin_bill";
+    event.origin = "admin";
+    // Optional retry dedupe: same idempotencyKey = same bill request
+    // replayed, recorded once. Historical events without a key stay
+    // independent records (equal amounts can be two real bills).
+    if (body.idempotencyKey !== undefined && body.idempotencyKey !== null) {
+      const key = typeof body.idempotencyKey === "string"
+        ? body.idempotencyKey.trim().slice(0, 120) : "";
+      if (!key) return { ok: false, error: "idempotencyKey 不合法" };
+      event.idempotencyKey = key;
+    }
+    // Admin bill covering already-collected generation usage: the
+    // covered events stop counting toward cost so the same calls are
+    // never billed twice (admin amount is the real bill).
+    if (body.relatedUsageEventIds !== undefined && body.relatedUsageEventIds !== null) {
+      if (!Array.isArray(body.relatedUsageEventIds)
+        || body.relatedUsageEventIds.length > 50
+        || body.relatedUsageEventIds.some((v) => typeof v !== "string" || !v.trim())) {
+        return { ok: false, error: "relatedUsageEventIds 必须是事件 id 数组（≤50）" };
+      }
+      event.relatedUsageEventIds = body.relatedUsageEventIds
+        .map((v) => v.trim().slice(0, 80));
+    }
+    if (body.billingRef !== undefined && body.billingRef !== null) {
+      const ref = typeof body.billingRef === "string"
+        ? body.billingRef.trim().slice(0, 120) : "";
+      if (!ref) return { ok: false, error: "billingRef 不合法" };
+      event.billingRef = ref;
+    }
   }
   if (type === "human_time") {
     const minutes = strictNum(body.minutes);
@@ -80,6 +118,176 @@ export function validateMetricEventInput(body = {}) {
       ? body.action.trim().slice(0, 60) : "manual_ops";
   }
   return { ok: true, event };
+}
+
+// ---------------------------------------------------------- generation usage
+//
+// Build a model_cost event from one real provider call's usage.
+// Returns null when there is nothing real to record: no usage and
+// no billed amount (never a zero-token placeholder), or no
+// jobId/callId dedupe identity. Token totals are only the provider's
+// explicit total, or input+output when both are known; partial
+// usage keeps the known fields without inventing a total.
+const usageNum = (v) => {
+  const n = strictNum(v);
+  return n !== null && n >= 0 && n <= 1e9 ? Math.round(n) : null;
+};
+export function normalizeProviderUsage(usage) {
+  if (!usage || typeof usage !== "object") return null;
+  const inputTokens = usageNum(usage.inputTokens ?? usage.prompt_tokens
+    ?? usage.input_tokens);
+  const outputTokens = usageNum(usage.outputTokens ?? usage.completion_tokens
+    ?? usage.output_tokens);
+  const cachedInputTokens = usageNum(usage.cachedInputTokens
+    ?? usage.prompt_tokens_details?.cached_tokens
+    ?? usage.cache_read_input_tokens);
+  let totalTokens = usageNum(usage.totalTokens ?? usage.total_tokens);
+  if (totalTokens === null && inputTokens !== null && outputTokens !== null) {
+    totalTokens = inputTokens + outputTokens;
+  }
+  if (inputTokens === null && outputTokens === null
+    && cachedInputTokens === null && totalTokens === null) return null;
+  return { inputTokens, outputTokens, cachedInputTokens, totalTokens };
+}
+
+export function modelCostEventFromGenerationUsage({
+  projectId, jobId, callId, providerRequestId, provider, model,
+  usage, billedAmount, billedCurrency, at, orgId, cohort,
+} = {}) {
+  const pid = typeof projectId === "string" ? projectId.trim().slice(0, 80) : "";
+  const jid = typeof jobId === "string" ? jobId.trim().slice(0, 80) : "";
+  const cid = typeof callId === "string" ? callId.trim().slice(0, 80) : "";
+  if (!pid || !jid || !cid) return null;
+  const normalized = normalizeProviderUsage(usage);
+  const amount = strictNum(billedAmount);
+  const currency = typeof billedCurrency === "string"
+    ? billedCurrency.trim().toUpperCase().slice(0, 8) : "";
+  const hasBill = amount !== null && amount >= 0 && amount <= 100000 && Boolean(currency);
+  if (!normalized && !hasBill) return null;
+  const event = {
+    type: "model_cost",
+    projectId: pid,
+    at: at || new Date().toISOString(),
+    origin: "generation",
+    source: "generation_provider_usage",
+    provider: typeof provider === "string" ? provider.trim().slice(0, 60) || null : null,
+    model: typeof model === "string" ? model.trim().slice(0, 80) || null : null,
+    jobId: jid,
+    callId: cid,
+    providerRequestId: typeof providerRequestId === "string"
+      ? providerRequestId.trim().slice(0, 120) || null : null,
+    dedupeKey: `generation:${jid}:${cid}`,
+    billingStatus: "price_pending",
+  };
+  if (orgId) event.orgId = orgId;
+  if (cohort === "test" || cohort === "customer") event.cohort = cohort;
+  if (normalized) {
+    event.usage = {
+      inputTokens: normalized.inputTokens,
+      outputTokens: normalized.outputTokens,
+      cachedInputTokens: normalized.cachedInputTokens,
+    };
+    if (normalized.totalTokens !== null) event.tokens = normalized.totalTokens;
+  }
+  if (hasBill && currency === "CNY") {
+    // Real provider-billed CNY amount — the only automatic path to
+    // costCny. Prices are otherwise 待定: tokens never convert.
+    event.costCny = Math.round(amount * 10000) / 10000;
+    event.billingStatus = "billed";
+  } else if (hasBill) {
+    event.billedAmount = Math.round(amount * 10000) / 10000;
+    event.billedCurrency = currency;
+    event.billingStatus = "billed_other_currency";
+  }
+  return event;
+}
+
+// Idempotent write into the metric-event store: a replayed
+// jobId+callId returns the existing event and never double-counts
+// tokens or cost. The dedupe ledger is a separate tombstone list so
+// metric-event truncation (5000 cap) cannot resurrect a replay as a
+// new event; ledger entries are {key, eventId, payloadHash?, at}.
+export function dedupeLedgerHas(ledger, key) {
+  return Array.isArray(ledger) ? ledger.find((e) => e.key === key) || null : null;
+}
+export function dedupeLedgerAdd(ledger, entry) {
+  if (!Array.isArray(ledger) || !entry?.key) return;
+  if (dedupeLedgerHas(ledger, entry.key)) return;
+  ledger.push(entry);
+  // Tombstones are small; the bound is far above the event cap and
+  // pruning is oldest-first (a replay older than the ledger horizon
+  // is the documented residual risk, surfaced via truncation flags).
+  if (ledger.length > 50000) ledger.splice(0, ledger.length - 50000);
+}
+export function recordGenerationModelCost(store, event, ledger = null) {
+  if (!Array.isArray(store)) throw new Error("metric event store must be an array");
+  if (!event || event.type !== "model_cost" || !event.dedupeKey) {
+    return { recorded: false, duplicate: false, event: null };
+  }
+  const existing = store.find((e) => e.dedupeKey === event.dedupeKey);
+  if (existing) return { recorded: false, duplicate: true, event: existing };
+  const tombstone = dedupeLedgerHas(ledger, event.dedupeKey);
+  if (tombstone) {
+    return { recorded: false, duplicate: true, event: { id: tombstone.eventId } };
+  }
+  const stored = { id: `mce_${crypto.randomBytes(8).toString("base64url")}`, ...event };
+  store.push(stored);
+  dedupeLedgerAdd(ledger, {
+    key: event.dedupeKey, eventId: stored.id, at: stored.at,
+  });
+  return { recorded: true, duplicate: false, event: stored };
+}
+
+// Drain persisted per-job usage outboxes into the metric-event
+// store. Entry lifecycle: "started" (callId persisted before the
+// request; usage unknown — a crash here is an uncollected gap,
+// counted, never fabricated) -> "pending" (usage saved, not yet
+// recorded) -> "recorded" | "no_usage". Replaying after a crash
+// between event write and outbox marking is deduped by dedupeKey.
+export function flushGenerationUsageOutbox({ jobStore = [], metricEventStore, dedupeLedger = null } = {}) {
+  const jobs = Array.isArray(jobStore) ? jobStore : [];
+  const summary = { recorded: 0, duplicates: 0, noUsage: 0, uncollected: 0, pending: 0 };
+  for (const job of jobs) {
+    if (!Array.isArray(job?.usageOutbox)) continue;
+    for (const entry of job.usageOutbox) {
+      if (entry.status === "started") {
+        // A terminal job will never deliver this call's usage: close
+        // it as an explicit uncollected gap instead of leaving it
+        // pending forever (never as no_usage or zero tokens).
+        if (["ready", "failed"].includes(job.state)) entry.status = "uncollected";
+        summary.uncollected += 1;
+        continue;
+      }
+      if (entry.status === "uncollected") { summary.uncollected += 1; continue; }
+      if (entry.status !== "pending") continue;
+      const event = modelCostEventFromGenerationUsage({
+        projectId: entry.projectId || job.projectId,
+        jobId: job.id,
+        callId: entry.callId,
+        providerRequestId: entry.providerRequestId,
+        provider: entry.provider,
+        model: entry.model,
+        usage: entry.usage,
+        billedAmount: entry.billedAmount,
+        billedCurrency: entry.billedCurrency,
+        at: entry.at,
+        orgId: entry.orgId || job.orgId,
+        cohort: entry.cohort,
+      });
+      if (!event) {
+        entry.status = "no_usage";
+        summary.noUsage += 1;
+        continue;
+      }
+      const result = recordGenerationModelCost(metricEventStore, event, dedupeLedger);
+      entry.status = "recorded";
+      entry.eventId = result.event?.id || null;
+      if (result.recorded) summary.recorded += 1;
+      else summary.duplicates += 1;
+    }
+    summary.pending += job.usageOutbox.filter((e) => e.status === "pending").length;
+  }
+  return summary;
 }
 
 export function computeCommercialMetrics({
@@ -144,12 +352,52 @@ export function computeCommercialMetrics({
   // 单站成本 / 人工时间: only from recorded events, customer cohort,
   // denominator = distinct customer projects carrying such events
   // (coverage is reported so a partial ledger cannot pose as complete).
+  // Strict numeric reads: a token-only generation event has no
+  // costCny field and must not become a 0-cost bill via Number(null).
+  // Defensive dedupe: the same dedupeKey / idempotencyKey counts
+  // once even if a replay slipped past the write path, and a
+  // generation event covered by an admin bill (relatedUsageEventIds)
+  // stops counting so the same calls are billed exactly once.
+  const coveredUsageIds = new Set();
+  for (const e of metricEvents) {
+    if (e.type !== "model_cost" || e.origin === "generation") continue;
+    if (strictNum(e.costCny) === null) continue;
+    for (const id of Array.isArray(e.relatedUsageEventIds) ? e.relatedUsageEventIds : []) {
+      coveredUsageIds.add(id);
+    }
+  }
+  const seenCostKeys = new Set();
+  const costEventsAll = metricEvents.filter((e) => e.type === "model_cost");
+  const dedupedCostEvents = [];
+  const seenSampleKeys = new Set();
+  for (const e of costEventsAll) {
+    const key = e.dedupeKey || (e.idempotencyKey ? `admin:${e.idempotencyKey}` : null);
+    if (key) {
+      if (seenSampleKeys.has(key)) continue;
+      seenSampleKeys.add(key);
+    }
+    dedupedCostEvents.push(e);
+  }
+  const billedCostEvents = dedupedCostEvents.filter((e) => {
+    const v = strictNum(e.costCny);
+    return v !== null && v >= 0;
+  }).length;
+  const generationUsageEvents = dedupedCostEvents
+    .filter((e) => e.origin === "generation").length;
   const sumByProject = (type, field) => {
     const per = new Map();
     for (const e of metricEvents) {
       if (e.type !== type || !e.projectId) continue;
       if (cohortOf(e.projectId, e) !== "customer") continue;
-      const v = finite(Number(e[field]));
+      if (type === "model_cost") {
+        if (e.id && coveredUsageIds.has(e.id)) continue;
+        const key = e.dedupeKey || (e.idempotencyKey ? `admin:${e.idempotencyKey}` : null);
+        if (key) {
+          if (seenCostKeys.has(key)) continue;
+          seenCostKeys.add(key);
+        }
+      }
+      const v = strictNum(e[field]);
       if (v === null || v < 0) continue;
       per.set(e.projectId, (per.get(e.projectId) || 0) + v);
     }
@@ -157,6 +405,24 @@ export function computeCommercialMetrics({
   };
   const costPerProject = sumByProject("model_cost", "costCny");
   const humanPerProject = sumByProject("human_time", "minutes");
+  // Generation token usage (customer cohort): recorded tokens only,
+  // prices 待定 so tokens are reported as tokens. No sample => null;
+  // an explicit recorded 0 stays 0.
+  const tokenSites = new Set();
+  const seenTokenKeys = new Set();
+  let totalGenerationTokens = null;
+  for (const e of costEventsAll) {
+    if (e.origin !== "generation" || !e.projectId) continue;
+    if (cohortOf(e.projectId, e) !== "customer") continue;
+    const v = strictNum(e.tokens);
+    if (v === null || v < 0) continue;
+    if (e.dedupeKey) {
+      if (seenTokenKeys.has(e.dedupeKey)) continue;
+      seenTokenKeys.add(e.dedupeKey);
+    }
+    tokenSites.add(e.projectId);
+    totalGenerationTokens = (totalGenerationTokens ?? 0) + v;
+  }
   const totalOf = (per) => [...per.values()].reduce((s, v) => s + v, 0);
   const round = (n, d = 4) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -172,7 +438,10 @@ export function computeCommercialMetrics({
       testFirstGenerations: testTotal,
       metricEvents: metricEvents.length,
       manualInterventions: interventionCount,
-      costEvents: metricEvents.filter((e) => e.type === "model_cost").length,
+      costEvents: costEventsAll.length,
+      billedCostEvents,
+      generationUsageEvents,
+      sitesWithTokenUsage: tokenSites.size,
       humanTimeEvents: metricEvents.filter((e) => e.type === "human_time").length,
     },
     unattendedRate: custTotal ? custUnattended / custTotal : null,
@@ -192,10 +461,22 @@ export function computeCommercialMetrics({
     costPerSite: costPerProject.size
       ? round(totalOf(costPerProject) / costPerProject.size) : null,
     metricEventsTruncated: Boolean(metricEventsTruncated),
-    costNote: costPerProject.size
-      ? `已录入真实账单的 ${costPerProject.size} 个客户站平均模型成本（元/站）；未录入站点不计入分母${metricEventsTruncated ? "；事件库已截断，历史账单可能不完整" : ""}`
-      : "无 model_cost 账单事件，null=未知不编造；经管理员接口按真实账单录入后计算",
+    // Truncated history means cost/token totals are a floor, not a
+    // complete ledger — consumers must not present them as complete.
+    historyComplete: !metricEventsTruncated,
+    costNote: (costPerProject.size
+      ? `已录入真实账单的 ${costPerProject.size} 个客户站平均模型成本（元/站）；未录入站点不计入分母`
+      : "无真实账单金额事件，null=未知不编造；经管理员接口按真实账单录入后计算")
+      + (generationUsageEvents
+        ? `；另有 ${generationUsageEvents} 条 generation 自动归集的 token 用量（价格待定，只记 token，不计入人民币成本与分母）`
+        : "")
+      + (metricEventsTruncated ? "；事件库已截断，历史账单可能不完整" : ""),
     costCoverage: { sitesWithCost: costPerProject.size, customerSites: custTotal },
+    totalGenerationTokens,
+    generationTokenNote: (totalGenerationTokens === null
+      ? "无客户 generation token 归集样本，null=未知不编造（provider 未返回 usage 时不补零）"
+      : `客户 generation 自动归集 token 合计（${tokenSites.size} 个站）；价格待定，不换算人民币`)
+      + (metricEventsTruncated ? "；事件库已截断，token 合计为下限、历史不完整" : ""),
     humanMinutesPerSite: humanPerProject.size
       ? round(totalOf(humanPerProject) / humanPerProject.size, 1) : null,
     humanNote: humanPerProject.size
