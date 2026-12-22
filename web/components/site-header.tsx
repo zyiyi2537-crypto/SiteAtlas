@@ -118,9 +118,9 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
     <header
       ref={headerRef}
       className={cn(
-        "fixed inset-x-0 top-0 z-50 border-b border-border/60",
-        "bg-white/95 pt-[env(safe-area-inset-top)]",
-        "backdrop-blur-xl supports-[backdrop-filter:blur(1px)]:bg-white/80"
+        "fixed inset-x-0 top-0 z-50 border-b border-[#141416]/[0.06]",
+        "bg-[rgba(246,246,244,0.92)] pt-[env(safe-area-inset-top)]",
+        "backdrop-blur-[20px] backdrop-saturate-[160%] supports-[backdrop-filter:blur(1px)]:bg-[rgba(246,246,244,0.78)]"
       )}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -173,7 +173,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
           <Button
             asChild
             size="sm"
-            className="h-10 px-4 text-sm sm:h-9 sm:px-5"
+            className="h-10 rounded-full bg-[#141416] px-5 text-sm text-white shadow-none hover:bg-[#2c2c30] hover:brightness-100 active:bg-[#141416] active:brightness-100 sm:h-9 sm:px-5"
           >
             <a href={consoleHref} onClick={closeMenu}>
               开始建站

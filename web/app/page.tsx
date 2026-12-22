@@ -596,7 +596,7 @@ export default function HomePage() {
   }, []);
 
   return (
-    <div className="min-h-screen overflow-x-clip bg-[#f5f5f7] text-[#1d1d1f] antialiased">
+    <div className="min-h-screen overflow-x-clip bg-[#f6f6f4] text-[#1d1d1f] antialiased">
       <a
         href="#main-content"
         className={cn(

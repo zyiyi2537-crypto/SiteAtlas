@@ -26,6 +26,9 @@ import {
   ArrowUpRight,
   Check,
   ChevronRight,
+  FileText,
+  Image as ImageIcon,
+  LayoutGrid,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -48,12 +51,7 @@ const SECTION_EASE = cubicBezier(0.22, 1, 0.36, 1);
 
 type LayoutMode = "static" | "desktop" | "mobile";
 
-type InteractionPhase =
-  | "hero"
-  | "video"
-  | "workbench"
-  | "collage"
-  | "demo";
+type InteractionPhase = "hero" | "collage";
 
 type ViewportMetrics = {
   height: number;
@@ -116,11 +114,7 @@ function mix(from: number, to: number, amount: number): number {
 }
 
 function getInteractionPhase(value: number): InteractionPhase {
-  if (value < 0.108) return "hero";
-  if (value < 0.25) return "video";
-  if (value < 0.4) return "workbench";
-  if (value < 0.95) return "collage";
-  return "demo";
+  return value < 0.55 ? "hero" : "collage";
 }
 
 function useInteractionPhase(
@@ -259,7 +253,7 @@ type ScrollDriverProps = {
  * offset 为 start start / end end。
  * 测量轨道高度 = 外层高度 - 100svh + 布局视口高度。
  * 因此浏览器工具栏改变布局视口时，固定滚动距离仍为
- * 桌面 250svh、移动 150svh。
+ * 桌面 140svh、移动 100svh。
  */
 function ScrollDriver({
   progress,
@@ -414,13 +408,13 @@ function HeroBackground({
 
   const backgroundOpacity = useTransform(progress, (value) => {
     if (!animated) return 1;
-    return 1 - linear(value, 0.16, 0.38);
+    return 1 - linear(value, 0.52, 0.94);
   });
 
   const backgroundTransform = useTransform(progress, (value) => {
     if (!animated) return "none";
 
-    const t = smoothstep(value, 0.05, 0.38);
+    const t = smoothstep(value, 0.1, 0.94);
     const scale = mix(1, mobile ? 1.035 : 1.055, t);
 
     return `translateY(${-1.8 * t}svh) scale(${scale})`;
@@ -430,9 +424,9 @@ function HeroBackground({
     const video = videoRef.current;
     const value = progress.get();
 
-    if (value >= 0.3) {
+    if (value >= 0.88) {
       withinVideoRange.current = false;
-    } else if (value <= 0.25) {
+    } else if (value <= 0.78) {
       withinVideoRange.current = true;
     }
 
@@ -454,8 +448,8 @@ function HeroBackground({
 
   useMotionValueEvent(progress, "change", (value) => {
     if (
-      (value >= 0.3 && withinVideoRange.current) ||
-      (value <= 0.25 && !withinVideoRange.current)
+      (value >= 0.88 && withinVideoRange.current) ||
+      (value <= 0.78 && !withinVideoRange.current)
     ) {
       syncPlayback();
     }
@@ -542,7 +536,7 @@ function Hero({
   const transform = useTransform(progress, (value) => {
     if (!animated) return "none";
 
-    const t = smoothstep(value, 0.16, 0.3);
+    const t = smoothstep(value, 0.58, 0.86);
     const y = (mobile ? -23 : -28) * t;
     const scale = mix(1, mobile ? 0.98 : 0.965, t);
 
@@ -550,23 +544,23 @@ function Hero({
   });
 
   const firstTitleOpacity = useTransform(progress, (value) => {
-    return animated ? 1 - linear(value, 0.03, 0.09) : 0;
+    return animated ? 1 - linear(value, 0.04, 0.16) : 0;
   });
 
   const eyebrowOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.05, 0.115) * (1 - linear(value, 0.205, 0.27)) : 1;
+    return animated ? smoothstep(value, 0.1, 0.24) * (1 - linear(value, 0.62, 0.78)) : 1;
   });
 
   const titleOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.055, 0.125) * (1 - linear(value, 0.21, 0.28)) : 1;
+    return animated ? smoothstep(value, 0.12, 0.27) * (1 - linear(value, 0.63, 0.79)) : 1;
   });
 
   const descriptionOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.07, 0.14) * (1 - linear(value, 0.205, 0.27)) : 1;
+    return animated ? smoothstep(value, 0.15, 0.3) * (1 - linear(value, 0.62, 0.78)) : 1;
   });
 
   const actionsOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.085, 0.155) * (1 - linear(value, 0.2, 0.265)) : 1;
+    return animated ? smoothstep(value, 0.18, 0.34) * (1 - linear(value, 0.61, 0.77)) : 1;
   });
 
   return (
@@ -769,86 +763,34 @@ function GridArtwork() {
       preserveAspectRatio="xMidYMid slice"
       className="sa-artwork"
     >
-      <rect width="240" height="180" fill="#fafbfc" />
-
-      <rect x="15" y="13" width="22" height="5" rx="1.5" fill="#1d1d1f" />
-
-      <g fill="#a2a8b2">
+      <rect width="240" height="180" fill="#ffffff" />
+      <rect x="15" y="13" width="22" height="5" rx="1.5" fill="#141416" />
+      <g fill="#b9bbbe">
         <rect x="156" y="14" width="18" height="2.5" rx="1" />
         <rect x="181" y="14" width="18" height="2.5" rx="1" />
         <rect x="206" y="14" width="18" height="2.5" rx="1" />
       </g>
-
-      <path
-        d="M14 26H226M120 32V166M14 99H226"
-        fill="none"
-        stroke="#cdd3dc"
-        strokeWidth=".8"
-      />
-
-      <rect x="15" y="33" width="98" height="59" rx="3" fill="#dceafb" />
-
-      <circle cx="64" cy="62.5" r="24" fill="#0071e3" />
-
-      <g
-        fill="none"
-        stroke="#ffffff"
-        strokeOpacity=".9"
-        strokeWidth="1.2"
-      >
-        <circle cx="64" cy="62.5" r="17" />
-        <circle cx="64" cy="62.5" r="11" />
-        <circle cx="64" cy="62.5" r="5" />
+      <path d="M14 26H226" stroke="#d8d9d6" strokeWidth=".9" />
+      <rect x="15" y="36" width="100" height="62" rx="4" fill="#e3e1d8" />
+      <circle cx="65" cy="67" r="17" fill="none" stroke="#a5854f" strokeWidth="1.4" />
+      <circle cx="65" cy="67" r="3" fill="#a5854f" />
+      <path d="M65 50V84M48 67H82" stroke="#a5854f" strokeOpacity=".5" />
+      <rect x="127" y="36" width="98" height="28" rx="4" fill="#f3f1ea" />
+      <rect x="137" y="45" width="52" height="4" rx="1.5" fill="#3c3f45" />
+      <rect x="137" y="54" width="70" height="2.5" rx="1" fill="#b9bbbe" />
+      <rect x="127" y="70" width="98" height="28" rx="4" fill="#efeee9" />
+      <rect x="137" y="79" width="44" height="4" rx="1.5" fill="#3c3f45" />
+      <rect x="137" y="88" width="62" height="2.5" rx="1" fill="#b9bbbe" />
+      <g>
+        <rect x="15" y="108" width="64" height="52" rx="4" fill="#e9e7df" />
+        <path d="M15 146L38 122L54 138L68 126L79 136V160H15Z" fill="#8a8d94" />
+        <rect x="88" y="108" width="64" height="52" rx="4" fill="#f3f1ea" />
+        <circle cx="120" cy="130" r="12" fill="#cbb27f" />
+        <rect x="104" y="148" width="32" height="2.5" rx="1" fill="#b9bbbe" />
+        <rect x="161" y="108" width="64" height="52" rx="4" fill="#e9e7df" />
+        <path d="M168 150C182 124 204 122 218 134" fill="none" stroke="#a5854f" strokeWidth="1.3" />
+        <circle cx="204" cy="128" r="3" fill="#a5854f" />
       </g>
-
-      <path d="M64 38.5V86.5M40 62.5H88" stroke="#fff" strokeOpacity=".55" />
-
-      <rect x="127" y="33" width="98" height="59" rx="3" fill="#edf0f4" />
-
-      <path
-        d="M141 78V58L160 47L179 58V78L160 89Z"
-        fill="#253852"
-      />
-      <path
-        d="M141 58L160 47L179 58L160 69Z"
-        fill="#6f8db4"
-      />
-      <path
-        d="M160 69L179 58V78L160 89Z"
-        fill="#445f83"
-      />
-      <path
-        d="M174 65L192 54L210 65L192 76Z"
-        fill="#0071e3"
-      />
-      <path
-        d="M174 65L192 76V86L174 75Z"
-        fill="#135caa"
-      />
-      <path
-        d="M192 76L210 65V75L192 86Z"
-        fill="#559de8"
-      />
-
-      <rect x="15" y="106" width="98" height="59" rx="3" fill="#e8ecf1" />
-
-      <path
-        d="M21 151L42 120L63 151L84 120L106 151"
-        stroke="#8aa0bd"
-        strokeWidth="8"
-        strokeLinejoin="round"
-        fill="none"
-      />
-
-      <rect x="127" y="106" width="98" height="59" rx="3" fill="#1d293b" />
-
-      <g fill="none" stroke="#8fc4ff" strokeWidth="1.1">
-        <path d="M135 149C151 108 184 110 216 132" />
-        <path d="M135 155C154 116 186 119 216 139" />
-        <path d="M135 161C158 126 189 128 216 146" />
-      </g>
-
-      <circle cx="194" cy="122" r="5" fill="#f5f5f7" />
     </svg>
   );
 }
@@ -873,17 +815,17 @@ function CatalogueArtwork() {
         <rect x="206" y="14" width="20" height="2.5" rx="1" />
       </g>
 
-      <rect x="144" y="20" width="21" height="1.5" rx=".75" fill="#0071e3" />
+      <rect x="144" y="20" width="21" height="1.5" rx=".75" fill="#141416" />
 
       <path
         d="M14 26H226M14 57H133M14 79H133M14 101H133M14 123H133"
         fill="none"
-        stroke="#dce1e7"
+        stroke="#c4c8ce"
         strokeWidth=".9"
       />
 
-      <rect x="14" y="35" width="119" height="20" rx="3" fill="#eaf3fd" />
-      <rect x="19" y="43" width="59" height="3.5" rx="1.5" fill="#0071e3" />
+      <rect x="14" y="35" width="119" height="20" rx="3" fill="#f3f1ea" />
+      <rect x="19" y="43" width="59" height="3.5" rx="1.5" fill="#141416" />
 
       <g fill="#737d8b">
         <rect x="19" y="65" width="47" height="3" rx="1.5" />
@@ -898,21 +840,21 @@ function CatalogueArtwork() {
         strokeLinecap="round"
         strokeLinejoin="round"
       >
-        <path d="M122 42L125 45L122 48" stroke="#0071e3" />
+        <path d="M122 42L125 45L122 48" stroke="#141416" />
         <path d="M122 64L125 67L122 70" />
         <path d="M122 86L125 89L122 92" />
         <path d="M122 108L125 111L122 114" />
       </g>
 
-      <rect x="144" y="35" width="82" height="88" rx="3" fill="#e7edf5" />
+      <rect x="144" y="35" width="82" height="88" rx="3" fill="#efeee9" />
 
       <path
         d="M151 109L175 65L191 86L208 54L220 75V116H151Z"
-        fill="#b0c4da"
+        fill="#c9c6bb"
       />
       <path
         d="M151 112L172 94L190 102L211 78L220 88V116H151Z"
-        fill="#6085b3"
+        fill="#55534c"
       />
 
       <circle cx="164" cy="53" r="6" fill="#ffffff" />
@@ -922,554 +864,296 @@ function CatalogueArtwork() {
   );
 }
 
-type CardId = "A" | "B" | "C" | "D" | "E" | "F";
-
-type CardGeometry = readonly [
-  x: number,
-  y: number,
-  width: number,
-  angle: number,
-  finalWidth: number,
-];
-
-type CardTiming = {
-  enter: number;
-  settled: number;
-  visible: number;
-  gather: number;
-  gathered: number;
-  z: number;
-  label: string;
+type GatherProps = {
+  children: ReactNode;
+  className?: string;
+  fromX?: number;
+  fromY?: number;
+  fromScale?: number;
+  range?: readonly [number, number];
 };
 
-const DESKTOP_GEOMETRY: Record<CardId, CardGeometry> = {
-  A: [-31.5, -26, 26, -7, 20],
-  B: [0, -34, 18, 4, 12],
-  C: [32, -25, 21, 8, 15],
-  D: [-33, 24, 20, 6, 15],
-  E: [-4, 34, 18, -5, 14],
-  F: [31.5, 25.5, 27, -6, 84],
-};
-
-const MOBILE_GEOMETRY: Partial<Record<CardId, CardGeometry>> = {
-  A: [-24.5, -29, 39, -5, 32],
-  B: [24, -27, 40, 4, 28],
-  D: [-24.5, 27, 40, 4, 30],
-  F: [24.5, 29, 39, -5, 100],
-};
-
-const CARD_TIMINGS: Record<CardId, CardTiming> = {
-  A: {
-    enter: 0.36,
-    settled: 0.54,
-    visible: 0,
-    gather: 0.675,
-    gathered: 0.865,
-    z: 5,
-    label: "建站工作台",
-  },
-  B: {
-    enter: 0.4,
-    settled: 0.52,
-    visible: 0.445,
-    gather: 0.635,
-    gathered: 0.825,
-    z: 1,
-    label: "等高线素材",
-  },
-  C: {
-    enter: 0.42,
-    settled: 0.54,
-    visible: 0.465,
-    gather: 0.655,
-    gathered: 0.845,
-    z: 3,
-    label: "画册 · 风格示例",
-  },
-  D: {
-    enter: 0.41,
-    settled: 0.53,
-    visible: 0.455,
-    gather: 0.665,
-    gathered: 0.855,
-    z: 2,
-    label: "网格 · 风格示例",
-  },
-  E: {
-    enter: 0.43,
-    settled: 0.55,
-    visible: 0.475,
-    gather: 0.645,
-    gathered: 0.835,
-    z: 4,
-    label: "目录 · 风格示例",
-  },
-  F: {
-    enter: 0.44,
-    settled: 0.56,
-    visible: 0.485,
-    gather: 0.68,
-    gathered: 0.88,
-    z: 6,
-    label: "岚峰演示站",
-  },
-};
-
-type CardPose = {
-  x: number;
-  y: number;
-  lift: number;
-  scale: number;
-  angle: number;
-  gathered: number;
-};
-
-function getBaseWidth(
-  id: CardId,
-  geometry: CardGeometry,
-  mobile: boolean,
-): number {
-  if (id === "A") return mobile ? 100 : 86;
-  if (id === "F") return geometry[4];
-  return geometry[2];
-}
-
-function getCardPose(
-  id: CardId,
-  value: number,
-  mobile: boolean,
-  geometry: CardGeometry,
-): CardPose {
-  const [x, y, width, angle, finalWidth] = geometry;
-  const timing = CARD_TIMINGS[id];
-
-  const baseWidth = getBaseWidth(id, geometry, mobile);
-
-  const arrived = smoothstep(
-    value,
-    timing.enter,
-    timing.settled,
-  );
-
-  const gathered = smoothstep(
-    value,
-    timing.gather,
-    timing.gathered,
-  );
-
-  if (id === "A") {
-    const risen = smoothstep(value, 0.17, 0.44);
-    const initialScale = mobile ? 0.94 : 0.92;
-
-    const expandedScale = mix(initialScale, 1, risen);
-
-    const scatteredScale = mix(
-      expandedScale,
-      width / baseWidth,
-      arrived,
-    );
-
-    return {
-      x: x * arrived * (1 - gathered),
-      y: y * arrived * (1 - gathered),
-      lift: 1 - risen,
-      scale: mix(
-        scatteredScale,
-        finalWidth / baseWidth,
-        gathered,
-      ),
-      angle: angle * arrived * (1 - gathered),
-      gathered,
-    };
-  }
-
-  const outside = mix(mobile ? 1.06 : 1.1, 1, arrived);
-
-  const initialAngle =
-    angle + Math.sign(angle) * (mobile ? 1 : 2);
-
-  const enteredAngle = mix(initialAngle, angle, arrived);
-  const enteredWidth = mix(width * 0.9, width, arrived);
-
-  const rotationProgress =
-    id === "F"
-      ? smoothstep(value, 0.68, 0.86)
-      : gathered;
-
-  const scaleProgress =
-    id === "F"
-      ? smoothstep(value, 0.745, 0.95)
-      : gathered;
-
-  return {
-    x: x * outside * (1 - gathered),
-    y: y * outside * (1 - gathered),
-    lift: 0,
-    scale:
-      mix(enteredWidth, finalWidth, scaleProgress) /
-      baseWidth,
-    angle: enteredAngle * (1 - rotationProgress),
-    gathered,
-  };
-}
-
-function getCardOpacity(id: CardId, value: number): number {
-  const timing = CARD_TIMINGS[id];
-
-  const enter =
-    id === "A"
-      ? smoothstep(value, 0.17, 0.27)
-      : linear(value, timing.enter, timing.visible);
-
-  const leave =
-    id === "F"
-      ? 1
-      : 1 - linear(value, 0.88, 0.91);
-
-  return enter * leave;
-}
-
-function DecorativeArtwork({ id }: { id: CardId }) {
-  switch (id) {
-    case "B":
-      return (
-        <img
-          src="/hero-poster.jpg"
-          alt=""
-          loading="eager"
-          decoding="async"
-          fetchPriority="high"
-          className="sa-artwork object-cover object-center"
-        />
-      );
-
-    case "C":
-      return <AlbumArtwork />;
-
-    case "D":
-      return <GridArtwork />;
-
-    case "E":
-      return <CatalogueArtwork />;
-
-    default:
-      return null;
-  }
-}
-
-type StoryCardProps = SceneProps & {
-  id: CardId;
-};
-
-function StoryCard({
-  id,
-  mode,
-  progress,
-  phase,
-}: StoryCardProps) {
-  const animated = mode !== "static";
+/**
+ * 星轨收拢：卡片从规整网格外缘沿水平/垂直方向落入 Bento。
+ * 只动画 transform/opacity；static（含 reduced-motion）直出终态。
+ */
+function Gather({
+  children,
+  className,
+  fromX = 0,
+  fromY = 24,
+  fromScale = 1,
+  range = [0, 0.72],
+}: GatherProps) {
+  const { mode, pageY, viewport } = useHomeMotion();
+  const anchorRef = useRef<HTMLDivElement>(null);
+  const anchorTop = useMotionValue(0);
+  const enabled = mode !== "static";
   const mobile = mode === "mobile";
 
-  const geometry =
-    mobile
-      ? MOBILE_GEOMETRY[id] ?? DESKTOP_GEOMETRY[id]
-      : DESKTOP_GEOMETRY[id];
-
-  const timing = CARD_TIMINGS[id];
-  const baseWidth = getBaseWidth(id, geometry, mobile);
-
-  const productImage = id === "A" || id === "F";
-
-  const canOpen =
-    !animated ||
-    (id === "A" && phase === "workbench") ||
-    (id === "F" && phase === "demo");
-
-  const pose = useTransform(
-    progress,
-    (value): CardPose =>
-      getCardPose(id, value, mobile, geometry),
-  );
-
-  const translation = useTransform(pose, (state) => {
-    if (!animated) return "none";
-
-    const translate = `translate(${state.x}%, ${state.y}%)`;
-    const demoShift =
-      mobile && id === "F"
-        ? ` translateY(calc(var(--sa-demo-shift) * ${state.gathered}))`
-        : "";
-
-    if (id !== "A" || state.lift <= 0) {
-      return `${translate}${demoShift}`;
+  useLayoutEffect(() => {
+    if (!enabled) return;
+    const anchor = anchorRef.current;
+    if (!anchor) return;
+    function measure() {
+      if (!anchor) return;
+      anchorTop.set(anchor.getBoundingClientRect().top + window.scrollY);
     }
+    measure();
+    return viewport.on("change", measure);
+  }, [anchorTop, enabled, viewport]);
 
-    return `${translate} translateY(calc(var(--sa-lift) * ${state.lift}))${demoShift}`;
+  const amount = useTransform(() => {
+    if (!enabled) return 1;
+    const { height, maxScroll } = viewport.get();
+    if (height <= 0 || maxScroll <= 0) return 1;
+    const top = anchorTop.get();
+    const finish = Math.min(top - height * 0.52, maxScroll);
+    const begin = Math.min(top - height * 0.94, finish - 1);
+    const q = linear(pageY.get(), begin, finish);
+    return SECTION_EASE(linear(q, range[0], range[1]));
   });
 
-  const rotationAndScale = useTransform(pose, (state) => {
-    if (!animated) return "none";
-
-    return `rotate(${state.angle}deg) scale(${state.scale})`;
+  const transform = useTransform(amount, (value) => {
+    if (!enabled || value >= 0.99999) return "none";
+    const rest = 1 - value;
+    const x = (mobile ? 0 : fromX) * rest;
+    const y = fromY * rest;
+    const scale = mix(fromScale, 1, value);
+    return `translate(${x}px, ${y}px) scale(${scale})`;
   });
-
-  const opacity = useTransform(progress, (value) => {
-    return animated ? getCardOpacity(id, value) : 1;
-  });
-
-  const imageTagOpacity = useTransform(progress, (value) => {
-    if (!animated) return 0;
-
-    const enter = linear(value, 0.48, 0.54);
-    const leave = 1 - linear(value, 0.68, 0.745);
-
-    return enter * leave;
-  });
-
-  const workbench = id === "A";
-
-  const url = workbench
-    ? "/workbench-shot.webp"
-    : DEMO_URL;
-
-  const imageSource = workbench
-    ? "/workbench-shot.webp"
-    : "/lanfeng-shot.webp";
-
-  const imageAlt = workbench
-    ? "衡图控制台工作台截图，展示演示站的项目和内容管理界面"
-    : "岚峰虚构演示站首页截图";
-
-  const linkLabel = workbench
-    ? "在新标签页查看控制台工作台示意原图"
-    : "在新标签页打开岚峰虚构演示站";
 
   return (
-    <motion.div
-      data-card={id}
-      aria-hidden={productImage ? undefined : true}
-      className="sa-layer"
-      style={{
-        zIndex: timing.z,
-        transform: translation,
-        opacity,
-      }}
-    >
+    <div ref={anchorRef} className={cn("min-w-0", className)}>
       <motion.div
-        className="sa-card"
-        style={{
-          width: animated ? `${baseWidth}%` : undefined,
-          transform: rotationAndScale,
-        }}
+        className="sa-gather"
+        style={{ opacity: amount, transform }}
       >
-        {productImage ? (
-          <a
-            href={canOpen ? url : undefined}
-            target={canOpen ? "_blank" : undefined}
-            rel={canOpen ? "noopener noreferrer" : undefined}
-            aria-label={canOpen ? linkLabel : undefined}
-            tabIndex={canOpen ? 0 : -1}
-            className="sa-shot"
-            style={{
-              pointerEvents: canOpen ? "auto" : "none",
-            }}
-          >
-            <img
-              src={imageSource}
-              alt={imageAlt}
-              aria-describedby={
-                workbench ? "workbench-note" : "lanfeng-note"
-              }
-              loading="eager"
-              decoding="async"
-              fetchPriority={workbench ? "high" : "auto"}
-              className="sa-shot-image"
-            />
-
-            <motion.span
-              aria-hidden="true"
-              className="sa-card-label sa-shot-label"
-              style={{ opacity: imageTagOpacity }}
-            >
-              {timing.label}
-            </motion.span>
-          </a>
-        ) : (
-          <>
-            <DecorativeArtwork id={id} />
-
-            <span className="sa-card-label">
-              {timing.label}
-            </span>
-          </>
-        )}
+        {children}
       </motion.div>
-    </motion.div>
-  );
-}
-
-function CollageHeading({
-  mode,
-  progress,
-}: Pick<SceneProps, "mode" | "progress">) {
-  const animated = mode !== "static";
-  const mobile = mode === "mobile";
-
-  const opacity = useTransform(progress, (value) => {
-    if (!animated) return 1;
-
-    return (
-      linear(value, 0.52, 0.535) *
-      (1 - linear(value, 0.62, 0.675))
-    );
-  });
-
-  const transform = useTransform(progress, (value) => {
-    if (!animated) return "none";
-
-    const enter = smoothstep(value, 0.52, 0.565);
-    const leave = smoothstep(value, 0.62, 0.675);
-
-    const y =
-      (mobile ? 8 : 12) * (1 - enter) -
-      (mobile ? 6 : 10) * leave;
-
-    const scale = mix(0.98, 1, enter) - 0.035 * leave;
-
-    return `translateY(${y}px) scale(${scale})`;
-  });
-
-  return (
-    <div className="sa-collage-heading">
-      <motion.h2
-        id="collage-title"
-        style={{ opacity, transform }}
-      >
-        从零散材料，<br />
-        到网站初稿。
-      </motion.h2>
     </div>
   );
 }
 
-function StoryCanvas({
-  mode,
-  progress,
-  phase,
-}: SceneProps) {
-  const animated = mode !== "static";
+const MATERIAL_SLIPS = [
+  { icon: FileText, label: "公司介绍", note: "文档资料" },
+  { icon: LayoutGrid, label: "产品资料", note: "条目与参数" },
+  { icon: ImageIcon, label: "品牌图片", note: "照片与素材" },
+] as const;
 
-  const workbenchNoteOpacity = useTransform(
-    progress,
-    (value) => {
-      if (!animated) return 1;
+const STYLE_SAMPLES = [
+  { name: "画册", note: "大图留白", artwork: <AlbumArtwork />, selected: true },
+  { name: "网格", note: "秩序栅格", artwork: <GridArtwork />, selected: false },
+  { name: "目录", note: "条目索引", artwork: <CatalogueArtwork />, selected: false },
+] as const;
 
-      return (
-        linear(value, 0.285, 0.32) *
-        (1 - linear(value, 0.36, 0.405))
-      );
-    },
-  );
+const WORKBENCH_STEPS = [
+  {
+    title: "材料已导入",
+    description: "公司介绍与产品资料已整理。",
+    status: "已确认",
+    done: true,
+  },
+  {
+    title: "版式气质已选定",
+    description: "按所选风格编排栏目与图文。",
+    status: "已确认",
+    done: true,
+  },
+  {
+    title: "内容预览已检查",
+    description: "逐页查看文案与图片，可微调。",
+    status: "已确认",
+    done: true,
+  },
+  {
+    title: "发布前确认",
+    description: "确认无误后，由你一键发布。",
+    status: "待你确认",
+    done: false,
+  },
+] as const;
 
-  const demoNoteOpacity = useTransform(progress, (value) => {
-    return animated ? linear(value, 0.42, 0.44) : 1;
-  });
-
-  const scene = { mode, progress, phase };
-
+function CollageSection() {
   return (
-    <div className="sa-canvas">
-      <StoryCard id="A" {...scene} />
-
-      <motion.p
-        id="workbench-note"
-        className="sa-canvas-note sa-workbench-note"
-        style={{ opacity: workbenchNoteOpacity }}
-      >
-        控制台工作台
-        <span aria-hidden="true"> · </span>
-        示意界面 / 演示站数据
-      </motion.p>
-
-      <CollageHeading
-        mode={mode}
-        progress={progress}
-      />
-
-      <StoryCard id="B" {...scene} />
-
-      {mode !== "mobile" && (
-        <StoryCard id="C" {...scene} />
-      )}
-
-      <StoryCard id="D" {...scene} />
-
-      {mode !== "mobile" && (
-        <StoryCard id="E" {...scene} />
-      )}
-
-      <StoryCard id="F" {...scene} />
-
-      <motion.p
-        id="lanfeng-note"
-        className="sa-canvas-note sa-demo-note"
-        style={{ opacity: demoNoteOpacity }}
-      >
-        岚峰 · 虚构演示站
-      </motion.p>
-    </div>
-  );
-}
-
-function DemoSiteDescription() {
-  return (
-    <div className="sa-after-stage">
-      <section
-        aria-labelledby="demo-title"
-        className="sa-demo-description"
-      >
-        <SectionReveal
-          range={[0, 0.55, 14]}
-          mobile={[0, 0.55, 10]}
-        >
-          <p className="text-sm font-medium tracking-[0.035em] text-[#0071e3]">
-            演示站
-          </p>
-
-          <h2
-            id="demo-title"
-            className="mt-3 text-[30px] font-semibold leading-[1.2] tracking-[-0.035em] text-[#1d1d1f] sm:text-[38px]"
-          >
-            看看上线后的网站
-          </h2>
-
-          <p className="mx-auto mt-4 max-w-[36em] text-base leading-[1.75] text-[#6e6e73] sm:text-[17px]">
-            打开岚峰演示站，实际浏览首页、栏目和内容页面，看看访问者能看到什么。
-          </p>
-
-          <p className="mt-2 text-[13px] leading-[1.8] text-[#6e6e73] sm:text-sm">
-            岚峰为虚构演示站，非客户案例。
-          </p>
-
-          <a
-            href={DEMO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="mt-4 inline-flex min-h-11 items-center gap-1.5 rounded-sm text-base font-medium text-[#0071e3] hover:underline hover:underline-offset-4"
-          >
-            lanfeng.atcode.asia
-            <ArrowUpRight
-              aria-hidden="true"
-              className="size-4"
-              strokeWidth={1.8}
-            />
-            <span className="sr-only">
-              （在新标签页打开）
+    <section aria-labelledby="collage-title" className="sa-collage">
+      <div className="sa-collage-inner">
+        <Gather fromY={20} range={[0, 0.6]}>
+          <div className="sa-collage-head">
+            <span aria-hidden="true" className="sa-star-line">
+              <span className="sa-star-node" />
             </span>
-          </a>
-        </SectionReveal>
-      </section>
-    </div>
+            <p className="sa-collage-eyebrow">从材料，到网站</p>
+            <h2 id="collage-title" className="sa-collage-title">
+              <span className="sa-nowrap">你给材料，</span>
+              <span className="sa-nowrap">衡图落成一座站</span>
+            </h2>
+            <p className="sa-collage-sub">
+              <span className="sa-nowrap">导入文档与产品资料，</span>
+              <span className="sa-nowrap">选定版式气质，</span>
+              <br className="sa-mobile-br" />
+              <span className="sa-nowrap">在工作台预览微调——</span>
+              <span className="sa-nowrap">确认无误，</span>
+              <br className="sa-mobile-br" />
+              <span className="sa-nowrap">再由你一键发布。</span>
+            </p>
+          </div>
+        </Gather>
+
+        <Gather fromY={36} fromScale={0.92} range={[0.04, 0.78]} className="sa-window-wrap">
+          <figure className="sa-window-figure">
+            <div className="sa-window">
+              <div aria-hidden="true" className="sa-window-bar">
+                <span className="sa-window-dots">
+                  <i />
+                  <i />
+                  <i />
+                </span>
+                <span className="sa-window-url">lanfeng.atcode.asia</span>
+                <span className="sa-window-bar-spacer" />
+              </div>
+              <a
+                href={DEMO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="在新标签页打开岚峰虚构演示站"
+                className="sa-window-shot"
+              >
+                <img
+                  src="/lanfeng-shot.webp"
+                  alt="岚峰虚构演示站首页截图"
+                  loading="lazy"
+                  decoding="async"
+                  className="sa-window-image"
+                />
+              </a>
+            </div>
+            <figcaption className="sa-window-caption">
+              <span id="lanfeng-note">岚峰 · 虚构演示站，非客户案例</span>
+              <a
+                href={DEMO_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="sa-window-link"
+              >
+                打开演示站
+                <ArrowUpRight aria-hidden="true" className="size-4" strokeWidth={1.8} />
+                <span className="sr-only">（在新标签页打开）</span>
+              </a>
+            </figcaption>
+          </figure>
+        </Gather>
+
+        <div className="sa-bento">
+          <span aria-hidden="true" className="sa-track-line">
+            <i className="sa-track-node sa-track-node-left" />
+            <i className="sa-track-node sa-track-node-right" />
+          </span>
+
+          <Gather fromX={-48} fromY={20} range={[0.08, 0.82]}>
+            <article aria-labelledby="materials-title" className="sa-bento-card sa-materials">
+              <div>
+                <h3 id="materials-title" className="sa-card-title">材料与风格</h3>
+                <p className="sa-card-desc">
+                  导入文档与产品资料，选一种版式气质。
+                </p>
+              </div>
+
+              <ul aria-label="可导入的材料" className="sa-slips">
+                {MATERIAL_SLIPS.map((slip) => (
+                  <li key={slip.label} className="sa-slip">
+                    <slip.icon aria-hidden="true" className="sa-slip-icon" strokeWidth={1.7} />
+                    <span className="sa-slip-text">
+                      <strong>{slip.label}</strong>
+                      <small>{slip.note}</small>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+
+              <p aria-hidden="true" className="sa-materials-flow">
+                <span className="sa-flow-line" />
+                <span className="sa-flow-node" />
+                <span>AI 依据材料组织栏目与图文</span>
+                <span className="sa-flow-line" />
+              </p>
+
+              <ul aria-label="风格示例" className="sa-samples">
+                {STYLE_SAMPLES.map((sample) => (
+                  <li
+                    key={sample.name}
+                    className={cn("sa-sample", sample.selected && "sa-sample-selected")}
+                  >
+                    <span className="sa-sample-art">{sample.artwork}</span>
+                    <span className="sa-sample-meta">
+                      <strong>{sample.name}</strong>
+                      <small>{sample.selected ? "已选定" : sample.note}</small>
+                      {sample.selected && (
+                        <Check aria-hidden="true" className="sa-sample-check" strokeWidth={2.4} />
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <span aria-hidden="true" className="sa-samples-hint">
+                <i className="sa-hint-active" />
+                <i />
+                <i />
+              </span>
+            </article>
+          </Gather>
+
+          <Gather fromX={48} fromY={20} range={[0.14, 0.88]}>
+            <article aria-labelledby="workbench-title" className="sa-bento-card sa-workbench">
+              <div className="sa-workbench-head">
+                <div>
+                  <h3 id="workbench-title" className="sa-card-title">工作台 · 发布前确认</h3>
+                  <p className="sa-card-desc">
+                    预览可微调，发布前逐项确认。
+                  </p>
+                </div>
+                <span className="sa-demo-chip">界面示意</span>
+              </div>
+
+              <ol className="sa-steps">
+                {WORKBENCH_STEPS.map((step) => (
+                  <li key={step.title} className="sa-step">
+                    <span
+                      aria-hidden="true"
+                      className={cn("sa-step-mark", step.done ? "sa-step-done" : "sa-step-current")}
+                    >
+                      {step.done ? (
+                        <Check className="size-3.5" strokeWidth={2.6} />
+                      ) : (
+                        <i className="sa-step-dot" />
+                      )}
+                    </span>
+                    <span className="sa-step-text">
+                      <strong>{step.title}</strong>
+                      <small>{step.description}</small>
+                    </span>
+                    {step.done ? (
+                      <span className="sr-only">{step.status}</span>
+                    ) : (
+                      <span className="sa-step-status sa-step-status-current">
+                        {step.status}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ol>
+
+              <div className="sa-workbench-foot">
+                <p>预览不等于上线；首次公开发布前需开通托管服务。</p>
+                <a href="/console" className="sa-confirm-button">
+                  确认发布
+                </a>
+              </div>
+            </article>
+          </Gather>
+        </div>
+      </div>
+    </section>
   );
 }
 
@@ -1490,7 +1174,7 @@ const STAGE_CSS = `
   --sa-peek: calc(var(--sa-h) * .8);
   --sa-lift: calc(var(--sa-peek) - var(--sa-cy) + var(--sa-f) * .86 * .92 * 10 / 32);
   --sa-description-gap: 28px;
-  --sa-surface: #f5f5f7;
+  --sa-surface: #f6f6f4;
   --sa-ink: #1d1d1f;
   --sa-muted: #6e6e73;
   --sa-blue: #0071e3;
@@ -1540,11 +1224,11 @@ const STAGE_CSS = `
 }
 
 .sa-home[data-mode="desktop"] .sa-track {
-  height: 430svh;
+  height: 240svh;
 }
 
 .sa-home[data-mode="mobile"] .sa-track {
-  height: 330svh;
+  height: 200svh;
 }
 
 .sa-scroll-target {
@@ -1618,13 +1302,13 @@ const STAGE_CSS = `
   position: absolute;
   inset: 0;
   background:
-linear-gradient(
+    linear-gradient(
       180deg,
-      rgba(245, 245, 247, 0) 0%,
-      rgba(245, 245, 247, 0) 77%,
-      rgba(245, 245, 247, .14) 86%,
-      rgba(245, 245, 247, .45) 95%,
-      rgba(245, 245, 247, 1) 100%
+      rgba(11, 13, 16, 0) 0%,
+      rgba(11, 13, 16, 0) 58%,
+      rgba(38, 44, 48, .38) 78%,
+      rgba(246, 246, 244, .72) 92%,
+      rgba(246, 246, 244, 1) 100%
     );
 }
 
@@ -1633,7 +1317,7 @@ linear-gradient(
   position: absolute;
   inset: auto 0 0;
   height: 24%;
-  background: linear-gradient(to bottom, transparent, #f5f5f7);
+  background: linear-gradient(to bottom, transparent, #f6f6f4);
 }
 
 .sa-first-title {
@@ -1785,303 +1469,730 @@ linear-gradient(
   display: none;
 }
 
-.sa-canvas {
+/* 观星落卷：零倾斜 Bento，宣纸冷灰底 + 纯白卡 */
+.sa-collage {
   position: relative;
-  z-index: 5;
-  width: var(--sa-f);
-  max-width: calc(100% - 40px);
-  margin-inline: auto;
-  pointer-events: none;
+  background:
+    linear-gradient(180deg, rgba(11, 13, 16, .09) 0, rgba(246, 246, 244, 0) 160px),
+    #f6f6f4;
+  color: #141416;
 }
 
-.sa-home[data-live="true"] .sa-canvas {
+.sa-collage-inner {
+  width: 100%;
+  max-width: 1200px;
+  margin-inline: auto;
+  padding: 0 48px 128px;
+}
+
+.sa-gather {
+  height: 100%;
+  min-width: 0;
+}
+
+.sa-collage-head {
+  max-width: 800px;
+  margin-inline: auto;
+  text-align: center;
+}
+
+.sa-star-line {
+  position: relative;
+  display: block;
+  width: 1px;
+  height: 72px;
+  margin: 0 auto 28px;
+  background: linear-gradient(to bottom, rgba(20, 20, 22, 0), rgba(20, 20, 22, .22));
+}
+
+.sa-star-node {
   position: absolute;
-  top: calc(var(--sa-cy) - var(--sa-s) * .5);
+  bottom: -2px;
   left: 50%;
-  height: var(--sa-s);
-  margin: 0;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #b89b5e;
   transform: translateX(-50%);
 }
 
-.sa-layer {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: center;
-  pointer-events: none;
+.sa-nowrap {
+  display: inline-block;
+  white-space: nowrap;
 }
 
-.sa-home[data-live="true"] .sa-layer {
-  position: absolute;
-  inset: 0;
+.sa-mobile-br {
+  display: none;
 }
 
-.sa-card {
-  position: relative;
-  flex: none;
-  width: 100%;
-  min-width: 0;
+.sa-collage-eyebrow {
+  margin: 0;
+  color: #5a5c62;
+  font-size: 13px;
+  font-weight: 550;
+  line-height: 1.5;
+  letter-spacing: .14em;
+}
+
+.sa-collage-title {
+  margin: 14px 0 0;
+  color: #141416;
+  font-size: clamp(32px, 3.6vw, 48px);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -.03em;
+  text-wrap: balance;
+}
+
+.sa-collage-sub {
+  max-width: 640px;
+  margin: 18px auto 0;
+  color: #5a5c62;
+  font-size: 17px;
+  line-height: 1.6;
+  text-wrap: balance;
+}
+
+.sa-window-wrap {
+  margin-top: 56px;
+}
+
+.sa-window-figure {
+  max-width: 1080px;
+  margin: 0 auto;
+}
+
+.sa-window {
   overflow: hidden;
-  border-radius: 14px;
+  border: 1px solid rgba(20, 20, 22, .06);
+  border-radius: 20px;
   background: #fff;
-  box-shadow: 0 10px 26px rgba(0, 0, 0, .08);
-  transform-origin: center;
+  box-shadow: 0 24px 64px rgba(20, 20, 22, .08), 0 4px 16px rgba(20, 20, 22, .04);
 }
 
-.sa-card::after {
-  content: "";
-  position: absolute;
-  z-index: 3;
-  inset: 0;
-  border: 1px solid rgba(29, 29, 31, .08);
-  border-radius: inherit;
-  pointer-events: none;
+.sa-window-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 44px;
+  padding-inline: 18px;
+  border-bottom: 1px solid rgba(20, 20, 22, .06);
+  background: #fff;
 }
 
-.sa-layer[data-card="A"] .sa-card,
-.sa-layer[data-card="F"] .sa-card {
-  aspect-ratio: 16 / 10;
-  border-radius: 22px;
-  box-shadow: 0 18px 50px rgba(0, 0, 0, .09);
+.sa-window-dots {
+  display: inline-flex;
+  gap: 7px;
+  flex: none;
 }
 
-.sa-layer[data-card="A"] .sa-card::after,
-.sa-layer[data-card="F"] .sa-card::after {
-  border-color: rgba(0, 0, 0, .09);
+.sa-window-dots i {
+  width: 10px;
+  height: 10px;
+  border-radius: 999px;
+  background: #e3e3df;
 }
 
-.sa-layer[data-card="B"] .sa-card {
-  aspect-ratio: 16 / 9;
+.sa-window-url {
+  flex: 1;
+  max-width: 360px;
+  margin-inline: auto;
+  padding: 5px 14px;
+  border-radius: 999px;
+  background: #f6f6f4;
+  color: #5a5c62;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
-.sa-layer[data-card="C"] .sa-card,
-.sa-layer[data-card="D"] .sa-card {
-  aspect-ratio: 4 / 3;
+.sa-window-bar-spacer {
+  flex: none;
+  width: 44px;
 }
 
-.sa-layer[data-card="E"] .sa-card {
-  aspect-ratio: 16 / 10;
+.sa-window-shot {
+  display: block;
+  background: #fff;
 }
 
-.sa-shot,
-.sa-shot-image,
-.sa-artwork {
-  position: absolute;
-  inset: 0;
+.sa-window-image {
   display: block;
   width: 100%;
-  height: 100%;
-}
-
-.sa-shot {
-  overflow: hidden;
-  border-radius: inherit;
-}
-
-.sa-shot[href] {
-  cursor: zoom-in;
-}
-
-.sa-layer[data-card="F"] .sa-shot[href] {
-  cursor: pointer;
-}
-
-.sa-home .sa-shot:focus-visible {
-  outline: 3px solid var(--sa-blue);
-  outline-offset: -5px;
-}
-
-.sa-shot-image {
+  height: auto;
+  aspect-ratio: 1080 / 558;
   object-fit: cover;
   object-position: 50% 0%;
 }
 
-.sa-artwork {
-  pointer-events: none;
-}
-
-.sa-card-label {
-  position: absolute;
-  z-index: 2;
-  bottom: 10px;
-  left: 10px;
-  display: inline-block;
-  max-width: calc(100% - 20px);
-  padding: 4px 7px;
-  border: 1px solid rgba(29, 29, 31, .07);
-  border-radius: 5px;
-  background: rgba(255, 255, 255, .96);
-  color: #424247;
-  font-size: 11px;
+.sa-window-caption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 14px;
+  padding-inline: 4px;
+  color: #5a5c62;
+  font-size: 13.5px;
   font-weight: 500;
-  line-height: 1.35;
-  letter-spacing: .005em;
-  white-space: nowrap;
-  pointer-events: none;
+  line-height: 1.5;
 }
 
-.sa-shot-label {
-  bottom: .85em;
-  left: .85em;
-  padding: .35em .6em;
-  border-radius: .4em;
-  font-size: 35px;
+.sa-window-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  min-height: 32px;
+  color: #141416;
+  font-weight: 550;
+  text-decoration: none;
 }
 
-.sa-collage-heading {
-  grid-column: 1 / -1;
+.sa-window-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.sa-bento {
+  position: relative;
   display: grid;
-  place-items: center;
-  text-align: center;
+  grid-template-columns: 5fr 7fr;
+  gap: 24px;
+  margin-top: 24px;
+}
+
+.sa-track-line {
+  position: absolute;
+  top: -13px;
+  right: 6%;
+  left: 6%;
+  height: 1px;
+  background: rgba(20, 20, 22, .16);
   pointer-events: none;
 }
 
-.sa-collage-heading h2 {
-  margin: 0;
-  color: #1d1d1f;
-  font-size: min(56px, calc(var(--sa-f) * .044));
-  font-weight: 650;
-  line-height: 1.12;
-  letter-spacing: -.035em;
-  white-space: nowrap;
-}
-
-.sa-home[data-live="true"] .sa-collage-heading {
+.sa-track-node {
   position: absolute;
-  z-index: 7;
-  inset: 0;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #b89b5e;
+  transform: translate(-50%, -50%);
 }
 
-.sa-canvas-note {
-  grid-column: 1 / -1;
-  width: 100%;
+.sa-track-node-left { left: 21%; }
+.sa-track-node-right { left: 71%; }
+
+.sa-bento-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  padding: 32px;
+  border: 1px solid rgba(20, 20, 22, .06);
+  border-radius: 20px;
+  background: #fff;
+  box-shadow: 0 8px 28px rgba(20, 20, 22, .04);
+}
+
+.sa-card-title {
+  margin: 0;
+  color: #141416;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+
+.sa-card-desc {
+  margin: 8px 0 0;
+  color: #5a5c62;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.sa-materials {
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.sa-slips {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
   margin: 0;
   padding: 0;
-  color: var(--sa-muted);
-  font-size: 14px;
-  line-height: 20px;
-  text-align: center;
-  pointer-events: none;
+  list-style: none;
 }
 
-.sa-home[data-live="true"] .sa-canvas-note {
-  position: absolute;
-  z-index: 8;
-  top: calc(100% + 24px);
-  left: 0;
-}
-
-.sa-after-stage {
-  position: relative;
-  z-index: 9;
-  display: flow-root;
-  width: 100%;
-  padding-inline: 20px;
-  container-type: inline-size;
-}
-
-.sa-demo-description {
-  width: 100%;
-  max-width: 760px;
-  margin: var(--sa-description-gap) auto 0;
-  padding-bottom: 112px;
-  text-align: center;
-}
-
-.sa-home[data-live="true"] .sa-after-stage {
-  padding-inline: 0;
-}
-
-.sa-home[data-live="true"] .sa-demo-description {
-  width: calc(100% - 40px);
-  margin-top: calc(
-    var(--sa-cy) + var(--sa-s) * .5 + 44px
-    + var(--sa-description-gap) - var(--sa-h)
-  );
-}
-
-.sa-reveal {
-  height: 100%;
-  min-width: 0;
-  transform-origin: center;
-}
-
-.sa-reveal:focus-within {
-  opacity: 1 !important;
-  transform: none !important;
-}
-
-/* 静态版保留相同的首屏探出位置，后续内容全部进入自然流。 */
-
-.sa-home[data-mode="static"] .sa-canvas {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 20px;
+.sa-slip {
+  display: flex;
   align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 14px;
+  border: 1px solid rgba(20, 20, 22, .06);
+  border-radius: 12px;
+  background: #f7f6f3;
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="A"],
-.sa-home[data-mode="static"] .sa-layer[data-card="F"] {
-  grid-column: 1 / -1;
+.sa-slip-icon {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  color: #5a5c62;
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="A"] .sa-card {
-  width: 79.12%;
+.sa-slip-text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 1px;
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="F"] {
-  margin-top: 36px;
+.sa-slip-text strong {
+  color: #141416;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="F"] .sa-card {
-  width: 84%;
-  aspect-ratio: auto;
+.sa-slip-text small {
+  color: #7a7d84;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="F"] .sa-shot {
+.sa-materials-flow {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  color: #5a5c62;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.sa-flow-line {
+  flex: 1;
+  height: 1px;
+  background: rgba(20, 20, 22, .1);
+}
+
+.sa-flow-node {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: #b89b5e;
+}
+
+.sa-samples {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sa-sample {
+  overflow: hidden;
+  border: 1px solid rgba(20, 20, 22, .08);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.sa-sample-selected {
+  border-color: #141416;
+  box-shadow: inset 0 0 0 1px #141416;
+}
+
+.sa-sample-art {
   position: relative;
-  height: auto;
+  display: block;
+  aspect-ratio: 1 / 0.86;
+  overflow: hidden;
+  border-bottom: 1px solid rgba(20, 20, 22, .06);
+  background: #fff;
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="F"] .sa-shot-image {
-  position: relative;
-  height: auto;
-  aspect-ratio: auto 16 / 10;
-  object-fit: contain;
+.sa-sample-art .sa-artwork {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
 }
 
-.sa-home[data-mode="static"] .sa-shot-label {
+.sa-sample-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 10px 12px 11px;
+}
+
+.sa-sample-meta strong {
+  color: #141416;
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.4;
+}
+
+.sa-sample-meta small {
+  color: #7a7d84;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.sa-sample-check {
+  align-self: center;
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+  color: #b89b5e;
+}
+
+.sa-samples-hint {
   display: none;
 }
 
-.sa-home[data-mode="static"] .sa-collage-heading {
-  margin: 72px auto 28px;
+.sa-workbench-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
 }
 
-.sa-home[data-mode="static"] .sa-collage-heading h2 {
-  font-size: clamp(32px, 4vw, 56px);
-}
-
-.sa-home[data-mode="static"] .sa-workbench-note,
-.sa-home[data-mode="static"] .sa-demo-note {
+.sa-demo-chip {
+  flex: none;
   margin-top: 2px;
+  padding: 4px 10px;
+  border: 1px solid rgba(20, 20, 22, .12);
+  border-radius: 999px;
+  color: #5a5c62;
+  font-size: 12px;
+  font-weight: 550;
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="B"] {
-  rotate: -2deg;
+.sa-steps {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 6px;
+  margin: 24px 0 0;
+  padding: 0;
+  list-style: none;
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="C"] {
-  rotate: 2deg;
+.sa-steps::before {
+  content: "";
+  position: absolute;
+  top: 18px;
+  bottom: 18px;
+  left: 13px;
+  width: 1px;
+  background: rgba(20, 20, 22, .12);
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="D"] {
-  rotate: -1deg;
+.sa-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 8px 0;
 }
 
-.sa-home[data-mode="static"] .sa-layer[data-card="E"] {
-  rotate: 2deg;
+.sa-step-mark {
+  z-index: 1;
+  display: grid;
+  flex: none;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border-radius: 999px;
+  background: #fff;
+}
+
+.sa-step-done {
+  background: #141416;
+  color: #fff;
+}
+
+.sa-step-current {
+  border: 1.5px solid #b89b5e;
+}
+
+.sa-step-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #b89b5e;
+}
+
+.sa-step-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.sa-step-text strong {
+  color: #141416;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.sa-step-text small {
+  color: #5a5c62;
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+.sa-step-status {
+  flex: none;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f6f6f4;
+  color: #7a7d84;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.sa-step-status-current {
+  background: #f7f1e3;
+  color: #8a6f3c;
+  font-weight: 600;
+}
+
+.sa-workbench-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 24px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(20, 20, 22, .08);
+}
+
+.sa-workbench-foot p {
+  margin: 0;
+  color: #5a5c62;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.sa-confirm-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding-inline: 24px;
+  border-radius: 999px;
+  background: #141416;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 550;
+  line-height: 1.2;
+  text-decoration: none;
+  transition: background-color 180ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.sa-confirm-button:hover {
+  background: #2c2c30;
+}
+
+@media (max-width: 1023px) {
+  .sa-collage-inner {
+    padding-inline: 32px;
+  }
+
+  .sa-bento {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .sa-slips {
+    grid-template-columns: 1fr;
+  }
+
+  .sa-samples {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .sa-collage-inner {
+    padding: 0 20px 88px;
+  }
+
+  .sa-star-line {
+    height: 36px;
+    margin-bottom: 18px;
+  }
+
+  .sa-collage-title {
+    font-size: clamp(30px, 8.4vw, 36px);
+  }
+
+  .sa-collage-sub {
+    font-size: 15.5px;
+    line-height: 1.65;
+  }
+
+  .sa-mobile-br {
+    display: block;
+  }
+
+  .sa-window-wrap {
+    margin-top: 28px;
+  }
+
+  .sa-window {
+    border-radius: 16px;
+  }
+
+  .sa-window-bar {
+    height: 32px;
+    gap: 10px;
+    padding-inline: 12px;
+  }
+
+  .sa-window-dots {
+    gap: 5px;
+  }
+
+  .sa-window-dots i {
+    width: 8px;
+    height: 8px;
+  }
+
+  .sa-window-url {
+    padding: 3px 10px;
+    font-size: 11.5px;
+  }
+
+  .sa-window-bar-spacer {
+    width: 37px;
+  }
+
+
+  .sa-window-caption {
+    font-size: 12.5px;
+  }
+
+  .sa-bento {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    margin-top: 20px;
+  }
+
+  .sa-track-line {
+    top: -11px;
+    right: 10%;
+    left: 10%;
+  }
+
+  .sa-bento-card {
+    padding: 22px 20px;
+    border-radius: 18px;
+  }
+
+  .sa-materials {
+    gap: 18px;
+  }
+
+  .sa-slips {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+
+  .sa-slip {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 12px;
+  }
+
+  .sa-slip-text small {
+    display: none;
+  }
+
+  .sa-samples {
+    display: flex;
+    gap: 12px;
+    margin-inline: -20px;
+    padding-inline: 20px;
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .sa-samples::-webkit-scrollbar {
+    display: none;
+  }
+
+  .sa-sample {
+    flex: 0 0 62%;
+    scroll-snap-align: start;
+  }
+
+  .sa-samples-hint {
+    display: flex;
+    justify-content: center;
+    gap: 6px;
+    margin-top: -6px;
+  }
+
+  .sa-samples-hint i {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: rgba(20, 20, 22, .34);
+  }
+
+  .sa-samples-hint .sa-hint-active {
+    background: #141416;
+  }
+
+  .sa-steps {
+    margin-top: 18px;
+  }
+
+  .sa-step {
+    gap: 13px;
+    padding: 8px 0;
+  }
+
+  .sa-step-text small {
+    font-size: 13px;
+  }
+
+  .sa-workbench-foot {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 14px;
+  }
+
+  .sa-confirm-button {
+    width: 100%;
+  }
 }
 
 /* 后续能力卡仅在精确指针桌面上启用悬停位移。 */
@@ -2145,11 +2256,11 @@ linear-gradient(
       ),
       linear-gradient(
         180deg,
-        rgba(245, 245, 247, 0) 0%,
-        rgba(245, 245, 247, 0) 80%,
-        rgba(245, 245, 247, .12) 88%,
-        rgba(245, 245, 247, .38) 95%,
-        rgba(245, 245, 247, 1) 100%
+        rgba(246, 246, 244, 0) 0%,
+        rgba(246, 246, 244, 0) 80%,
+        rgba(246, 246, 244, .12) 88%,
+        rgba(246, 246, 244, .38) 95%,
+        rgba(246, 246, 244, 1) 100%
       );
   }
 
@@ -2209,90 +2320,6 @@ linear-gradient(
     height: 14px;
   }
 
-  .sa-layer[data-card="C"],
-  .sa-layer[data-card="E"] {
-    display: none;
-  }
-
-  .sa-layer[data-card="A"] .sa-card,
-  .sa-layer[data-card="F"] .sa-card {
-    aspect-ratio: 16 / 10;
-    border-radius: 16px;
-    box-shadow: 0 10px 28px rgba(0, 0, 0, .08);
-  }
-
-  .sa-layer[data-card="B"] .sa-card {
-    aspect-ratio: 16 / 10;
-  }
-
-  .sa-card {
-    border-radius: 12px;
-  }
-
-  .sa-layer[data-card="A"] .sa-shot-image,
-  .sa-layer[data-card="F"] .sa-shot-image {
-    object-fit: contain;
-    object-position: 50% 50%;
-  }
-
-  .sa-card-label {
-    bottom: 7px;
-    left: 7px;
-    max-width: calc(100% - 14px);
-    padding: 3px 5px;
-    font-size: 10px;
-  }
-
-  .sa-shot-label {
-    bottom: .65em;
-    left: .65em;
-    padding: .32em .52em;
-    font-size: 27px;
-  }
-
-  .sa-collage-heading h2 {
-    font-size: min(30px, calc(var(--sa-f) * .086));
-    line-height: 1.14;
-  }
-
-  .sa-canvas-note {
-    font-size: 13px;
-  }
-
-  .sa-demo-description {
-    max-width: 350px;
-    padding-bottom: 80px;
-  }
-
-  .sa-home[data-mode="static"] .sa-canvas {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 16px;
-  }
-
-  .sa-home[data-mode="static"] .sa-layer[data-card="A"] .sa-card {
-    width: 94%;
-  }
-
-  .sa-home[data-mode="static"] .sa-layer[data-card="F"] .sa-card {
-    width: 100%;
-  }
-
-  .sa-home[data-mode="static"] .sa-layer[data-card="F"] {
-    margin-top: 24px;
-  }
-
-  .sa-home[data-mode="static"] .sa-layer[data-card] {
-    rotate: 0deg;
-  }
-
-  .sa-home[data-mode="static"] .sa-collage-heading {
-    margin: 48px auto 18px;
-  }
-
-  .sa-home[data-mode="static"] .sa-collage-heading h2 {
-    font-size: clamp(26px, 7.7vw, 34px);
-    line-height: 1.14;
-  }
 }
 
 @media (max-width: 639px) {
@@ -2337,9 +2364,6 @@ linear-gradient(
     font-size: clamp(30px, min(7vw, 10vh), 64px);
   }
 
-  .sa-home[data-mode="static"] .sa-canvas {
-    width: min(1100px, calc(100% - 40px));
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -2356,9 +2380,6 @@ linear-gradient(
     transform: none !important;
   }
 
-  .sa-home[data-mode="static"] .sa-layer[data-card] {
-    rotate: 0deg;
-  }
 }
 
 @media print {
@@ -2597,16 +2618,11 @@ export function HomeScrollStage({
                 heroRef={heroRef}
               />
 
-              <StoryCanvas
-                mode={mode}
-                progress={progress}
-                phase={phase}
-              />
             </div>
           </div>
         </section>
 
-        <DemoSiteDescription />
+        <CollageSection />
 
         {children}
       </div>
