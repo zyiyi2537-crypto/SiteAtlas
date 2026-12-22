@@ -1372,7 +1372,7 @@ class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
 
-async function readBody(req, limit = 256 * 1024) {
+async function readBody(req, limit = 256 * 1024, { multiValueKeys = [] } = {}) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -1384,7 +1384,16 @@ async function readBody(req, limit = 256 * 1024) {
   if (!raw) return {};
   const type = req.headers["content-type"] || "";
   if (type.includes("application/x-www-form-urlencoded")) {
-    return Object.fromEntries(new URLSearchParams(raw).entries());
+    // Only explicitly multi-value keys (e.g. inquiry productLine
+    // pills) join repeated entries in order — same semantics as the
+    // generated Payload inquiry route. Every other key keeps
+    // last-value-wins, so single-value fields gain no new meaning.
+    const entries = {};
+    for (const [key, value] of new URLSearchParams(raw).entries()) {
+      entries[key] = multiValueKeys.includes(key) && key in entries
+        ? `${entries[key]}, ${value}` : value;
+    }
+    return entries;
   }
   try {
     const parsed = JSON.parse(raw);
@@ -2334,6 +2343,19 @@ function completeness(project) {
   check("audience", "缺目标客户说明", Boolean(m.audience), "recommended");
   check("selling_points", "缺卖点（建议 3–5 条）", m.sellingPoints.length > 0, "recommended");
   check("forbidden_content", "缺禁止内容说明（如无禁忌请填写「无」）", Boolean(m.forbiddenContent), "recommended");
+  // History/factory render Pending panels on about/factory-quality
+  // when unsupplied, and the real visual gate can fail generation
+  // over them (prod external blind run 2026-12-23) — surface them
+  // as recommended gaps BEFORE generating, never only via a failed
+  // job. Recommended, not required: whether pending-optional
+  // sections should block generation at all is a gate-policy call.
+  const hist = m.history || {};
+  check("company_history", "缺公司历程与团队资料（关于页将显示待补充）",
+    Boolean(hist.intro || hist.founded || hist.milestones?.length || hist.team?.length), "recommended");
+  const fac = m.factory || {};
+  check("factory_quality", "缺工厂与质量资料（工厂页将显示待补充）",
+    Boolean(fac.intro || fac.location || fac.processes?.length || fac.equipment?.length
+      || fac.qualityChecks?.length || fac.certifications?.length), "recommended");
   const requiredTotal = checks.filter((c) => c.severity === "required").length;
   const requiredOk = checks.filter((c) => c.severity === "required" && c.ok).length;
   const total = checks.length;
@@ -2371,6 +2393,9 @@ function materialsChecklist(project) {
       item("company_intro", "公司简介（300～500 字或要点）", derived(Boolean(company.intro)), "在下方「公司信息」填写公司简介"),
       item("contact", "联系方式（电话、邮箱、微信或公众号）", derived(Boolean(company.contactEmail || company.phone)), "在下方「公司信息」填写邮箱或电话"),
       item("address", "公司地址（多地点注明对外展示的）", derived(Boolean(company.address)), "在下方「公司信息」填写公司地址"),
+      item("company_history", "公司历程与团队（创立时间、重要节点、团队构成）",
+        derived(Boolean(m.history?.intro || m.history?.founded || m.history?.milestones?.length || m.history?.team?.length)),
+        "在「公司历程」填写创立时间与重要节点（时间＋事项），团队只填同意公开展示的姓名与岗位；缺失时关于页显示待补充，生成可能被视觉评审拦截"),
     ] },
     { section: "二、品牌资产", items: [
       item("logo", "公司 Logo（优先矢量文件，其次高清透明 PNG）", derived(Boolean(brand.logoText) || assets.length > 0), "填写品牌文字，或在「图片素材」上传 Logo 图片；矢量原文件请线下提供"),
@@ -2387,6 +2412,10 @@ function materialsChecklist(project) {
       item("product_intro", "每项产品 / 服务的介绍（卖点、参数、价格区间如需展示）",
         derived(products.length > 0 && products.every((p) => p.description)), "为每项产品填写介绍与规格参数"),
       item("product_images", "产品图片（每项 2～5 张原图）", derived(assets.length > 0), "在「图片素材」上传原图，避免微信压缩图"),
+      item("factory_quality", "工厂与质量资料（工厂介绍、生产工艺、质检方式、设备）",
+        derived(Boolean(m.factory?.intro || m.factory?.location || m.factory?.processes?.length
+          || m.factory?.equipment?.length || m.factory?.qualityChecks?.length || m.factory?.certifications?.length)),
+        "在「工厂与品质」填写工厂介绍、生产工艺与质检方式（每项一句），认证只填已取得的；缺失时工厂页显示待补充，生成可能被视觉评审拦截"),
     ] },
     { section: "五、案例与客户评价", items: [
       item("cases", "典型客户案例（注明客户名称是否可公开）", manual, "控制台暂无案例录入，请线下提供并注明公开范围"),
@@ -2773,13 +2802,42 @@ async function visualReviewGate(project, pages) {
       ...(Array.isArray(body.findings) ? { findings: body.findings.slice(0, 12) } : {}),
       ...(Number.isFinite(body.screenshots) ? { screenshots: body.screenshots } : {}),
     };
+    // A reviewer message that is raw pending-panel JSON
+    // ([[{page,labelKey,fieldPath}]]) is not customer guidance
+    // (prod external blind run 2026-12-23): translate known
+    // labelKeys into the concrete material to supply. The gate
+    // still fails — only the explanation becomes readable.
+    const humanizeVisualNote = (message) => {
+      // Parse the FULL message first (truncating first breaks JSON
+      // parse on long pending lists); cap only the rendered note.
+      const raw = typeof message === "string" ? message : "";
+      try {
+        const parsed = JSON.parse(raw);
+        const flat = (Array.isArray(parsed) ? parsed.flat(Infinity) : [])
+          .filter((x) => x && typeof x === "object" && x.labelKey);
+        if (!flat.length) return str(raw, 500);
+        const LABELS = {
+          companyDetailsPending: "关于页缺公司历程与团队资料：请在「公司历程」填写创立时间与重要节点后重新生成",
+          factoryPending: "工厂页缺工厂与质量资料：请在「工厂与品质」填写工厂介绍、生产工艺与质检方式后重新生成",
+          sellingPending: "首页缺卖点资料：请填写 3–5 条真实卖点后重新生成",
+          productsPending: "产品页缺产品资料：请添加至少一条真实产品后重新生成",
+          introPending: "关于页缺公司简介：请填写公司简介后重新生成",
+          contactPending: "联系页缺联系方式：请填写公开邮箱或电话后重新生成",
+        };
+        const parts = [...new Set(flat.map((x) => LABELS[x.labelKey]
+          || `${x.page || "页面"}有待补充资料（${x.fieldPath || x.labelKey}），请补齐后重新生成`))];
+        return str(`视觉评审未通过：${parts.join("；")}。`, 500);
+      } catch { return str(raw, 500); }
+    };
     // Fail closed: only an explicit pass===true on an OK response passes.
     // A malformed/empty/unexpected body is a failure, never a pass
     // (audit 2026-12-17). not_configured policy is unchanged.
     if (!response.ok || body.pass !== true) {
-      return { state: "failed", note: str(body.message, 500) || `视觉评审未通过（HTTP ${response.status}，响应未明确 pass）`, ...detail };
+      return { state: "failed", note: humanizeVisualNote(body.message) || `视觉评审未通过（HTTP ${response.status}，响应未明确 pass）`, ...detail };
     }
-    return { state: "passed", note: str(body.message, 500) || "视觉评审通过", ...detail };
+    // Passed branch never reuses the failure wording: a pending-JSON
+    // message on a pass would contradict the state.
+    return { state: "passed", note: (str(body.message, 500).startsWith("[") ? "" : str(body.message, 500)) || "视觉评审通过", ...detail };
   } catch (error) {
     return { state: "failed", note: `视觉评审服务调用失败：${error.message}` };
   }
@@ -4532,6 +4590,12 @@ async function handleProjects(req, res, segments, url) {
       project.materials.brand.primaryColor = preset.primary;
     }
     syncDraftFromMaterials(project, auth.user.email);
+    // Materials fields not mirrored into the draft (e.g.
+    // brand.primaryColor) change the version hash without touching
+    // the draft, so draft-sync alone would leave review showing
+    // "confirmed" for a stale snapshot. Invalidate explicitly;
+    // no-op when the hash is unchanged (blind probe 2026-12-23).
+    invalidateConfirmation(project, auth.user.email, "材料已变更，旧确认失效，请重新生成并确认");
     project.updatedAt = nowIso();
     await persist();
     return sendJson(res, 200, { project: publicProject(project), completeness: completeness(project) });
@@ -7308,7 +7372,17 @@ async function handleSiteInquiry(req, res, slug) {
   const found = projectBySlugOrAlias(slug);
   const project = found?.publish ? found : null;
   if (!project) throw new HttpError(404, "站点不存在或尚未发布");
-  const body = await readBody(req);
+  const body = await readBody(req, 256 * 1024, { multiValueKeys: ["productLine"] });
+  const wantsJson = String(req.headers.accept || "").includes("application/json")
+    || String(req.headers["content-type"] || "").includes("application/json");
+  // Honeypot (same contract as the official-site inquiry): a filled
+  // websiteUrl is a bot — look accepted, store nothing, notify
+  // nobody. Server-side drop only until the generated form emits
+  // the hidden field (blind probe 2026-12-23).
+  if (str(body.websiteUrl, 500)) {
+    if (wantsJson) return sendJson(res, 200, { ok: true });
+    return redirectBackToForm(req, res, "received");
+  }
   const lead = {
     id: id("lead"),
     projectId: project.id,
@@ -7317,7 +7391,11 @@ async function handleSiteInquiry(req, res, slug) {
     contactPerson: str(body.contactPerson, 120),
     email: str(body.email, 200),
     countryRegion: str(body.countryRegion, 120),
-    productLine: str(body.productLine, 200),
+    // Flat JSON string array joins like repeated form keys; never
+    // silently emptied (blind probe 2026-12-23).
+    productLine: str(Array.isArray(body.productLine)
+      ? body.productLine.filter((v) => typeof v === "string").join(", ")
+      : body.productLine, 200),
     message: str(body.message, 4000),
     // Source language of the form the visitor used (burn7 i18n);
     // server-validated, anything else falls back to the site's
@@ -7329,8 +7407,6 @@ async function handleSiteInquiry(req, res, slug) {
     status: "new", note: "", statusHistory: [],
     createdAt: nowIso(),
   };
-  const wantsJson = String(req.headers.accept || "").includes("application/json")
-    || String(req.headers["content-type"] || "").includes("application/json");
   if (!isEmail(lead.email) || !lead.message || !lead.consent) {
     if (wantsJson) throw new HttpError(400, "请填写有效邮箱、留言，并勾选同意");
     return redirectBackToForm(req, res, "error");

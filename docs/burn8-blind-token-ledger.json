@@ -1,0 +1,66 @@
+{
+  "note": "Jojocode gpt-6.3-astra streaming reasoning_effort=max calls; usage verbatim from relay.",
+  "model": "gpt-6.3-astra",
+  "reasoningEffort": "max",
+  "streaming": true,
+  "calls": [
+    {
+      "purpose": "blind-probes-design-review",
+      "at": "2026-12-22T16:20:49.885813+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 1034,
+        "completion_tokens": 10939,
+        "total_tokens": 11973,
+        "completion_tokens_details": {
+          "reasoning_tokens": 9322
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 1646,
+      "latencySeconds": 204.1,
+      "error": null
+    },
+    {
+      "purpose": "blind-probes-diff-review",
+      "at": "2026-12-22T16:29:16.766524+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 5399,
+        "completion_tokens": 10769,
+        "total_tokens": 16168,
+        "completion_tokens_details": {
+          "reasoning_tokens": 10358
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 459,
+      "latencySeconds": 195.5,
+      "error": null
+    },
+    {
+      "purpose": "blind-prod-followup-diff-review",
+      "at": "2026-12-22T16:38:38.177223+00:00",
+      "ok": true,
+      "usage": {
+        "prompt_tokens": 4250,
+        "completion_tokens": 11110,
+        "total_tokens": 15360,
+        "completion_tokens_details": {
+          "reasoning_tokens": 10247
+        }
+      },
+      "finishReason": "stop",
+      "chunks": 904,
+      "latencySeconds": 215.7,
+      "error": null
+    }
+  ],
+  "totals": {
+    "calls": 3,
+    "promptTokens": 10683,
+    "completionTokens": 32818,
+    "reasoningTokens": 29927,
+    "totalTokens": 43501
+  }
+}
