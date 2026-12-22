@@ -202,6 +202,14 @@ function ProposalCard({
           {proposal.kind ? (
             <Pill>{kindLabel[proposal.kind] || proposal.kind}</Pill>
           ) : null}
+          {pending &&
+          props.data.approvals.find((a) => a.id === proposal.id)?.stale ? (
+            <Pill tone="warning">
+              已过期：
+              {props.data.approvals.find((a) => a.id === proposal.id)
+                ?.staleReason || "草稿已变更"}
+            </Pill>
+          ) : null}
           {proposal.undoneAt ? <Pill>已撤销</Pill> : null}
           </div>
         </div>
@@ -381,14 +389,22 @@ function ProposalCard({
         {pending ? (
           <>
             <p className="break-words text-xs leading-5 text-muted-foreground">
-              {changed
-                ? "确认后仅写入草稿，不会直接发布；仍需生成预览、确认并通过发布门禁。确认后可撤销。"
-                : "本提案不改变草稿内容（材料不足时助手不会编造）。"}
+              {props.data.approvals.find((a) => a.id === proposal.id)?.stale
+                ? "该提案已过期：确认会覆盖之后的修改，已被拦截。请拒绝后让助手重新拟定。"
+                : changed
+                  ? "确认后仅写入草稿，不会直接发布；仍需生成预览、确认并通过发布门禁。确认后可撤销。"
+                  : "本提案不改变草稿内容（材料不足时助手不会编造）。"}
             </p>
             <div className="flex min-w-0 flex-wrap gap-2">
               <Button
                 type="button"
-                disabled={Boolean(busy)}
+                disabled={
+                  Boolean(busy) ||
+                  Boolean(
+                    props.data.approvals.find((a) => a.id === proposal.id)
+                      ?.stale,
+                  )
+                }
                 onClick={() => void runProposalAction("confirm")}
               >
                 {busy === "confirm" ? "处理中…" : "确认写入草稿"}
@@ -943,6 +959,22 @@ export function AgentView(props: SiteAdminViewProps) {
       />
 
       <div className="grid min-w-0 gap-5">
+        {props.data.agentStatus.enabled === false ? (
+          <section className={cardClass}>
+            <strong className="text-foreground">AI 助手已被所有者关闭。</strong>
+            <span className="text-muted-foreground">
+              在「Agent
+              配置」中重新启用后才能拟定/确认提案；拒绝提案与直接编辑内容不受影响。
+            </span>
+          </section>
+        ) : null}
+        {props.data.agentStatus.autoDraft ? (
+          <section className={cardClass}>
+            <span className="text-muted-foreground">
+              主动拟稿尚未接通后台定时任务：助手不会自行生成提案，仍需您在下方发起。
+            </span>
+          </section>
+        ) : null}
         <section className={cardClass}>
           <h2 className="text-xl font-semibold">说一句话改站</h2>
           <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
@@ -1099,6 +1131,71 @@ export function AgentView(props: SiteAdminViewProps) {
             </div>
           )}
         </section>
+
+        <section className={cardClass}>
+          <h2 className="text-xl font-semibold">
+            助手任务历史（最近 {props.data.agentTasks.length} 条）
+          </h2>
+          {props.data.agentTasks.length ? (
+            <>
+              <div className="mt-4 min-w-0 overflow-x-auto rounded-2xl border border-border">
+                <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+                  <thead className="bg-gray-50 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    <tr>
+                      <th className="px-4 py-3">任务</th>
+                      <th className="px-4 py-3">状态</th>
+                      <th className="px-4 py-3">提出时间</th>
+                      <th className="px-4 py-3">处理</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {props.data.agentTasks.map((task) => (
+                      <tr key={task.id} className="align-middle">
+                        <td className="px-4 py-3">
+                          <strong className="break-words font-semibold text-foreground">
+                            {task.summary || "助手任务"}
+                          </strong>
+                          <div className="mt-1 break-words text-xs text-muted-foreground">
+                            {task.instruction || ""}
+                          </div>
+                        </td>
+                        <td className="px-4 py-3">
+                          <Pill
+                            tone={
+                              task.state === "pending"
+                                ? "warning"
+                                : task.state === "confirmed"
+                                  ? "success"
+                                  : "neutral"
+                            }
+                          >
+                            {PROPOSAL_STATE[task.state] || task.state}
+                          </Pill>
+                          {task.undoneAt ? <Pill>已撤销</Pill> : null}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                          {dateText(task.createdAt)}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">
+                          {dateText(task.decidedAt)}
+                          {task.decidedBy ? `（${task.decidedBy}）` : ""}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="mt-3 text-sm text-muted-foreground">
+                任务历史自本功能上线起记录（上限 200
+                条）；更早的提案仅能回填现存的最近 50 份。
+              </p>
+            </>
+          ) : (
+            <p className="mt-3 text-sm text-muted-foreground">
+              暂无任务历史。助手拟定提案后，每次任务与处理结果都会记录在这里。
+            </p>
+          )}
+        </section>
       </div>
     </div>
   );
@@ -1120,12 +1217,41 @@ export function ApprovalsView(props: SiteAdminViewProps) {
     <div className="min-w-0">
       <PageHeader
         title="审批管理"
-        description="所有需要您拍板的事项集中在这里。目前审批对象是 AI 助手提案：确认只写入草稿，发布永远需要您走完发布流程。"
+        description="所有需要您拍板的事项集中在这里。目前审批对象是 AI 助手提案（单阶段人工确认，多级审批未接通）：确认只写入草稿，发布永远需要您走完发布流程。不支持批量确认——确认一份后草稿版本变化，其余需逐份核对。"
       />
 
       <div className="grid min-w-0 gap-5">
         <section className={cardClass}>
           <h2 className="text-xl font-semibold">待审批（{pending.length}）</h2>
+          {num(props.data.approvalsMeta.stale) > 0 ? (
+            <div className="mt-3 flex min-w-0 flex-wrap items-center gap-3">
+              <span className="text-sm text-muted-foreground">
+                {num(props.data.approvalsMeta.stale)}{" "}
+                条提案已过期（草稿/CMS 已变更，确认会被拦截）
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => {
+                  if (
+                    !window.confirm(
+                      "批量拒绝全部过期提案？过期提案确认会被拦截，拒绝后可让助手重新拟定。",
+                    )
+                  ) {
+                    return;
+                  }
+                  void props.mutate(
+                    `${props.apiBase}/agent/proposals/bulk-reject`,
+                    { method: "POST", body: { staleOnly: true } },
+                    "过期提案已批量拒绝",
+                  );
+                }}
+              >
+                批量拒绝过期提案
+              </Button>
+            </div>
+          ) : null}
           {pending.length ? (
             <ProposalList proposals={pending} props={props} />
           ) : (
@@ -1515,7 +1641,7 @@ function AgentConfigForm({
   config: CmsAgentConfig;
   props: SiteAdminViewProps;
 }) {
-  const [enabled, setEnabled] = useState(config.enabled === true);
+  const [enabled, setEnabled] = useState(config.enabled !== false);
   const [autoDraft, setAutoDraft] = useState(config.autoDraft === true);
   const [tone, setTone] = useState(config.tone ?? "");
   const [forbiddenTopics, setForbiddenTopics] = useState(
@@ -1580,6 +1706,12 @@ function AgentConfigForm({
             允许助手主动整理草稿提案（仍需您确认）
           </span>
         </label>
+
+        <p className="break-words text-sm leading-6 text-muted-foreground">
+          主动拟稿尚未接通后台定时任务：开启后助手也不会自行生成提案，仍需您在「AI
+          助手」页发起。关闭「启用 AI
+          助手」后，新的提案拟定与确认会被拦截（拒绝与直接编辑不受影响）。禁止话题为短语拦截，不是语义级保证。
+        </p>
 
         <label className="flex min-w-0 items-start gap-3 text-sm text-muted-foreground">
           <input
