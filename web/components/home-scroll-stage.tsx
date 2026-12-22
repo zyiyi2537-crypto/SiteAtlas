@@ -408,7 +408,7 @@ function HeroBackground({
 
   const backgroundOpacity = useTransform(progress, (value) => {
     if (!animated) return 1;
-    return 1 - linear(value, 0.48, 0.88);
+    return 1 - linear(value, 0.44, 0.82);
   });
 
   const backgroundTransform = useTransform(progress, (value) => {
@@ -539,8 +539,8 @@ function Hero({
   const transform = useTransform(progress, (value) => {
     if (!animated) return "none";
 
-    const t = smoothstep(value, 0.42, 0.68);
-    const y = (mobile ? -23 : -28) * t;
+    const t = smoothstep(value, 0.34, 0.56);
+    const y = (mobile ? -19 : -22) * t;
     const scale = mix(1, mobile ? 0.98 : 0.965, t);
 
     return `translateY(${y}svh) scale(${scale})`;
@@ -551,19 +551,19 @@ function Hero({
   });
 
   const eyebrowOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.08, 0.2) * (1 - linear(value, 0.46, 0.62)) : 1;
+    return animated ? smoothstep(value, 0.08, 0.2) * (1 - linear(value, 0.36, 0.5)) : 1;
   });
 
   const titleOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.1, 0.23) * (1 - linear(value, 0.47, 0.63)) : 1;
+    return animated ? smoothstep(value, 0.1, 0.23) * (1 - linear(value, 0.38, 0.52)) : 1;
   });
 
   const descriptionOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.13, 0.26) * (1 - linear(value, 0.46, 0.62)) : 1;
+    return animated ? smoothstep(value, 0.13, 0.26) * (1 - linear(value, 0.35, 0.49)) : 1;
   });
 
   const actionsOpacity = useTransform(progress, (value) => {
-    return animated ? smoothstep(value, 0.16, 0.3) * (1 - linear(value, 0.45, 0.61)) : 1;
+    return animated ? smoothstep(value, 0.16, 0.3) * (1 - linear(value, 0.34, 0.48)) : 1;
   });
 
   return (
@@ -987,7 +987,7 @@ function CollageSection() {
   return (
     <section aria-labelledby="collage-title" className="sa-collage">
       <div className="sa-collage-inner">
-        <Gather fromY={20} range={[0, 0.6]}>
+        <Gather fromY={28} range={[0.7, 1]}>
           <div className="sa-collage-head">
             <span aria-hidden="true" className="sa-star-line">
               <span className="sa-star-node" />
@@ -1009,7 +1009,7 @@ function CollageSection() {
           </div>
         </Gather>
 
-        <Gather fromY={36} fromScale={0.92} range={[0.04, 0.78]} className="sa-window-wrap">
+        <Gather fromY={36} fromScale={0.92} range={[0.3, 0.95]} className="sa-window-wrap">
           <figure className="sa-window-figure">
             <div className="sa-window">
               <div aria-hidden="true" className="sa-window-bar">
@@ -1558,7 +1558,7 @@ const STAGE_CSS = `
   z-index: 30;
   margin-top: -88svh;
   background:
-    linear-gradient(180deg, rgba(246, 246, 244, 0) 0, rgba(246, 246, 244, .38) 140px, rgba(246, 246, 244, .88) 300px, #f6f6f4 430px);
+    linear-gradient(180deg, rgba(246, 246, 244, 0) 0, rgba(246, 246, 244, .55) 120px, rgba(246, 246, 244, .92) 240px, #f6f6f4 340px);
   color: #141416;
 }
 
@@ -1575,7 +1575,7 @@ const STAGE_CSS = `
   width: 100%;
   max-width: 1200px;
   margin-inline: auto;
-  padding: 0 48px 128px;
+  padding: 7svh 48px 128px;
 }
 
 .sa-gather {

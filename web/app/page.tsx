@@ -581,7 +581,7 @@ export default function HomePage() {
     const el = headerRef.current;
     if (!el) return;
     const update = () => {
-      const t = Math.min(1, Math.max(0, (window.scrollY / window.innerHeight - 0.2) / 0.3));
+      const t = Math.min(1, Math.max(0, (window.scrollY / window.innerHeight - 0.32) / 0.28));
       el.style.opacity = String(t);
       el.style.visibility = t <= 0 ? "hidden" : "visible";
       el.style.pointerEvents = t > 0.85 ? "auto" : "none";
