@@ -70,7 +70,10 @@ function sanitizeCmsItemInput(collection, item = {}) {
     body: typeof item.body === "string" ? item.body.slice(0, 50000) : "",
     columnId: str(item.columnId, 80), coverAssetId: str(item.coverAssetId, 80),
     tags: arr(item.tags).map((t) => str(t, 60)).filter(Boolean).slice(0, 20),
-    status: item.status === "published" ? "published" : "draft",
+    // scheduled = draft-side timing intent only (no auto-publish);
+    // the server sanitizer drops it to draft without a valid date.
+    status: ["published", "scheduled"].includes(item.status) ? item.status : "draft",
+    scheduledAt: item.status === "scheduled" ? str(item.scheduledAt, 40) : "",
   };
   if (collection === "columns") return {
     name: str(item.name, 120), visible: item.visible !== false,

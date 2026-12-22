@@ -832,8 +832,8 @@ const COLLECTIONS: Record<CollectionName, CollectionDefinition> = {
   articles: {
     label: "文章",
     singular: "文章",
-    intro:
-      "文章保存在草稿中；状态设为「发布」且整站重新生成、确认、发布后，访客才能看到。",
+      intro:
+      "文章保存在草稿中；状态设为「待发布」且整站重新生成、确认、发布后，访客才能看到。「定时」只保存在草稿，到期需手动释放，不会自动上线。",
     columns: ["标题", "栏目", "标签", "状态", "更新时间"],
   },
   columns: {
@@ -881,6 +881,7 @@ function defaultCmsValues(name: CollectionName): CmsFormValues {
         columnId: "",
         tags: "",
         status: "draft",
+        scheduledAt: "",
         summary: "",
         body: "",
         coverAssetId: "",
@@ -919,7 +920,10 @@ function cmsValuesFromItem(
         tags: Array.isArray(item.tags)
           ? item.tags.map((tag) => str(tag)).join("，")
           : "",
-        status: item.status === "published" ? "published" : "draft",
+        status: ["published", "scheduled"].includes(str(item.status))
+          ? str(item.status)
+          : "draft",
+        scheduledAt: str(item.scheduledAt).slice(0, 16),
         summary: text("summary"),
         body: text("body"),
         coverAssetId: text("coverAssetId"),
@@ -980,6 +984,10 @@ function collectCmsValues(
           .map((tag) => tag.trim())
           .filter(Boolean),
         status: text("status"),
+        scheduledAt:
+          text("status") === "scheduled" && text("scheduledAt")
+            ? new Date(text("scheduledAt")).toISOString()
+            : "",
         summary: text("summary").trim(),
         body: text("body"),
         coverAssetId: text("coverAssetId"),
@@ -1076,7 +1084,9 @@ function CollectionCells({
           </td>
           <td>
             {item.status === "published" ? (
-              <Pill tone="success">发布</Pill>
+              <Pill tone="success">待发布</Pill>
+            ) : item.status === "scheduled" ? (
+              <Pill tone="info">定时 {dateText(item.scheduledAt)}</Pill>
             ) : (
               <Pill tone="warning">草稿</Pill>
             )}
@@ -1226,6 +1236,10 @@ export function CollectionView(
   const [busy, setBusy] = useState(false);
   const [page, setPage] = useState(1);
   const [editing, setEditing] = useState<CmsEditing | null>(null);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
+  const [bulkChoice, setBulkChoice] = useState(
+    name === "articles" ? "status:published" : name === "tags" ? "delete" : "visible:true",
+  );
 
   const items = useMemo(
     () =>
@@ -1240,6 +1254,7 @@ export function CollectionView(
   useEffect(() => {
     setPage(1);
     setEditing(null);
+    setSelected(new Set());
   }, [name]);
 
   const pageCount = Math.max(1, Math.ceil(items.length / 10));
@@ -1331,6 +1346,61 @@ export function CollectionView(
     });
   }
 
+  function toggleSelected(id: string, checked: boolean): void {
+    setSelected((current) => {
+      const next = new Set(current);
+      if (checked) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  }
+
+  function runBulk(): void {
+    const ids = [...selected];
+    if (!ids.length) return;
+    const [action, value] = bulkChoice.split(":");
+    if (
+      action === "delete" &&
+      !window.confirm(
+        `批量删除所选 ${ids.length} 条${definition.singular}？删除只改草稿，可在最近操作中撤销。`,
+      )
+    ) {
+      return;
+    }
+    const fields =
+      action === "status"
+        ? { status: value }
+        : action === "visible"
+          ? { visible: value === "true" }
+          : {};
+    void run(async () => {
+      await mutate(
+        `${apiBase}/cms/${name}/bulk`,
+        { method: "POST", body: { action, ids, fields } },
+        "批量操作已执行（草稿），可在最近操作中撤销",
+      );
+      setSelected(new Set());
+    });
+  }
+
+  const bulkActions: Array<[string, string]> =
+    name === "articles"
+      ? [
+          ["status:draft", "批量设为草稿"],
+          ["status:published", "批量设为待发布"],
+          ["delete", "批量删除"],
+        ]
+      : name === "tags"
+        ? [["delete", "批量删除"]]
+        : [
+            ["visible:true", "批量显示"],
+            ["visible:false", "批量隐藏"],
+            ["delete", "批量删除"],
+          ];
+  const operations = data.cmsOperations.filter(
+    (op) => op.collection === name,
+  );
+
   const currentValues = editing?.values ?? {};
   const valueText = (key: string) => cmsValueText(currentValues, key);
 
@@ -1409,8 +1479,27 @@ export function CollectionView(
                       }
                     >
                       <option value="draft">草稿（不对外）</option>
-                      <option value="published">发布（随整站发布上线）</option>
+                      <option value="scheduled">
+                        定时（草稿，到期手动释放）
+                      </option>
+                      <option value="published">
+                        待发布（随整站发布上线）
+                      </option>
                     </select>
+                  </Field>
+                  <Field
+                    label="定时时间"
+                    hint="仅「定时」时填写；到时不会自动上线，需在后台释放并走发布流程"
+                  >
+                    <input
+                      className={inputClass}
+                      type="datetime-local"
+                      name="scheduledAt"
+                      value={valueText("scheduledAt")}
+                      onChange={(event) =>
+                        setValue("scheduledAt", event.currentTarget.value)
+                      }
+                    />
                   </Field>
                   <Field label="摘要" wide>
                     <textarea
@@ -1693,10 +1782,62 @@ export function CollectionView(
 
       {items.length ? (
         <>
+          <div className="mb-4 flex min-w-0 flex-wrap items-center gap-3">
+            <span className="text-sm text-muted-foreground">
+              已选 {selected.size} 条（批量操作整批校验、整批执行，可撤销）
+            </span>
+            <select
+              className={`${selectClass} w-auto`}
+              aria-label="批量操作"
+              value={bulkChoice}
+              onChange={(event) => setBulkChoice(event.currentTarget.value)}
+            >
+              {bulkActions.map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              disabled={busy || selected.size === 0}
+              onClick={runBulk}
+            >
+              执行批量操作
+            </Button>
+            {name === "articles" && num(data.scheduling.scheduled) > 0 ? (
+              <>
+                <span className="text-sm text-muted-foreground">
+                  定时文章 {num(data.scheduling.scheduled)} 篇 · 已到期{" "}
+                  {num(data.scheduling.due)} 篇（不会自动上线）
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={busy || num(data.scheduling.due) === 0}
+                  onClick={() =>
+                    void run(async () => {
+                      await mutate(
+                        `${apiBase}/cms/articles/release-due`,
+                        { method: "POST", body: {} },
+                        "到期文章已设为待发布（草稿），仍需生成、确认并发布整站",
+                      );
+                    })
+                  }
+                >
+                  释放到期文章为待发布
+                </Button>
+              </>
+            ) : null}
+          </div>
           <div className="min-w-0 overflow-x-auto rounded-2xl border border-border">
             <table className="w-full min-w-[720px] border-collapse text-left text-sm">
               <thead className="bg-gray-50 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 <tr>
+                  <th className="px-4 py-3" aria-label="选择" />
                   {definition.columns.map((column) => (
                     <th key={column} className="px-4 py-3">
                       {column}
@@ -1708,6 +1849,17 @@ export function CollectionView(
               <tbody className="divide-y divide-border">
                 {pageItems.map((item) => (
                   <tr key={item.id} className="align-middle">
+                    <td className="px-4 py-3">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        aria-label="选择该条"
+                        checked={selected.has(item.id)}
+                        onChange={(event) =>
+                          toggleSelected(item.id, event.currentTarget.checked)
+                        }
+                      />
+                    </td>
                     <CollectionCells
                       name={name}
                       item={item}
@@ -1780,6 +1932,60 @@ export function CollectionView(
       ) : null}
       {editor}
       {table}
+      {operations.length ? (
+        <section className={cardClass}>
+          <h2 className="mb-4 text-xl font-semibold text-foreground">
+            最近操作（可撤销）
+          </h2>
+          <div className="space-y-2">
+            {operations.slice(0, 8).map((op) => (
+              <div
+                key={op.id}
+                className="flex min-w-0 flex-wrap items-center justify-between gap-3"
+              >
+                <span className="min-w-0 break-words text-sm text-foreground">
+                  {op.label}
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {dateText(op.at)}
+                    {op.actor ? ` · ${op.actor}` : ""}
+                    {op.undoneAt ? " · 已撤销" : ""}
+                  </span>
+                </span>
+                {op.undoable ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        !window.confirm(
+                          "撤销该操作？草稿恢复到操作前状态（线上不受影响）。",
+                        )
+                      ) {
+                        return;
+                      }
+                      void run(async () => {
+                        await mutate(
+                          `${apiBase}/cms/undo`,
+                          { method: "POST", body: { operationId: op.id } },
+                          "已撤销，草稿恢复",
+                        );
+                      });
+                    }}
+                  >
+                    撤销
+                  </Button>
+                ) : null}
+              </div>
+            ))}
+          </div>
+          <p className="mt-3 text-sm text-muted-foreground">
+            仅保留最近 30 条操作；条目在操作后又被修改时撤销会被拦截，不会覆盖新修改。
+          </p>
+        </section>
+      ) : null}
     </div>
   );
 }
@@ -1917,6 +2123,9 @@ export function MediaView(props: SiteAdminViewProps) {
   const [busy, setBusy] = useState(false);
   const [mediaKind, setMediaKind] = useState<MediaKindFilter>("all");
   const [page, setPage] = useState(1);
+  const [selectedAssets, setSelectedAssets] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
 
   const all = data.assets;
   const items = useMemo(
@@ -2001,6 +2210,64 @@ export function MediaView(props: SiteAdminViewProps) {
     });
   }
 
+  const usageLabels = (asset: Asset): string[] => {
+    const labels: string[] = [];
+    for (const prod of data.draft.products) {
+      if (prod.imageAssetId === asset.id) labels.push(`产品「${prod.name || ""}」`);
+    }
+    for (const banner of data.cms.banners) {
+      if (banner.assetId === asset.id) labels.push(`横幅「${str(banner.title)}」`);
+    }
+    for (const article of data.cms.articles) {
+      if (article.coverAssetId === asset.id) {
+        labels.push(`文章「${str(article.title)}」封面`);
+      }
+    }
+    if (data.cms.settings.faviconAssetId === asset.id) labels.push("站点图标");
+    return labels;
+  };
+
+  function bulkDeleteAssets(): void {
+    const ids = [...selectedAssets];
+    if (!ids.length) return;
+    if (
+      !window.confirm(
+        `批量删除所选 ${ids.length} 张图片？正在使用的图片会整批拦截；文件删除不可恢复。`,
+      )
+    ) {
+      return;
+    }
+    void run(async () => {
+      await mutate(
+        `${apiBase}/assets/bulk-delete`,
+        { method: "POST", body: { ids } },
+        "所选图片已删除",
+      );
+      setSelectedAssets(new Set());
+    });
+  }
+
+  function saveAssetMeta(
+    event: FormEvent<HTMLFormElement>,
+    asset: Asset,
+  ): void {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    void run(async () => {
+      await mutate(
+        `${apiBase}/assets/${encodeURIComponent(asset.id)}`,
+        {
+          method: "PATCH",
+          body: {
+            alt: str(formData.get("alt")).trim(),
+            visibility: formData.get("visibility"),
+          },
+        },
+        "图片说明/可见范围已保存",
+      );
+    });
+  }
+
   const segmentClass = (active: boolean) =>
     `rounded-full px-3 py-2 text-sm font-medium transition ${
       active
@@ -2012,8 +2279,30 @@ export function MediaView(props: SiteAdminViewProps) {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="媒体库"
-        description="本站全部图片。虚拟图片必须标注「虚拟产品仅供浏览」，不能冒充真实照片；网络图片必须记录许可证与来源。"
+        description="本站全部图片。虚拟图片必须标注「虚拟产品仅供浏览」，不能冒充真实照片；网络图片必须记录许可证与来源。图片按原图保存与发布，CDN 与自动压缩/转码尚未接通。"
       />
+
+      <section className={cardClass}>
+        <div className="flex min-w-0 flex-wrap items-center gap-3">
+          <span className="text-sm text-foreground">
+            共 {num(data.media.total ?? all.length)} 张 · 未使用{" "}
+            {num(data.media.unused)} 张 · 上限 {num(data.media.limit ?? 20)}{" "}
+            张（剩余 {num(data.media.remaining)}）
+          </span>
+          <span className="text-sm text-muted-foreground">
+            已选 {selectedAssets.size} 张（批量删除整批校验，文件删除不可恢复）
+          </span>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            disabled={busy || selectedAssets.size === 0}
+            onClick={bulkDeleteAssets}
+          >
+            批量删除所选
+          </Button>
+        </div>
+      </section>
 
       <section className={cardClass}>
         <h2 className="mb-5 text-xl font-semibold text-foreground">
@@ -2148,6 +2437,22 @@ export function MediaView(props: SiteAdminViewProps) {
                     ) : null}
                   </div>
                   <div className="min-w-0 space-y-3 p-4">
+                    <label className="flex items-center gap-2 text-sm text-foreground">
+                      <input
+                        type="checkbox"
+                        className="size-4 accent-primary"
+                        checked={selectedAssets.has(asset.id)}
+                        onChange={(event) =>
+                          setSelectedAssets((current) => {
+                            const next = new Set(current);
+                            if (event.currentTarget.checked) next.add(asset.id);
+                            else next.delete(asset.id);
+                            return next;
+                          })
+                        }
+                      />
+                      选择
+                    </label>
                     <strong className="block break-words text-sm font-semibold text-foreground">
                       {asset.originalName || asset.fileName}
                     </strong>
@@ -2181,6 +2486,41 @@ export function MediaView(props: SiteAdminViewProps) {
                           : ""}
                       </p>
                     ) : null}
+                    <p className="break-words text-sm leading-5 text-muted-foreground">
+                      {usageLabels(asset).length
+                        ? `使用中：${usageLabels(asset).join("、")}`
+                        : "未使用"}
+                    </p>
+                    <form
+                      onSubmit={(event) => saveAssetMeta(event, asset)}
+                      className="space-y-2"
+                    >
+                      <Field label="图片说明（alt）">
+                        <input
+                          className={inputClass}
+                          name="alt"
+                          defaultValue={asset.alt || ""}
+                        />
+                      </Field>
+                      <Field label="可见范围">
+                        <select
+                          className={selectClass}
+                          name="visibility"
+                          defaultValue={asset.visibility || "public"}
+                        >
+                          <option value="public">公开（可用于站点）</option>
+                          <option value="internal">内部（不对外）</option>
+                        </select>
+                      </Field>
+                      <Button
+                        type="submit"
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy}
+                      >
+                        保存说明/可见范围
+                      </Button>
+                    </form>
                     <Button
                       type="button"
                       variant="ghost"

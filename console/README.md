@@ -103,6 +103,44 @@ materials 供生成，线上 HTML 与图片只在「生成预览 → 客户确�
 版本已变更时确认会被 409 拦截、需重新拟定。发布仍必须走生成 →
 预览 → 确认 → 门禁全流程。
 
+CMS 后台与助手队列（burn4，全部草稿侧）：
+
+- **批量操作 + 撤销**：`POST .../admin/cms/:collection/bulk`
+  （文章 delete/status/column/tags-add/tags-remove，栏目/链接/横幅
+  delete/visible，标签 delete）整批校验、整批执行；单条增删改与
+  批量操作都记入操作历史（最近 30 条，`GET .../cms/operations`），
+  `POST .../cms/undo {operationId}` 按快照恢复。条目在操作后又被
+  修改、slug/标签名被重新占用、栏目/标签被新内容引用时撤销返回
+  409，绝不覆盖新修改；标签删除级联解除的文章标签一并恢复。
+- **文章定时（草稿）**：`status:"scheduled"` + `scheduledAt`，不进
+  发布意图摘要。**没有后台定时器，不会自动上线**：
+  `POST .../cms/articles/release-due` 把到期文章设为待发布（可撤销），
+  之后仍走生成 → 确认 → 发布。payload `scheduling.autoPublishConnected`
+  恒为 `false` 并带说明。
+- **媒体库**：`GET .../admin/assets` 返回每张图的使用引用
+  （产品/横幅/封面/favicon/已发布快照）、未使用筛选与名额汇总；
+  `PATCH .../assets/:id` 改 alt/可见范围（真实/虚拟类型属来源记录，
+  不能直接改）；上传按 SHA-256 返回 `duplicateOf` 重复提示（不拒绝）；
+  `POST .../assets/bulk-delete` 整批校验（有引用整批不删并列出拦截
+  原因），文件删除不可恢复、无回收站。CDN/转码未接通，图片按原图
+  保存与发布（`media.cdnConnected:false`）。
+- **审批队列与任务历史**：提案同时绑定草稿版本与 CMS 哈希，任一
+  变更即过期——`GET .../approvals?state=&limit=&offset=` 返回
+  `stale/staleReason/canConfirm`，确认过期提案 409 拦截（不再覆盖
+  新 CMS 修改），撤销同样校验确认后的 CMS 哈希。
+  `POST .../agent/proposals/bulk-reject {ids|staleOnly}` 可批量拒绝；
+  **不支持批量确认**（确认一份后版本变化，其余逐份核对）。
+  `GET .../agent/tasks` 为轻量任务历史（上限 200 条，自本功能上线
+  起记录，更早仅回填现存最近 50 份提案）。
+- **Agent 配置生效**：`enabled` 默认开、所有者显式关闭后新的提案
+  拟定与确认返回 403（拒绝与直接编辑不受影响；旧版装饰性默认
+  `false` 无 `configuredAt` 标记时按未配置处理，不误锁存量站点）；
+  语气/长期指令进入模型提示，禁止话题做短语拦截（非语义保证）。
+  `autoDraft` 主动拟稿未接通后台定时任务，payload/UI 如实标注。
+- **能力状态**：payload `capabilities` 明示 Payload 同步未接通
+  （当前为草稿镜像）、调度 manual_only、媒体 CDN/转码未接通、
+  审批 single_stage、访问量未接通，UI 按此文案展示，不冒充完整后台。
+
 ## 数据布局（`CONSOLE_DATA_DIR`）
 
 ```
@@ -214,7 +252,7 @@ contactPerson/contact/need/message/consent + 蜜罐 `websiteUrl`，
 - **运营助手能力有限**：无模型配置时只能做确定性整理（字段明示
   修改、卖点去重、简介首句补首页介绍等）并标记待补充材料；有模型
   时提案仍受安全校验与客户确认约束，助手永远不能发布。提案保留
-  最近 50 条、审计保留最近 300 条。
+  最近 50 条、任务历史最近 200 条、CMS 操作历史最近 30 条、审计保留最近 300 条。
 - **单实例**：JSON 文件存储 + 进程内任务队列与限流，适合当前单机
   部署；多实例前需换数据库与外部队列。
 - **自定义域名未做**：当前发布地址为 `/sites/<slug>/`；客户自有域名

@@ -297,6 +297,40 @@ export type SiteAdminCms = Fields &
     agentConfig: CmsAgentConfig;
   };
 
+export interface SiteAdminApproval extends Fields {
+  id: string;
+  kind?: string;
+  state: string;
+  summary?: string;
+  stale?: boolean;
+  staleReason?: string | null;
+  canConfirm?: boolean;
+}
+
+export interface AgentTask extends Fields {
+  id: string;
+  kind?: string;
+  state: string;
+  summary?: string;
+  instruction?: string;
+  createdAt?: string;
+  decidedAt?: string | null;
+  decidedBy?: string | null;
+  undoneAt?: string | null;
+}
+
+export interface CmsOperation extends Fields {
+  id: string;
+  collection: string;
+  action: string;
+  label: string;
+  actor?: string | null;
+  at: string;
+  itemCount?: number;
+  undoable: boolean;
+  undoneAt?: string | null;
+}
+
 export interface SiteAdminData extends Fields {
   site: SiteAdminSite;
   draft: DraftContent;
@@ -308,7 +342,14 @@ export interface SiteAdminData extends Fields {
   publishedAt: string | null;
   hasUnpublishedChanges: boolean;
   proposals: SiteAdminProposal[];
-  approvals: unknown[];
+  approvals: SiteAdminApproval[];
+  approvalsMeta: Fields & { stale?: number; pending?: number };
+  agentTasks: AgentTask[];
+  agentStatus: Fields & { enabled?: boolean; autoDraft?: boolean; note?: string };
+  cmsOperations: CmsOperation[];
+  scheduling: Fields & { scheduled?: number; due?: number; note?: string };
+  media: Fields & { total?: number; unused?: number; limit?: number; remaining?: number; note?: string };
+  capabilities: Fields;
   audit: SiteAdminAuditEntry[];
   leads: SiteAdminLead[];
   assets: Asset[];
@@ -495,7 +536,7 @@ function normalizeCms(value: unknown): SiteAdminCms {
       ...agentConfig,
       forbiddenTopics: arr<string>(agentConfig.forbiddenTopics),
       requireApproval: agentConfig.requireApproval !== false,
-      enabled: agentConfig.enabled === true,
+      enabled: agentConfig.enabled !== false,
       autoDraft: agentConfig.autoDraft === true,
       tone: str(agentConfig.tone),
       instructions: str(agentConfig.instructions),
@@ -523,7 +564,14 @@ export function normalizeSiteAdmin(payload: unknown): SiteAdminData {
     publishedAt: nullableText(p.publishedAt),
     hasUnpublishedChanges: p.hasUnpublishedChanges === true,
     proposals: arr<SiteAdminProposal>(p.proposals),
-    approvals: arr(p.approvals),
+    approvals: arr<SiteAdminApproval>(p.approvals),
+    approvalsMeta: obj(p.approvalsMeta),
+    agentTasks: arr<AgentTask>(p.agentTasks),
+    agentStatus: obj(p.agentStatus),
+    cmsOperations: arr<CmsOperation>(p.cmsOperations),
+    scheduling: obj(p.scheduling),
+    media: obj(p.media),
+    capabilities: obj(p.capabilities),
     audit: arr<SiteAdminAuditEntry>(p.audit),
     leads: arr<SiteAdminLead>(p.leads),
     assets: arr<Asset>(p.assets),

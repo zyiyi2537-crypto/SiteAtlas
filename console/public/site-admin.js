@@ -28,6 +28,8 @@
     leadDetailId: "",
     auditQuery: "",
     mediaKind: "all",
+    selected: {},                 // collection -> Set of ids (bulk ops)
+    selectedAssets: new Set(),
     editing: null,                // { collection, id|null }
     styleChoice: "",
   };
@@ -106,6 +108,10 @@
       ...p,
       site: obj(p.site), draft, cms: c,
       proposals: arr(p.proposals), audit: arr(p.audit),
+      approvals: arr(p.approvals), approvalsMeta: obj(p.approvalsMeta),
+      agentTasks: arr(p.agentTasks), agentStatus: obj(p.agentStatus),
+      cmsOperations: arr(p.cmsOperations), scheduling: obj(p.scheduling),
+      media: obj(p.media), capabilities: obj(p.capabilities),
       leads: arr(p.leads), assets: arr(p.assets),
       members: arr(p.members), stats: obj(p.stats),
       completeness: obj(p.completeness),
@@ -462,7 +468,9 @@
       columns: ["标题", "栏目", "标签", "状态", "更新时间"],
       row: (a) => `<td><strong>${esc(a.title || "未命名文章")}</strong>${a.slug ? `<div class="sa-muted sa-small">/${esc(a.slug)}</div>` : ""}</td>
         <td>${esc(columnName(a.columnId))}</td><td>${arr(a.tags).map((t) => pill(t)).join(" ") || "—"}</td>
-        <td>${a.status === "published" ? pill("发布", "ok") : pill("草稿", "warn")}</td><td>${esc(dateText(a.updatedAt))}</td>`,
+        <td>${a.status === "published" ? pill("待发布", "ok")
+          : a.status === "scheduled" ? pill(`定时 ${dateText(a.scheduledAt)}`, "blue")
+          : pill("草稿", "warn")}</td><td>${esc(dateText(a.updatedAt))}</td>`,
       fields: (a) => `
         <label class="sa-field wide">标题<input name="title" required value="${esc(a.title)}"></label>
         <label class="sa-field">地址标识（slug）<span class="hint">小写字母、数字与连字符，如 company-news</span><input name="slug" value="${esc(a.slug)}"></label>
@@ -470,15 +478,21 @@
           ${collection("columns").map((c) => `<option value="${esc(c.id)}" ${c.id === a.columnId ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select></label>
         <label class="sa-field">标签<span class="hint">多个标签用逗号分隔</span><input name="tags" value="${esc(arr(a.tags).join("，"))}"></label>
         <label class="sa-field">状态<select name="status">
-          <option value="draft" ${a.status !== "published" ? "selected" : ""}>草稿（不对外）</option>
-          <option value="published" ${a.status === "published" ? "selected" : ""}>发布（随整站发布上线）</option></select></label>
+          <option value="draft" ${a.status === "draft" || !a.status ? "selected" : ""}>草稿（不对外）</option>
+          <option value="scheduled" ${a.status === "scheduled" ? "selected" : ""}>定时（草稿，到期手动释放）</option>
+          <option value="published" ${a.status === "published" ? "selected" : ""}>待发布（随整站发布上线）</option></select></label>
+        <label class="sa-field">定时时间<span class="hint">仅「定时」时填写；到时不会自动上线，需在后台释放并走发布流程</span>
+          <input type="datetime-local" name="scheduledAt" value="${esc(a.scheduledAt ? String(a.scheduledAt).slice(0, 16) : "")}"></label>
         <label class="sa-field wide">摘要<textarea name="summary" rows="2">${esc(a.summary)}</textarea></label>
         <label class="sa-field wide">正文<textarea name="body" rows="10">${esc(a.body)}</textarea></label>
         <label class="sa-field">封面图片<select name="coverAssetId">${assetOptions(a.coverAssetId)}</select></label>`,
       collect: (fd) => ({
         title: fd.get("title").trim(), slug: fd.get("slug").trim().toLowerCase(),
         columnId: fd.get("columnId"), tags: fd.get("tags").split(/[,，、]/).map((t) => t.trim()).filter(Boolean),
-        status: fd.get("status"), summary: fd.get("summary").trim(),
+        status: fd.get("status"),
+        scheduledAt: fd.get("status") === "scheduled" && fd.get("scheduledAt")
+          ? new Date(fd.get("scheduledAt")).toISOString() : "",
+        summary: fd.get("summary").trim(),
         body: fd.get("body"), coverAssetId: fd.get("coverAssetId"),
       }),
       nameOf: (a) => a.title || "未命名文章",
@@ -567,19 +581,43 @@
           <span class="sa-muted sa-small">保存只改草稿，整站重新发布后对外生效。</span>
         </div>
       </form></section>` : "";
+    const selected = state.selected[name] || new Set();
+    const bulkActions = name === "articles"
+      ? [["status:draft", "批量设为草稿"], ["status:published", "批量设为待发布"],
+         ["delete", "批量删除"]]
+      : name === "tags" ? [["delete", "批量删除"]]
+      : [["visible:true", "批量显示"], ["visible:false", "批量隐藏"], ["delete", "批量删除"]];
+    const sched = obj(data.scheduling);
+    const bulkBar = items.length ? `<div class="sa-row" style="margin-bottom:12px">
+      <span class="sa-muted sa-small">已选 ${selected.size} 条（批量操作整批校验、整批执行，可撤销）</span>
+      <select id="sa-bulk-action-${name}" aria-label="批量操作">
+        ${bulkActions.map(([v, l]) => `<option value="${v}">${l}</option>`).join("")}</select>
+      <button type="button" class="btn btn-ghost btn-small" data-action="cms-bulk" data-collection="${name}" ${selected.size ? "" : "disabled"}>执行批量操作</button>
+      ${name === "articles" && sched.scheduled ? `<span class="sa-muted sa-small">定时文章 ${esc(sched.scheduled)} 篇 · 已到期 ${esc(sched.due || 0)} 篇（不会自动上线）</span>
+        <button type="button" class="btn btn-ghost btn-small" data-action="release-due" ${sched.due ? "" : "disabled"}>释放到期文章为待发布</button>` : ""}
+    </div>` : "";
+    const ops = arr(data.cmsOperations).filter((o) => o.collection === name);
+    const opsHtml = ops.length ? `<section class="sa-card"><h2>最近操作（可撤销）</h2>
+      ${ops.slice(0, 8).map((o) => `<div class="sa-row" style="justify-content:space-between">
+        <span>${esc(o.label)}<span class="sa-muted sa-small"> · ${esc(dateText(o.at))}${o.actor ? ` · ${esc(o.actor)}` : ""}${o.undoneAt ? " · 已撤销" : ""}</span></span>
+        ${o.undoable ? `<button type="button" class="sa-link-btn" data-action="cms-undo" data-id="${esc(o.id)}">撤销</button>` : ""}
+      </div>`).join("")}
+      <p class="sa-muted sa-small">仅保留最近 30 条操作；条目在操作后又被修改时撤销会被拦截，不会覆盖新修改。</p>
+    </section>` : "";
     const card = `<section class="sa-card">
       <div class="sa-product-head"><h2>${esc(def.label)}（${items.length}）</h2>
         <button type="button" class="btn btn-primary btn-small" data-action="cms-new" data-collection="${name}">新增${def.singular}</button></div>
+      ${bulkBar}
       ${items.length ? `<div class="sa-table-wrap"><table class="sa-table"><thead><tr>
-        ${def.columns.map((c) => `<th>${esc(c)}</th>`).join("")}<th style="text-align:right">操作</th></tr></thead>
-        <tbody>${slice.map((item) => `<tr>${def.row(item)}<td class="ops">
+        <th aria-label="选择"></th>${def.columns.map((c) => `<th>${esc(c)}</th>`).join("")}<th style="text-align:right">操作</th></tr></thead>
+        <tbody>${slice.map((item) => `<tr><td><input type="checkbox" data-select-collection="${name}" data-id="${esc(item.id)}" ${selected.has(item.id) ? "checked" : ""} aria-label="选择该条"></td>${def.row(item)}<td class="ops">
           <button type="button" class="sa-link-btn" data-action="cms-edit" data-collection="${name}" data-id="${esc(item.id)}">编辑</button>
           <button type="button" class="sa-link-btn danger" data-action="cms-delete" data-collection="${name}" data-id="${esc(item.id)}">删除</button>
         </td></tr>`).join("")}</tbody></table></div>${pager}`
       : empty(`暂无${def.singular}`, def.intro,
           `<br><button type="button" class="btn btn-primary" data-action="cms-new" data-collection="${name}">新增${def.singular}</button>`)}
     </section>`;
-    return (withHead ? pageHead(def.label, def.intro) : "") + editor + card;
+    return (withHead ? pageHead(def.label, def.intro) : "") + editor + card + opsHtml;
   }
 
   /* ---------------- 风格管理 ---------------- */
@@ -609,11 +647,28 @@
   }
 
   /* ---------------- 媒体库 ---------------- */
+  const assetUsageLabels = (asset) => {
+    const labels = [];
+    for (const prod of arr(data.draft.products)) {
+      if (prod.imageAssetId === asset.id) labels.push(`产品「${prod.name || ""}」`);
+    }
+    for (const b of collection("banners")) if (b.assetId === asset.id) labels.push(`横幅「${b.title || ""}」`);
+    for (const a of collection("articles")) if (a.coverAssetId === asset.id) labels.push(`文章「${a.title || ""}」封面`);
+    if (cms().settings?.faviconAssetId === asset.id) labels.push("站点图标");
+    return labels;
+  };
   function viewMedia() {
     const all = data.assets;
     const items = all.filter((a) => state.mediaKind === "all" || (a.kind || "real") === state.mediaKind);
     const { slice, pager } = paginate("media", items, 12);
-    return `${pageHead("媒体库", "本站全部图片。虚拟图片必须标注「虚拟产品仅供浏览」，不能冒充真实照片；网络图片必须记录许可证与来源。")}
+    const media = obj(data.media);
+    return `${pageHead("媒体库", "本站全部图片。虚拟图片必须标注「虚拟产品仅供浏览」，不能冒充真实照片；网络图片必须记录许可证与来源。图片按原图保存与发布，CDN 与自动压缩/转码尚未接通。")}
+    <section class="sa-card"><div class="sa-row">
+      <span>共 ${esc(media.total ?? all.length)} 张 · 未使用 ${esc(media.unused ?? "—")} 张 · 上限 ${esc(media.limit ?? 20)} 张（剩余 ${esc(media.remaining ?? "—")}）</span>
+      <span class="grow"></span>
+      <span class="sa-muted sa-small">已选 ${state.selectedAssets.size} 张（批量删除整批校验，文件删除不可恢复）</span>
+      <button type="button" class="btn btn-ghost btn-small" data-action="asset-bulk-delete" ${state.selectedAssets.size ? "" : "disabled"}>批量删除所选</button>
+    </div></section>
     <section class="sa-card"><h2>上传图片</h2>
       <form data-form="asset-upload">
         <div class="sa-form-grid">
@@ -647,12 +702,22 @@
         <article class="sa-media">
           <span class="sa-thumb-wrap"><img alt="${esc(a.alt || a.originalName || "")}" src="${esc(assetUrl(a))}" loading="lazy">
           ${a.kind === "virtual" ? '<span class="sa-virtual">虚拟产品仅供浏览</span>' : ""}</span>
-          <div class="sa-media-body"><strong>${esc(a.originalName || a.fileName)}</strong>
+          <div class="sa-media-body"><label class="sa-check"><input type="checkbox" data-select-asset="${esc(a.id)}" ${state.selectedAssets.has(a.id) ? "checked" : ""}>选择</label>
+            <strong>${esc(a.originalName || a.fileName)}</strong>
             ${a.kind === "virtual" ? pill("虚拟图片", "warn") : pill("真实照片", "ok")}
             ${a.visibility === "internal" ? pill("内部") : pill("公开", "blue")}
             <div style="margin-top:6px">${esc(sizeText(a.size))} · ${esc(dateText(a.createdAt))}</div>
             ${a.alt ? `<div>${esc(a.alt)}</div>` : ""}
             ${a.provenance?.source ? `<div>来源：${esc({ customer_upload: "自己上传", ai_generated: "AI 生成", licensed: "已获授权", public_web: "网络图片" }[a.provenance.source] || a.provenance.source)}${a.provenance.license ? ` · ${esc(a.provenance.license)}` : ""}</div>` : ""}
+            <div>${assetUsageLabels(a).length
+              ? `使用中：${esc(assetUsageLabels(a).join("、"))}` : pill("未使用", "blue")}</div>
+            <form data-form="asset-meta" data-id="${esc(a.id)}">
+              <label class="sa-field">图片说明（alt）<input name="alt" value="${esc(a.alt || "")}"></label>
+              <label class="sa-field">可见范围<select name="visibility">
+                <option value="public" ${a.visibility !== "internal" ? "selected" : ""}>公开（可用于站点）</option>
+                <option value="internal" ${a.visibility === "internal" ? "selected" : ""}>内部（不对外）</option></select></label>
+              <button type="submit" class="btn btn-ghost btn-small">保存说明/可见范围</button>
+            </form>
             <button type="button" class="sa-link-btn danger" data-action="asset-delete" data-id="${esc(a.id)}">删除图片</button>
           </div>
         </article>`).join("")}</div>${pager}`
@@ -720,6 +785,8 @@
   /* ---------------- AI 助手 / 审批 ---------------- */
   function proposalCard(p) {
     const pending = p.state === "pending";
+    const approval = arr(data.approvals).find((a) => a.id === p.id);
+    const stale = pending && approval?.stale;
     const changed = pending && (arr(p.diff).length
       || (p.content && JSON.stringify(p.content) !== JSON.stringify(data.draft)));
     const diffHtml = arr(p.diff).length ? `<div class="sa-diff">${p.diff.map((d) => `
@@ -749,6 +816,7 @@
       <p><strong>${esc(p.summary || "助手提案")}</strong>
         ${pill(PROPOSAL_STATE[p.state] || p.state, pending ? "warn" : p.state === "confirmed" ? "ok" : "")}
         ${p.kind ? pill({ nl: "指令修改", import: "批量导入", batch: "批量操作" }[p.kind] || p.kind) : ""}
+        ${stale ? pill(`已过期：${approval.staleReason || "草稿已变更"}`, "warn") : ""}
         ${p.undoneAt ? pill("已撤销") : ""}</p>
       <p class="sa-muted sa-small" style="margin:6px 0">指令：${esc(p.instruction)} · ${esc(dateText(p.createdAt))}
         · 来源：${esc(String(p.source || "").includes("model") ? "模型拟定" : "安全整理")}
@@ -756,11 +824,13 @@
         ${p.decidedAt ? ` · 处理：${esc(dateText(p.decidedAt))}${p.decidedBy ? `（${esc(p.decidedBy)}）` : ""}` : ""}</p>
       ${arr(p.needsMaterial).length ? `<p class="sa-small">待补充/注意：${p.needsMaterial.map(esc).join("；")}</p>` : ""}
       ${diffHtml}${importHtml}
-      ${pending ? `<p class="sa-muted sa-small" style="margin:8px 0">${changed
+      ${pending ? `<p class="sa-muted sa-small" style="margin:8px 0">${stale
+        ? "该提案已过期：确认会覆盖之后的修改，已被拦截。请拒绝后让助手重新拟定。"
+        : changed
         ? "确认后仅写入草稿，不会直接发布；仍需生成预览、确认并通过发布门禁。确认后可撤销。"
         : "本提案不改变草稿内容（材料不足时助手不会编造）。"}</p>
       <div class="sa-row">
-        <button type="button" class="btn btn-primary btn-small" data-action="proposal-confirm" data-id="${esc(p.id)}">确认写入草稿</button>
+        <button type="button" class="btn btn-primary btn-small" data-action="proposal-confirm" data-id="${esc(p.id)}" ${stale ? "disabled" : ""}>确认写入草稿</button>
         <button type="button" class="btn btn-ghost btn-small" data-action="proposal-reject" data-id="${esc(p.id)}">拒绝并丢弃</button>
       </div>` : ""}
       ${p.state === "confirmed" && !p.undoneAt ? `<div class="sa-row">
@@ -770,7 +840,12 @@
   }
 
   function viewAgent() {
+    const status = obj(data.agentStatus);
+    const tasks = arr(data.agentTasks);
     return `${pageHead("AI 助手", "全部交给助手：说一句话改站、批量导入产品图片和资料、批量操作。助手只用您给的资料拟定提案并预览差异，不编造价格、认证和数字；确认后才写入草稿，发布仍走发布流程。")}
+    ${status.enabled === false ? `<section class="sa-card"><strong>AI 助手已被所有者关闭。</strong>
+      <span class="sa-muted">在「Agent 配置」中重新启用后才能拟定/确认提案；拒绝提案与直接编辑内容不受影响。</span></section>` : ""}
+    ${status.autoDraft ? `<section class="sa-card"><span class="sa-muted">主动拟稿尚未接通后台定时任务：助手不会自行生成提案，仍需您在下方发起。</span></section>` : ""}
     <section class="sa-card"><h2>说一句话改站</h2>
       <p class="sa-muted sa-small" style="margin-bottom:12px">例如：「把首页标题改成：专注精密连接件」「新增产品：折叠椅，航空铝架，承重150kg」「写一篇文章：新产线投产，……」「换成工业专业风格」「新增横幅：春季新品｜全线上市」。</p>
       <form data-form="agent">
@@ -809,6 +884,19 @@
     <section class="sa-card"><h2>助手提案（${data.proposals.length}）</h2>
       ${data.proposals.length ? data.proposals.map(proposalCard).join("")
         : empty("暂无助手提案", "在上方输入指令或批量导入，助手会拟定一份可确认、可拒绝、可撤销的修改提案。")}
+    </section>
+    <section class="sa-card"><h2>助手任务历史（最近 ${tasks.length} 条）</h2>
+      ${tasks.length ? `<div class="sa-table-wrap"><table class="sa-table"><thead><tr>
+        <th>任务</th><th>类型</th><th>状态</th><th>提出时间</th><th>处理</th></tr></thead>
+        <tbody>${tasks.map((task) => `<tr><td><strong>${esc(task.summary || "助手任务")}</strong>
+          <div class="sa-muted sa-small">${esc(task.instruction || "")}</div></td>
+          <td>${esc({ nl: "指令修改", import: "批量导入", batch: "批量操作" }[task.kind] || task.kind || "")}</td>
+          <td>${pill(PROPOSAL_STATE[task.state] || task.state, task.state === "pending" ? "warn" : task.state === "confirmed" ? "ok" : "")}${task.undoneAt ? pill("已撤销") : ""}</td>
+          <td>${esc(dateText(task.createdAt))}</td>
+          <td>${esc(dateText(task.decidedAt))}${task.decidedBy ? `（${esc(task.decidedBy)}）` : ""}</td></tr>`).join("")}
+        </tbody></table></div>
+        <p class="sa-muted sa-small">任务历史自本功能上线起记录（上限 200 条）；更早的提案仅能回填现存的最近 50 份。</p>`
+      : empty("暂无任务历史", "助手拟定提案后，每次任务与处理结果都会记录在这里。")}
     </section>`;
   }
 
@@ -816,8 +904,11 @@
     const pending = data.proposals.filter((p) => p.state === "pending");
     const decided = data.proposals.filter((p) => p.state !== "pending");
     const { slice, pager } = paginate("approvals", decided, 10);
-    return `${pageHead("审批管理", "所有需要您拍板的事项集中在这里。目前审批对象是 AI 助手提案：确认只写入草稿，发布永远需要您走完发布流程。")}
+    const staleCount = obj(data.approvalsMeta).stale || 0;
+    return `${pageHead("审批管理", "所有需要您拍板的事项集中在这里。目前审批对象是 AI 助手提案（单阶段人工确认，多级审批未接通）：确认只写入草稿，发布永远需要您走完发布流程。不支持批量确认——确认一份后草稿版本变化，其余需逐份核对。")}
     <section class="sa-card"><h2>待审批（${pending.length}）</h2>
+      ${staleCount ? `<div class="sa-row" style="margin-bottom:12px"><span class="sa-muted sa-small">${esc(staleCount)} 条提案已过期（草稿/CMS 已变更，确认会被拦截）</span>
+        <button type="button" class="btn btn-ghost btn-small" data-action="bulk-reject-stale">批量拒绝过期提案</button></div>` : ""}
       ${pending.length ? pending.map(proposalCard).join("")
         : empty("没有待审批事项", "AI 助手的新提案会出现在这里等您确认。")}
     </section>
@@ -887,6 +978,7 @@
       <form data-form="agent-config">
         <label class="sa-check"><input type="checkbox" name="enabled" ${cfg.enabled ? "checked" : ""}>启用 AI 助手</label>
         <label class="sa-check"><input type="checkbox" name="autoDraft" ${cfg.autoDraft ? "checked" : ""}>允许助手主动整理草稿提案（仍需您确认）</label>
+        <p class="sa-muted sa-small">主动拟稿尚未接通后台定时任务：开启后助手也不会自行生成提案，仍需您在「AI 助手」页发起。关闭「启用 AI 助手」后，新的提案拟定与确认会被拦截（拒绝与直接编辑不受影响）。禁止话题为短语拦截，不是语义级保证。</p>
         <label class="sa-check"><input type="checkbox" checked disabled>所有提案必须经您确认（固定开启，不可关闭）</label>
         <div class="sa-form-grid" style="margin-top:14px">
           <label class="sa-field">文案语气<span class="hint">如：专业稳重、亲切简洁</span><input name="tone" value="${esc(cfg.tone)}"></label>
@@ -1260,6 +1352,40 @@
       case "cms-new": state.editing = { collection: el.dataset.collection, id: null }; render(); return;
       case "cms-edit": state.editing = { collection: el.dataset.collection, id }; render(); return;
       case "cms-cancel": state.editing = null; render(); return;
+      case "cms-bulk": {
+        const name = el.dataset.collection;
+        const ids = [...(state.selected[name] || [])];
+        if (!ids.length) throw new Error("请先勾选要批量操作的记录");
+        const choice = document.getElementById(`sa-bulk-action-${name}`)?.value || "delete";
+        const [action, value] = choice.split(":");
+        const fields = action === "status" ? { status: value }
+          : action === "visible" ? { visible: value === "true" } : {};
+        if (action === "delete" && !confirm(`批量删除所选 ${ids.length} 条${COLLECTIONS[name].singular}？删除只改草稿，可在最近操作中撤销。`)) return;
+        await mutate(`${apiBase}/cms/${name}/bulk`,
+          { method: "POST", body: { action, ids, fields } },
+          "批量操作已执行（草稿），可在最近操作中撤销");
+        state.selected[name] = new Set();
+        render(); return;
+      }
+      case "cms-undo":
+        if (!confirm("撤销该操作？草稿恢复到操作前状态（线上不受影响）。")) return;
+        await mutate(`${apiBase}/cms/undo`, { method: "POST", body: { operationId: id } },
+          "已撤销，草稿恢复"); return;
+      case "release-due":
+        await mutate(`${apiBase}/cms/articles/release-due`, { method: "POST", body: {} },
+          "到期文章已设为待发布（草稿），仍需生成、确认并发布整站"); return;
+      case "asset-bulk-delete": {
+        const ids = [...state.selectedAssets];
+        if (!confirm(`批量删除所选 ${ids.length} 张图片？正在使用的图片会整批拦截；文件删除不可恢复。`)) return;
+        await mutate(`${apiBase}/assets/bulk-delete`, { method: "POST", body: { ids } },
+          "所选图片已删除");
+        state.selectedAssets = new Set();
+        render(); return;
+      }
+      case "bulk-reject-stale":
+        if (!confirm("批量拒绝全部过期提案？过期提案确认会被拦截，拒绝后可让助手重新拟定。")) return;
+        await mutate(`${apiBase}/agent/proposals/bulk-reject`,
+          { method: "POST", body: { staleOnly: true } }, "过期提案已批量拒绝"); return;
 
       case "save-draft": await saveDraft(); toast("草稿已保存，线上站点不受影响"); return;
       case "generate": {
@@ -1436,6 +1562,11 @@
           rightsConfirmed: fd.get("rightsConfirmed") === "on",
         },
       } }, "图片已上传到媒体库");
+    } else if (kind === "asset-meta") {
+      await mutate(`${apiBase}/assets/${encodeURIComponent(form.dataset.id)}`, {
+        method: "PATCH",
+        body: { alt: String(fd.get("alt") || "").trim(), visibility: fd.get("visibility") },
+      }, "图片说明/可见范围已保存");
     } else if (kind === "member-invite") {
       await api("/api/org/members", { method: "POST", body: {
         email: String(fd.get("email") || "").trim(),
@@ -1479,6 +1610,20 @@
   // Any draft-field typing marks the draft dirty for the publish guard.
   document.getElementById("sa-app").addEventListener("change", (event) => {
     if (event.target.closest(".sa-product, #sa-company-name")) state.draftDirty = true;
+    const select = event.target.closest("[data-select-collection]");
+    if (select) {
+      const name = select.dataset.selectCollection;
+      state.selected[name] = state.selected[name] || new Set();
+      select.checked ? state.selected[name].add(select.dataset.id)
+        : state.selected[name].delete(select.dataset.id);
+      render();
+    }
+    const assetSelect = event.target.closest("[data-select-asset]");
+    if (assetSelect) {
+      assetSelect.checked ? state.selectedAssets.add(assetSelect.dataset.selectAsset)
+        : state.selectedAssets.delete(assetSelect.dataset.selectAsset);
+      render();
+    }
   });
 
   (async function boot() {
