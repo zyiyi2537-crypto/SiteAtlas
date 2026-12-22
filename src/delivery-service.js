@@ -49,6 +49,12 @@ import { planComponents } from "./component-planner.js";
 import { BlockRegistry } from "./registry.js";
 import { dynamicMotionScript, evidencedCounters, findScaffoldText, galleryCollageScript, themeCss } from "./code-generator.js";
 import { innerPageStructure } from "./page-composer.js";
+import {
+  buildLexicalIndex,
+  DEFAULT_RETRIEVAL_VARIANT,
+  resolveEmbeddingProvider,
+  tokenizeBaseline as tokenize,
+} from "./lexical-retrieval.js";
 
 export const DELIVERY_PAGES = Object.freeze([
   "home", "about", "products", "factory-quality", "contact",
@@ -380,48 +386,13 @@ function buildEvidence(project) {
   return { store, evidence };
 }
 
-// Lexical evidence index (see header honesty note): latin word tokens
-// plus CJK unigrams/bigrams, TF-IDF-ish scoring over the customer's
-// own evidence records. Used to rank which evidence a copy slot may
-// cite; structured field roles remain the primary constraint.
-function tokenize(text) {
-  const lower = String(text || "").toLowerCase();
-  const tokens = lower.match(/[a-z0-9]+/g) || [];
-  const cjk = lower.match(/[一-鿿]/g) || [];
-  tokens.push(...cjk);
-  for (let i = 0; i + 1 < cjk.length; i += 1) tokens.push(cjk[i] + cjk[i + 1]);
-  return tokens;
-}
-
+// Lexical evidence index (see header honesty note): implementation in
+// src/lexical-retrieval.js, measured by the frozen harness in
+// test/fixtures/retrieval-eval.json + scripts/retrieval-eval.mjs
+// (report: docs/retrieval-eval-report.md). Structured field roles
+// remain the primary constraint; retrieval only ranks within them.
 export function buildEvidenceIndex(evidence) {
-  const docs = evidence.map((record) => {
-    const counts = new Map();
-    for (const token of tokenize(`${record.source} ${record.text}`)) {
-      counts.set(token, (counts.get(token) || 0) + 1);
-    }
-    return { record, counts };
-  });
-  const df = new Map();
-  for (const doc of docs) for (const token of doc.counts.keys()) df.set(token, (df.get(token) || 0) + 1);
-  return {
-    size: docs.length,
-    retrieve(query, { limit = 5, roles = null } = {}) {
-      const queryTokens = [...new Set(tokenize(query))];
-      return docs
-        .filter((doc) => !roles || roles.includes(doc.record.role))
-        .map((doc) => {
-          let score = 0;
-          for (const token of queryTokens) {
-            const tf = doc.counts.get(token) || 0;
-            if (tf) score += tf * (1 + Math.log((docs.length + 1) / ((df.get(token) || 0) + 1)));
-          }
-          return { evidence: doc.record, score: Math.round(score * 1000) / 1000 };
-        })
-        .filter((hit) => hit.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .slice(0, limit);
-    },
-  };
+  return buildLexicalIndex(evidence);
 }
 
 // ------------------------------------------------------------- planning
@@ -2196,7 +2167,9 @@ export async function runDeliveryPipeline({ project: rawProject, chat = null, on
     },
     retrieval: {
       mode: "lexical",
-      note: "modules/retrieval is a Python service with no in-process JS API; evidence retrieval here is a lexical token/CJK-bigram index over the customer's own materials, not embedding/semantic RAG.",
+      variant: DEFAULT_RETRIEVAL_VARIANT,
+      embedding: resolveEmbeddingProvider(),
+      note: "modules/retrieval is a Python service with no in-process JS API; evidence retrieval here is a lexical token/CJK-bigram index over the customer's own materials, not embedding/semantic RAG. Semantic retrieval is P2 until the frozen lexical eval or a real customer failure proves lexical retrieval is the bottleneck (docs/retrieval-eval-report.md).",
       evidenceRecords: evidence.length,
       slots: Object.fromEntries(Object.entries(plan.slots)
         .map(([slot, spec]) => [slot, spec.retrievalHits])),
