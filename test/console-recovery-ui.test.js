@@ -110,9 +110,11 @@ test("console passes pending guidance + repetition through on success", async (t
   assert.ok(targets.includes("materials.company.intro"), JSON.stringify(targets));
   assert.ok(targets.includes("materials.sellingPoints"));
   assert.ok(targets.includes("materials.products"));
-  // Honest no-intake gaps: available=false, no fake field.
+  // Factory/history intake exists since burn2/inner-composer:
+  // those gaps now point at real materials fields, available=true.
+  assert.ok(targets.includes("materials.factory"), JSON.stringify(targets));
+  assert.ok(targets.includes("materials.history"), JSON.stringify(targets));
   const noIntake = recovery.items.filter((item) => item.guidance.zh.action.available === false);
-  assert.ok(noIntake.length >= 1);
   for (const item of noIntake) assert.equal(item.guidance.zh.action.target, null);
   for (const item of recovery.items) {
     assert.ok(item.guidance.zh.happened.length > 0);
