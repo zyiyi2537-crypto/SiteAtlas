@@ -40,6 +40,43 @@ type ProductForm = {
   assetId: string;
 };
 
+type NamedDescriptionForm = {
+  key: string;
+  name: string;
+  description: string;
+};
+
+type MilestoneForm = {
+  key: string;
+  period: string;
+  title: string;
+  description: string;
+};
+
+type TeamMemberForm = {
+  key: string;
+  name: string;
+  role: string;
+  description: string;
+  visibility: "public" | "internal";
+};
+
+type FactoryForm = {
+  intro: string;
+  location: string;
+  processes: NamedDescriptionForm[];
+  equipment: NamedDescriptionForm[];
+  qualityChecks: NamedDescriptionForm[];
+  certifications: NamedDescriptionForm[];
+};
+
+type HistoryForm = {
+  intro: string;
+  founded: string;
+  milestones: MilestoneForm[];
+  team: TeamMemberForm[];
+};
+
 type EditableMaterials = {
   company: {
     name: string;
@@ -53,6 +90,8 @@ type EditableMaterials = {
   sellingPoints: string;
   forbiddenContent: string;
   products: ProductForm[];
+  factory: FactoryForm;
+  history: HistoryForm;
   stylePreset: string;
 };
 
@@ -83,6 +122,8 @@ type MaterialsSection =
   | "company"
   | "audience"
   | "products"
+  | "factory"
+  | "history"
   | "brand"
   | "assets";
 
@@ -177,10 +218,174 @@ function styleValueFromProject(project: Project): string {
   return valueText(preset.value) || rawValue;
 }
 
+const FACTORY_LIST_LIMITS = {
+  processes: 12,
+  equipment: 12,
+  qualityChecks: 12,
+  certifications: 8,
+} as const;
+
+type FactoryListKey = keyof typeof FACTORY_LIST_LIMITS;
+
+function readNamedDescriptionEntries(
+  value: unknown,
+  prefix: string,
+  limit: number,
+): NamedDescriptionForm[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.map((entry, index) => {
+    const record = asRecord(entry);
+    return {
+      key: `${prefix}-${index}`,
+      name:
+        typeof entry === "string"
+          ? entry
+          : valueText(record.name) || valueText(record.title),
+      description:
+        typeof entry === "string" ? "" : valueText(record.description),
+    };
+  });
+}
+
+function readMilestoneEntries(value: unknown): MilestoneForm[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.map((entry, index) => {
+    const record = asRecord(entry);
+    return {
+      key: `milestone-${index}`,
+      period:
+        typeof entry === "string"
+          ? ""
+          : valueText(record.period) || valueText(record.year),
+      title:
+        typeof entry === "string"
+          ? entry
+          : valueText(record.title) || valueText(record.name),
+      description:
+        typeof entry === "string" ? "" : valueText(record.description),
+    };
+  });
+}
+
+function readTeamEntries(value: unknown): TeamMemberForm[] {
+  if (!Array.isArray(value)) return [];
+
+  return value.map((entry, index) => {
+    const record = asRecord(entry);
+    return {
+      key: `team-${index}`,
+      name: typeof entry === "string" ? entry : valueText(record.name),
+      role: typeof entry === "string" ? "" : valueText(record.role),
+      description:
+        typeof entry === "string" ? "" : valueText(record.description),
+      // Server contract: absent visibility already publishes, any
+      // explicit non-public value is withheld. Mirror that state so
+      // an unrelated save never silently publishes or unpublishes.
+      visibility:
+        record.visibility === undefined || record.visibility === "public"
+          ? "public"
+          : "internal",
+    };
+  });
+}
+
+function hasNamedDescriptionContent(entry: NamedDescriptionForm): boolean {
+  return Boolean(entry.name.trim() || entry.description.trim());
+}
+
+function hasMilestoneContent(entry: MilestoneForm): boolean {
+  return Boolean(
+    entry.period.trim() || entry.title.trim() || entry.description.trim(),
+  );
+}
+
+function hasTeamContent(entry: TeamMemberForm): boolean {
+  return Boolean(
+    entry.name.trim() || entry.role.trim() || entry.description.trim(),
+  );
+}
+
+function factoryFilledCount(factory: FactoryForm): number {
+  return (
+    Number(Boolean(factory.intro.trim())) +
+    Number(Boolean(factory.location.trim())) +
+    factory.processes.filter(hasNamedDescriptionContent).length +
+    factory.equipment.filter(hasNamedDescriptionContent).length +
+    factory.qualityChecks.filter(hasNamedDescriptionContent).length +
+    factory.certifications.filter(hasNamedDescriptionContent).length
+  );
+}
+
+function historyFilledCount(history: HistoryForm): number {
+  return (
+    Number(Boolean(history.intro.trim())) +
+    Number(Boolean(history.founded.trim())) +
+    history.milestones.filter(hasMilestoneContent).length +
+    history.team.filter(hasTeamContent).length
+  );
+}
+
+function hasFactoryContent(factory: FactoryForm): boolean {
+  return factoryFilledCount(factory) > 0;
+}
+
+function hasHistoryContent(history: HistoryForm): boolean {
+  return historyFilledCount(history) > 0;
+}
+
+function cleanNamedDescriptionEntries(
+  entries: NamedDescriptionForm[],
+  limit: number,
+): Array<{ name: string; description: string }> {
+  return entries
+    .map((entry) => ({
+      name: entry.name.trim(),
+      description: entry.description.trim(),
+    }))
+    .filter((entry) => entry.name || entry.description)
+    .slice(0, limit);
+}
+
+function cleanMilestoneEntries(
+  entries: MilestoneForm[],
+): Array<{ period: string; title: string; description: string }> {
+  return entries
+    .map((entry) => ({
+      period: entry.period.trim(),
+      title: entry.title.trim(),
+      description: entry.description.trim(),
+    }))
+    .filter((entry) => entry.period || entry.title || entry.description)
+    .slice(0, 20);
+}
+
+function cleanTeamEntries(
+  entries: TeamMemberForm[],
+): Array<{
+  name: string;
+  role: string;
+  description: string;
+  visibility: "public" | "internal";
+}> {
+  return entries
+    .map((entry) => ({
+      name: entry.name.trim(),
+      role: entry.role.trim(),
+      description: entry.description.trim(),
+      visibility: (entry.visibility === "public" ? "public" : "internal") as "public" | "internal",
+    }))
+    .filter((entry) => entry.name || entry.role || entry.description)
+    .slice(0, 20);
+}
+
 function readEditableMaterials(project: Project): EditableMaterials {
   const materials = asRecord(project.materials);
   const company = asRecord(materials.company);
   const brand = asRecord(materials.brand);
+  const factory = asRecord(materials.factory);
+  const history = asRecord(materials.history);
 
   const sellingPoints = Array.isArray(materials.sellingPoints)
     ? materials.sellingPoints.map(valueText).join("\n")
@@ -228,6 +433,36 @@ function readEditableMaterials(project: Project): EditableMaterials {
     sellingPoints,
     forbiddenContent,
     products,
+    factory: {
+      intro: valueText(factory.intro),
+      location: valueText(factory.location),
+      processes: readNamedDescriptionEntries(
+        factory.processes,
+        "process",
+        FACTORY_LIST_LIMITS.processes,
+      ),
+      equipment: readNamedDescriptionEntries(
+        factory.equipment,
+        "equipment",
+        FACTORY_LIST_LIMITS.equipment,
+      ),
+      qualityChecks: readNamedDescriptionEntries(
+        factory.qualityChecks,
+        "quality-check",
+        FACTORY_LIST_LIMITS.qualityChecks,
+      ),
+      certifications: readNamedDescriptionEntries(
+        factory.certifications,
+        "certification",
+        FACTORY_LIST_LIMITS.certifications,
+      ),
+    },
+    history: {
+      intro: valueText(history.intro),
+      founded: valueText(history.founded),
+      milestones: readMilestoneEntries(history.milestones),
+      team: readTeamEntries(history.team),
+    },
     stylePreset: styleValueFromProject(project),
   };
 }
@@ -294,6 +529,437 @@ function CollapseArrow({ expanded }: { expanded: boolean }) {
         expanded ? "rotate-90" : ""
       }`}
     />
+  );
+}
+
+function RepeatableNamedList({
+  id,
+  title,
+  entries,
+  maxItems,
+  nameMaxLength,
+  descriptionMaxLength,
+  disabled,
+  onAdd,
+  onChange,
+  onRemove,
+}: {
+  id: string;
+  title: string;
+  entries: NamedDescriptionForm[];
+  maxItems: number;
+  nameMaxLength: number;
+  descriptionMaxLength: number;
+  disabled: boolean;
+  onAdd: () => void;
+  onChange: (
+    key: string,
+    field: "name" | "description",
+    value: string,
+  ) => void;
+  onRemove: (key: string) => void;
+}) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-border/70 bg-background p-4">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="break-words text-sm font-semibold text-foreground">
+            {title}
+          </h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            最多 {maxItems} 项（{entries.length}/{maxItems}）
+          </p>
+          {entries.length > maxItems ? (
+            <p className="mt-1 break-words text-xs leading-5 text-destructive">
+              已超出上限，保存时只保留前 {maxItems} 项，请删除多余项。
+            </p>
+          ) : null}
+        </div>
+        <Button
+          disabled={disabled || entries.length >= maxItems}
+          onClick={onAdd}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          添加{title}
+        </Button>
+      </div>
+
+      {entries.length > 0 ? (
+        <div className="mt-3 grid min-w-0 grid-cols-1 gap-3">
+          {entries.map((entry, index) => {
+            const nameId = `${id}-${entry.key}-name`;
+            const descriptionId = `${id}-${entry.key}-description`;
+
+            return (
+              <article
+                className="min-w-0 rounded-xl border border-border bg-white p-4"
+                key={entry.key}
+              >
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                  <h4 className="min-w-0 break-words text-sm font-medium text-foreground">
+                    {title} {index + 1}
+                  </h4>
+                  <Button
+                    aria-label={`删除${title}第 ${index + 1} 项`}
+                    disabled={disabled}
+                    onClick={() => onRemove(entry.key)}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Trash2 aria-hidden="true" className="size-4" />
+                    删除
+                  </Button>
+                </div>
+
+                <div className="mt-3 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                  <label className={fieldClassName} htmlFor={nameId}>
+                    <span className="text-sm font-medium text-foreground">
+                      名称
+                    </span>
+                    <Input
+                      className="min-w-0 text-base md:text-sm"
+                      id={nameId}
+                      maxLength={nameMaxLength}
+                      value={entry.name}
+                      onChange={(event) =>
+                        onChange(entry.key, "name", event.target.value)
+                      }
+                    />
+                  </label>
+
+                  <label
+                    className={`${fieldClassName} sm:col-span-2`}
+                    htmlFor={descriptionId}
+                  >
+                    <span className="text-sm font-medium text-foreground">
+                      说明
+                    </span>
+                    <textarea
+                      className={textAreaClassName}
+                      id={descriptionId}
+                      maxLength={descriptionMaxLength}
+                      rows={3}
+                      value={entry.description}
+                      onChange={(event) =>
+                        onChange(entry.key, "description", event.target.value)
+                      }
+                    />
+                  </label>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="mt-3 rounded-xl border border-border bg-white px-4 py-3 text-sm text-muted-foreground">
+          尚未添加。
+        </p>
+      )}
+    </div>
+  );
+}
+
+function RepeatableMilestoneList({
+  id,
+  entries,
+  disabled,
+  onAdd,
+  onChange,
+  onRemove,
+}: {
+  id: string;
+  entries: MilestoneForm[];
+  disabled: boolean;
+  onAdd: () => void;
+  onChange: (
+    key: string,
+    field: "period" | "title" | "description",
+    value: string,
+  ) => void;
+  onRemove: (key: string) => void;
+}) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-border/70 bg-background p-4">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-foreground">发展里程碑</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            最多 20 项（{entries.length}/20）
+          </p>
+          {entries.length > 20 ? (
+            <p className="mt-1 break-words text-xs leading-5 text-destructive">
+              已超出上限，保存时只保留前 20 项，请删除多余项。
+            </p>
+          ) : null}
+        </div>
+        <Button
+          disabled={disabled || entries.length >= 20}
+          onClick={onAdd}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          添加里程碑
+        </Button>
+      </div>
+
+      {entries.length > 0 ? (
+        <div className="mt-3 grid min-w-0 grid-cols-1 gap-3">
+          {entries.map((entry, index) => {
+            const periodId = `${id}-${entry.key}-period`;
+            const titleId = `${id}-${entry.key}-title`;
+            const descriptionId = `${id}-${entry.key}-description`;
+
+            return (
+              <article
+                className="min-w-0 rounded-xl border border-border bg-white p-4"
+                key={entry.key}
+              >
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                  <h4 className="min-w-0 break-words text-sm font-medium text-foreground">
+                    里程碑 {index + 1}
+                  </h4>
+                  <Button
+                    aria-label={`删除第 ${index + 1} 项里程碑`}
+                    disabled={disabled}
+                    onClick={() => onRemove(entry.key)}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Trash2 aria-hidden="true" className="size-4" />
+                    删除
+                  </Button>
+                </div>
+
+                <div className="mt-3 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                  <label className={fieldClassName} htmlFor={periodId}>
+                    <span className="text-sm font-medium text-foreground">
+                      时间
+                    </span>
+                    <Input
+                      className="min-w-0 text-base md:text-sm"
+                      id={periodId}
+                      maxLength={60}
+                      value={entry.period}
+                      onChange={(event) =>
+                        onChange(entry.key, "period", event.target.value)
+                      }
+                    />
+                  </label>
+
+                  <label className={fieldClassName} htmlFor={titleId}>
+                    <span className="text-sm font-medium text-foreground">
+                      事项
+                    </span>
+                    <Input
+                      className="min-w-0 text-base md:text-sm"
+                      id={titleId}
+                      maxLength={200}
+                      value={entry.title}
+                      onChange={(event) =>
+                        onChange(entry.key, "title", event.target.value)
+                      }
+                    />
+                  </label>
+
+                  <label
+                    className={`${fieldClassName} sm:col-span-2`}
+                    htmlFor={descriptionId}
+                  >
+                    <span className="text-sm font-medium text-foreground">
+                      说明
+                    </span>
+                    <textarea
+                      className={textAreaClassName}
+                      id={descriptionId}
+                      maxLength={1000}
+                      rows={3}
+                      value={entry.description}
+                      onChange={(event) =>
+                        onChange(entry.key, "description", event.target.value)
+                      }
+                    />
+                  </label>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="mt-3 rounded-xl border border-border bg-white px-4 py-3 text-sm text-muted-foreground">
+          尚未添加。
+        </p>
+      )}
+    </div>
+  );
+}
+
+function TeamMembersEditor({
+  id,
+  entries,
+  disabled,
+  onAdd,
+  onChange,
+  onVisibilityChange,
+  onRemove,
+}: {
+  id: string;
+  entries: TeamMemberForm[];
+  disabled: boolean;
+  onAdd: () => void;
+  onChange: (
+    key: string,
+    field: "name" | "role" | "description",
+    value: string,
+  ) => void;
+  onVisibilityChange: (key: string, isPublic: boolean) => void;
+  onRemove: (key: string) => void;
+}) {
+  return (
+    <div className="min-w-0 rounded-2xl border border-border/70 bg-background p-4">
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+        <div className="min-w-0">
+          <h3 className="text-sm font-semibold text-foreground">团队成员</h3>
+          <p className="mt-1 text-xs text-muted-foreground">
+            最多 20 项（{entries.length}/20）
+          </p>
+          {entries.length > 20 ? (
+            <p className="mt-1 break-words text-xs leading-5 text-destructive">
+              已超出上限，保存时只保留前 20 项，请删除多余项。
+            </p>
+          ) : null}
+        </div>
+        <Button
+          disabled={disabled || entries.length >= 20}
+          onClick={onAdd}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          <Plus aria-hidden="true" className="size-4" />
+          添加成员
+        </Button>
+      </div>
+
+      {entries.length > 0 ? (
+        <div className="mt-3 grid min-w-0 grid-cols-1 gap-3">
+          {entries.map((entry, index) => {
+            const nameId = `${id}-${entry.key}-name`;
+            const roleId = `${id}-${entry.key}-role`;
+            const descriptionId = `${id}-${entry.key}-description`;
+            const consentId = `${id}-${entry.key}-public-consent`;
+
+            return (
+              <article
+                className="min-w-0 rounded-xl border border-border bg-white p-4"
+                key={entry.key}
+              >
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                  <h4 className="min-w-0 break-words text-sm font-medium text-foreground">
+                    团队成员 {index + 1}
+                  </h4>
+                  <Button
+                    aria-label={`删除第 ${index + 1} 位团队成员`}
+                    disabled={disabled}
+                    onClick={() => onRemove(entry.key)}
+                    size="sm"
+                    type="button"
+                    variant="ghost"
+                  >
+                    <Trash2 aria-hidden="true" className="size-4" />
+                    删除
+                  </Button>
+                </div>
+
+                <div className="mt-3 grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+                  <label className={fieldClassName} htmlFor={nameId}>
+                    <span className="text-sm font-medium text-foreground">
+                      姓名
+                    </span>
+                    <Input
+                      className="min-w-0 text-base md:text-sm"
+                      id={nameId}
+                      maxLength={120}
+                      value={entry.name}
+                      onChange={(event) =>
+                        onChange(entry.key, "name", event.target.value)
+                      }
+                    />
+                  </label>
+
+                  <label className={fieldClassName} htmlFor={roleId}>
+                    <span className="text-sm font-medium text-foreground">
+                      职位
+                    </span>
+                    <Input
+                      className="min-w-0 text-base md:text-sm"
+                      id={roleId}
+                      maxLength={120}
+                      value={entry.role}
+                      onChange={(event) =>
+                        onChange(entry.key, "role", event.target.value)
+                      }
+                    />
+                  </label>
+
+                  <label
+                    className={`${fieldClassName} sm:col-span-2`}
+                    htmlFor={descriptionId}
+                  >
+                    <span className="text-sm font-medium text-foreground">
+                      介绍
+                    </span>
+                    <textarea
+                      className={textAreaClassName}
+                      id={descriptionId}
+                      maxLength={600}
+                      rows={3}
+                      value={entry.description}
+                      onChange={(event) =>
+                        onChange(entry.key, "description", event.target.value)
+                      }
+                    />
+                  </label>
+
+                  <div className="min-w-0 space-y-2 sm:col-span-2">
+                    <label
+                      className="flex min-w-0 items-start gap-2 text-sm font-medium text-foreground"
+                      htmlFor={consentId}
+                    >
+                      <input
+                        checked={entry.visibility === "public"}
+                        className="mt-0.5 size-4 shrink-0 accent-primary"
+                        id={consentId}
+                        onChange={(event) =>
+                          onVisibilityChange(entry.key, event.target.checked)
+                        }
+                        type="checkbox"
+                      />
+                      <span className="min-w-0 break-words">
+                        同意在网站公开姓名/职位/介绍
+                      </span>
+                    </label>
+                    <p className="break-words text-xs leading-5 text-muted-foreground">
+                      勾选表示同意公开：姓名、职位和介绍会在网站展示，并可用于网站内容生成；不勾选则仅内部保存，不公开，也不用于生成。此前已公开的成员会显示为已勾选，可取消勾选改为不公开。
+                    </p>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      ) : (
+        <p className="mt-3 rounded-xl border border-border bg-white px-4 py-3 text-sm text-muted-foreground">
+          尚未添加团队成员。
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -514,6 +1180,9 @@ export function MaterialsTab({
   const operationLockRef = useRef(false);
   const nextProductKeyRef = useRef(0);
   const nextSpecKeyRef = useRef(0);
+  const nextFactoryEntryKeyRef = useRef(0);
+  const nextMilestoneKeyRef = useRef(0);
+  const nextTeamKeyRef = useRef(0);
 
   const [formState, setFormState] = useState<EditableMaterials>(() =>
     readEditableMaterials(project),
@@ -528,13 +1197,15 @@ export function MaterialsTab({
   );
   const [expandedSections, setExpandedSections] = useState<
     Record<MaterialsSection, boolean>
-  >({
+  >(() => ({
     company: true,
     audience: true,
     products: true,
+    factory: hasFactoryContent(formState.factory),
+    history: hasHistoryContent(formState.history),
     brand: true,
     assets: true,
-  });
+  }));
   const [uploadAlt, setUploadAlt] = useState("");
   const [selectedFileName, setSelectedFileName] = useState("");
   const [saving, setSaving] = useState(false);
@@ -562,6 +1233,11 @@ export function MaterialsTab({
           .map((product) => product.key),
       ),
     );
+    setExpandedSections((current) => ({
+      ...current,
+      factory: hasFactoryContent(nextMaterials.factory),
+      history: hasHistoryContent(nextMaterials.history),
+    }));
     setUploadAlt("");
     setSelectedFileName("");
     setSuccessMessage("");
@@ -570,6 +1246,9 @@ export function MaterialsTab({
     if (fileInputRef.current) fileInputRef.current.value = "";
     nextProductKeyRef.current = 0;
     nextSpecKeyRef.current = 0;
+    nextFactoryEntryKeyRef.current = 0;
+        nextMilestoneKeyRef.current = 0;
+        nextTeamKeyRef.current = 0;
   }, [project.id]);
 
   // Deep link from recovery guidance: ?tab=materials&field=<fieldPath>
@@ -585,16 +1264,34 @@ export function MaterialsTab({
       "materials.sellingPoints": "audience",
       "materials.forbiddenContent": "audience",
       "materials.products": "products",
+      "materials.factory": "factory",
+      "materials.history": "history",
       "project.style": "brand",
     };
-    const section = Object.hasOwn(sectionByField, field) ? sectionByField[field] : undefined;
+    const section = Object.hasOwn(sectionByField, field)
+      ? sectionByField[field]
+      : field.startsWith("materials.factory.")
+        ? "factory"
+        : field.startsWith("materials.history.")
+          ? "history"
+          : undefined;
     if (!section) return;
     setExpandedSections((current) => ({ ...current, [section]: true }));
     if (field === "project.style") setStyleOptionsExpanded(true);
     const timer = window.setTimeout(() => {
-      const target = document.querySelector<HTMLElement>(
-        `[data-materials-field="${field}"]`,
-      );
+      const target =
+        document.querySelector<HTMLElement>(
+          `[data-materials-field="${field}"]`,
+        ) ??
+        (field.startsWith("materials.factory.")
+          ? document.querySelector<HTMLElement>(
+              '[data-materials-field="materials.factory"]',
+            )
+          : field.startsWith("materials.history.")
+            ? document.querySelector<HTMLElement>(
+                '[data-materials-field="materials.history"]',
+              )
+            : null);
       if (!target) return;
       target.scrollIntoView({ behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
       target.focus({ preventScroll: true });
@@ -678,6 +1375,32 @@ export function MaterialsTab({
         imageAlt: product.imageAlt.trim(),
         assetId: product.assetId.trim() || null,
       })),
+      factory: {
+        intro: formState.factory.intro.trim(),
+        location: formState.factory.location.trim(),
+        processes: cleanNamedDescriptionEntries(
+          formState.factory.processes,
+          FACTORY_LIST_LIMITS.processes,
+        ),
+        equipment: cleanNamedDescriptionEntries(
+          formState.factory.equipment,
+          FACTORY_LIST_LIMITS.equipment,
+        ),
+        qualityChecks: cleanNamedDescriptionEntries(
+          formState.factory.qualityChecks,
+          FACTORY_LIST_LIMITS.qualityChecks,
+        ),
+        certifications: cleanNamedDescriptionEntries(
+          formState.factory.certifications,
+          FACTORY_LIST_LIMITS.certifications,
+        ),
+      },
+      history: {
+        intro: formState.history.intro.trim(),
+        founded: formState.history.founded.trim(),
+        milestones: cleanMilestoneEntries(formState.history.milestones),
+        team: cleanTeamEntries(formState.history.team),
+      },
       audience: formState.audience.trim(),
       sellingPoints: lines(formState.sellingPoints),
       forbiddenContent: lines(formState.forbiddenContent).join("\n"),
@@ -919,6 +1642,175 @@ export function MaterialsTab({
     }));
   }
 
+  function addFactoryEntry(list: FactoryListKey): void {
+    setSuccessMessage("");
+    setErrorMessage("");
+    const limit = FACTORY_LIST_LIMITS[list];
+
+    if (formState.factory[list].length >= limit) {
+      setErrorMessage(`最多 ${limit} 项`);
+      return;
+    }
+
+    const key = `new-${list}-${nextFactoryEntryKeyRef.current++}`;
+    setFormState((current) => ({
+      ...current,
+      factory: {
+        ...current.factory,
+        [list]: [
+          ...current.factory[list],
+          { key, name: "", description: "" },
+        ],
+      },
+    }));
+  }
+
+  function updateFactoryEntry(
+    list: FactoryListKey,
+    key: string,
+    field: "name" | "description",
+    value: string,
+  ): void {
+    setFormState((current) => ({
+      ...current,
+      factory: {
+        ...current.factory,
+        [list]: current.factory[list].map((entry) =>
+          entry.key === key ? { ...entry, [field]: value } : entry,
+        ),
+      },
+    }));
+  }
+
+  function removeFactoryEntry(list: FactoryListKey, key: string): void {
+    setFormState((current) => ({
+      ...current,
+      factory: {
+        ...current.factory,
+        [list]: current.factory[list].filter((entry) => entry.key !== key),
+      },
+    }));
+  }
+
+  function addMilestone(): void {
+    setSuccessMessage("");
+    setErrorMessage("");
+    if (formState.history.milestones.length >= 20) {
+      setErrorMessage("最多 20 项");
+      return;
+    }
+
+    const key = `new-milestone-${nextMilestoneKeyRef.current++}`;
+    setFormState((current) => ({
+      ...current,
+      history: {
+        ...current.history,
+        milestones: [
+          ...current.history.milestones,
+          { key, period: "", title: "", description: "" },
+        ],
+      },
+    }));
+  }
+
+  function updateMilestone(
+    key: string,
+    field: "period" | "title" | "description",
+    value: string,
+  ): void {
+    setFormState((current) => ({
+      ...current,
+      history: {
+        ...current.history,
+        milestones: current.history.milestones.map((entry) =>
+          entry.key === key ? { ...entry, [field]: value } : entry,
+        ),
+      },
+    }));
+  }
+
+  function removeMilestone(key: string): void {
+    setFormState((current) => ({
+      ...current,
+      history: {
+        ...current.history,
+        milestones: current.history.milestones.filter(
+          (entry) => entry.key !== key,
+        ),
+      },
+    }));
+  }
+
+  function addTeamMember(): void {
+    setSuccessMessage("");
+    setErrorMessage("");
+    if (formState.history.team.length >= 20) {
+      setErrorMessage("最多 20 项");
+      return;
+    }
+
+    const key = `new-team-${nextTeamKeyRef.current++}`;
+    setFormState((current) => ({
+      ...current,
+      history: {
+        ...current.history,
+        team: [
+          ...current.history.team,
+          {
+            key,
+            name: "",
+            role: "",
+            description: "",
+            visibility: "internal",
+          },
+        ],
+      },
+    }));
+  }
+
+  function updateTeamMember(
+    key: string,
+    field: "name" | "role" | "description",
+    value: string,
+  ): void {
+    setFormState((current) => ({
+      ...current,
+      history: {
+        ...current.history,
+        team: current.history.team.map((entry) =>
+          entry.key === key ? { ...entry, [field]: value } : entry,
+        ),
+      },
+    }));
+  }
+
+  function setTeamMemberPublic(key: string, isPublic: boolean): void {
+    setFormState((current) => ({
+      ...current,
+      history: {
+        ...current.history,
+        team: current.history.team.map((entry) =>
+          entry.key === key
+            ? {
+                ...entry,
+                visibility: isPublic ? "public" : "internal",
+              }
+            : entry,
+        ),
+      },
+    }));
+  }
+
+  function removeTeamMember(key: string): void {
+    setFormState((current) => ({
+      ...current,
+      history: {
+        ...current.history,
+        team: current.history.team.filter((entry) => entry.key !== key),
+      },
+    }));
+  }
+
   const companyNameId = `${formId}-company-name`;
   const contactEmailId = `${formId}-contact-email`;
   const phoneId = `${formId}-phone`;
@@ -930,6 +1822,10 @@ export function MaterialsTab({
   const logoTextId = `${formId}-logo-text`;
   const assetFileId = `${formId}-asset-file`;
   const assetAltId = `${formId}-asset-alt`;
+  const factoryIntroId = `${formId}-factory-intro`;
+  const factoryLocationId = `${formId}-factory-location`;
+  const historyIntroId = `${formId}-history-intro`;
+  const foundedId = `${formId}-founded`;
 
   return (
     <div className="min-w-0 space-y-2 pb-[calc(5rem_+_env(safe-area-inset-bottom,_0px))]">
@@ -1399,6 +2295,241 @@ export function MaterialsTab({
                 </p>
               )}
             </div>
+          </div>
+        </details>
+
+        <details
+          className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
+          open={expandedSections.factory}
+          onToggle={(event) =>
+            setSectionOpen("factory", event.currentTarget.open)
+          }
+        >
+          <summary className="flex min-w-0 cursor-pointer list-none flex-wrap items-center justify-between gap-3">
+            <h2 className="min-w-0 text-lg font-semibold text-foreground">
+              工厂与品质
+            </h2>
+            <span className="flex shrink-0 items-center gap-3">
+              <span className="text-sm text-muted-foreground">
+                {factoryFilledCount(formState.factory) === 0
+                  ? "未填写 · 可选"
+                  : `已填写 ${factoryFilledCount(formState.factory)} 项`}
+              </span>
+              <CollapseArrow expanded={expandedSections.factory} />
+            </span>
+          </summary>
+
+          <div className="mt-5 space-y-5">
+            <p className="break-words text-sm leading-6 text-muted-foreground">
+              只填写真实、可核实的信息；留空会在网站显示“待补充”，平台不会替您编造。资质按您提供的内容展示，平台不核验；请线下确认原件，勿填写证书编号。
+            </p>
+
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+              <label
+                className={`${fieldClassName} sm:col-span-2`}
+                htmlFor={factoryIntroId}
+              >
+                <span className="text-sm font-medium text-foreground">
+                  工厂简介
+                </span>
+                <textarea
+                  className={textAreaClassName}
+                  data-materials-field="materials.factory"
+                  id={factoryIntroId}
+                  maxLength={4000}
+                  rows={4}
+                  value={formState.factory.intro}
+                  onChange={(event) =>
+                    setFormState((current) => ({
+                      ...current,
+                      factory: {
+                        ...current.factory,
+                        intro: event.target.value,
+                      },
+                    }))
+                  }
+                />
+              </label>
+
+              <label className={fieldClassName} htmlFor={factoryLocationId}>
+                <span className="text-sm font-medium text-foreground">
+                  工厂所在地
+                </span>
+                <Input
+                  className="min-w-0 text-base md:text-sm"
+                  id={factoryLocationId}
+                  maxLength={300}
+                  placeholder="如：苏州工业园区（对外展示的地址）"
+                  value={formState.factory.location}
+                  onChange={(event) =>
+                    setFormState((current) => ({
+                      ...current,
+                      factory: {
+                        ...current.factory,
+                        location: event.target.value,
+                      },
+                    }))
+                  }
+                />
+              </label>
+            </div>
+
+            <RepeatableNamedList
+              descriptionMaxLength={1000}
+              disabled={isBusy}
+              entries={formState.factory.processes}
+              id={`${formId}-processes`}
+              maxItems={FACTORY_LIST_LIMITS.processes}
+              nameMaxLength={200}
+              onAdd={() => addFactoryEntry("processes")}
+              onChange={(key, field, value) =>
+                updateFactoryEntry("processes", key, field, value)
+              }
+              onRemove={(key) => removeFactoryEntry("processes", key)}
+              title="生产工艺"
+            />
+
+            <RepeatableNamedList
+              descriptionMaxLength={1000}
+              disabled={isBusy}
+              entries={formState.factory.equipment}
+              id={`${formId}-equipment`}
+              maxItems={FACTORY_LIST_LIMITS.equipment}
+              nameMaxLength={200}
+              onAdd={() => addFactoryEntry("equipment")}
+              onChange={(key, field, value) =>
+                updateFactoryEntry("equipment", key, field, value)
+              }
+              onRemove={(key) => removeFactoryEntry("equipment", key)}
+              title="设备"
+            />
+
+            <RepeatableNamedList
+              descriptionMaxLength={1000}
+              disabled={isBusy}
+              entries={formState.factory.qualityChecks}
+              id={`${formId}-quality-checks`}
+              maxItems={FACTORY_LIST_LIMITS.qualityChecks}
+              nameMaxLength={200}
+              onAdd={() => addFactoryEntry("qualityChecks")}
+              onChange={(key, field, value) =>
+                updateFactoryEntry("qualityChecks", key, field, value)
+              }
+              onRemove={(key) => removeFactoryEntry("qualityChecks", key)}
+              title="质量检测"
+            />
+
+            <RepeatableNamedList
+              descriptionMaxLength={1000}
+              disabled={isBusy}
+              entries={formState.factory.certifications}
+              id={`${formId}-certifications`}
+              maxItems={FACTORY_LIST_LIMITS.certifications}
+              nameMaxLength={200}
+              onAdd={() => addFactoryEntry("certifications")}
+              onChange={(key, field, value) =>
+                updateFactoryEntry("certifications", key, field, value)
+              }
+              onRemove={(key) => removeFactoryEntry("certifications", key)}
+              title="资质认证"
+            />
+          </div>
+        </details>
+
+        <details
+          className="min-w-0 rounded-3xl border border-border bg-white p-6 sm:p-8"
+          open={expandedSections.history}
+          onToggle={(event) =>
+            setSectionOpen("history", event.currentTarget.open)
+          }
+        >
+          <summary className="flex min-w-0 cursor-pointer list-none flex-wrap items-center justify-between gap-3">
+            <h2 className="min-w-0 text-lg font-semibold text-foreground">
+              公司历程与团队
+            </h2>
+            <span className="flex shrink-0 items-center gap-3">
+              <span className="text-sm text-muted-foreground">
+                {historyFilledCount(formState.history) === 0
+                  ? "未填写 · 可选"
+                  : `已填写 ${historyFilledCount(formState.history)} 项`}
+              </span>
+              <CollapseArrow expanded={expandedSections.history} />
+            </span>
+          </summary>
+
+          <div className="mt-5 space-y-5">
+            <p className="break-words text-sm leading-6 text-muted-foreground">
+              公司成立时间和里程碑请按实际发生情况填写，不夸大、不虚构。留空会显示“待补充”，平台不会补写。
+            </p>
+
+            <div className="grid min-w-0 grid-cols-1 gap-4 sm:grid-cols-2">
+              <label
+                className={`${fieldClassName} sm:col-span-2`}
+                htmlFor={historyIntroId}
+              >
+                <span className="text-sm font-medium text-foreground">
+                  公司历程简介
+                </span>
+                <textarea
+                  className={textAreaClassName}
+                  data-materials-field="materials.history"
+                  id={historyIntroId}
+                  maxLength={4000}
+                  rows={4}
+                  value={formState.history.intro}
+                  onChange={(event) =>
+                    setFormState((current) => ({
+                      ...current,
+                      history: {
+                        ...current.history,
+                        intro: event.target.value,
+                      },
+                    }))
+                  }
+                />
+              </label>
+
+              <label className={fieldClassName} htmlFor={foundedId}>
+                <span className="text-sm font-medium text-foreground">
+                  成立时间
+                </span>
+                <Input
+                  className="min-w-0 text-base md:text-sm"
+                  id={foundedId}
+                  maxLength={60}
+                  placeholder="如：2015 年"
+                  value={formState.history.founded}
+                  onChange={(event) =>
+                    setFormState((current) => ({
+                      ...current,
+                      history: {
+                        ...current.history,
+                        founded: event.target.value,
+                      },
+                    }))
+                  }
+                />
+              </label>
+            </div>
+
+            <RepeatableMilestoneList
+              disabled={isBusy}
+              entries={formState.history.milestones}
+              id={`${formId}-milestones`}
+              onAdd={addMilestone}
+              onChange={updateMilestone}
+              onRemove={removeMilestone}
+            />
+
+            <TeamMembersEditor
+              disabled={isBusy}
+              entries={formState.history.team}
+              id={`${formId}-team`}
+              onAdd={addTeamMember}
+              onChange={updateTeamMember}
+              onRemove={removeTeamMember}
+              onVisibilityChange={setTeamMemberPublic}
+            />
           </div>
         </details>
 
