@@ -51,6 +51,7 @@ import {
 } from "../src/commercial-metrics.js";
 import { sitemapXml, robotsTxt, seoMetaTags, applySeoMetaToHtml } from "../src/seo-artifacts.js";
 import { buildArticleRoutes, isSafeExtraPageFile, publicPathForFile } from "../src/article-routes.js";
+import { auditGeneratedSite, parseImageDimensions, PERF_BUDGET } from "../src/perf-budget.js";
 import { buildFrontCollections } from "../src/payload-collections.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
 import { finalArtifactProblems } from "../src/final-artifact-guard.js";
@@ -2713,6 +2714,20 @@ function runQa(project, pages, extraPages = {}) {
   const artifactProblems = finalArtifactProblems(project, allPages);
   add("final_artifact_evidence", "最终成品证据红线（含 SEO/结构化数据/图片标注）",
     artifactProblems.length === 0, artifactProblems.join("; "));
+
+  // Performance budget (src/perf-budget.js): fail only on renderer
+  // contract violations (duplicate fetchpriority, preload mismatch,
+  // CSS regression); oversized/non-WebP legacy images are warnings
+  // surfaced in the detail, never a publish block.
+  const perf = auditGeneratedSite({ pages, extraPages, assets: project.assets || [] });
+  const perfFails = perf.findings.filter((f) => f.severity === "fail");
+  const perfWarns = perf.findings.filter((f) => f.severity === "warn");
+  add("perf_budget", "生成站性能预算（CSS/图片/LCP）", perfFails.length === 0,
+    [
+      ...perfFails.map((f) => `[${f.page}] ${f.detail}`),
+      ...perfWarns.slice(0, 6).map((f) => `提醒 [${f.page}] ${f.detail}——${f.fix}`),
+      ...(perfWarns.length > 6 ? [`另有 ${perfWarns.length - 6} 条性能提醒，见生成报告 performance.findings`] : []),
+    ].join("; "));
 
   return checks;
 }
@@ -5645,6 +5660,17 @@ async function uploadAsset(project, body) {
   if (buffer.length > MAX_ASSET_BYTES) throw new HttpError(413, "图片不能超过 2MB");
   const kind = detectImage(buffer);
   if (!kind) throw new HttpError(400, "仅支持 PNG / JPG / WebP 图片（不支持 SVG）");
+  // Record intrinsic dimensions for width/height attrs + the perf
+  // budget audit. A header we cannot parse stays unknown (null) and
+  // is warned about at audit time, not rejected here; a parsed
+  // dimension beyond the upload ceiling is rejected while the
+  // customer can still fix the file (legacy files are only warned).
+  const dimensions = parseImageDimensions(buffer);
+  if (dimensions && (dimensions.width > PERF_BUDGET.uploadMaxDimensionPx
+    || dimensions.height > PERF_BUDGET.uploadMaxDimensionPx)) {
+    throw new HttpError(400,
+      `图片尺寸 ${dimensions.width}x${dimensions.height} 过大（单边上限 ${PERF_BUDGET.uploadMaxDimensionPx}px）；请缩放至约 1600px 宽并优先转 WebP 后再上传`);
+  }
   const assetId = id("ast");
   const fileName = `${assetId}.${kind.ext}`;
   await fsp.mkdir(projectAssetsDir(project.id), { recursive: true });
@@ -5669,6 +5695,7 @@ async function uploadAsset(project, body) {
     contentHash: crypto.createHash("sha256").update(buffer).digest("hex"),
     originalName: str(body.fileName, 200),
     contentType: kind.contentType, size: buffer.length,
+    width: dimensions?.width ?? null, height: dimensions?.height ?? null,
     alt: str(body.alt, 200),
     kind: assetKind,
     visibility: body.visibility === "internal" ? "internal" : "public",
