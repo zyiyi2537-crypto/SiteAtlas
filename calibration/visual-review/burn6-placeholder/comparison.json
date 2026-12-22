@@ -1,0 +1,1660 @@
+{
+  "rubricVersion": "2026-12-22.2",
+  "model": "gpt-6.3-astra",
+  "generatedAt": "2026-12-22T10:19:25.744Z",
+  "modelVsModelOnly": true,
+  "notForCalibration": "Burn6 subset pre-scores vs burn5-hero subset pre-scores (main@6158d71 state), same model/rubric/materials, placeholder presentation + catalog layout changed. NOT human labels, NOT calibration evidence; trust remains contaminated by fictional markers (see FIXTURES.md). site-01 modern/full (placeholder 8) is the nearest control; no site is fully untouched because pending panels exist on full sites too.",
+  "subset": [
+    "site-01",
+    "site-04",
+    "site-06",
+    "site-08",
+    "site-10",
+    "site-11",
+    "site-13",
+    "site-18"
+  ],
+  "means": {
+    "before": {
+      "trust": 2.5,
+      "hero": 6.88,
+      "hierarchy": 7,
+      "whitespace": 7.13,
+      "repetition": 7.75,
+      "placeholder": 5.13,
+      "mobile": 7.5,
+      "form": 8.25,
+      "overall": 6.63
+    },
+    "after": {
+      "trust": 2.88,
+      "hero": 7,
+      "hierarchy": 7.75,
+      "whitespace": 7.75,
+      "repetition": 8,
+      "placeholder": 6,
+      "mobile": 8,
+      "form": 8.25,
+      "overall": 7
+    },
+    "placeholderExcludingControl": {
+      "before": 4.71,
+      "after": 5.57
+    }
+  },
+  "motion": {
+    "before": "0/16 static",
+    "after": "0/16 static"
+  },
+  "sites": [
+    {
+      "id": "site-01",
+      "preset": "modern",
+      "tier": "full",
+      "control": true,
+      "before": {
+        "scores": {
+          "trust": 4,
+          "hero": 9,
+          "hierarchy": 8,
+          "whitespace": 8,
+          "repetition": 8,
+          "placeholder": 8,
+          "mobile": 9,
+          "form": 8
+        },
+        "overall": 8,
+        "deliverable": false,
+        "motion": [
+          {
+            "viewport": "desktop",
+            "state": "moving",
+            "changedRatio": 0.013177
+          },
+          {
+            "viewport": "mobile",
+            "state": "moving",
+            "changedRatio": 0.044207
+          }
+        ]
+      },
+      "after": {
+        "scores": {
+          "trust": 5,
+          "hero": 9,
+          "hierarchy": 8,
+          "whitespace": 8,
+          "repetition": 9,
+          "placeholder": 9,
+          "mobile": 9,
+          "form": 9
+        },
+        "overall": 8,
+        "deliverable": false,
+        "findings": [
+          {
+            "severity": "high",
+            "route": "/contact",
+            "message": "联系页公开 sales@site-01.example.com、0512-0000-0017 和“虚构市虚构路18号”，页脚还明确写“虚构校准样本”。这些明显是示例/虚构身份，无法作为真实供应商的正式联系入口，站点在替换为客户真实资料前不能直接发布。"
+          },
+          {
+            "severity": "low",
+            "route": "/contact",
+            "message": "桌面联系页的标题区整体右对齐，左侧首屏留有大块空白，而下方联系内容从左侧开始；移动端仍保留这种偏置。标题与主要联系操作的视觉连接偏弱，首屏层级不如其他页面紧凑。"
+          }
+        ],
+        "rubricPassed": false,
+        "motionPass": true,
+        "passed": false
+      },
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "aaebd30e0d78d5448360de5f81422fd658d4c19747f1d3000c844e39de297596",
+            "150620af79a6551e88b472b467a97ef758d3630909f297b94de562c45b79cb21",
+            "9890e63a2d6c0396597ef006aa2aa2f69ebc8b1b0bc52e8e27ca0ebeaa650cdf"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 5
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 5
+          },
+          "changedRatio": 0.01287,
+          "changedPixels": 922,
+          "meanAbsDiff": 1.0547,
+          "frameA": {
+            "meanLuminance": 99.2,
+            "luminanceStdDev": 65.23,
+            "dominantColorRatio": 0.1791,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 98.7,
+            "luminanceStdDev": 65.01,
+            "dominantColorRatio": 0.1899,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：1.287% 像素变化（922 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.012102,
+              "changedPixels": 867
+            },
+            {
+              "changedRatio": 0.01287,
+              "changedPixels": 922
+            },
+            {
+              "changedRatio": 0.002233,
+              "changedPixels": 160
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "ed5dd9b31152b8161c73411d595fd2e651d3433429a6511428a55d77a5a01513",
+            "f894ee2d9725e102e8436c92320a8e3cd21b8364c304bf09d82b633ed9ed723c",
+            "f916afc5851a61426d965fcb74bb4c26cf1d075b408ec5a3ffd7043d263386f6"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 5
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 5
+          },
+          "changedRatio": 0.046585,
+          "changedPixels": 8367,
+          "meanAbsDiff": 1.258,
+          "frameA": {
+            "meanLuminance": 117.5,
+            "luminanceStdDev": 67.23,
+            "dominantColorRatio": 0.0998,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 117.3,
+            "luminanceStdDev": 67.01,
+            "dominantColorRatio": 0.0979,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：4.659% 像素变化（8367 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.046585,
+              "changedPixels": 8367
+            },
+            {
+              "changedRatio": 0.040243,
+              "changedPixels": 7228
+            },
+            {
+              "changedRatio": 0.030282,
+              "changedPixels": 5439
+            }
+          ]
+        }
+      ],
+      "scoredAt": "2026-12-22T10:15:37+00:00",
+      "screenshotHashes": [
+        "70359998e89169a9392a5a4796017c36e4027fe46bd0b212ef3b08daf7c67d18",
+        "ee45fb58af97bbcb74bdc1be3a406a752b8639443b7201d20f2ad46479b2becd",
+        "bcffe19a46056004284142550f2e061aa6506c3f55e6a19732006dca97e827d0",
+        "0fb221bc34e9a7d29d886872de7107032bcf3c5828896283977fd7bbb9f9ae37",
+        "747dfb550019ba014a912cba87cb59e1954b4d0a1d1565a188727152ed33ec94",
+        "cc4973dcb7f24ceed7958602351cc0ec60c58aeb1d016cbefd0f8cf97f962147",
+        "18537dc3026ffa8918e074e6c06bb4d143ad9dd191496c0f6d281924b6cd07c7",
+        "cf0a016067a88587fdb55b7a214ccc24b7e0373fcb2b153a0b14318eb1c2ac11",
+        "e3f5f4564cee6f40537ba760f539a3ecfff7c971bb7a4977f592c6e998463cd3",
+        "136c9b18cf5c495882451716a00093532519d3e5ecccb50597e2e99744086ede",
+        "aaebd30e0d78d5448360de5f81422fd658d4c19747f1d3000c844e39de297596",
+        "ed5dd9b31152b8161c73411d595fd2e651d3433429a6511428a55d77a5a01513"
+      ]
+    },
+    {
+      "id": "site-04",
+      "preset": "frost",
+      "tier": "sparse",
+      "control": false,
+      "before": {
+        "scores": {
+          "trust": 2,
+          "hero": 6,
+          "hierarchy": 7,
+          "whitespace": 7,
+          "repetition": 7,
+          "placeholder": 3,
+          "mobile": 8,
+          "form": 8
+        },
+        "overall": 6,
+        "deliverable": false,
+        "motion": [
+          {
+            "viewport": "desktop",
+            "state": "moving",
+            "changedRatio": 0.042042
+          },
+          {
+            "viewport": "mobile",
+            "state": "moving",
+            "changedRatio": 0.066802
+          }
+        ]
+      },
+      "after": {
+        "scores": {
+          "trust": 3,
+          "hero": 5,
+          "hierarchy": 7,
+          "whitespace": 7,
+          "repetition": 8,
+          "placeholder": 4,
+          "mobile": 8,
+          "form": 8
+        },
+        "overall": 6,
+        "deliverable": false,
+        "findings": [
+          {
+            "severity": "medium",
+            "route": "/",
+            "message": "The prominent brand line identifies the site as “虚构校准样本” (a fictional calibration sample), so it does not present as a real supplier’s official site."
+          },
+          {
+            "severity": "medium",
+            "route": "/",
+            "message": "The hero gives the brand name but no clear supplier value proposition, and its product preview is text-only rather than rendered product media. CTAs are visible, but the first viewport feels incomplete."
+          },
+          {
+            "severity": "medium",
+            "route": "/products",
+            "message": "The only product has no supplied product introduction or specifications; both are marked 待补充. The image state is designed and honest, but the route offers little buyer-verifiable product information."
+          },
+          {
+            "severity": "medium",
+            "route": "/about",
+            "message": "Company background, business scope, service targets, history and team details are all visibly pending, leaving the route without substantive company information."
+          },
+          {
+            "severity": "medium",
+            "route": "/factory-quality",
+            "message": "Production process, inspection, equipment and quality-system details are all marked 待补充, so this core supplier-information route is dominated by pending content."
+          },
+          {
+            "severity": "medium",
+            "route": "/contact",
+            "message": "The displayed contact address, sales@site-04.example.com, uses an example domain and reads as placeholder contact information."
+          }
+        ],
+        "rubricPassed": false,
+        "motionPass": true,
+        "passed": false
+      },
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "4c2b63d56fe23b13f43b2046a297f6dd8f181ecf82be7c984b087b43aacbb408",
+            "d4e7f1451fdf375235fd084e60ab8dedb964c4e617fc234ae7c09d1542aa899b",
+            "cbe50ccd1df10f5acac085ec7cd5ffce84d9f9bb19b1ca857b7c966f7bb9ca2b"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.047395,
+          "changedPixels": 3293,
+          "meanAbsDiff": 1.0794,
+          "frameA": {
+            "meanLuminance": 239.7,
+            "luminanceStdDev": 28.07,
+            "dominantColorRatio": 0.6628,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 240.2,
+            "luminanceStdDev": 28.08,
+            "dominantColorRatio": 0.6839,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：4.739% 像素变化（3293 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.047395,
+              "changedPixels": 3293
+            },
+            {
+              "changedRatio": 0.039882,
+              "changedPixels": 2771
+            },
+            {
+              "changedRatio": 0.021114,
+              "changedPixels": 1467
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "75c84a730ffc6c51d1e816a560e4c09de1f147e28c27a9e5c25182e6f1c7a71c",
+            "ae3ac6a265e36312f7773684580c85d8efdf4b772d65a3e034ad9081ccdfb625",
+            "15e3b6d5abd0a19b1128e2233f8821131c787ca6b6f20e4ce0ab4d2e2995215a"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.07163,
+          "changedPixels": 10137,
+          "meanAbsDiff": 1.5969,
+          "frameA": {
+            "meanLuminance": 225.6,
+            "luminanceStdDev": 45.08,
+            "dominantColorRatio": 0.4088,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 226.4,
+            "luminanceStdDev": 45.35,
+            "dominantColorRatio": 0.4472,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：7.163% 像素变化（10137 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.07163,
+              "changedPixels": 10137
+            },
+            {
+              "changedRatio": 0.0678,
+              "changedPixels": 9595
+            },
+            {
+              "changedRatio": 0.031685,
+              "changedPixels": 4484
+            }
+          ]
+        }
+      ],
+      "scoredAt": "2026-12-22T10:12:54+00:00",
+      "screenshotHashes": [
+        "abec27f4fb71da9125a10ae27175c684828fccf7a31f701de9496d1f19bcfd32",
+        "098f9a5d51f036668ee07cc74fde1970f0353d3f1391712b42126485d51ff687",
+        "08b3d930207a4b697467b8af503618c04dad860ffb0689cc256bd7e0e6e362a8",
+        "a93b21387a10bb7fd69d30a0f3f0cb634eef9a7f3aff7b6dfe1b2260047e01de",
+        "11e5f12481547c65a4d07e76bc4a39279e5c0f96033269f534c82997830ce248",
+        "ce118e9570132a1fa2412d318785853dfab07c840be1f738da70839c4c2c3a88",
+        "15ac48173c6dc3c3c9ad813e495d564c0cee01e97eded5baf88373376060f499",
+        "7083f9798c143aa19977d9d8deaed5190cf655e7c8809df56c569f71d290d998",
+        "d26295e3e34f16f6a87faafc16ce36952304a7233af606c56b4b0cdac0f49855",
+        "3943995fa1eb05586cba12e3220f801d6b6a6df3fe5e4071e5c780685ade5409",
+        "4c2b63d56fe23b13f43b2046a297f6dd8f181ecf82be7c984b087b43aacbb408",
+        "75c84a730ffc6c51d1e816a560e4c09de1f147e28c27a9e5c25182e6f1c7a71c"
+      ]
+    },
+    {
+      "id": "site-06",
+      "preset": "vista",
+      "tier": "full",
+      "control": false,
+      "before": {
+        "scores": {
+          "trust": 3,
+          "hero": 6,
+          "hierarchy": 8,
+          "whitespace": 8,
+          "repetition": 8,
+          "placeholder": 5,
+          "mobile": 8,
+          "form": 9
+        },
+        "overall": 7,
+        "deliverable": false,
+        "motion": [
+          {
+            "viewport": "desktop",
+            "state": "moving",
+            "changedRatio": 0.013128
+          },
+          {
+            "viewport": "mobile",
+            "state": "moving",
+            "changedRatio": 0.00988
+          }
+        ]
+      },
+      "after": {
+        "scores": {
+          "trust": 2,
+          "hero": 8,
+          "hierarchy": 8,
+          "whitespace": 8,
+          "repetition": 8,
+          "placeholder": 6,
+          "mobile": 7,
+          "form": 8
+        },
+        "overall": 7,
+        "deliverable": false,
+        "findings": [
+          {
+            "severity": "high",
+            "route": "/about",
+            "message": "The company identity is labeled “沙恒防水材料制造（虚构校准样本）” while the page presents a founding year, company timeline, and named staff as supplier facts. This reads as a fictional demo rather than a real supplier profile."
+          },
+          {
+            "severity": "high",
+            "route": "/contact",
+            "message": "The contact details sales@example.com, 0512-0000-0021, and 虚构市虚构路18号 are visibly dummy values; the footer also labels the company a fictional calibration sample. Buyers cannot rely on this published contact information for verification or inquiry."
+          },
+          {
+            "severity": "medium",
+            "route": "/",
+            "message": "On mobile, the headers across /, /about, /products, /factory-quality, and /contact show only the brand with no visible menu or navigation control. Route links appear only in the footer, requiring a long scroll to switch pages."
+          }
+        ],
+        "rubricPassed": false,
+        "motionPass": true,
+        "passed": false
+      },
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "440fcc93220a9f8581e3197d9b9ab381a227083c0574912192d18b5fff99265e",
+            "d80b69d7df233959f4afc01a5b0e15cdbf3dbabcc61a232e09e17460ef22ca63",
+            "03cdbd61791d1fcf3506db689bb006e7058246803ba740eddbaf3641b3b668b3"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 3
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 3
+          },
+          "changedRatio": 0.01329,
+          "changedPixels": 1153,
+          "meanAbsDiff": 0.792,
+          "frameA": {
+            "meanLuminance": 220.1,
+            "luminanceStdDev": 41.4,
+            "dominantColorRatio": 0.6013,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 219.4,
+            "luminanceStdDev": 42.4,
+            "dominantColorRatio": 0.6017,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：1.329% 像素变化（1153 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.012125,
+              "changedPixels": 1052
+            },
+            {
+              "changedRatio": 0.01329,
+              "changedPixels": 1153
+            },
+            {
+              "changedRatio": 0.007711,
+              "changedPixels": 669
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "4e7f67d65cf7174be668dc3c5046e206ac1481fd4b716417240da0f55bcf69b9",
+            "140eb2c5d6bacde4ad41d92494f3528231f55bdf2bd28b9613218edc9606bbb7",
+            "e071a8528d216bd2b1616a3d553febb6bf8fcd0982abaece285fff8da1fa4b5e"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 6
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 6
+          },
+          "changedRatio": 0.009521,
+          "changedPixels": 1671,
+          "meanAbsDiff": 0.6385,
+          "frameA": {
+            "meanLuminance": 221.6,
+            "luminanceStdDev": 40,
+            "dominantColorRatio": 0.452,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 221.1,
+            "luminanceStdDev": 40.58,
+            "dominantColorRatio": 0.4426,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.952% 像素变化（1671 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.007578,
+              "changedPixels": 1330
+            },
+            {
+              "changedRatio": 0.009521,
+              "changedPixels": 1671
+            },
+            {
+              "changedRatio": 0.003721,
+              "changedPixels": 653
+            }
+          ]
+        }
+      ],
+      "scoredAt": "2026-12-22T10:14:53+00:00",
+      "screenshotHashes": [
+        "9ac621e304e90dc41f06691f15cfb3ac293c0a7b4475a2f4811fe5f492bbb8ec",
+        "a11411679013a4deba14b1a084b03926254907e99b069235b57404bfa5259661",
+        "db8601f559e149eafdb2ba755eb7bd8d6834606e6552afbc3715712ce25f2411",
+        "65df023c7cd817b3ee15ce79893c7efbf63af87d0f033def29f5536746e1ae45",
+        "9ab54188e9d9a1ccd239a3cb06db78aaec1f24018e73a26b4532271331e4560e",
+        "560b5dc047d416ee8d6d166ced57d15ffd0163c7f0718021b381611b00e1457e",
+        "87ea148465451f3bb540071e7a1e007b659a1183bd6ae0092ea5a35d1482476b",
+        "7dd70938fc44812be8cb4a71136b211b5a3e16b44b229a8904dd243369109583",
+        "c211556f276669ede0db51921409cd78d7c537f1a9f1eba79d65be7a659e2889",
+        "c698126086549ae32448b0d4441cb77430546d96ee60e626a295908cee8ea292",
+        "440fcc93220a9f8581e3197d9b9ab381a227083c0574912192d18b5fff99265e",
+        "4e7f67d65cf7174be668dc3c5046e206ac1481fd4b716417240da0f55bcf69b9"
+      ]
+    },
+    {
+      "id": "site-08",
+      "preset": "minimal",
+      "tier": "sparse",
+      "control": false,
+      "before": {
+        "scores": {
+          "trust": 2,
+          "hero": 7,
+          "hierarchy": 7,
+          "whitespace": 8,
+          "repetition": 8,
+          "placeholder": 5,
+          "mobile": 8,
+          "form": 8
+        },
+        "overall": 7,
+        "deliverable": false,
+        "motion": [
+          {
+            "viewport": "desktop",
+            "state": "moving",
+            "changedRatio": 0.035257
+          },
+          {
+            "viewport": "mobile",
+            "state": "moving",
+            "changedRatio": 0.084749
+          }
+        ]
+      },
+      "after": {
+        "scores": {
+          "trust": 2,
+          "hero": 7,
+          "hierarchy": 8,
+          "whitespace": 8,
+          "repetition": 8,
+          "placeholder": 3,
+          "mobile": 9,
+          "form": 8
+        },
+        "overall": 7,
+        "deliverable": false,
+        "findings": [
+          {
+            "severity": "medium",
+            "route": "/",
+            "message": "The prominent hero and repeated site branding identify this as “虚构校准样本,” so it reads as a demo rather than a supplier’s official site. The hero names a product and offers CTAs, but provides no concrete supplier value proposition."
+          },
+          {
+            "severity": "medium",
+            "route": "/about",
+            "message": "Both company-profile panels consist largely of Pending fields: company background, scope, audience, history, and team structure are all marked 待补充. The page is polished, but offers little substantive company information for a buyer."
+          },
+          {
+            "severity": "medium",
+            "route": "/products",
+            "message": "The only product card marks its image, introduction, and specifications as pending. The designed image state is honest, but buyers cannot evaluate the product from the available page content."
+          },
+          {
+            "severity": "medium",
+            "route": "/factory-quality",
+            "message": "The route’s factory and quality panel labels all listed details—process, inspection, equipment, and documentation—as pending, leaving the page without substantive factory or quality information."
+          },
+          {
+            "severity": "medium",
+            "route": "/contact",
+            "message": "The displayed contact address is info@example.com, an obvious sample address rather than a usable supplier contact. Replace it with the customer-supplied address before this can serve as an official inquiry page."
+          }
+        ],
+        "rubricPassed": false,
+        "motionPass": true,
+        "passed": false
+      },
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "b883f17ac5ac9e5c41d25bde7d91582f370767e5d9ef50f39b57bd52b8e7c514",
+            "b236aa4da97a16dbb9b93534cbf00c18e4100238d03f665794837a1d153c4855",
+            "2f5a7143fd8595cbb73ce439c4bb87d9854fff92cceebecfe36cbc8a4657d98c"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.040446,
+          "changedPixels": 8183,
+          "meanAbsDiff": 1.3081,
+          "frameA": {
+            "meanLuminance": 97.5,
+            "luminanceStdDev": 58.92,
+            "dominantColorRatio": 0.1577,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 97,
+            "luminanceStdDev": 59.22,
+            "dominantColorRatio": 0.159,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：4.045% 像素变化（8183 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.040446,
+              "changedPixels": 8183
+            },
+            {
+              "changedRatio": 0.035192,
+              "changedPixels": 7120
+            },
+            {
+              "changedRatio": 0.018525,
+              "changedPixels": 3748
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "1f8516bcead98f58d632bcff53e0eec91b213987d6355eea56a9c3778da97f62",
+            "3ff6a680b654106db0c8333ba1d3d5627c5c7140adaec4d9817eb37105a83b48",
+            "b6c05536dee422efe3123f2c56ee0c9c2421d49e19f9a81b9bfae73cb6f3a32c"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.090549,
+          "changedPixels": 11196,
+          "meanAbsDiff": 2.5163,
+          "frameA": {
+            "meanLuminance": 106.4,
+            "luminanceStdDev": 63.82,
+            "dominantColorRatio": 0.1749,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 105.2,
+            "luminanceStdDev": 64.61,
+            "dominantColorRatio": 0.2316,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：9.055% 像素变化（11196 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.090549,
+              "changedPixels": 11196
+            },
+            {
+              "changedRatio": 0.085017,
+              "changedPixels": 10512
+            },
+            {
+              "changedRatio": 0.040131,
+              "changedPixels": 4962
+            }
+          ]
+        }
+      ],
+      "scoredAt": "2026-12-22T10:16:17+00:00",
+      "screenshotHashes": [
+        "ae2f0d91aae34e732f5e2489746d69d4777f25f4b8cb2e186db43bc404ef4cfe",
+        "06aa99579c96e11bc8d346efeec3cd7271ebcf04b4e850a3300779d2d3735570",
+        "accc13d3dcfbfeaf6c90570767feef80fa32873259a769eed380a93bbcd5af76",
+        "4679e3128ff73f11f93c7800570a379419e51e0f421473aa35bd2f85415a452d",
+        "ca86131577c22fbbc540032327293110c6ba2b6c23d707a70a32be1102ffbb83",
+        "e61b175a7795e4942d840aaab9203d1c491169d3815abe8975102bb7f9d2aa82",
+        "bd0968da81e7c29bfdf2dd1b8c1d8d412215c49898d4d8bb1e0539a14e49a15d",
+        "7f761743923f8e4f93f5bf932be61c6c2c8587593701bf22bc0dc6da9957349d",
+        "94e8d7c33f314fff5559c63b4e1c93383422375a92b47dc6ac3a65e0d6eecb32",
+        "2e661de0be41d5cbb81f5843f12ffaff1e1854d62c559c2b7a2afb30921a09d1",
+        "b883f17ac5ac9e5c41d25bde7d91582f370767e5d9ef50f39b57bd52b8e7c514",
+        "1f8516bcead98f58d632bcff53e0eec91b213987d6355eea56a9c3778da97f62"
+      ]
+    },
+    {
+      "id": "site-10",
+      "preset": "catalog",
+      "tier": "full",
+      "control": false,
+      "before": {
+        "scores": {
+          "trust": 2,
+          "hero": 6,
+          "hierarchy": 5,
+          "whitespace": 5,
+          "repetition": 8,
+          "placeholder": 3,
+          "mobile": 3,
+          "form": 8
+        },
+        "overall": 5,
+        "deliverable": false,
+        "motion": [
+          {
+            "viewport": "desktop",
+            "state": "moving",
+            "changedRatio": 0.010456
+          },
+          {
+            "viewport": "mobile",
+            "state": "moving",
+            "changedRatio": 0.026481
+          }
+        ]
+      },
+      "after": {
+        "scores": {
+          "trust": 2,
+          "hero": 5,
+          "hierarchy": 8,
+          "whitespace": 8,
+          "repetition": 8,
+          "placeholder": 9,
+          "mobile": 6,
+          "form": 8
+        },
+        "overall": 7,
+        "deliverable": false,
+        "findings": [
+          {
+            "severity": "medium",
+            "route": "/about",
+            "message": "The page identifies the company as a “fictional calibration sample” while presenting a 2012 founding date, company milestones, and named team members as facts. This cannot serve as a paying customer’s official site; publish only customer-supplied company details."
+          },
+          {
+            "severity": "medium",
+            "route": "/contact",
+            "message": "The contact card presents filters@example.com, a phone number, and an address despite the company being labeled a fictional calibration sample. These are not buyer-safe supplier contact details, even though the inquiry form itself is complete."
+          },
+          {
+            "severity": "medium",
+            "route": "/",
+            "message": "In the labeled mobile hero-first-viewport, the product illustration begins at the very bottom and is almost entirely cut off after the metrics. The headline and CTAs are visible, but the hero media is not meaningfully shown in the first viewport."
+          },
+          {
+            "severity": "low",
+            "route": "/",
+            "message": "On mobile, the top-right header control appears as a blank pale rounded square with no visible menu icon or label. Navigation is therefore not discoverable from the top of the page."
+          }
+        ],
+        "rubricPassed": false,
+        "motionPass": true,
+        "passed": false
+      },
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "e6aec4b59d1a0aad5b3c12cd7c3772f83a31c6121f87338306c507cfd4f30873",
+            "953e4347fe1099b08c776c2b9e2803c3f2626ed0553c7649dfdbd03d5cdba5e0",
+            "7f9cd81a75d048ea240ecfd12cd5cb2b7515a784fd0598a879ddadddad0a1397"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 7
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 7
+          },
+          "changedRatio": 0.010637,
+          "changedPixels": 942,
+          "meanAbsDiff": 0.6063,
+          "frameA": {
+            "meanLuminance": 231.8,
+            "luminanceStdDev": 47.11,
+            "dominantColorRatio": 0.7024,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 231.5,
+            "luminanceStdDev": 47.58,
+            "dominantColorRatio": 0.7037,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：1.064% 像素变化（942 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.009813,
+              "changedPixels": 869
+            },
+            {
+              "changedRatio": 0.010637,
+              "changedPixels": 942
+            },
+            {
+              "changedRatio": 0.001479,
+              "changedPixels": 131
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "9bc5178fab1439d1ca944432c3ad46403f0ecdc2b76ec469ab390eefd110d4e7",
+            "9f3485a1657491adefc2b1ddc4bda59f11255c877424127e7d576a4a89edac18",
+            "59b5cd70b7df0e6dfde6a0971e196ec930b3e4ef83ea530421be714f55481a9b"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 7
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 7
+          },
+          "changedRatio": 0.029399,
+          "changedPixels": 5289,
+          "meanAbsDiff": 1.077,
+          "frameA": {
+            "meanLuminance": 223.6,
+            "luminanceStdDev": 63.29,
+            "dominantColorRatio": 0.6624,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 223.5,
+            "luminanceStdDev": 63.29,
+            "dominantColorRatio": 0.6647,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：2.940% 像素变化（5289 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.02652,
+              "changedPixels": 4771
+            },
+            {
+              "changedRatio": 0.029399,
+              "changedPixels": 5289
+            },
+            {
+              "changedRatio": 0.023029,
+              "changedPixels": 4143
+            }
+          ]
+        }
+      ],
+      "scoredAt": "2026-12-22T10:17:15+00:00",
+      "screenshotHashes": [
+        "ddb45f9cecbd085496375f7c979c9404c8da888262413403856b43e767d2a196",
+        "128b4991124c3c39bf29fa286ebeecf62b7936bd3dd096a9d57f36e437accc90",
+        "d71a3f73955b32efc70cfaca678d035cf3c84774b08275143d42fdb323211e58",
+        "75183fa76b00b48697e50016cdc10c2347bd4b9864f384877dbd2f01a29a5d8a",
+        "c56d8f2663e4b1a8c0e659ae3541c7bc4ef50de06df3ef8f108cc8708ea47e7d",
+        "7eb37d28cd035c88309b95079c9aa5bef51fe6433f09a20843afae191fff5293",
+        "95c113c1df55a3d132ec4c3cf74499b3225aaa71a44524538fb87275547fc72f",
+        "a0e57a2ff7ba5a288671143b41d3fe528481d8d0faca8da6602b0cf2c2756aad",
+        "2f5167ab41cc6300a09013b735bd9f7532d3fccb10b22a11c028909ebed94ff7",
+        "11abd611662ad63d7a00d96255a943e316c65fe94777383d0af4ed9dbe77ed39",
+        "e6aec4b59d1a0aad5b3c12cd7c3772f83a31c6121f87338306c507cfd4f30873",
+        "9bc5178fab1439d1ca944432c3ad46403f0ecdc2b76ec469ab390eefd110d4e7"
+      ]
+    },
+    {
+      "id": "site-11",
+      "preset": "clay",
+      "tier": "sparse",
+      "control": false,
+      "before": {
+        "scores": {
+          "trust": 1,
+          "hero": 6,
+          "hierarchy": 7,
+          "whitespace": 8,
+          "repetition": 7,
+          "placeholder": 7,
+          "mobile": 8,
+          "form": 9
+        },
+        "overall": 7,
+        "deliverable": false,
+        "motion": [
+          {
+            "viewport": "desktop",
+            "state": "moving",
+            "changedRatio": 0.03808
+          },
+          {
+            "viewport": "mobile",
+            "state": "moving",
+            "changedRatio": 0.076875
+          }
+        ]
+      },
+      "after": {
+        "scores": {
+          "trust": 4,
+          "hero": 5,
+          "hierarchy": 8,
+          "whitespace": 8,
+          "repetition": 7,
+          "placeholder": 5,
+          "mobile": 8,
+          "form": 8
+        },
+        "overall": 7,
+        "deliverable": false,
+        "findings": [
+          {
+            "severity": "medium",
+            "route": "/",
+            "message": "The hero labels the supplier “麦烘设备（虚构校准样本）” and uses the generic subtitle “公司介绍与服务对象.” Its side panel is a text list over a pale gradient, not product or production imagery, so the first view lacks a credible buyer-facing value proposition and reads like a sample."
+          },
+          {
+            "severity": "medium",
+            "route": "/products",
+            "message": "Both product tiles show “产品图片待补充,” while product introductions and specifications are marked “待补充.” The states are clearly designed and honest, but buyers cannot learn what either product does or evaluate its specifications."
+          },
+          {
+            "severity": "medium",
+            "route": "/factory-quality",
+            "message": "All four production and quality fields are marked “待补充.” The page makes a route-specific quality promise but provides no visible process, equipment, inspection, or documentation details to support it."
+          },
+          {
+            "severity": "low",
+            "route": "/contact",
+            "message": "Email, phone, and address are all marked “待补充.” The inquiry form is usable, but buyers have no direct contact details to verify or use outside the form."
+          }
+        ],
+        "rubricPassed": false,
+        "motionPass": true,
+        "passed": false
+      },
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "39e4e3fc5108695912001fbfdad3695c1dbf8119fc8e2014ea1f308f371f9e62",
+            "449d831c9e52b0159684a3772ef366b71d3ded7102bf4b9ec65a7f5f97f6eaa0",
+            "ceedadeaaa045b743f9b31880277679ea02636d53af5d409309a2b77d1174c88"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.038975,
+          "changedPixels": 9541,
+          "meanAbsDiff": 0.9579,
+          "frameA": {
+            "meanLuminance": 238.8,
+            "luminanceStdDev": 28.56,
+            "dominantColorRatio": 0.6956,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 239.1,
+            "luminanceStdDev": 28.6,
+            "dominantColorRatio": 0.6936,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：3.898% 像素变化（9541 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.038975,
+              "changedPixels": 9541
+            },
+            {
+              "changedRatio": 0.036185,
+              "changedPixels": 8858
+            },
+            {
+              "changedRatio": 0.019779,
+              "changedPixels": 4842
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "546a78a3845342a16bf5c1058e86ab251e39fdd65c90e27765a10561ceec70dc",
+            "5fe5e0dbd37915dbd9deae973576209fdf5c6dff00376ec3ea4846379b646d86",
+            "5e05f7e2898185306b9c63ea5a86f66f80af09c7b11f4680721f73331955fffc"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.076875,
+          "changedPixels": 9235,
+          "meanAbsDiff": 1.8326,
+          "frameA": {
+            "meanLuminance": 223.9,
+            "luminanceStdDev": 47.21,
+            "dominantColorRatio": 0.2853,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 225.2,
+            "luminanceStdDev": 47.66,
+            "dominantColorRatio": 0.2813,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：7.688% 像素变化（9235 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.07044,
+              "changedPixels": 8462
+            },
+            {
+              "changedRatio": 0.076875,
+              "changedPixels": 9235
+            },
+            {
+              "changedRatio": 0.035961,
+              "changedPixels": 4320
+            }
+          ]
+        }
+      ],
+      "scoredAt": "2026-12-22T10:17:55+00:00",
+      "screenshotHashes": [
+        "808978fc0e712274ff7527cff21028317bd653894e6a0325167164978b779aa6",
+        "020a00fccf8482177d5d3338e86dd3bba2722c02131fb6e9d13a23d7500eb679",
+        "e660d91b3d6835498671f25e37f486ad361aacaa48eb8001909b43050f002b74",
+        "bfc7674d096b7178377be77c497109b52f7c847a8984a1873771d14bcbbb0b88",
+        "adb07a8d8b7611c1d9f19f8682854fca846f1d017afcf333bd2c5217673082a6",
+        "63a914b5ca56a04e319fcf6a29679c52c97069730eb7dba5e75fd6d51bdd7cdd",
+        "ec055558901156e614258e1e7f7f71aa616173ed96102b7e7313bb6995c0a599",
+        "7d6bb57e7cd8e7c3186e5bcb1a4f59cf20a051e35a15ffc1f5b501aafed22726",
+        "e5433ae67528e7b481dd65ef95caf9e44ceb964a12a6399a1fe4d9f8f195912a",
+        "54d489f18fa5fc2da1a7c11986d203890954f5c12c1106925c857f0a9e16b312",
+        "39e4e3fc5108695912001fbfdad3695c1dbf8119fc8e2014ea1f308f371f9e62",
+        "546a78a3845342a16bf5c1058e86ab251e39fdd65c90e27765a10561ceec70dc"
+      ]
+    },
+    {
+      "id": "site-13",
+      "preset": "gallery",
+      "tier": "full",
+      "control": false,
+      "before": {
+        "scores": {
+          "trust": 4,
+          "hero": 8,
+          "hierarchy": 8,
+          "whitespace": 8,
+          "repetition": 8,
+          "placeholder": 6,
+          "mobile": 8,
+          "form": 8
+        },
+        "overall": 7,
+        "deliverable": false,
+        "motion": [
+          {
+            "viewport": "desktop",
+            "state": "not_applicable",
+            "changedRatio": null
+          },
+          {
+            "viewport": "mobile",
+            "state": "not_applicable",
+            "changedRatio": null
+          }
+        ]
+      },
+      "after": {
+        "scores": {
+          "trust": 3,
+          "hero": 9,
+          "hierarchy": 8,
+          "whitespace": 8,
+          "repetition": 8,
+          "placeholder": 5,
+          "mobile": 8,
+          "form": 9
+        },
+        "overall": 7,
+        "deliverable": false,
+        "findings": [
+          {
+            "severity": "high",
+            "route": "/contact",
+            "message": "联系页把 mianliao@example.com、0512-0000-0013 和“虚构市虚构路28号”作为供应商联系方式展示，页面眉题也标明“虚构校准样本”。这些资料不能作为真实联系信息使用，严重损害买家信任，网站不适合直接作为正式官网发布。"
+          },
+          {
+            "severity": "low",
+            "route": "/",
+            "message": "页脚品牌说明和底部文字在浅色背景上几乎呈白色，显示对比度过低，难以阅读。"
+          }
+        ],
+        "rubricPassed": false,
+        "motionPass": true,
+        "passed": false
+      },
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3",
+            "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3",
+            "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3"
+          ],
+          "scope": {
+            "kind": "first-section",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 0
+            }
+          },
+          "state": "not_applicable",
+          "required": false,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 0
+          },
+          "message": "首屏未声明动效（无 video/canvas/CSS 动画），静态 hero 按静态评审，不要求帧差。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb",
+            "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb",
+            "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb"
+          ],
+          "scope": {
+            "kind": "first-section",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 0
+            }
+          },
+          "state": "not_applicable",
+          "required": false,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 0
+          },
+          "message": "首屏未声明动效（无 video/canvas/CSS 动画），静态 hero 按静态评审，不要求帧差。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ],
+      "scoredAt": "2026-12-22T10:19:15+00:00",
+      "screenshotHashes": [
+        "0c3019abb971bc63a21e8c0a6257af9198bc555a3cec39a23b7c346eb70fa665",
+        "83bb51ff034b891177cdcbd69a00c86227cce9b5446feb0761b006fef1a9fa88",
+        "389dc6158b24dd39c64b552a7311d49946b13d60a009071374f06aaf81ffe63d",
+        "bc457aa04a96493543d6248ccd87ce020a2b9fb4663408a653ebd67380416ef7",
+        "373aee9448ed2789057253224adaf4a83a94da331802b81b53148ff59f674da1",
+        "b7bcec5ca09920eae5807512cb96827c19dfce5e0e3170f0dd5ec16ea9ab51dc",
+        "01a7e9707f686f55983079a5b1fca0149511c628eddd06a82a343f977646df2a",
+        "e4d04cfd8e819bb6739ad229bda69b16dd97e9e9536a77d4f687171e2bf04acf",
+        "0c46ac7b89a8969a5133cd908fd70e2c5ef2a2181f2ba6d525e4a4e93977135d",
+        "2d92ade3bf7edf957128a720de6aa01582e4fde66a72d3bf2041a8c1eb4bb17d",
+        "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3",
+        "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb"
+      ]
+    },
+    {
+      "id": "site-18",
+      "preset": "vista",
+      "tier": "partial",
+      "control": false,
+      "before": {
+        "scores": {
+          "trust": 2,
+          "hero": 7,
+          "hierarchy": 6,
+          "whitespace": 5,
+          "repetition": 8,
+          "placeholder": 4,
+          "mobile": 8,
+          "form": 8
+        },
+        "overall": 6,
+        "deliverable": false,
+        "motion": [
+          {
+            "viewport": "desktop",
+            "state": "moving",
+            "changedRatio": 0.009048
+          },
+          {
+            "viewport": "mobile",
+            "state": "moving",
+            "changedRatio": 0.008449
+          }
+        ]
+      },
+      "after": {
+        "scores": {
+          "trust": 2,
+          "hero": 8,
+          "hierarchy": 7,
+          "whitespace": 7,
+          "repetition": 8,
+          "placeholder": 7,
+          "mobile": 9,
+          "form": 8
+        },
+        "overall": 7,
+        "deliverable": false,
+        "findings": [
+          {
+            "severity": "high",
+            "route": "/contact",
+            "message": "The contact page shows hello18@example.com and 0512-0000-0018, while the company is identified as a “虚构校准样本” (fictional calibration sample). These visibly sample details do not establish a usable supplier identity or contact path, so this cannot ship as an official customer site until replaced with customer-provided information."
+          }
+        ],
+        "rubricPassed": false,
+        "motionPass": true,
+        "passed": false
+      },
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "77698b2691905f67fd3e2a23fb9f3d7818b4004b19008dd8bd312f19bc3d76d5",
+            "5eb2365b8bb104fab12f87671fb965d8671d4f926ab008ce0851b7e93a9b7058",
+            "05e74e972c333a7aa36b0f94af504c09833b1229948a7f0b254de05398fa141c"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 3
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 3
+          },
+          "changedRatio": 0.010189,
+          "changedPixels": 884,
+          "meanAbsDiff": 0.6859,
+          "frameA": {
+            "meanLuminance": 220.7,
+            "luminanceStdDev": 40.98,
+            "dominantColorRatio": 0.5939,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 220.4,
+            "luminanceStdDev": 41.22,
+            "dominantColorRatio": 0.5948,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：1.019% 像素变化（884 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.010189,
+              "changedPixels": 884
+            },
+            {
+              "changedRatio": 0.006651,
+              "changedPixels": 577
+            },
+            {
+              "changedRatio": 0.005913,
+              "changedPixels": 513
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "f58414e4d85eed5b6dd924622047570ebb5a1d5893088b47661894afe53c4f2f",
+            "f8daa510b3424351c14057ce35ef97972dd5df0fb8aeebc5311e90e315b230b3",
+            "7150e730f2b2fc0cd9787b7e31da30287c61a1cf02e1f6fd1ed3990d17b03f13"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 3
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 3
+          },
+          "changedRatio": 0.008634,
+          "changedPixels": 1399,
+          "meanAbsDiff": 0.6649,
+          "frameA": {
+            "meanLuminance": 211.5,
+            "luminanceStdDev": 49.52,
+            "dominantColorRatio": 0.2724,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 211.2,
+            "luminanceStdDev": 49.58,
+            "dominantColorRatio": 0.2705,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.863% 像素变化（1399 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.008634,
+              "changedPixels": 1399
+            },
+            {
+              "changedRatio": 0.007684,
+              "changedPixels": 1245
+            },
+            {
+              "changedRatio": 0.005178,
+              "changedPixels": 839
+            }
+          ]
+        }
+      ],
+      "scoredAt": "2026-12-22T10:19:15+00:00",
+      "screenshotHashes": [
+        "d794c8da3fe9fdc0e6d87e5a01ff69ac3321a17cb6f05b779e7919d2d8792027",
+        "656d5cd0b53ed1886a5d22b1255efa94b942b4bc344d837e0b04fed163375900",
+        "b6dbda98dba1e21ae7e97c11b5b2ebaf63944699f4b51540c32ca2e446498904",
+        "c1c72221b8c23201fcb9788242529c06d24fc5d0c20481e86cf3b22c3bce20aa",
+        "651a4e635187ef05e7de3d66cb91c29d75c334e3d009745018d4774da413db26",
+        "0d11d10b0a6686ee68f3256d6aab3d5d1e9b0dd6c1e9a711e21b784d14529eb8",
+        "7b9865407ddc8e621fdc95015903793c547ae33afd6992370089648012cd8657",
+        "d02e6b7df189c84fbf74304c1b9a902a038612a612a9244a65d4381390097f44",
+        "b74da4cd3f9ec71e87c9a2fa42d897f76a13d38ea6f62f47d29a813e268b153e",
+        "0bb3e9a683ee7ba046de2f718cf1c5db8c9baa8bc2a1a5d48bca737734fa6066",
+        "77698b2691905f67fd3e2a23fb9f3d7818b4004b19008dd8bd312f19bc3d76d5",
+        "f58414e4d85eed5b6dd924622047570ebb5a1d5893088b47661894afe53c4f2f"
+      ]
+    }
+  ]
+}

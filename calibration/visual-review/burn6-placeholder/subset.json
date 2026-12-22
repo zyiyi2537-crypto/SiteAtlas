@@ -1,0 +1,1035 @@
+{
+  "generatedAt": "2026-12-22T10:10:43.187Z",
+  "pipeline": "src/delivery-service.js runDeliveryPipeline, chat=null (evidence-verbatim copy)",
+  "subset": [
+    "site-01",
+    "site-04",
+    "site-06",
+    "site-08",
+    "site-10",
+    "site-11",
+    "site-13",
+    "site-18"
+  ],
+  "note": "site-01 modern/full is the nearest control (placeholder 8 before); pending panels exist on full sites too, so no site is fully untouched.",
+  "sites": [
+    {
+      "id": "site-01",
+      "preset": "modern",
+      "tier": "full",
+      "language": "zh",
+      "candidateHash": "305e8d200bbf35f128ffc9928caeb0f34c2e7ac5cecf11ab665d863b8e4e70fc",
+      "pendingCount": 0,
+      "repetitionIndex": 100,
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "aaebd30e0d78d5448360de5f81422fd658d4c19747f1d3000c844e39de297596",
+            "150620af79a6551e88b472b467a97ef758d3630909f297b94de562c45b79cb21",
+            "9890e63a2d6c0396597ef006aa2aa2f69ebc8b1b0bc52e8e27ca0ebeaa650cdf"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 5
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 5
+          },
+          "changedRatio": 0.01287,
+          "changedPixels": 922,
+          "meanAbsDiff": 1.0547,
+          "frameA": {
+            "meanLuminance": 99.2,
+            "luminanceStdDev": 65.23,
+            "dominantColorRatio": 0.1791,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 98.7,
+            "luminanceStdDev": 65.01,
+            "dominantColorRatio": 0.1899,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：1.287% 像素变化（922 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.012102,
+              "changedPixels": 867
+            },
+            {
+              "changedRatio": 0.01287,
+              "changedPixels": 922
+            },
+            {
+              "changedRatio": 0.002233,
+              "changedPixels": 160
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "ed5dd9b31152b8161c73411d595fd2e651d3433429a6511428a55d77a5a01513",
+            "f894ee2d9725e102e8436c92320a8e3cd21b8364c304bf09d82b633ed9ed723c",
+            "f916afc5851a61426d965fcb74bb4c26cf1d075b408ec5a3ffd7043d263386f6"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 5
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 5
+          },
+          "changedRatio": 0.046585,
+          "changedPixels": 8367,
+          "meanAbsDiff": 1.258,
+          "frameA": {
+            "meanLuminance": 117.5,
+            "luminanceStdDev": 67.23,
+            "dominantColorRatio": 0.0998,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 117.3,
+            "luminanceStdDev": 67.01,
+            "dominantColorRatio": 0.0979,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：4.659% 像素变化（8367 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.046585,
+              "changedPixels": 8367
+            },
+            {
+              "changedRatio": 0.040243,
+              "changedPixels": 7228
+            },
+            {
+              "changedRatio": 0.030282,
+              "changedPixels": 5439
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "site-04",
+      "preset": "frost",
+      "tier": "sparse",
+      "language": "zh",
+      "candidateHash": "742b4329b3c247ebe21533299b9642d2a76d1bf15ef4ef3106ce11b076a5e2a3",
+      "pendingCount": 4,
+      "repetitionIndex": 100,
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "4c2b63d56fe23b13f43b2046a297f6dd8f181ecf82be7c984b087b43aacbb408",
+            "d4e7f1451fdf375235fd084e60ab8dedb964c4e617fc234ae7c09d1542aa899b",
+            "cbe50ccd1df10f5acac085ec7cd5ffce84d9f9bb19b1ca857b7c966f7bb9ca2b"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.047395,
+          "changedPixels": 3293,
+          "meanAbsDiff": 1.0794,
+          "frameA": {
+            "meanLuminance": 239.7,
+            "luminanceStdDev": 28.07,
+            "dominantColorRatio": 0.6628,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 240.2,
+            "luminanceStdDev": 28.08,
+            "dominantColorRatio": 0.6839,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：4.739% 像素变化（3293 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.047395,
+              "changedPixels": 3293
+            },
+            {
+              "changedRatio": 0.039882,
+              "changedPixels": 2771
+            },
+            {
+              "changedRatio": 0.021114,
+              "changedPixels": 1467
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "75c84a730ffc6c51d1e816a560e4c09de1f147e28c27a9e5c25182e6f1c7a71c",
+            "ae3ac6a265e36312f7773684580c85d8efdf4b772d65a3e034ad9081ccdfb625",
+            "15e3b6d5abd0a19b1128e2233f8821131c787ca6b6f20e4ce0ab4d2e2995215a"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.07163,
+          "changedPixels": 10137,
+          "meanAbsDiff": 1.5969,
+          "frameA": {
+            "meanLuminance": 225.6,
+            "luminanceStdDev": 45.08,
+            "dominantColorRatio": 0.4088,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 226.4,
+            "luminanceStdDev": 45.35,
+            "dominantColorRatio": 0.4472,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：7.163% 像素变化（10137 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.07163,
+              "changedPixels": 10137
+            },
+            {
+              "changedRatio": 0.0678,
+              "changedPixels": 9595
+            },
+            {
+              "changedRatio": 0.031685,
+              "changedPixels": 4484
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "site-06",
+      "preset": "vista",
+      "tier": "full",
+      "language": "zh",
+      "candidateHash": "fc5bdc2ed95a4c3e26cbf1a700aa1523f7405a4e179c81cb88c2820e741b96b1",
+      "pendingCount": 0,
+      "repetitionIndex": 100,
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "440fcc93220a9f8581e3197d9b9ab381a227083c0574912192d18b5fff99265e",
+            "d80b69d7df233959f4afc01a5b0e15cdbf3dbabcc61a232e09e17460ef22ca63",
+            "03cdbd61791d1fcf3506db689bb006e7058246803ba740eddbaf3641b3b668b3"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 3
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 3
+          },
+          "changedRatio": 0.01329,
+          "changedPixels": 1153,
+          "meanAbsDiff": 0.792,
+          "frameA": {
+            "meanLuminance": 220.1,
+            "luminanceStdDev": 41.4,
+            "dominantColorRatio": 0.6013,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 219.4,
+            "luminanceStdDev": 42.4,
+            "dominantColorRatio": 0.6017,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：1.329% 像素变化（1153 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.012125,
+              "changedPixels": 1052
+            },
+            {
+              "changedRatio": 0.01329,
+              "changedPixels": 1153
+            },
+            {
+              "changedRatio": 0.007711,
+              "changedPixels": 669
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "4e7f67d65cf7174be668dc3c5046e206ac1481fd4b716417240da0f55bcf69b9",
+            "140eb2c5d6bacde4ad41d92494f3528231f55bdf2bd28b9613218edc9606bbb7",
+            "e071a8528d216bd2b1616a3d553febb6bf8fcd0982abaece285fff8da1fa4b5e"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 6
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 6
+          },
+          "changedRatio": 0.009521,
+          "changedPixels": 1671,
+          "meanAbsDiff": 0.6385,
+          "frameA": {
+            "meanLuminance": 221.6,
+            "luminanceStdDev": 40,
+            "dominantColorRatio": 0.452,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 221.1,
+            "luminanceStdDev": 40.58,
+            "dominantColorRatio": 0.4426,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.952% 像素变化（1671 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.007578,
+              "changedPixels": 1330
+            },
+            {
+              "changedRatio": 0.009521,
+              "changedPixels": 1671
+            },
+            {
+              "changedRatio": 0.003721,
+              "changedPixels": 653
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "site-08",
+      "preset": "minimal",
+      "tier": "sparse",
+      "language": "zh",
+      "candidateHash": "8aca50b85a3ceefcc0e91ba7bcec1ae3a5038cb763071498ec371d035b7c866a",
+      "pendingCount": 4,
+      "repetitionIndex": 100,
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "b883f17ac5ac9e5c41d25bde7d91582f370767e5d9ef50f39b57bd52b8e7c514",
+            "b236aa4da97a16dbb9b93534cbf00c18e4100238d03f665794837a1d153c4855",
+            "2f5a7143fd8595cbb73ce439c4bb87d9854fff92cceebecfe36cbc8a4657d98c"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.040446,
+          "changedPixels": 8183,
+          "meanAbsDiff": 1.3081,
+          "frameA": {
+            "meanLuminance": 97.5,
+            "luminanceStdDev": 58.92,
+            "dominantColorRatio": 0.1577,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 97,
+            "luminanceStdDev": 59.22,
+            "dominantColorRatio": 0.159,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：4.045% 像素变化（8183 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.040446,
+              "changedPixels": 8183
+            },
+            {
+              "changedRatio": 0.035192,
+              "changedPixels": 7120
+            },
+            {
+              "changedRatio": 0.018525,
+              "changedPixels": 3748
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "1f8516bcead98f58d632bcff53e0eec91b213987d6355eea56a9c3778da97f62",
+            "3ff6a680b654106db0c8333ba1d3d5627c5c7140adaec4d9817eb37105a83b48",
+            "b6c05536dee422efe3123f2c56ee0c9c2421d49e19f9a81b9bfae73cb6f3a32c"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.090549,
+          "changedPixels": 11196,
+          "meanAbsDiff": 2.5163,
+          "frameA": {
+            "meanLuminance": 106.4,
+            "luminanceStdDev": 63.82,
+            "dominantColorRatio": 0.1749,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 105.2,
+            "luminanceStdDev": 64.61,
+            "dominantColorRatio": 0.2316,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：9.055% 像素变化（11196 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.090549,
+              "changedPixels": 11196
+            },
+            {
+              "changedRatio": 0.085017,
+              "changedPixels": 10512
+            },
+            {
+              "changedRatio": 0.040131,
+              "changedPixels": 4962
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "site-10",
+      "preset": "catalog",
+      "tier": "full",
+      "language": "en",
+      "candidateHash": "b2e1ddfb7ed121da880ce724a8f6ebd390cfaf71e02d9a3fb1960a5fc661085d",
+      "pendingCount": 0,
+      "repetitionIndex": 100,
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "e6aec4b59d1a0aad5b3c12cd7c3772f83a31c6121f87338306c507cfd4f30873",
+            "953e4347fe1099b08c776c2b9e2803c3f2626ed0553c7649dfdbd03d5cdba5e0",
+            "7f9cd81a75d048ea240ecfd12cd5cb2b7515a784fd0598a879ddadddad0a1397"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 7
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 7
+          },
+          "changedRatio": 0.010637,
+          "changedPixels": 942,
+          "meanAbsDiff": 0.6063,
+          "frameA": {
+            "meanLuminance": 231.8,
+            "luminanceStdDev": 47.11,
+            "dominantColorRatio": 0.7024,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 231.5,
+            "luminanceStdDev": 47.58,
+            "dominantColorRatio": 0.7037,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：1.064% 像素变化（942 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.009813,
+              "changedPixels": 869
+            },
+            {
+              "changedRatio": 0.010637,
+              "changedPixels": 942
+            },
+            {
+              "changedRatio": 0.001479,
+              "changedPixels": 131
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "9bc5178fab1439d1ca944432c3ad46403f0ecdc2b76ec469ab390eefd110d4e7",
+            "9f3485a1657491adefc2b1ddc4bda59f11255c877424127e7d576a4a89edac18",
+            "59b5cd70b7df0e6dfde6a0971e196ec930b3e4ef83ea530421be714f55481a9b"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 7
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 7
+          },
+          "changedRatio": 0.029399,
+          "changedPixels": 5289,
+          "meanAbsDiff": 1.077,
+          "frameA": {
+            "meanLuminance": 223.6,
+            "luminanceStdDev": 63.29,
+            "dominantColorRatio": 0.6624,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 223.5,
+            "luminanceStdDev": 63.29,
+            "dominantColorRatio": 0.6647,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：2.940% 像素变化（5289 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.02652,
+              "changedPixels": 4771
+            },
+            {
+              "changedRatio": 0.029399,
+              "changedPixels": 5289
+            },
+            {
+              "changedRatio": 0.023029,
+              "changedPixels": 4143
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "site-11",
+      "preset": "clay",
+      "tier": "sparse",
+      "language": "zh",
+      "candidateHash": "e1c5e1dc3cad4d5afbea7b42403e2130c307570d96697f3c14970b3663724ca6",
+      "pendingCount": 4,
+      "repetitionIndex": 96,
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "39e4e3fc5108695912001fbfdad3695c1dbf8119fc8e2014ea1f308f371f9e62",
+            "449d831c9e52b0159684a3772ef366b71d3ded7102bf4b9ec65a7f5f97f6eaa0",
+            "ceedadeaaa045b743f9b31880277679ea02636d53af5d409309a2b77d1174c88"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.038975,
+          "changedPixels": 9541,
+          "meanAbsDiff": 0.9579,
+          "frameA": {
+            "meanLuminance": 238.8,
+            "luminanceStdDev": 28.56,
+            "dominantColorRatio": 0.6956,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 239.1,
+            "luminanceStdDev": 28.6,
+            "dominantColorRatio": 0.6936,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：3.898% 像素变化（9541 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.038975,
+              "changedPixels": 9541
+            },
+            {
+              "changedRatio": 0.036185,
+              "changedPixels": 8858
+            },
+            {
+              "changedRatio": 0.019779,
+              "changedPixels": 4842
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "546a78a3845342a16bf5c1058e86ab251e39fdd65c90e27765a10561ceec70dc",
+            "5fe5e0dbd37915dbd9deae973576209fdf5c6dff00376ec3ea4846379b646d86",
+            "5e05f7e2898185306b9c63ea5a86f66f80af09c7b11f4680721f73331955fffc"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 2
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 2
+          },
+          "changedRatio": 0.076875,
+          "changedPixels": 9235,
+          "meanAbsDiff": 1.8326,
+          "frameA": {
+            "meanLuminance": 223.9,
+            "luminanceStdDev": 47.21,
+            "dominantColorRatio": 0.2853,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 225.2,
+            "luminanceStdDev": 47.66,
+            "dominantColorRatio": 0.2813,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：7.688% 像素变化（9235 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.07044,
+              "changedPixels": 8462
+            },
+            {
+              "changedRatio": 0.076875,
+              "changedPixels": 9235
+            },
+            {
+              "changedRatio": 0.035961,
+              "changedPixels": 4320
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "site-13",
+      "preset": "gallery",
+      "tier": "full",
+      "language": "zh",
+      "candidateHash": "7e89f3c1f98ee9c7df7af798930a660a9b122f658af04938028c30a2113eceeb",
+      "pendingCount": 0,
+      "repetitionIndex": 100,
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3",
+            "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3",
+            "a7fb4a8a147441f7e2763288bad0c0bf93e580b8d1c0a0b29e5cae9d8eda83f3"
+          ],
+          "scope": {
+            "kind": "first-section",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 0
+            }
+          },
+          "state": "not_applicable",
+          "required": false,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 0
+          },
+          "message": "首屏未声明动效（无 video/canvas/CSS 动画），静态 hero 按静态评审，不要求帧差。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb",
+            "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb",
+            "739ccfff4eaee9b0644fffcbcb4271686cb5ff6446013a6f984d6f677ab627cb"
+          ],
+          "scope": {
+            "kind": "first-section",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 0
+            }
+          },
+          "state": "not_applicable",
+          "required": false,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 0
+          },
+          "message": "首屏未声明动效（无 video/canvas/CSS 动画），静态 hero 按静态评审，不要求帧差。",
+          "pairs": [
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            },
+            {
+              "changedRatio": 0,
+              "changedPixels": 0
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "site-18",
+      "preset": "vista",
+      "tier": "partial",
+      "language": "zh",
+      "candidateHash": "ecfa824634c550cdd8f72b99ea6604f4bc76e138f0d15273f10dda6cd0bd7879",
+      "pendingCount": 2,
+      "repetitionIndex": 100,
+      "motion": [
+        {
+          "viewport": "desktop",
+          "viewportSize": {
+            "width": 1440,
+            "height": 1000
+          },
+          "frameHashes": [
+            "77698b2691905f67fd3e2a23fb9f3d7818b4004b19008dd8bd312f19bc3d76d5",
+            "5eb2365b8bb104fab12f87671fb965d8671d4f926ab008ce0851b7e93a9b7058",
+            "05e74e972c333a7aa36b0f94af504c09833b1229948a7f0b254de05398fa141c"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 3
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 3
+          },
+          "changedRatio": 0.010189,
+          "changedPixels": 884,
+          "meanAbsDiff": 0.6859,
+          "frameA": {
+            "meanLuminance": 220.7,
+            "luminanceStdDev": 40.98,
+            "dominantColorRatio": 0.5939,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 220.4,
+            "luminanceStdDev": 41.22,
+            "dominantColorRatio": 0.5948,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：1.019% 像素变化（884 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.010189,
+              "changedPixels": 884
+            },
+            {
+              "changedRatio": 0.006651,
+              "changedPixels": 577
+            },
+            {
+              "changedRatio": 0.005913,
+              "changedPixels": 513
+            }
+          ]
+        },
+        {
+          "viewport": "mobile",
+          "viewportSize": {
+            "width": 390,
+            "height": 844
+          },
+          "frameHashes": [
+            "f58414e4d85eed5b6dd924622047570ebb5a1d5893088b47661894afe53c4f2f",
+            "f8daa510b3424351c14057ce35ef97972dd5df0fb8aeebc5311e90e315b230b3",
+            "7150e730f2b2fc0cd9787b7e31da30287c61a1cf02e1f6fd1ed3990d17b03f13"
+          ],
+          "scope": {
+            "kind": "sp-hero",
+            "declared": {
+              "video": 0,
+              "canvas": 0,
+              "dataMotion": 0,
+              "cssAnimations": 3
+            }
+          },
+          "state": "moving",
+          "required": true,
+          "pass": true,
+          "declared": {
+            "video": 0,
+            "canvas": 0,
+            "dataMotion": 0,
+            "cssAnimations": 3
+          },
+          "changedRatio": 0.008634,
+          "changedPixels": 1399,
+          "meanAbsDiff": 0.6649,
+          "frameA": {
+            "meanLuminance": 211.5,
+            "luminanceStdDev": 49.52,
+            "dominantColorRatio": 0.2724,
+            "blank": false
+          },
+          "frameB": {
+            "meanLuminance": 211.2,
+            "luminanceStdDev": 49.58,
+            "dominantColorRatio": 0.2705,
+            "blank": false
+          },
+          "message": "首屏动效帧差证据：0.863% 像素变化（1399 个采样点），非空白帧。",
+          "pairs": [
+            {
+              "changedRatio": 0.008634,
+              "changedPixels": 1399
+            },
+            {
+              "changedRatio": 0.007684,
+              "changedPixels": 1245
+            },
+            {
+              "changedRatio": 0.005178,
+              "changedPixels": 839
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

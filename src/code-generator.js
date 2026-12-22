@@ -178,7 +178,7 @@ img { max-width: 100%; display: block; }
 .sp-hero-lines a::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--sp-amber); }
 .sp-hero-lines a:hover { background: color-mix(in srgb, var(--sp-pine) 66%, transparent); transform: translateY(-1px); }
 .sp-hero .sp-virtual-label { position: absolute; right: 14px; bottom: 14px; }
-.sp-virtual-label { display: inline-block; background: rgb(9 26 17 / 0.62); color: #fff; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; padding: 5px 12px; border-radius: 999px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
+.sp-virtual-label { display: inline-block; max-width: calc(100% - 28px); background: rgb(9 26 17 / 0.68); color: #fff; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.06em; line-height: 1.4; padding: 5px 12px; border-radius: 999px; -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
 .sp-mechanism { display: none; }
 
 /* Hero visual card: supplied imagery leads; caption names the
@@ -253,11 +253,15 @@ img { max-width: 100%; display: block; }
 .sp-media .sp-virtual-label { position: absolute; left: 14px; bottom: 14px; z-index: 2; }
 .sp-card-body { display: flex; flex-direction: column; flex: 1; padding: 26px 28px 28px; }
 .sp-card > h3 { padding: 26px 28px 0; }
-.sp-card > p, .sp-card > ul, .sp-card > table { margin-inline: 28px; }
+.sp-card > p, .sp-card > ul, .sp-card > table, .sp-card > .sp-pending-mini { margin-inline: 28px; }
 .sp-card > p { padding-bottom: 4px; }
 .sp-card > :last-child { margin-bottom: 28px; }
 .sp-card > .sp-media, .sp-card > .sp-image-placeholder { margin: 0; }
-.sp-image-placeholder { display: grid; place-items: center; color: var(--sp-muted); font-weight: 600; }
+.sp-image-placeholder { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px; text-align: center; color: var(--sp-muted); background: linear-gradient(150deg, color-mix(in srgb, var(--sp-primary) 10%, var(--sp-surface)), var(--sp-cream-2) 62%); }
+.sp-image-placeholder::before { content: ""; position: absolute; inset: 14px; border: 1px dashed color-mix(in srgb, var(--sp-primary) 34%, transparent); border-radius: 14px; pointer-events: none; }
+.sp-image-placeholder-mark { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--sp-primary) 30%, transparent); background: color-mix(in srgb, white 55%, transparent); color: var(--sp-pine-2); font-size: 1.375rem; font-weight: 750; line-height: 1; }
+.sp-image-placeholder-note { font-size: 0.875rem; font-weight: 650; letter-spacing: 0.04em; }
+.sp-image-placeholder .sp-virtual-label { position: static; }
 .sp-card h3 { font-size: 1.3125rem; }
 .sp-card-body > p, .sp-card > p { margin-top: 8px; color: var(--sp-muted); font-size: 1rem; line-height: 1.65; }
 .sp-card-link { margin-top: auto; padding-top: 22px; font-weight: 700; color: var(--sp-primary); text-decoration: none; display: inline-flex; align-items: center; gap: 7px; }
@@ -303,9 +307,43 @@ img { max-width: 100%; display: block; }
 .sp-step::before { content: counter(sp-step, decimal-leading-zero); display: block; font-size: 0.875rem; font-weight: 800; letter-spacing: 0.12em; color: var(--sp-amber); margin-bottom: 16px; font-variant-numeric: tabular-nums; }
 .sp-trust-strip { border: 0; background: none; box-shadow: none; padding: 0; }
 
-/* Pending panel: honest gaps, quietly designed */
-.sp-pending-panel { border: 1px dashed color-mix(in srgb, var(--sp-primary) 40%, transparent); border-radius: 24px; padding: 34px 36px; background: rgb(255 253 248 / 0.6); }
-.sp-pending-panel .sp-spec-list { margin-top: 20px; color: var(--sp-muted); }
+/* Pending panel: honest gaps as a designed topic ledger (burn6).
+   Solid card, amber status rail, topic + honest body left, a
+   confirm-via-inquiry checklist right — a pending state with
+   structure, not an empty dashed holding panel. */
+.sp-pending-panel { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(15.5rem, 0.88fr); gap: clamp(28px, 5vw, 56px); align-items: start; border: 1px solid var(--sp-line); border-inline-start: 4px solid var(--sp-amber); border-radius: 24px; padding: clamp(28px, 4vw, 42px); background: var(--sp-card); box-shadow: var(--sp-shadow); text-align: start; }
+.sp-pending-panel:has(> :only-child) { grid-template-columns: minmax(0, 42rem); }
+.sp-pending-kicker { display: flex; align-items: center; gap: 12px; color: var(--sp-muted); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.12em; }
+.sp-pending-main h3 { margin-top: 16px; font-size: clamp(1.375rem, 2.4vw, 1.75rem); color: var(--sp-pine-2); }
+.sp-pending-body { margin-top: 12px; max-width: 34rem; color: var(--sp-muted); line-height: 1.75; }
+.sp-pending-checklist { border-inline-start: 1px solid var(--sp-line); padding-inline-start: clamp(22px, 3.5vw, 36px); }
+.sp-pending-checklist-title { color: var(--sp-muted); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.12em; }
+.sp-pending-checklist ul, .sp-pending-mini ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.sp-pending-checklist li, .sp-pending-mini li { display: flex; align-items: baseline; justify-content: space-between; gap: 18px; padding: 11px 0; border-bottom: 1px solid var(--sp-line); }
+.sp-pending-checklist li:last-child, .sp-pending-mini li:last-child { border-bottom: 0; padding-bottom: 2px; }
+.sp-pending-status { flex: none; color: #7a5a17; font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.06em; white-space: nowrap; }
+.sp-pending-mini { margin-top: 18px; border-top: 1px solid var(--sp-line); padding-top: 16px; }
+.sp-pending-mini-title { display: flex; align-items: center; gap: 10px; color: var(--sp-muted); font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.1em; }
+.sp-pending-mini li { padding: 9px 0; font-size: 0.96875rem; }
+@media (max-width: 760px) {
+  .sp-pending-panel { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .sp-pending-checklist { border-inline-start: 0; border-top: 1px solid var(--sp-line); padding-inline-start: 0; padding-top: 18px; }
+}
+/* Topic variants: sparse sites stack several pending panels, so each
+   topic gets its own rhythm instead of one repeated card (burn6
+   prescore repetition finding). Selling/contact run the checklist
+   as a horizontal row under the main text; history/team mirrors the
+   ledger to the left column. */
+.sp-pending-panel[data-pending-topic="sellingPending"], .sp-pending-panel[data-pending-topic="contactPending"] { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+.sp-pending-panel[data-pending-topic="sellingPending"] .sp-pending-checklist, .sp-pending-panel[data-pending-topic="contactPending"] .sp-pending-checklist { border-inline-start: 0; border-top: 1px solid var(--sp-line); padding-inline-start: 0; padding-top: 16px; }
+.sp-pending-panel[data-pending-topic="sellingPending"] .sp-pending-checklist ul, .sp-pending-panel[data-pending-topic="contactPending"] .sp-pending-checklist ul { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; }
+.sp-pending-panel[data-pending-topic="companyDetailsPending"] .sp-pending-main { order: 2; }
+.sp-pending-panel[data-pending-topic="companyDetailsPending"] .sp-pending-checklist { order: 1; border-inline-start: 0; border-inline-end: 1px solid var(--sp-line); padding-inline-start: 0; padding-inline-end: clamp(22px, 3.5vw, 36px); }
+@media (max-width: 760px) {
+  .sp-pending-panel[data-pending-topic="sellingPending"] .sp-pending-checklist ul, .sp-pending-panel[data-pending-topic="contactPending"] .sp-pending-checklist ul { grid-template-columns: minmax(0, 1fr); }
+  .sp-pending-panel[data-pending-topic="companyDetailsPending"] .sp-pending-main { order: 1; }
+  .sp-pending-panel[data-pending-topic="companyDetailsPending"] .sp-pending-checklist { order: 2; border-inline-end: 0; padding-inline-end: 0; }
+}
 
 /* Mission / CTA bands */
 .sp-mission { margin-inline: calc(50% - 50vw); padding: clamp(64px, 9vw, 112px) clamp(20px, 6vw, 96px); background: linear-gradient(135deg, var(--sp-pine), var(--sp-pine-2)); color: var(--sp-cream); }
@@ -425,7 +463,7 @@ html.sp-motion [data-reveal] { opacity: 1; transform: none; }
 .sp-ledger caption { text-align: left; padding: 22px 28px 6px; font-weight: 750; color: var(--sp-pine-2); }
 .sp-ledger th, .sp-ledger td { text-align: left; padding: 16px 28px; border-bottom: 1px solid var(--sp-line); vertical-align: top; }
 .sp-ledger thead th { font-size: 0.8125rem; font-weight: 700; letter-spacing: 0.12em; color: var(--sp-muted); background: color-mix(in srgb, var(--sp-primary) 4%, transparent); }
-.sp-ledger tbody th { width: 22%; font-weight: 800; color: var(--sp-pine-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.sp-ledger tbody th { width: 24%; font-weight: 800; color: var(--sp-pine-2); font-variant-numeric: tabular-nums; overflow-wrap: break-word; }
 .sp-ledger tbody td { color: var(--sp-muted); line-height: 1.65; }
 .sp-ledger tbody td strong { display: block; color: var(--sp-text); font-size: 1rem; margin-bottom: 2px; }
 .sp-ledger tbody tr:last-child th, .sp-ledger tbody tr:last-child td { border-bottom: 0; }
@@ -445,8 +483,8 @@ html.sp-motion [data-reveal] { opacity: 1; transform: none; }
   .sp-pagehead-inner { padding-top: 28px; }
   .sp-fact + .sp-fact { border-left: 0; border-top: 1px solid var(--sp-line); }
   .sp-fact-grid { grid-template-columns: 1fr; }
-  .sp-ledger th, .sp-ledger td { padding: 14px 18px; }
-  .sp-ledger tbody th { width: 30%; }
+  .sp-ledger th, .sp-ledger td { padding: 14px 14px; }
+  .sp-ledger tbody th { width: 40%; }
   .sp-disclosure details { padding: 20px 22px; }
 }
 @media print {
@@ -493,10 +531,18 @@ html.sp-motion [data-reveal] { opacity: 1; transform: none; }
   body:has(main[data-sitepilot-page="contact"]) { padding-bottom: 0; }
 }
 @media (max-width: 560px) {
+  /* Ledger rows stack label-over-value on phones: a 30-40% label
+     column splits English process names mid-word. */
+  .sp-ledger thead { display: none; }
+  .sp-ledger tbody tr { display: block; padding: 14px 18px; border-bottom: 1px solid var(--sp-line); }
+  .sp-ledger tbody tr:last-child { border-bottom: 0; }
+  .sp-ledger tbody th, .sp-ledger tbody td { display: block; width: auto; padding: 0; border-bottom: 0; }
+  .sp-ledger tbody th { font-size: 0.875rem; letter-spacing: 0.04em; }
+  .sp-ledger tbody td { margin-top: 4px; }
   .sp-context-grid { grid-template-columns: 1fr; }
   .sp-context-item + .sp-context-item { border-left: 0; border-top: 1px solid var(--sp-line); }
   .sp-hero-actions .sp-button { flex: 1 1 auto; padding-inline: 20px; }
-  .sp-pending-panel { padding: 26px 24px; }
+  .sp-pending-panel { padding: 26px 22px; }
   .sp-faq details { padding: 20px 22px; }
 }
 @media (max-width: 480px) {
@@ -765,12 +811,17 @@ function presetVariantCssRaw(style) {
   gap: 0;
   border-top: 1px solid #bdbdbd;
 }
+/* Catalogue row: thumbnail column + one text column. Every non-media
+   child is pinned to the text column — without this, h3/p/table each
+   take the next grid cell and body copy lands in the thumbnail-width
+   column (the narrow-column defect scored mobile 3). */
 .sp-preset-catalog .sp-card {
   display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
-  align-items: center;
-  gap: 24px;
-  padding: 24px 0;
+  grid-template-columns: 220px minmax(0, 1fr);
+  align-items: start;
+  column-gap: 32px;
+  row-gap: 6px;
+  padding: 28px 0;
   color: var(--sp-text);
   background: #fff;
   border: 0;
@@ -778,13 +829,33 @@ function presetVariantCssRaw(style) {
   border-radius: 0;
   box-shadow: none;
 }
+.sp-preset-catalog .sp-card > :not(.sp-media):not(.sp-image-placeholder) {
+  grid-column: 2;
+  min-width: 0;
+  margin-inline: 0;
+}
+.sp-preset-catalog .sp-card > h3 { padding: 2px 0 0; }
+.sp-preset-catalog .sp-card > p { max-width: 68ch; }
+.sp-preset-catalog .sp-card > :last-child { margin-bottom: 0; }
+.sp-preset-catalog .sp-card:has(> p:only-child) { grid-template-columns: minmax(0, 1fr); }
+.sp-preset-catalog .sp-card:has(> p:only-child) > p { grid-column: 1; max-width: 68ch; padding: 4px 0; }
 .sp-preset-catalog .sp-card-body { min-width: 0; padding: 0; }
-.sp-preset-catalog .sp-media {
-  width: 128px;
+.sp-preset-catalog .sp-media, .sp-preset-catalog .sp-image-placeholder {
+  grid-column: 1;
+  grid-row: 1 / span 6;
+  width: 220px;
   aspect-ratio: 4 / 3;
   border-radius: 0;
 }
 .sp-preset-catalog .sp-media img { border-radius: 0; }
+.sp-preset-catalog .sp-media .sp-virtual-label {
+  left: 8px;
+  bottom: 8px;
+  max-width: calc(100% - 16px);
+  font-size: 0.6875rem;
+  padding: 4px 9px;
+  border-radius: 6px;
+}
 .sp-preset-catalog .sp-button,
 .sp-preset-catalog .sp-hero .sp-button {
   min-height: 46px;
@@ -819,14 +890,24 @@ function presetVariantCssRaw(style) {
   .sp-preset-catalog .sp-hero { padding: 48px 0 32px; }
   .sp-preset-catalog .sp-hero-title { font-size: 34px; }
   .sp-preset-catalog .sp-section:not(.sp-hero) { padding-block: 24px; }
+  /* Mobile catalogue row: thumbnail + title share the first row,
+     body copy and spec table run full width below — never squeezed
+     beside the thumbnail. */
   .sp-preset-catalog .sp-card {
-    grid-template-columns: 76px minmax(0, 1fr);
-    align-items: start;
-    gap: 16px;
+    grid-template-columns: 112px minmax(0, 1fr);
+    column-gap: 16px;
+    row-gap: 8px;
     padding: 22px 0;
   }
-  .sp-preset-catalog .sp-media { width: 76px; }
-  .sp-preset-catalog .sp-card-link { grid-column: 2; }
+  .sp-preset-catalog .sp-media, .sp-preset-catalog .sp-image-placeholder {
+    width: 112px;
+    grid-row: 1;
+  }
+  .sp-preset-catalog .sp-card > h3 { grid-column: 2; align-self: center; }
+  .sp-preset-catalog .sp-card > :not(.sp-media):not(.sp-image-placeholder):not(h3) {
+    grid-column: 1 / -1;
+  }
+  .sp-preset-catalog .sp-card-link { grid-column: 1 / -1; }
   .sp-preset-catalog .sp-hero-actions { flex-wrap: wrap; }
   .sp-preset-catalog .sp-hero-panel:has(img) { max-height: 180px; }
 }
@@ -1312,6 +1393,7 @@ export function presetVariantCss(style) {
 .sp-preset-${key} .sp-hero-index--pending p { color: var(--sp-muted); }
 .sp-preset-${key} .sp-counter-row { border-top-color: var(--sp-line); }
 .sp-preset-${key} .sp-counter-label { color: var(--sp-muted); }
+.sp-preset-${key} .sp-cta p { color: var(--sp-muted); }
 .sp-preset-${key} .sp-footer-note, .sp-preset-${key} .sp-footer .sp-nav a { color: color-mix(in srgb, var(--sp-text) 72%, var(--sp-surface)); }
 .sp-preset-${key} .sp-footer-legal { color: color-mix(in srgb, var(--sp-text) 58%, var(--sp-surface)); border-top-color: var(--sp-line); }
 ${["catalog", "frost", "vista"].includes(key)

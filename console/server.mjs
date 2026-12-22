@@ -2580,7 +2580,7 @@ function runQa(project, pages) {
   for (const [page, html] of Object.entries(pages)) {
     const contentHtml = html
       .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
-      .replace(/<div class="sp-pending-panel">[\s\S]*?<\/div>/gi, " ");
+      .replace(/<section class="sp-section sp-pending-section"[\s\S]*?<\/section>/gi, " ");
     for (const match of contentHtml.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)) {
       const text = stripTags(match[1]);
       if (text.length < 40) continue;

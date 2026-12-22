@@ -22,3 +22,7 @@ calibration/visual-review/screenshots/
 # Burn5 hero subset regeneration outputs (hashes in subset.json/comparison.json)
 calibration/visual-review/burn5-hero/sites/
 calibration/visual-review/burn5-hero/screenshots/
+
+# Burn6 placeholder subset regeneration outputs (hashes in subset.json/comparison.json)
+calibration/visual-review/burn6-placeholder/sites/
+calibration/visual-review/burn6-placeholder/screenshots/

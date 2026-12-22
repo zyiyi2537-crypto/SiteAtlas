@@ -439,10 +439,27 @@ const LABELS = {
     ctaTitles: { home: "开始询盘", products: "咨询产品规格", "factory-quality": "咨询生产与质检" },
     heroKickers: { about: "公司介绍与服务对象", products: "产品目录 · 规格与说明", "factory-quality": "生产与质检资料", contact: "询盘与联系方式" },
     pendingBodies: {
-      sellingPending: "卖点资料尚未提供。如需了解我们的服务特点，请通过询盘说明您关注的方面。",
-      productsPending: "产品资料尚未提供。如需了解产品信息，请通过询盘说明您的需求。",
-      introPending: "公司简介尚未提供。如需了解公司背景，请通过询盘说明您的问题。",
-      contactPending: "联系方式尚未提供。请通过下方询盘表单与我们联系。",
+      sellingPending: "优势说明待补充。询盘时请说明您最看重的服务方面，我们按您的问题逐项确认。",
+      productsPending: "产品资料待补充。询盘时请写明意向产品与用途，便于确认对应规格。",
+      introPending: "公司简介待补充。如需了解业务方向与服务范围，可在询盘中直接提问。",
+      contactPending: "联系方式待补充。下方询盘表单是当前可用的联系渠道。",
+      companyDetailsPending: "公司历史与团队资料待补充。历程节点与团队构成可在询盘中确认。",
+      factoryPending: "工厂与质量资料待补充。询盘时请说明您关注的工艺或检验环节。",
+    },
+    // Designed pending state (burn6): each gap renders as a topic
+    // ledger — what is missing, and which topics an inquiry can
+    // confirm — instead of an empty dashed panel. Topics are
+    // questions a buyer may ask, never claims the company supplied.
+    pendingKicker: "资料状态", pendingChecklistTitle: "询盘可确认 · 尚未披露",
+    pendingStatus: "待补充", pendingProductTitle: "资料确认",
+    descriptionTitle: "产品介绍",
+    pendingTopics: {
+      sellingPending: { title: "我们的优势", items: ["服务特点", "适用对象", "合作方式"] },
+      productsPending: { title: "产品与服务", items: ["产品线", "规格参数", "产品图片"] },
+      introPending: { title: "公司简介", items: ["公司背景", "业务范围", "服务对象"] },
+      companyDetailsPending: { title: "公司历程与团队", items: ["创立与历程", "团队构成", "重要节点"] },
+      factoryPending: { title: "工厂与品质", items: ["生产工艺", "质量检验", "生产设备", "体系与文件"] },
+      contactPending: { title: "联系方式", items: ["邮箱", "电话", "地址"] },
     },
     productsCtaLede: "对以上产品感兴趣？发送询盘告诉我们您的需求。", qualityCtaLede: "对品质与规格有疑问？请通过询盘说明您的问题。",
     viewProducts: "查看产品", sendInquiry: "发送询盘",
@@ -478,10 +495,23 @@ const LABELS = {
     ctaTitles: { home: "Start an inquiry", products: "Ask about specifications", "factory-quality": "Ask about production & quality" },
     heroKickers: { about: "Company introduction & who we serve", products: "Catalogue · specifications & notes", "factory-quality": "Production & quality information", contact: "Inquiry & contact details" },
     pendingBodies: {
-      sellingPending: "Selling points have not been supplied yet. Use the inquiry form to tell us what matters to you.",
-      productsPending: "Product information has not been supplied yet. Use the inquiry form to tell us what you need.",
-      introPending: "The company introduction has not been supplied yet. Use the inquiry form to ask about our background.",
-      contactPending: "Contact details have not been supplied yet. Please use the inquiry form below.",
+      sellingPending: "Selling points to be supplied. Tell us in your inquiry which service aspects matter most, and we will confirm them point by point.",
+      productsPending: "Product information to be supplied. Name the product and its intended use in your inquiry so the right specifications can be confirmed.",
+      introPending: "Company introduction to be supplied. Ask in your inquiry about our scope of business and who we serve.",
+      contactPending: "Contact details to be supplied. The inquiry form below is the available contact channel.",
+      companyDetailsPending: "Company history and team details to be supplied. Milestones and team structure can be confirmed via inquiry.",
+      factoryPending: "Factory and quality details to be supplied. Tell us in your inquiry which process or inspection step you need confirmed.",
+    },
+    pendingKicker: "Information status", pendingChecklistTitle: "Confirm via inquiry · not yet disclosed",
+    pendingStatus: "To be supplied", pendingProductTitle: "Details to confirm",
+    descriptionTitle: "Product description",
+    pendingTopics: {
+      sellingPending: { title: "Why work with us", items: ["Service strengths", "Who we serve", "How we work together"] },
+      productsPending: { title: "Products & Services", items: ["Product lines", "Specifications", "Product photos"] },
+      introPending: { title: "Company introduction", items: ["Company background", "Scope of business", "Who we serve"] },
+      companyDetailsPending: { title: "History & team", items: ["Founding & history", "Team", "Milestones"] },
+      factoryPending: { title: "Factory & Quality", items: ["Production processes", "Quality checks", "Equipment", "Quality documents"] },
+      contactPending: { title: "Contact details", items: ["Email", "Phone", "Address"] },
     },
     productsCtaLede: "Interested in the products above? Send an inquiry and tell us what you need.", qualityCtaLede: "Questions about quality or specifications? Use the inquiry form to tell us what you need to know.",
     viewProducts: "View products", sendInquiry: "Send an inquiry",
@@ -1037,7 +1067,24 @@ function pendingPanel(label, L, labelKey = "") {
   const body = L.pendingBodies?.[labelKey]
     || (/factory|quality|工厂|品质/i.test(label) ? (L.pendingBodyFactory || L.pendingBody)
     : /history|team|历程|团队/i.test(label) ? (L.pendingBodyAbout || L.pendingBody) : L.pendingBody);
-  return `<div class="sp-pending-panel"><span class="sp-pending-tag">Pending</span><h3 style="margin-top:12px">${esc(label)}</h3><p style="margin-top:8px">${esc(body)}</p></div>`;
+  // Designed pending state: topic title + honest body on the left,
+  // a confirm-via-inquiry topic ledger on the right. The gap stays
+  // explicitly Pending (tag + per-topic status); no CTA button here
+  // (the page's inquiry section owns the ask, no duplicate CTA).
+  const topic = L.pendingTopics?.[labelKey];
+  const title = topic?.title || label;
+  const checklist = topic?.items?.length
+    ? `<div class="sp-pending-checklist"><p class="sp-pending-checklist-title">${esc(L.pendingChecklistTitle)}</p><ul>${topic.items.map((item) => `<li><span>${esc(item)}</span><span class="sp-pending-status">${esc(L.pendingStatus)}</span></li>`).join("")}</ul></div>`
+    : "";
+  return `<div class="sp-pending-panel"${labelKey ? ` data-pending-topic="${esc(labelKey)}"` : ""}><div class="sp-pending-main"><p class="sp-pending-kicker"><span class="sp-pending-tag">Pending</span><span>${esc(L.pendingKicker)}</span></p><h3>${esc(title)}</h3><p class="sp-pending-body">${esc(body)}</p></div>${checklist}</div>`;
+}
+
+// Per-product missing detail as one small ledger instead of stacked
+// Pending lines (photo placeholder + description + specs each shouting
+// Pending read as three defects; one designed state reads as one gap).
+function pendingMini(L, items) {
+  if (!items.length) return "";
+  return `<div class="sp-pending-mini"><p class="sp-pending-mini-title"><span class="sp-pending-tag">Pending</span><span>${esc(L.pendingProductTitle)}</span></p><ul>${items.map((item) => `<li><span>${esc(item)}</span><span class="sp-pending-status">${esc(L.pendingStatus)}</span></li>`).join("")}</ul></div>`;
 }
 
 function productMedia(project, product, L) {
@@ -1052,10 +1099,12 @@ function productMedia(project, product, L) {
   if (asset) {
     return `<figure class="sp-media"><img src="assets/${esc(asset.fileName)}" alt="${esc(product.imageAlt || asset.alt || product.name)}" loading="lazy">${virtualLabel}</figure>`;
   }
+  const mark = esc(String(product.name || "").trim().charAt(0).toUpperCase());
+  const placeholderInner = `${mark ? `<span class="sp-image-placeholder-mark" aria-hidden="true">${mark}</span>` : ""}<span class="sp-image-placeholder-note">${esc(L.photoPending)}</span>`;
   if (kind === "virtual") {
-    return `<div class="sp-image-placeholder" style="position:relative" role="img" aria-label="${esc(L.virtualLabel)}">${esc(L.photoPending)}${virtualLabel}</div>`;
+    return `<div class="sp-image-placeholder" style="position:relative" role="img" aria-label="${esc(L.virtualLabel)}">${placeholderInner}${virtualLabel}</div>`;
   }
-  return `<div class="sp-image-placeholder" role="img" aria-label="${esc(L.photoPending)}">${esc(L.photoPending)}</div>`;
+  return `<div class="sp-image-placeholder" role="img" aria-label="${esc(L.photoPending)}">${placeholderInner}</div>`;
 }
 
 function productCard(project, product, L, { full = false, compact = false } = {}) {
@@ -1066,20 +1115,21 @@ function productCard(project, product, L, { full = false, compact = false } = {}
     // repeating them here was a scored cross-page repetition source.
     return `<article class="sp-card sp-card-compact" data-reveal>${productMedia(project, product, L)}<h3>${esc(product.name)}</h3><p><a class="sp-card-link" href="./products">${esc(L.viewCatalog)}</a></p></article>`;
   }
-  const description = full
-    ? (product.description
-      ? `<p>${esc(product.description)}</p>`
-      : `<p><span class="sp-pending-tag">Pending</span> ${esc(L.descriptionPending)}</p>`)
-    : (product.specs.length
-      ? `<ul class="sp-spec-list">${product.specs.slice(0, 3).map((s) => `<li>${esc(s.label)}: ${esc(s.value)}</li>`).join("")}</ul>`
-      : `<p><span class="sp-pending-tag">Pending</span> ${esc(L.specsPending)}</p>`);
+  const missing = [];
+  let description = "";
   let specs = "";
   if (full) {
-    specs = product.specs.length
-      ? `<table class="sp-spec-table"><tbody>${product.specs.map((s) => `<tr><th>${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table>`
-      : `<p style="margin-top:16px"><span class="sp-pending-tag">Pending</span> ${esc(L.specsPending)}</p>`;
+    if (product.description) description = `<p>${esc(product.description)}</p>`;
+    else missing.push(L.descriptionTitle);
+    if (product.specs.length) {
+      specs = `<table class="sp-spec-table"><tbody>${product.specs.map((s) => `<tr><th>${esc(s.label)}</th><td>${esc(s.value)}</td></tr>`).join("")}</tbody></table>`;
+    } else missing.push(L.specsTitle);
+  } else if (product.specs.length) {
+    description = `<ul class="sp-spec-list">${product.specs.slice(0, 3).map((s) => `<li>${esc(s.label)}: ${esc(s.value)}</li>`).join("")}</ul>`;
+  } else {
+    missing.push(L.specsTitle);
   }
-  return `<article class="sp-card" data-reveal>${productMedia(project, product, L)}<h3>${esc(product.name)}</h3>${description}${specs}</article>`;
+  return `<article class="sp-card" data-reveal>${productMedia(project, product, L)}<h3>${esc(product.name)}</h3>${description}${specs}${pendingMini(L, missing)}</article>`;
 }
 
 function inquiryForm(project, L) {
@@ -1142,7 +1192,7 @@ function galleryHero({ project, heroTitle, companyName, heroText, attrs, L }) {
     <h1 class="sp-gallery-title">${esc(title)}</h1>
     ${description
       ? `<p class="sp-gallery-description">${esc(description)}</p>`
-      : `<p class="sp-gallery-description"><span class="sp-pending-tag">Pending</span> ${esc(L.introPending)}</p>`}
+      : ""}
     <div class="sp-gallery-actions">
       <a class="sp-gallery-button" href="./products">${esc(L.viewProducts)}</a>
       <a class="sp-gallery-button sp-gallery-button--secondary" href="./contact">${esc(L.sendInquiry)}</a>
@@ -1344,11 +1394,15 @@ function renderPages(project, plan, bound, copy) {
         const heroCandidate = heroIntro || copy.heroLede?.text || "";
         const heroText = overlapsAbout(heroCandidate) ? "" : heroCandidate;
         const hasIntroMaterial = Boolean(m.company.intro || m.audience || heroIntro);
+        // No intro material: omit the lede rather than headline the
+        // hero with a Pending tag — the gap stays explicitly Pending
+        // on the about page, and the product-line index below the
+        // CTAs carries what the supplier actually supplied.
         const lede = heroText
           ? `<p class="sp-hero-lede">${esc(heroText)}</p>`
           : hasIntroMaterial
             ? `<p class="sp-hero-lede">${esc(L.heroKickers?.about || L.about)}</p>`
-            : `<p class="sp-hero-lede"><span class="sp-pending-tag">Pending</span> ${esc(L.introPending)}</p>`;
+            : "";
         const heroTitle = m.pages?.homeHeroTitle || companyName;
         const counters = evidencedCounters(m.products, [m.company.intro, m.audience, ...m.sellingPoints, ...m.products.flatMap((prod) => [prod.name, prod.description, ...prod.specs.map((spec) => spec.value)])].join(" "), L.productLines);
         const counterRow = counters.length ? `<div class="sp-counter-row" data-reveal>${counters.map((c) => `<div class="sp-counter"><span class="sp-counter-value" data-counter="${c.value}" data-counter-suffix="${esc(c.suffix)}">${c.value}${esc(c.suffix)}</span><span class="sp-counter-label">${esc(c.label)}</span></div>`).join("")}</div>` : "";
@@ -1605,7 +1659,7 @@ function deterministicReview(project, pages, bound, evidence, plan, copy, forbid
   for (const page of DELIVERY_PAGES) {
     const contentHtml = pages[page]
       .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
-      .replace(/<div class="sp-pending-panel">[\s\S]*?<\/div>/gi, " ");
+      .replace(/<section class="sp-section sp-pending-section"[\s\S]*?<\/section>/gi, " ");
     for (const match of contentHtml.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)) {
       const text = stripTags(match[1]);
       if (text.length < 40) continue;
@@ -1674,7 +1728,7 @@ function pageBodyHtml(html) {
   return String(html)
     .replace(/<header[\s\S]*?<\/header>/gi, " ")
     .replace(/<footer[\s\S]*?<\/footer>/gi, " ")
-    .replace(/<div class="sp-pending-panel">[\s\S]*?<\/div>/gi, " ");
+    .replace(/<section class="sp-section sp-pending-section"[\s\S]*?<\/section>/gi, " ");
 }
 
 export function analyzeRepetition(pages, bound = null, plan = null) {
