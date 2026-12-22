@@ -19,7 +19,7 @@
 | `/sites/<slug>/`、`/about`、`/products`、`/factory-quality`、`/contact` | 已发布客户站点 |
 | `/sites/<slug>/admin` | 每站后台（中文）：草稿编辑、产品图片、生成/确认/发布、询盘收件箱、运营助手、操作记录；未登录跳控制台登录（带 `next` 回跳），其他组织/不存在的 slug 一律 404 |
 | `/sites/<slug>/assets/<file>` | 已发布站点图片 |
-| `/healthz` | 健康检查 |
+| `/healthz` | 健康检查：`ok` 只代表控制台存活；`gates.*` 回门禁配置 presence 布尔值（视觉评审 url/token+服务 rubric 透传、模型主/备、交付评审、通知通道、GEO、域名路由），零密钥材料，供 `npm run probe:prod` 外部核实（见 `docs/PROD-READINESS.md`） |
 
 ## 运行
 

@@ -46,7 +46,7 @@ nogates 门禁状态实测：`visualReview: not_configured`、`modelCopy: not_co
 
 | # | 缺口 | 为什么阻塞盲测 | 谁能关 |
 |---|---|---|---|
-| P0-1 | 生产环境真实门禁状态未在本轮核实（模型/视觉评审是否配置、视觉评审服务镜像是否最新） | 若生产门禁 not_configured，陌生人 publish 必被拦，盲测测的是配置不是产品 | 运营者/部署侧核实（本轮禁止生产写，未查） |
+| P0-1 | 生产门禁配置外部不可验证（burn5 C 实测 2026-12-22：只读探针 `scripts/prod-readiness-probe.mjs` 对生产 14 pass/0 fail/10 unverifiable——线上 `/healthz` 无 gates，模型/视觉/rubric/通知/GEO presence 均观察不到；代码侧已补 healthz gates 布尔值+rubric 透传，见 `docs/PROD-READINESS.md`，未部署） | 若生产门禁 not_configured，陌生人 publish 必被拦，盲测测的是配置不是产品 | 合并+部署本分支后重跑 `npm run probe:prod`，gates 十项变 pass/fail 实测才算关 |
 | P0-2 | 询盘通知通道接口已建（burn4 A，2026-12-22）：notification outbox（`src/notification-outbox.js`）入队/重试退避/幂等/诚实 not_configured；`NOTIFY_WEBHOOK_URL`（或旧 `MAIL_WEBHOOK_URL`）配置即投递，`SMTP_*` env 预留但 transport 未实现（状态 `reserved_not_implemented`，不假装已发） | 通道未配置时客户仍无邮件通知，只有控制台通知 + outbox 排队记录；闭环体验仍断在运营者选通道这一步 | 运营者选通道并在服务器 env 配置（SMTP 凭据待用户提供） |
 | P0-3 | 账号/组织删除 API 已建（burn4 A，2026-12-22）：`GET /api/account/export`（导出优先）→ `POST /api/account/delete`（密码+DELETE 确认；owner 删整组织含文件/slug 墓碑/无 PII 审计，member 仅删自己）；web console 发布页有注销入口。未部署生产前盲测 cleanup 仍需等合并部署 | 合并部署后 external 盲测可自助 cleanup，不再残留 | 合并+部署（本轮不 merge/deploy） |
 | P0-4 | 定价待定 + 注册订单 `activationGate: pending_confirmation`、价格「待定/开通后确认」 | 陌生人无法理解付费/开通语义，S0 无法盲测通过，只能观察困惑点 | 运营者定价决策（已明确后置） |
