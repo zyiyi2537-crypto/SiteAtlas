@@ -30,6 +30,8 @@ import {
   presetByValue,
 } from "@/lib/console";
 import type { Me, Order, Project } from "@/lib/console";
+import { ConsoleStyleGallery } from "@/components/style-gallery";
+import { SAMPLE_DATA_LABEL } from "@/lib/style-gallery";
 
 const STYLE_INDUSTRY_FILTERS = [
   "全部",
@@ -752,7 +754,8 @@ const getIndustryCount = (industry: StyleIndustryFilter) =>
             <fieldset className="space-y-4">
               <legend className="text-base font-semibold">选择网站风格</legend>
               <p className="text-sm leading-6 text-muted-foreground">
-                不用自己配色，选一个看起来顺眼的例子，网站会按这个样子生成。
+                不用自己配色，选一个看起来顺眼的例子，网站会按这个样子生成。卡片为真实预览图（
+                {SAMPLE_DATA_LABEL}，图里是虚构示例企业，不是客户网站）。
               </p>
 
               <div
@@ -861,6 +864,7 @@ const getIndustryCount = (industry: StyleIndustryFilter) =>
                   );
                 })}
               </div>
+              <ConsoleStyleGallery presetValue={selectedStyle} />
             </fieldset>
 
             {createError ? (
