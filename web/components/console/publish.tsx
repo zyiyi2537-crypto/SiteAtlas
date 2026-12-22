@@ -252,6 +252,11 @@ export function PublishTab({
   const [domainNotice, setDomainNotice] = useState("");
   const [domainNoticeWarning, setDomainNoticeWarning] = useState(false);
 
+  const [slugInput, setSlugInput] = useState("");
+  const [slugBusy, setSlugBusy] = useState(false);
+  const [slugError, setSlugError] = useState("");
+  const [slugNotice, setSlugNotice] = useState("");
+
   const [exportBusy, setExportBusy] = useState(false);
   const [exportError, setExportError] = useState("");
   const [exportNotice, setExportNotice] = useState("");
@@ -323,6 +328,11 @@ export function PublishTab({
     setDomainNotice("");
     setDomainNoticeWarning(false);
 
+    setSlugInput("");
+    setSlugBusy(false);
+    setSlugError("");
+    setSlugNotice("");
+
     setExportBusy(false);
     setExportError("");
     setExportNotice("");
@@ -380,6 +390,11 @@ export function PublishTab({
   const reviewLabel = reviewStates[reviewState] || reviewState || "暂无";
   const siteUrl = safeSiteUrl(publication.url);
   const slug = typeof project.slug === "string" ? project.slug : "";
+  const slugLocked = project.slugLocked === true || published;
+  const slugLockReason = valueText(project.slugLockReason, "");
+  const slugHistory = asArray(project.slugHistory)
+    .map((entry) => valueText(asRecord(entry).slug, ""))
+    .filter(Boolean);
 
   const generatedVersion = asRecord(project.generatedVersion);
   const deliveryValue = generatedVersion.delivery;
@@ -575,6 +590,34 @@ export function PublishTab({
       if (isCurrent(version, projectId)) setDomainError(errorText(error));
     } finally {
       if (isCurrent(version, projectId)) setDomainBusy(null);
+    }
+  }
+
+  async function renameSlug() {
+    const next = slugInput.trim().toLowerCase();
+    if (slugBusy || !next || next === slug) return;
+    setSlugBusy(true);
+    setSlugError("");
+    setSlugNotice("");
+    const projectId = project.id;
+    const version = panelVersionRef.current;
+    try {
+      const result = await api<unknown>(
+        `/api/projects/${encodeURIComponent(projectId)}`,
+        { method: "PATCH", body: JSON.stringify({ slug: next }) },
+      );
+      if (!isCurrent(version, projectId)) return;
+      const nextProject = parseProject(asRecord(result).project);
+      if (!nextProject) throw new Error("服务未返回项目数据，请刷新确认站点地址");
+      notifyProjectChange(nextProject);
+      setSlugInput("");
+      setSlugNotice(
+        "站点地址已修改。旧地址已保留并会自动跳转到新地址，不会被其他站点占用；请重新生成并确认后再发布。",
+      );
+    } catch (error) {
+      if (isCurrent(version, projectId)) setSlugError(errorText(error));
+    } finally {
+      if (isCurrent(version, projectId)) setSlugBusy(false);
     }
   }
 
@@ -805,6 +848,63 @@ export function PublishTab({
               </li>
             ))}
           </ul>
+        </div>
+
+        <div className="mt-6 min-w-0 rounded-2xl border border-gray-200 bg-white p-4 sm:p-5">
+          <h3 className="text-base font-semibold">站点地址（slug）</h3>
+          <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
+            当前地址标识：<span className="font-medium text-foreground">{slug || "暂无"}</span>
+            {slug ? `（${slug}.atcode.asia）` : ""}
+          </p>
+          {slugLocked ? (
+            <p role="status" className="mt-2 break-words text-sm leading-6 text-amber-700">
+              {slugLockReason ||
+                "站点已发布，站点地址是线上访问地址，不能直接修改；先取消发布再修改，旧地址会自动跳转到新地址。"}
+            </p>
+          ) : (
+            <>
+              <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
+                修改后旧地址会保留并自动跳转到新地址，不会被其他站点占用；已生成的内容需要重新生成并确认后才能发布。
+              </p>
+              <div className="mt-3 flex min-w-0 flex-wrap items-center gap-2">
+                <Input
+                  aria-label="新的站点地址标识"
+                  className="min-w-0 flex-1 sm:max-w-xs"
+                  value={slugInput}
+                  maxLength={63}
+                  pattern="[a-z0-9]+(-[a-z0-9]+)*"
+                  placeholder="例如 atlas-industrial"
+                  onChange={(event) => setSlugInput(event.target.value)}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={slugBusy || !slugInput.trim() || slugInput.trim().toLowerCase() === slug}
+                  onClick={() => void renameSlug()}
+                >
+                  {slugBusy ? "修改中…" : "修改站点地址"}
+                </Button>
+              </div>
+              <p className="mt-2 text-sm text-muted-foreground">
+                使用小写英文字母、数字和中划线，不能以中划线开头或结尾。
+              </p>
+            </>
+          )}
+          {slugHistory.length ? (
+            <p className="mt-2 break-words text-sm leading-6 text-muted-foreground">
+              历史地址（仍保留并跳转到当前地址）：{slugHistory.join("、")}
+            </p>
+          ) : null}
+          {slugNotice ? (
+            <p role="status" className="mt-3 rounded-xl bg-green-50 px-4 py-3 text-sm text-green-700">
+              {slugNotice}
+            </p>
+          ) : null}
+          {slugError ? (
+            <p role="alert" className="mt-3 break-words text-sm text-destructive">
+              {slugError}
+            </p>
+          ) : null}
         </div>
 
         <div className="mt-4 flex min-w-0 flex-wrap items-center gap-3">

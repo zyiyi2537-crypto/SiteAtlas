@@ -12,9 +12,13 @@
 //   generation when it happens no later than the first publish;
 //   later ops work (takedown, renewal confirm, ...) does not
 //   retroactively rewrite the first-delivery outcome.
-// - generation model calls are auto-collected as token-only
-//   model_cost events (origin "generation", dedupeKey
-//   generation:<jobId>:<callId>): prices are 待定, so no CNY amount
+// - model calls are auto-collected as token-only model_cost events
+//   for every customer-facing path: generation (origin "generation",
+//   dedupeKey generation:<jobId>:<callId>), GEO article drafts
+//   (origin "geo_draft") and site-agent chat/import (origin
+//   "site_agent"), the latter two scoped by a per-request scopeId
+//   (dedupeKey <origin>:<scopeId>:<callId>). Prices are 待定, so no
+//   CNY amount
 //   is invented from tokens. costCny appears only from a real bill
 //   (admin-recorded, or a provider-billed CNY amount); other
 //   currencies are stored raw and never converted without a settled
@@ -150,14 +154,24 @@ export function normalizeProviderUsage(usage) {
   return { inputTokens, outputTokens, cachedInputTokens, totalTokens };
 }
 
-export function modelCostEventFromGenerationUsage({
-  projectId, jobId, callId, providerRequestId, provider, model,
+export const MODEL_USAGE_ORIGINS = ["generation", "geo_draft", "site_agent"];
+export const isModelUsageOrigin = (origin) => MODEL_USAGE_ORIGINS.includes(origin);
+
+export function modelCostEventFromUsage({
+  origin = "generation", operationKind, projectId, jobId, scopeId, callId,
+  providerRequestId, provider, model,
   usage, billedAmount, billedCurrency, at, orgId, cohort,
 } = {}) {
+  if (!isModelUsageOrigin(origin)) return null;
   const pid = typeof projectId === "string" ? projectId.trim().slice(0, 80) : "";
   const jid = typeof jobId === "string" ? jobId.trim().slice(0, 80) : "";
+  // Generation scopes by job; request-scoped paths (GEO drafts,
+  // site-agent chat) scope by the per-request scopeId. Either way a
+  // call without a dedupe identity is never recorded.
+  const sid = (typeof scopeId === "string" && scopeId.trim()
+    ? scopeId.trim() : jid).slice(0, 80);
   const cid = typeof callId === "string" ? callId.trim().slice(0, 80) : "";
-  if (!pid || !jid || !cid) return null;
+  if (!pid || !sid || !cid) return null;
   const normalized = normalizeProviderUsage(usage);
   const amount = strictNum(billedAmount);
   const currency = typeof billedCurrency === "string"
@@ -168,17 +182,20 @@ export function modelCostEventFromGenerationUsage({
     type: "model_cost",
     projectId: pid,
     at: at || new Date().toISOString(),
-    origin: "generation",
-    source: "generation_provider_usage",
+    origin,
+    source: `${origin}_provider_usage`,
     provider: typeof provider === "string" ? provider.trim().slice(0, 60) || null : null,
     model: typeof model === "string" ? model.trim().slice(0, 80) || null : null,
-    jobId: jid,
+    scopeId: sid,
+    operationKind: typeof operationKind === "string" && operationKind.trim()
+      ? operationKind.trim().slice(0, 60) : origin,
     callId: cid,
     providerRequestId: typeof providerRequestId === "string"
       ? providerRequestId.trim().slice(0, 120) || null : null,
-    dedupeKey: `generation:${jid}:${cid}`,
+    dedupeKey: `${origin}:${sid}:${cid}`,
     billingStatus: "price_pending",
   };
+  if (jid) event.jobId = jid;
   if (orgId) event.orgId = orgId;
   if (cohort === "test" || cohort === "customer") event.cohort = cohort;
   if (normalized) {
@@ -202,6 +219,10 @@ export function modelCostEventFromGenerationUsage({
   return event;
 }
 
+export function modelCostEventFromGenerationUsage(input = {}) {
+  return modelCostEventFromUsage({ ...input, origin: "generation" });
+}
+
 // Idempotent write into the metric-event store: a replayed
 // jobId+callId returns the existing event and never double-counts
 // tokens or cost. The dedupe ledger is a separate tombstone list so
@@ -219,9 +240,9 @@ export function dedupeLedgerAdd(ledger, entry) {
   // is the documented residual risk, surfaced via truncation flags).
   if (ledger.length > 50000) ledger.splice(0, ledger.length - 50000);
 }
-export function recordGenerationModelCost(store, event, ledger = null) {
+export function recordModelCost(store, event, ledger = null) {
   if (!Array.isArray(store)) throw new Error("metric event store must be an array");
-  if (!event || event.type !== "model_cost" || !event.dedupeKey) {
+  if (!event || !["model_cost", "model_usage_gap"].includes(event.type) || !event.dedupeKey) {
     return { recorded: false, duplicate: false, event: null };
   }
   const existing = store.find((e) => e.dedupeKey === event.dedupeKey);
@@ -238,56 +259,127 @@ export function recordGenerationModelCost(store, event, ledger = null) {
   return { recorded: true, duplicate: false, event: stored };
 }
 
-// Drain persisted per-job usage outboxes into the metric-event
+export const recordGenerationModelCost = recordModelCost;
+
+// Drain persisted usage outboxes into the metric-event
 // store. Entry lifecycle: "started" (callId persisted before the
 // request; usage unknown — a crash here is an uncollected gap,
 // counted, never fabricated) -> "pending" (usage saved, not yet
 // recorded) -> "recorded" | "no_usage". Replaying after a crash
 // between event write and outbox marking is deduped by dedupeKey.
-export function flushGenerationUsageOutbox({ jobStore = [], metricEventStore, dedupeLedger = null } = {}) {
-  const jobs = Array.isArray(jobStore) ? jobStore : [];
-  const summary = { recorded: 0, duplicates: 0, noUsage: 0, uncollected: 0, pending: 0 };
-  for (const job of jobs) {
-    if (!Array.isArray(job?.usageOutbox)) continue;
-    for (const entry of job.usageOutbox) {
-      if (entry.status === "started") {
-        // A terminal job will never deliver this call's usage: close
-        // it as an explicit uncollected gap instead of leaving it
-        // pending forever (never as no_usage or zero tokens).
-        if (["ready", "failed"].includes(job.state)) entry.status = "uncollected";
-        summary.uncollected += 1;
-        continue;
-      }
-      if (entry.status === "uncollected") { summary.uncollected += 1; continue; }
-      if (entry.status !== "pending") continue;
-      const event = modelCostEventFromGenerationUsage({
-        projectId: entry.projectId || job.projectId,
-        jobId: job.id,
-        callId: entry.callId,
-        providerRequestId: entry.providerRequestId,
-        provider: entry.provider,
-        model: entry.model,
-        usage: entry.usage,
-        billedAmount: entry.billedAmount,
-        billedCurrency: entry.billedCurrency,
-        at: entry.at,
-        orgId: entry.orgId || job.orgId,
-        cohort: entry.cohort,
-      });
-      if (!event) {
-        entry.status = "no_usage";
-        summary.noUsage += 1;
-        continue;
-      }
-      const result = recordGenerationModelCost(metricEventStore, event, dedupeLedger);
-      entry.status = "recorded";
-      entry.eventId = result.event?.id || null;
-      if (result.recorded) summary.recorded += 1;
-      else summary.duplicates += 1;
+// Disclosure event for an attempt whose usage is unknowable (crash
+// or provider error before usage arrived): counts the gap, never
+// tokens, never cost. Deduped like cost events so replay is safe.
+export function modelUsageGapEvent(entry = {}) {
+  const origin = isModelUsageOrigin(entry.origin) ? entry.origin : "generation";
+  const scopeId = String(entry.scopeId || entry.jobId || "").trim().slice(0, 80);
+  const callId = String(entry.callId || "").trim().slice(0, 80);
+  const projectId = String(entry.projectId || "").trim().slice(0, 80);
+  if (!scopeId || !callId || !projectId) return null;
+  const event = {
+    type: "model_usage_gap",
+    status: "uncollected",
+    projectId, origin,
+    source: `${origin}_provider_usage`,
+    operationKind: typeof entry.operationKind === "string" && entry.operationKind.trim()
+      ? entry.operationKind.trim().slice(0, 60) : origin,
+    scopeId, callId,
+    dedupeKey: `usage_gap:${origin}:${scopeId}:${callId}`,
+    reason: typeof entry.uncollectedReason === "string" && entry.uncollectedReason.trim()
+      ? entry.uncollectedReason.trim().slice(0, 120) : "usage_not_reported",
+    at: entry.at || new Date().toISOString(),
+  };
+  if (entry.jobId) event.jobId = String(entry.jobId).slice(0, 80);
+  if (entry.orgId) event.orgId = entry.orgId;
+  if (entry.cohort === "test" || entry.cohort === "customer") event.cohort = entry.cohort;
+  return event;
+}
+
+// One outbox entry -> at most one deduped token event. Entries carry
+// their own origin/scope (request-scoped GEO/agent entries live in a
+// top-level outbox, not on a job); legacy job entries default to
+// origin "generation" scoped by the job id. closeStarted marks
+// "started" entries whose owner can never deliver usage (terminal
+// job, or request-scoped entries found at process boot) as explicit
+// uncollected gaps — never as no_usage or zero tokens.
+function flushUsageEntries(entries, { metricEventStore, dedupeLedger, summary, defaults = {}, closeStarted = false }) {
+  for (const entry of entries) {
+    if (!entry || typeof entry !== "object") continue;
+    if (entry.status === "started" && closeStarted) {
+      entry.status = "uncollected";
+      entry.uncollectedReason = entry.uncollectedReason || "process_restarted_before_usage";
     }
-    summary.pending += job.usageOutbox.filter((e) => e.status === "pending").length;
+    if (entry.status === "started" || entry.status === "uncollected") {
+      summary.uncollected += 1;
+      if (entry.status === "uncollected") {
+        const gap = modelUsageGapEvent({
+          ...entry,
+          origin: isModelUsageOrigin(entry.origin) ? entry.origin : defaults.origin,
+          projectId: entry.projectId || defaults.projectId,
+          jobId: entry.jobId || defaults.jobId,
+          scopeId: entry.scopeId || defaults.scopeId,
+          orgId: entry.orgId || defaults.orgId,
+        });
+        if (gap) recordModelCost(metricEventStore, gap, dedupeLedger);
+      }
+      continue;
+    }
+    if (entry.status !== "pending") continue;
+    const origin = isModelUsageOrigin(entry.origin) ? entry.origin : (defaults.origin || "generation");
+    const event = modelCostEventFromUsage({
+      origin, operationKind: entry.operationKind,
+      projectId: entry.projectId || defaults.projectId,
+      jobId: entry.jobId || defaults.jobId,
+      scopeId: entry.scopeId || defaults.scopeId,
+      callId: entry.callId,
+      providerRequestId: entry.providerRequestId,
+      provider: entry.provider,
+      model: entry.model,
+      usage: entry.usage,
+      billedAmount: entry.billedAmount,
+      billedCurrency: entry.billedCurrency,
+      at: entry.at,
+      orgId: entry.orgId || defaults.orgId,
+      cohort: entry.cohort,
+    });
+    if (!event) {
+      entry.status = "no_usage";
+      summary.noUsage += 1;
+      continue;
+    }
+    const result = recordModelCost(metricEventStore, event, dedupeLedger);
+    entry.status = "recorded";
+    entry.eventId = result.event?.id || null;
+    if (result.recorded) summary.recorded += 1;
+    else summary.duplicates += 1;
   }
+  summary.pending += entries.filter((e) => e?.status === "pending").length;
+}
+
+export function flushModelUsageOutbox({
+  jobStore = [], outboxStore = [], metricEventStore, dedupeLedger = null,
+  closeRequestStarted = false,
+} = {}) {
+  const summary = { recorded: 0, duplicates: 0, noUsage: 0, uncollected: 0, pending: 0 };
+  for (const job of Array.isArray(jobStore) ? jobStore : []) {
+    if (!Array.isArray(job?.usageOutbox)) continue;
+    flushUsageEntries(job.usageOutbox, {
+      metricEventStore, dedupeLedger, summary,
+      defaults: { origin: "generation", projectId: job.projectId, jobId: job.id, scopeId: job.id, orgId: job.orgId },
+      closeStarted: ["ready", "failed"].includes(job.state),
+    });
+  }
+  // Request-scoped entries (GEO drafts / site-agent chat): a "started"
+  // entry still present at boot belongs to a request that died with
+  // the previous process; only the boot drain may close it.
+  flushUsageEntries(Array.isArray(outboxStore) ? outboxStore : [], {
+    metricEventStore, dedupeLedger, summary, closeStarted: closeRequestStarted,
+  });
   return summary;
+}
+
+export function flushGenerationUsageOutbox({ jobStore = [], metricEventStore, dedupeLedger = null } = {}) {
+  return flushModelUsageOutbox({ jobStore, metricEventStore, dedupeLedger });
 }
 
 export function computeCommercialMetrics({
@@ -360,7 +452,7 @@ export function computeCommercialMetrics({
   // stops counting so the same calls are billed exactly once.
   const coveredUsageIds = new Set();
   for (const e of metricEvents) {
-    if (e.type !== "model_cost" || e.origin === "generation") continue;
+    if (e.type !== "model_cost" || isModelUsageOrigin(e.origin)) continue;
     if (strictNum(e.costCny) === null) continue;
     for (const id of Array.isArray(e.relatedUsageEventIds) ? e.relatedUsageEventIds : []) {
       coveredUsageIds.add(id);
@@ -384,6 +476,10 @@ export function computeCommercialMetrics({
   }).length;
   const generationUsageEvents = dedupedCostEvents
     .filter((e) => e.origin === "generation").length;
+  const modelUsageEventsByOrigin = Object.fromEntries(MODEL_USAGE_ORIGINS.map(
+    (origin) => [origin, dedupedCostEvents.filter((e) => e.origin === origin).length]));
+  const modelUsageEvents = MODEL_USAGE_ORIGINS
+    .reduce((sum, origin) => sum + modelUsageEventsByOrigin[origin], 0);
   const sumByProject = (type, field) => {
     const per = new Map();
     for (const e of metricEvents) {
@@ -405,14 +501,18 @@ export function computeCommercialMetrics({
   };
   const costPerProject = sumByProject("model_cost", "costCny");
   const humanPerProject = sumByProject("human_time", "minutes");
-  // Generation token usage (customer cohort): recorded tokens only,
-  // prices 待定 so tokens are reported as tokens. No sample => null;
-  // an explicit recorded 0 stays 0.
+  // Auto-collected token usage (customer cohort), split by origin so
+  // generation / GEO-draft / site-agent tokens never pose as each
+  // other: recorded tokens only, prices 待定 so tokens stay tokens.
+  // No sample for an origin => null; an explicit recorded 0 stays 0.
+  // totalGenerationTokens keeps its exact generation-only meaning.
   const tokenSites = new Set();
+  const modelTokenSites = new Set();
   const seenTokenKeys = new Set();
-  let totalGenerationTokens = null;
+  const tokensByOrigin = Object.fromEntries(
+    MODEL_USAGE_ORIGINS.map((origin) => [origin, null]));
   for (const e of costEventsAll) {
-    if (e.origin !== "generation" || !e.projectId) continue;
+    if (!isModelUsageOrigin(e.origin) || !e.projectId) continue;
     if (cohortOf(e.projectId, e) !== "customer") continue;
     const v = strictNum(e.tokens);
     if (v === null || v < 0) continue;
@@ -420,9 +520,27 @@ export function computeCommercialMetrics({
       if (seenTokenKeys.has(e.dedupeKey)) continue;
       seenTokenKeys.add(e.dedupeKey);
     }
-    tokenSites.add(e.projectId);
-    totalGenerationTokens = (totalGenerationTokens ?? 0) + v;
+    modelTokenSites.add(e.projectId);
+    if (e.origin === "generation") tokenSites.add(e.projectId);
+    tokensByOrigin[e.origin] = (tokensByOrigin[e.origin] ?? 0) + v;
   }
+  const totalGenerationTokens = tokensByOrigin.generation;
+  const totalModelTokens = MODEL_USAGE_ORIGINS.some((o) => tokensByOrigin[o] !== null)
+    ? MODEL_USAGE_ORIGINS.reduce((sum, o) => sum + (tokensByOrigin[o] ?? 0), 0)
+    : null;
+  const gapByOrigin = Object.fromEntries(MODEL_USAGE_ORIGINS.map((o) => [o, 0]));
+  const seenGapKeys = new Set();
+  for (const e of metricEvents) {
+    if (e.type !== "model_usage_gap" || !isModelUsageOrigin(e.origin)) continue;
+    if (e.projectId && cohortOf(e.projectId, e) !== "customer") continue;
+    if (e.dedupeKey) {
+      if (seenGapKeys.has(e.dedupeKey)) continue;
+      seenGapKeys.add(e.dedupeKey);
+    }
+    gapByOrigin[e.origin] += 1;
+  }
+  const uncollectedModelUsageAttempts = MODEL_USAGE_ORIGINS
+    .reduce((sum, o) => sum + gapByOrigin[o], 0);
   const totalOf = (per) => [...per.values()].reduce((s, v) => s + v, 0);
   const round = (n, d = 4) => Math.round(n * 10 ** d) / 10 ** d;
 
@@ -441,7 +559,10 @@ export function computeCommercialMetrics({
       costEvents: costEventsAll.length,
       billedCostEvents,
       generationUsageEvents,
+      modelUsageEvents,
+      modelUsageEventsByOrigin,
       sitesWithTokenUsage: tokenSites.size,
+      sitesWithModelTokenUsage: modelTokenSites.size,
       humanTimeEvents: metricEvents.filter((e) => e.type === "human_time").length,
     },
     unattendedRate: custTotal ? custUnattended / custTotal : null,
@@ -467,12 +588,23 @@ export function computeCommercialMetrics({
     costNote: (costPerProject.size
       ? `已录入真实账单的 ${costPerProject.size} 个客户站平均模型成本（元/站）；未录入站点不计入分母`
       : "无真实账单金额事件，null=未知不编造；经管理员接口按真实账单录入后计算")
-      + (generationUsageEvents
-        ? `；另有 ${generationUsageEvents} 条 generation 自动归集的 token 用量（价格待定，只记 token，不计入人民币成本与分母）`
+      + (modelUsageEvents
+        ? `；另有 ${modelUsageEvents} 条自动归集的 token 用量（generation ${modelUsageEventsByOrigin.generation} / GEO 草稿 ${modelUsageEventsByOrigin.geo_draft} / 站点助手 ${modelUsageEventsByOrigin.site_agent}；价格待定，只记 token，不计入人民币成本与分母）`
         : "")
       + (metricEventsTruncated ? "；事件库已截断，历史账单可能不完整" : ""),
     costCoverage: { sitesWithCost: costPerProject.size, customerSites: custTotal },
     totalGenerationTokens,
+    tokensByOrigin,
+    totalModelTokens,
+    totalAttributedModelTokens: totalModelTokens,
+    totalGeoDraftTokens: tokensByOrigin.geo_draft,
+    totalSiteAgentTokens: tokensByOrigin.site_agent,
+    uncollectedModelUsageAttempts,
+    uncollectedModelUsageByOrigin: gapByOrigin,
+    modelTokenNote: (totalModelTokens === null
+      ? "无客户模型 token 归集样本，null=未知不编造（provider 未返回 usage 时不补零）"
+      : `客户模型自动归集 token 合计（${modelTokenSites.size} 个站；generation/GEO 草稿/站点助手分账见 tokensByOrigin）；价格待定，不换算人民币`)
+      + (metricEventsTruncated ? "；事件库已截断，token 合计为下限、历史不完整" : ""),
     generationTokenNote: (totalGenerationTokens === null
       ? "无客户 generation token 归集样本，null=未知不编造（provider 未返回 usage 时不补零）"
       : `客户 generation 自动归集 token 合计（${tokenSites.size} 个站）；价格待定，不换算人民币`)

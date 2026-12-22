@@ -46,7 +46,7 @@ import {
 } from "../src/project-services.js";
 import {
   computeCommercialMetrics, cohortOfProject, validateMetricEventInput,
-  flushGenerationUsageOutbox, dedupeLedgerHas, dedupeLedgerAdd,
+  flushModelUsageOutbox, isModelUsageOrigin, dedupeLedgerHas, dedupeLedgerAdd,
 } from "../src/commercial-metrics.js";
 import { sitemapXml, robotsTxt, seoMetaTags } from "../src/seo-artifacts.js";
 import { providersFromEnv, callWithFallback, ModelHttpError } from "../src/model-fallback.js";
@@ -119,7 +119,10 @@ const MAX_ASSETS_PER_PROJECT = 20;
 const MAX_PRODUCTS = 12;
 const PAGES = ["home", "about", "products", "factory-quality", "contact"];
 const PAGE_FILES = { home: "index.html", about: "about.html", products: "products.html", "factory-quality": "factory-quality.html", contact: "contact.html" };
-const RESERVED_SLUGS = new Set(["console", "api", "sites", "admin", "www", "assets", "healthz", "login", "register"]);
+// One reserved set for path + subdomain forms: a slug the host router
+// refuses (lanfeng pilot, mail/ftp/ns*) must never be claimable as a
+// project slug, or its subdomain would silently never route.
+const RESERVED_SLUGS = new Set(["console", "api", "sites", "admin", "www", "assets", "healthz", "login", "register", "lanfeng", "mail", "ftp", "ns1", "ns2"]);
 // SEO draft store (project.seo, see ensureSeo below). Declared here
 // because materialsHash() runs during DB load migration, before the
 // SEO helper section further down the file is evaluated.
@@ -504,7 +507,7 @@ const PUBLIC_BASE = (process.env.PUBLIC_BASE_URL || "https://atcode.asia").repla
 // Set SITE_DOMAIN="" to disable (path form only). The admin stays on
 // the main domain so the console session cookie keeps working.
 const SITE_DOMAIN = (process.env.SITE_DOMAIN ?? "atcode.asia").trim().toLowerCase();
-const HOST_RESERVED_SLUGS = new Set([...RESERVED_SLUGS, "lanfeng", "mail", "ftp", "ns1", "ns2"]);
+const HOST_RESERVED_SLUGS = RESERVED_SLUGS;
 const sitePublicUrl = (slug) => (SITE_DOMAIN ? `https://${slug}.${SITE_DOMAIN}/` : `/sites/${slug}/`);
 const siteBaseUrl = (slug) => (SITE_DOMAIN ? `https://${slug}.${SITE_DOMAIN}` : `${PUBLIC_BASE}/sites/${slug}`);
 // Slug from a Host header of the form <slug>.<SITE_DOMAIN>[:port],
@@ -517,6 +520,33 @@ function hostSiteSlug(req) {
   const slug = host.slice(0, -suffix.length);
   if (!slug || slug.includes(".") || HOST_RESERVED_SLUGS.has(slug) || !isSlug(slug)) return null;
   return slug;
+}
+
+// Slug history / alias safety (2026-12-22): renaming a project slug
+// never frees the old slug. It stays reserved to the same project
+// forever (project.slugHistory), so old admin/inquiry/public links
+// can never be hijacked by another tenant: public path + subdomain
+// forms 301 to the current slug, admin + inquiry resolve the alias
+// to the same project (POST bodies are never redirected). The owner
+// may rename back to one of its own historical slugs. Deleting the
+// project tombstones its current + historical slugs in
+// db.slugReservations, so a deleted site's address can never be
+// reclaimed by another tenant either.
+const slugHistoryOf = (project) => (Array.isArray(project?.slugHistory)
+  ? project.slugHistory.filter((h) => h && isSlug(h.slug)) : []);
+function projectBySlugOrAlias(slug) {
+  return db.projects.find((pr) => pr.slug === slug)
+    || db.projects.find((pr) => slugHistoryOf(pr).some((h) => h.slug === slug))
+    || null;
+}
+// A slug is claimable only if no other project holds it now or held
+// it before (alias reservation); the owner's own history is exempt
+// so renaming back works.
+function slugTakenByOther(slug, selfId = null) {
+  if ((db.slugReservations || []).some((r) => r.slug === slug
+    && r.projectId !== selfId)) return true;
+  return db.projects.some((pr) => pr.id !== selfId
+    && (pr.slug === slug || slugHistoryOf(pr).some((h) => h.slug === slug)));
 }
 
 // Apply customer-confirmed draft SEO meta (project.seo.pageMeta, from
@@ -660,7 +690,7 @@ function emptyDb() {
   // (SESSION_SECRET was removed 2026-12-17 audit fix; it was unused.)
   return {
     version: 1,
-    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [], orgMonthlyReports: [], metricDedupeLedger: [],
+    users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [], complaints: [], usageEvents: [], idempotency: [], metricEvents: [], orgMonthlyReports: [], metricDedupeLedger: [], modelUsageOutbox: [], slugReservations: [],
     users: [], orgs: [], orders: [], projects: [], jobs: [], leads: [], sessions: [], passwordResets: [], notifications: [],
     componentFeedback: ensureFeedbackStore(null),
   };
@@ -670,7 +700,7 @@ let db;
 if (fs.existsSync(DB_FILE)) {
   db = JSON.parse(fs.readFileSync(DB_FILE, "utf8"));
   delete db.secret; // legacy field: never persist key material in db.json
-  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents", "orgMonthlyReports", "metricDedupeLedger"]) {
+  for (const key of ["users", "orgs", "orders", "projects", "jobs", "leads", "sessions", "passwordResets", "notifications", "complaints", "usageEvents", "idempotency", "metricEvents", "orgMonthlyReports", "metricDedupeLedger", "modelUsageOutbox", "slugReservations"]) {
     if (!Array.isArray(db[key])) db[key] = [];
   }
   db.componentFeedback = ensureFeedbackStore(db.componentFeedback);
@@ -745,10 +775,13 @@ function persist() {
   }).catch((error) => console.error("[console] persist failed:", error));
   return saveChain;
 }
-// Crash recovery for generation cost attribution: usage saved to a
-// job outbox but not yet recorded becomes a deduped token event now;
-// replaying an already-recorded call is a no-op by dedupeKey.
-flushUsageOutbox();
+// Crash recovery for model cost attribution: usage saved to an
+// outbox (generation job, GEO draft, site-agent chat) but not yet
+// recorded becomes a deduped token event now; replaying an
+// already-recorded call is a no-op by dedupeKey. Request-scoped
+// "started" entries found at boot died with the previous process:
+// close them as uncollected gaps, never fabricate usage.
+flushUsageOutbox(db.jobs, { closeRequestStarted: true });
 persist();
 
 const projectAssetsDir = (projectId) => path.join(DATA_DIR, "assets", projectId);
@@ -774,19 +807,101 @@ function recordMetric(type, fields = {}) {
   capMetricEvents();
   return event;
 }
-// Generation usage outbox drain: pending entries become deduped
-// token-only model_cost events (prices 待定, never converted).
-// "started" entries (crash before usage was saved) stay uncollected
-// gaps — counted in the job report, never fabricated.
-function flushUsageOutbox(jobs = db.jobs) {
+// Model usage outbox drain: pending entries become deduped
+// token-only model_cost events (prices 待定, never converted), for
+// generation jobs and request-scoped GEO-draft / site-agent calls
+// alike. "started" entries (crash before usage was saved) stay
+// uncollected gaps — counted, never fabricated.
+function flushUsageOutbox(jobs = db.jobs, { closeRequestStarted = false } = {}) {
   if (!Array.isArray(db.metricEvents)) db.metricEvents = [];
   if (!Array.isArray(db.metricDedupeLedger)) db.metricDedupeLedger = [];
-  const summary = flushGenerationUsageOutbox({
-    jobStore: jobs, metricEventStore: db.metricEvents,
-    dedupeLedger: db.metricDedupeLedger,
+  if (!Array.isArray(db.modelUsageOutbox)) db.modelUsageOutbox = [];
+  const summary = flushModelUsageOutbox({
+    jobStore: jobs, outboxStore: db.modelUsageOutbox,
+    metricEventStore: db.metricEvents,
+    dedupeLedger: db.metricDedupeLedger, closeRequestStarted,
   });
   capMetricEvents();
+  // Bound the request-scoped outbox: terminal entries are pruned
+  // oldest-first past the cap (their metric events / dedupe
+  // tombstones remain the durable record); in-flight entries stay.
+  if (db.modelUsageOutbox.length > 2000) {
+    // Prune in place: in-flight hooks hold a reference to this array.
+    const live = db.modelUsageOutbox.filter((e) => ["started", "pending"].includes(e.status));
+    const terminal = db.modelUsageOutbox.filter((e) => !["started", "pending"].includes(e.status));
+    const kept = [...terminal.slice(-Math.max(0, 2000 - live.length)), ...live]
+      .sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")));
+    db.modelUsageOutbox.splice(0, db.modelUsageOutbox.length, ...kept);
+  }
   return summary;
+}
+// Attribution hooks for one scoped batch of model calls. Every real
+// provider attempt gets a callId persisted in the outbox before the
+// request; reported usage is persisted, then flushed into a deduped
+// token-only event — identical discipline for generation jobs
+// (job outbox), GEO drafts and site-agent chat (db.modelUsageOutbox).
+function modelUsageHooks(project, { origin, operationKind, scopeId, jobId = null, outbox }) {
+  return {
+    onCallStart: async ({ callId, provider, model }) => {
+      outbox.push({
+        callId, origin, operationKind: operationKind || origin, scopeId,
+        ...(jobId ? { jobId } : {}),
+        status: "started", at: nowIso(), provider, model,
+        projectId: project.id, orgId: project.orgId, cohort: cohortOf(project),
+      });
+      await persist();
+    },
+    onUsage: async ({ callId, provider, model, providerRequestId, usage, billedAmount, billedCurrency }) => {
+      const entry = outbox.find((e) => e.callId === callId);
+      if (!entry) return;
+      entry.status = "pending";
+      entry.at = nowIso();
+      entry.provider = provider;
+      entry.model = model;
+      entry.providerRequestId = providerRequestId;
+      entry.usage = usage;
+      if (billedAmount !== undefined) {
+        entry.billedAmount = billedAmount;
+        entry.billedCurrency = billedCurrency;
+      }
+      await persist(); // usage durable before recording (outbox)
+      flushUsageOutbox();
+      await persist();
+    },
+    // Attempt ended without a usage payload (network error, timeout,
+    // non-JSON reply): usage is unknowable, not zero. Close it as an
+    // uncollected gap now instead of leaving it "started" until boot.
+    onCallEnd: async ({ callId, usageReported }) => {
+      if (usageReported) return;
+      const entry = outbox.find((e) => e.callId === callId);
+      if (!entry || entry.status !== "started") return;
+      entry.status = "uncollected";
+      entry.uncollectedReason = "provider_error_before_usage";
+      entry.at = nowIso();
+      await persist();
+      flushUsageOutbox(); // emits the deduped model_usage_gap event
+      await persist();
+    },
+  };
+}
+// Per-scope attribution summary for API responses: recorded tokens
+// from the metric events themselves; no recorded usage => null total
+// (unknown), uncollected/no-usage calls disclosed as gap counts.
+function scopeModelUsage(origin, scopeId) {
+  const outbox = (db.modelUsageOutbox || [])
+    .filter((e) => e.origin === origin && e.scopeId === scopeId);
+  const events = (db.metricEvents || [])
+    .filter((e) => e.origin === origin && e.scopeId === scopeId);
+  const tokenEvents = events.filter((e) => Number.isFinite(e.tokens));
+  return {
+    origin, scopeId, calls: outbox.length, recordedEvents: events.length,
+    totalTokens: tokenEvents.length
+      ? tokenEvents.reduce((sum, e) => sum + e.tokens, 0) : null,
+    uncollectedCalls: outbox.filter((e) => ["started", "uncollected"].includes(e.status)).length,
+    noUsageCalls: outbox.filter((e) => e.status === "no_usage").length,
+    billingStatus: "price_pending",
+    note: "模型用量按 provider 返回 usage 自动归集，只记 token；价格待定，不换算人民币成本。",
+  };
 }
 // Per-job attribution summary for the job report: recorded tokens
 // from the metric events themselves; no recorded usage => null
@@ -1705,10 +1820,10 @@ function operationsProposal(project, operations, { summary, needsMaterial = [], 
   };
 }
 
-async function buildAgentProposal(project, instruction) {
+async function buildAgentProposal(project, instruction, usageHooks = null) {
   const sc = ensureSiteContent(project);
   const cms = ensureCms(project);
-  const chat = buildModelChat();
+  const chat = buildModelChat(process.env, usageHooks);
   if (chat) {
     try {
       const reply = await chat({
@@ -1946,6 +2061,14 @@ function publicProject(project) {
     orgId: project.orgId,
     name: project.name,
     slug: project.slug,
+    slugHistory: slugHistoryOf(project),
+    // Honest locked state for the console: a published site's slug is
+    // its live public address and cannot change until unpublished.
+    slugLocked: Boolean(project.publish),
+    slugLockReason: project.publish
+      ? "站点已发布，站点地址是线上访问地址，不能直接修改；先取消发布再修改，旧地址会自动跳转到新地址。"
+      : null,
+    everPublished: Boolean(project.publish || project.everPublishedAt),
     language: project.language,
     style: project.style,
     colors: project.colors,
@@ -2251,6 +2374,8 @@ function buildModelChat(env = process.env, hooks = null) {
             callId, provider: provider.label || null, model: provider.model,
           });
         }
+        let usageReported = false;
+        try {
         const response = await fetch(provider.endpoint, {
           method: "POST",
           headers: { "content-type": "application/json", authorization: `Bearer ${provider.apiKey}` },
@@ -2272,6 +2397,7 @@ function buildModelChat(env = process.env, hooks = null) {
             && typeof usage.currency === "string" && usage.currency.trim()
             ? { billedAmount: usage.cost, billedCurrency: usage.currency }
             : {};
+          usageReported = true;
           await hooks.onUsage({
             callId, provider: provider.label || null, model: provider.model,
             providerRequestId: typeof payload.id === "string" ? payload.id : null,
@@ -2286,6 +2412,12 @@ function buildModelChat(env = process.env, hooks = null) {
             : "";
         if (!text.trim()) throw new Error("empty_model_reply");
         return text;
+        } catch (error) {
+          if (hooks?.onCallEnd) {
+            await hooks.onCallEnd({ callId, usageReported }).catch(() => {});
+          }
+          throw error;
+        }
       });
       return value;
     } catch (error) {
@@ -2706,22 +2838,23 @@ async function handleAdmin(req, res, segments) {
         });
       }
     }
-    // Related usage must be this project's own generation events,
-    // each covered by at most one admin bill — otherwise two bills
-    // could claim the same calls and double-count cost.
+    // Related usage must be this project's own auto-collected events
+    // (generation / GEO draft / site-agent), each covered by at most
+    // one admin bill — otherwise two bills could claim the same
+    // calls and double-count cost.
     if (fields.relatedUsageEventIds?.length) {
       const alreadyCovered = new Set(db.metricEvents
-        .filter((e) => e.type === "model_cost" && e.origin !== "generation")
+        .filter((e) => e.type === "model_cost" && !isModelUsageOrigin(e.origin))
         .flatMap((e) => e.relatedUsageEventIds || []));
       for (const relatedId of fields.relatedUsageEventIds) {
         const target = db.metricEvents.find((e) => e.id === relatedId);
-        if (!target || target.origin !== "generation"
+        if (!target || !isModelUsageOrigin(target.origin)
           || target.projectId !== project.id) {
           throw new HttpError(400,
-            `relatedUsageEventIds 包含不存在或不属于该项目的 generation 事件：${relatedId}`);
+            `relatedUsageEventIds 包含不存在或不属于该项目的自动归集事件：${relatedId}`);
         }
         if (alreadyCovered.has(relatedId)) {
-          throw new HttpError(409, `generation 事件已被其他账单覆盖：${relatedId}`);
+          throw new HttpError(409, `自动归集事件已被其他账单覆盖：${relatedId}`);
         }
       }
     }
@@ -3192,32 +3325,9 @@ async function processJob(job) {
     // lands in the job outbox and is flushed into deduped token-only
     // model_cost events (prices 待定 — tokens only, no CNY invented).
     if (!Array.isArray(job.usageOutbox)) job.usageOutbox = [];
-    const usageHooks = {
-      onCallStart: async ({ callId, provider, model }) => {
-        job.usageOutbox.push({
-          callId, status: "started", at: nowIso(), provider, model,
-          projectId: project.id, orgId: project.orgId, cohort: cohortOf(project),
-        });
-        await persist();
-      },
-      onUsage: async ({ callId, provider, model, providerRequestId, usage, billedAmount, billedCurrency }) => {
-        const entry = job.usageOutbox.find((e) => e.callId === callId);
-        if (!entry) return;
-        entry.status = "pending";
-        entry.at = nowIso();
-        entry.provider = provider;
-        entry.model = model;
-        entry.providerRequestId = providerRequestId;
-        entry.usage = usage;
-        if (billedAmount !== undefined) {
-          entry.billedAmount = billedAmount;
-          entry.billedCurrency = billedCurrency;
-        }
-        await persist(); // usage durable before recording (outbox)
-        flushUsageOutbox([job]);
-        await persist();
-      },
-    };
+    const usageHooks = modelUsageHooks(project, {
+      origin: "generation", operationKind: "generation", scopeId: job.id, jobId: job.id, outbox: job.usageOutbox,
+    });
     const chat = buildModelChat(process.env, usageHooks);
     const result = await runDeliveryPipeline({ project: snapshot, chat, onStage, componentOverlay: db.componentFeedback.overlay });
     const pages = result?.pages;
@@ -3646,13 +3756,14 @@ async function handleProjects(req, res, segments, url) {
         throw new HttpError(403, `已达服务权益站点上限（${ent.usage.sitesLimit} 个），请升级/续约后再建站`);
       }
       const fields = validateProjectFields(body);
-      if (db.projects.some((p) => p.slug === fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
+      if (slugTakenByOther(fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
       const project = {
         id: id("prj"), orgId: auth.user.orgId, ...fields,
         materials: emptyMaterials(), assets: [],
         status: "draft",
         review: { state: "none", comment: "", at: null, by: null },
         publish: null, generatedAt: null, generatedVersion: null, lastJobId: null,
+        slugHistory: [], everPublishedAt: null,
         createdAt: nowIso(), updatedAt: nowIso(),
       };
       // Prefill company name from the organization (customer-supplied at S0).
@@ -3677,14 +3788,46 @@ async function handleProjects(req, res, segments, url) {
     if (method === "PATCH") {
       requireCsrf(req, auth);
       const fields = validateProjectFields(await readBody(req), { partial: true });
+      let slugChange = null;
       if (fields.slug && fields.slug !== project.slug) {
-        if (project.publish) throw new HttpError(409, "站点已发布，不能修改站点地址（请先下线）");
-        if (db.projects.some((p) => p.id !== project.id && p.slug === fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
+        if (project.publish) {
+          throw new HttpError(409, "站点已发布，不能修改站点地址（请先取消发布；修改后旧地址会自动跳转到新地址）");
+        }
+        if (db.jobs.some((j) => j.projectId === project.id
+          && !["ready", "failed"].includes(j.state))) {
+          throw new HttpError(409, "站点正在生成中，不能修改站点地址，请等生成结束后再改");
+        }
+        if (slugTakenByOther(fields.slug, project.id)) {
+          throw new HttpError(409, "该站点地址已被占用，请换一个");
+        }
+        // Reserve the old slug to this project forever (alias), and
+        // drop the target from history when renaming back to it.
+        // materialsHash includes slug, so any generated/confirmed
+        // version is invalidated below and must be regenerated +
+        // re-confirmed before publish — stale inquiry-form/canonical
+        // URLs can never go live under the new slug.
+        const from = project.slug;
+        project.slugHistory = [
+          ...slugHistoryOf(project).filter((h) => h.slug !== fields.slug && h.slug !== from),
+          { slug: from, changedAt: nowIso(), changedBy: auth.user.email,
+            wasPublished: Boolean(project.everPublishedAt) },
+        ];
+        slugChange = { from, to: fields.slug };
+        auditSiteContent(project, {
+          actor: auth.user.email, action: "project.slug.rename",
+          fields: ["slug"], source: "console",
+        });
       }
       Object.assign(project, fields, { updatedAt: nowIso() });
-      invalidateConfirmation(project, auth.user.email, "项目设置已变更，旧确认失效");
+      invalidateConfirmation(project, auth.user.email, slugChange
+        ? "站点地址已变更，旧确认失效，请重新生成并确认后再发布"
+        : "项目设置已变更，旧确认失效");
       await persist();
-      return sendJson(res, 200, { project: publicProject(project) });
+      return sendJson(res, 200, {
+        project: publicProject(project),
+        ...(slugChange ? { slugChange: { ...slugChange,
+          note: "旧地址已保留并会自动跳转到新地址，不会被其他站点占用；请重新生成并确认后再发布。" } } : {}),
+      });
     }
     if (method === "DELETE") {
       requireCsrf(req, auth);
@@ -3700,6 +3843,14 @@ async function handleProjects(req, res, segments, url) {
       if (project.publish) {
         await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
         await fsp.rm(publishedPreviousDir(project.slug), { recursive: true, force: true });
+      }
+      if (!Array.isArray(db.slugReservations)) db.slugReservations = [];
+      for (const slug of [project.slug, ...slugHistoryOf(project).map((h) => h.slug)]) {
+        if (!db.slugReservations.some((r) => r.slug === slug)) {
+          db.slugReservations.push({
+            slug, projectId: project.id, reservedAt: nowIso(), reason: "deleted",
+          });
+        }
       }
       db.projects = db.projects.filter((p) => p.id !== project.id);
       db.jobs = db.jobs.filter((j) => j.projectId !== project.id);
@@ -3980,6 +4131,7 @@ async function handleProjects(req, res, segments, url) {
       },
     };
     project.status = "published";
+    if (!project.everPublishedAt) project.everPublishedAt = snapshot.publishedAt;
     project.updatedAt = nowIso();
     recordMetric("published", { projectId: project.id, orgId: project.orgId, cohort: cohortOf(project) });
     await emitModuleEvent("geo", project);
@@ -4044,6 +4196,9 @@ async function handleProjects(req, res, segments, url) {
     requireOwner(auth);
     await fsp.rm(publishedDir(project.slug), { recursive: true, force: true });
     await fsp.rm(publishedPreviousDir(project.slug), { recursive: true, force: true });
+    if (project.publish && !project.everPublishedAt) {
+      project.everPublishedAt = project.publish.publishedAt || nowIso();
+    }
     project.publish = null;
     auditSiteContent(project, {
       actor: auth.user.email, action: "site.unpublish",
@@ -4283,13 +4438,22 @@ async function handleProjects(req, res, segments, url) {
       if (method === "POST") {
         requireCsrf(req, auth);
         const body = await readBody(req).catch(() => ({}));
+        // GEO draft model calls (5 platforms, parallel) are attributed
+        // per request scope, token-only price_pending like generation.
+        const scopeId = id("geo");
         const drafts = await generateArticleDrafts(project, {
-          topic: str(body.topic, 200), chat: buildModelChat(), env: process.env,
+          topic: str(body.topic, 200),
+          chat: buildModelChat(process.env, modelUsageHooks(project, {
+            origin: "geo_draft", operationKind: "geo_article_drafts", scopeId, outbox: db.modelUsageOutbox,
+          })),
+          env: process.env,
         });
+        flushUsageOutbox();
         project.updatedAt = nowIso();
         await persist();
         return sendJson(res, 201, {
           drafts, articles: geo.articles, publishing: "customer",
+          modelUsage: scopeModelUsage("geo_draft", scopeId),
           note: "我们不代发：草稿由客户审核后自行发布到对应平台账号",
         });
       }
@@ -4526,7 +4690,11 @@ function detectImage(buffer) {
 // fail-closed publish gates are exactly the console's.
 
 function ownProjectBySlug(auth, slug) {
-  const project = db.projects.find((p) => p.slug === slug && p.orgId === auth.user.orgId);
+  // Historical slugs resolve to the same project for its owner, so
+  // bookmarked admin URLs keep working after a rename; another org's
+  // current or historical slug is still indistinguishable from 404.
+  const found = projectBySlugOrAlias(slug);
+  const project = found && found.orgId === auth.user.orgId ? found : null;
   if (!project) throw new HttpError(404, "站点不存在");
   ensureSiteContent(project);
   ensureCms(project);
@@ -5290,9 +5458,18 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
     const body = await readBody(req);
     const instruction = str(body.instruction, 4000);
     if (!instruction) throw new HttpError(400, "请填写给助手的指令");
-    const built = await buildAgentProposal(project, instruction);
+    // Site-agent chat is attributed per request scope, token-only
+    // price_pending; the deterministic fallback makes no model call
+    // and records nothing.
+    const scopeId = id("agent");
+    const built = await buildAgentProposal(project, instruction,
+      modelUsageHooks(project, { origin: "site_agent", operationKind: "site_agent_chat", scopeId, outbox: db.modelUsageOutbox }));
+    flushUsageOutbox();
     const proposal = await saveProposal(built, { kind: "nl", instruction, actor: auth.user.email });
-    return sendJson(res, 201, { proposal, ...siteAdminPayload(project, auth) });
+    return sendJson(res, 201, {
+      proposal, modelUsage: scopeModelUsage("site_agent", scopeId),
+      ...siteAdminPayload(project, auth),
+    });
   }
 
   // Bulk import: many images + text files. Images enter the media
@@ -5338,7 +5515,11 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
     let items = texts.flatMap(({ fileName, text }) => clusterImportText(text, fileName));
     const sourceText = texts.map(({ text }) => text).join("\n");
     // Model clustering enhancement (facts only from imported text).
-    const chat = buildModelChat();
+    // Same site-agent attribution scope discipline as NL ops.
+    const importScopeId = id("agent");
+    const chat = buildModelChat(process.env, modelUsageHooks(project, {
+      origin: "site_agent", operationKind: "site_agent_import_clustering", scopeId: importScopeId, outbox: db.modelUsageOutbox,
+    }));
     if (chat && sourceText.trim()) {
       try {
         const reply = await chat({
@@ -5384,11 +5565,16 @@ async function handleSiteAdmin(req, res, slug, segments, url) {
       built.needsMaterial = [...built.needsMaterial, ...built.problems];
       built.summary += "（含无法核实的价格/认证/数字，确认前请在预览表中删改）";
     }
+    flushUsageOutbox();
     const proposal = await saveProposal(built, {
       kind: "import", instruction: str(body.instruction, 1000) || "批量导入",
       importItems: items, actor: auth.user.email,
     });
-    return sendJson(res, 201, { proposal, importedImages: images, ...siteAdminPayload(project, auth) });
+    return sendJson(res, 201, {
+      proposal, importedImages: images,
+      modelUsage: scopeModelUsage("site_agent", importScopeId),
+      ...siteAdminPayload(project, auth),
+    });
   }
 
   // Batch operations: explicit ops or a preset, as one proposal.
@@ -5598,7 +5784,7 @@ async function handleMembers(req, res, segments) {
 // Impersonation complaint + platform takedown flow.
 async function handleComplaint(req, res, slug) {
   if (rateLimited(`complaint:${slug}:${clientIp(req)}`, 5, 60 * 60 * 1000)) throw new HttpError(429, "提交过于频繁");
-  const project = db.projects.find((pr) => pr.slug === slug);
+  const project = projectBySlugOrAlias(slug);
   if (!project) throw new HttpError(404, "站点不存在");
   const body = await readBody(req);
   const complaint = { id: id("cmp"), projectId: project.id, slug,
@@ -5617,7 +5803,7 @@ async function handlePlatformTakedown(req, res, slug, action) {
   const token = process.env.PLATFORM_ADMIN_TOKEN;
   if (!token) throw new HttpError(503, "平台管理员通道未配置（PLATFORM_ADMIN_TOKEN）");
   if (!timingEq(req.headers["x-platform-token"] || "", token)) throw new HttpError(403, "平台令牌无效");
-  const project = db.projects.find((pr) => pr.slug === slug);
+  const project = projectBySlugOrAlias(slug);
   if (!project) throw new HttpError(404, "站点不存在");
   const body = await readBody(req);
   if (action === "takedown") {
@@ -5642,7 +5828,11 @@ async function handleSiteInquiry(req, res, slug) {
   if (rateLimited(`inquiry:${slug}:${clientIp(req)}`, 10, 10 * 60 * 1000)) {
     throw new HttpError(429, "提交过于频繁，请稍后再试");
   }
-  const project = db.projects.find((p) => p.slug === slug && p.publish);
+  // Alias slugs resolve to the same published project: inquiry forms
+  // on cached/old pages keep delivering to the right tenant. The POST
+  // itself is never redirected (body/consent must not bounce).
+  const found = projectBySlugOrAlias(slug);
+  const project = found?.publish ? found : null;
   if (!project) throw new HttpError(404, "站点不存在或尚未发布");
   const body = await readBody(req);
   const lead = {
@@ -5767,10 +5957,21 @@ async function handlePreview(req, res, segments) {
   return serveFile(res, filePath);
 }
 
-async function handlePublishedSite(req, res, segments) {
+async function handlePublishedSite(req, res, segments, search = "") {
   const slug = segments[0];
-  const project = db.projects.find((p) => p.slug === slug && p.publish);
+  const found = projectBySlugOrAlias(slug);
+  const project = found?.publish ? found : null;
   if (!project) throw new HttpError(404, "站点不存在或尚未发布");
+  if (project.slug !== slug) {
+    // Historical slug: permanent redirect to the canonical current
+    // address (same project, reserved alias — never another tenant).
+    const rest = segments.slice(1).join("/");
+    res.writeHead(301, {
+      location: `/sites/${project.slug}/${rest}${search || ""}`,
+      "cache-control": "public, max-age=3600",
+    });
+    return res.end();
+  }
   if (segments[1] === "assets" && segments[2]) {
     const asset = project.assets.find((a) => a.fileName === segments[2]);
     // Draft-only uploads are not public: only assets captured in the
@@ -5818,6 +6019,18 @@ async function route(req, res) {
       }
       throw new HttpError(404, "接口不存在");
     }
+    const hostProject = projectBySlugOrAlias(hostSlug);
+    if (hostProject?.publish && hostProject.slug !== hostSlug
+        && !(segments[0] === "api" && segments[3] === "inquiry")) {
+      // Old subdomain of a renamed, published site: 301 to the
+      // canonical subdomain. Inquiry POSTs are exempt — they resolve
+      // the alias in handleSiteInquiry instead of bouncing the body.
+      res.writeHead(301, {
+        location: `https://${hostProject.slug}.${SITE_DOMAIN}${pathname}${url.search || ""}`,
+        "cache-control": "public, max-age=3600",
+      });
+      return res.end();
+    }
     if (segments[0] === "admin") {
       res.writeHead(302, { location: `${PUBLIC_BASE}/sites/${hostSlug}/admin` });
       return res.end();
@@ -5831,7 +6044,7 @@ async function route(req, res) {
       res.writeHead(302, { location: `/${rest}${url.search || ""}` });
       return res.end();
     }
-    return handlePublishedSite(req, res, [hostSlug, ...segments]);
+    return handlePublishedSite(req, res, [hostSlug, ...segments], url.search || "");
   }
 
   if (pathname === "/") {
@@ -5909,7 +6122,7 @@ async function route(req, res) {
   if (segments[0] === "sites" && segments[1] && segments[2] === "admin" && segments.length === 3) {
     return handleSiteAdminPage(req, res, segments[1]);
   }
-  if (segments[0] === "sites" && segments[1]) return handlePublishedSite(req, res, segments.slice(1));
+  if (segments[0] === "sites" && segments[1]) return handlePublishedSite(req, res, segments.slice(1), url.search || "");
 
   throw new HttpError(404, "页面不存在");
 }
