@@ -1,0 +1,307 @@
+{
+  "rubricVersion": "2026-12-22.2",
+  "protocol": "calibration/visual-review/README.md",
+  "note": "Template: strata are the sampling plan, NOT labels. humanLabel stays null until two blind raters + adjudication complete. Never backfill labels from model scores.",
+  "sites": [
+    {
+      "id": "site-01",
+      "strata": {
+        "industry": "machinery",
+        "heroType": "static",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-02",
+      "strata": {
+        "industry": "machinery",
+        "heroType": "video",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-03",
+      "strata": {
+        "industry": "electronics",
+        "heroType": "canvas",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-04",
+      "strata": {
+        "industry": "electronics",
+        "heroType": "static",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-05",
+      "strata": {
+        "industry": "building-materials",
+        "heroType": "css-animation",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-06",
+      "strata": {
+        "industry": "building-materials",
+        "heroType": "static",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-07",
+      "strata": {
+        "industry": "outdoor-gear",
+        "heroType": "video",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-08",
+      "strata": {
+        "industry": "outdoor-gear",
+        "heroType": "static",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-09",
+      "strata": {
+        "industry": "auto-parts",
+        "heroType": "static",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-10",
+      "strata": {
+        "industry": "auto-parts",
+        "heroType": "css-animation",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-11",
+      "strata": {
+        "industry": "food-processing",
+        "heroType": "static",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-12",
+      "strata": {
+        "industry": "food-processing",
+        "heroType": "video",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-13",
+      "strata": {
+        "industry": "textiles",
+        "heroType": "static",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-14",
+      "strata": {
+        "industry": "textiles",
+        "heroType": "canvas",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-15",
+      "strata": {
+        "industry": "chemicals",
+        "heroType": "static",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-16",
+      "strata": {
+        "industry": "chemicals",
+        "heroType": "css-animation",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-17",
+      "strata": {
+        "industry": "furniture",
+        "heroType": "video",
+        "expectedBand": "ship"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-18",
+      "strata": {
+        "industry": "furniture",
+        "heroType": "static",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-19",
+      "strata": {
+        "industry": "lighting",
+        "heroType": "canvas",
+        "expectedBand": "borderline"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    },
+    {
+      "id": "site-20",
+      "strata": {
+        "industry": "lighting",
+        "heroType": "static",
+        "expectedBand": "reject"
+      },
+      "source": {
+        "kind": null,
+        "candidateHash": null,
+        "note": "fill when the site is captured; generated candidates / pilots only, no customer PII"
+      },
+      "screenshots": [],
+      "humanLabel": null
+    }
+  ]
+}

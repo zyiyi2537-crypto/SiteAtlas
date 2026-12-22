@@ -49,9 +49,10 @@ test("visual checker fails closed and carries findings", async () => {
 test("quality adapter merges structural + judged visual and preserves findings", async () => {
   const checks = { links: { passed: true }, locale: { passed: true }, responsive: { passed: true }, form: { passed: true }, seo: { passed: true }, visual: { passed: true, details: "structural ok" } };
   const adapter = new QualityAdapter({
-    preview: { inspect: async () => ({ checks, observations: [{ route: "/", viewport: { width: 1440, height: 900 }, screenshot: "/tmp/x.png" }] }) },
-    checkers: { visual: createVisualReviewChecker({ motion: [ { viewport: "desktop", state: "not_applicable", pass: true, message: "static" }, { viewport: "mobile", state: "not_applicable", pass: true, message: "static" },
-    ],
+    // Motion evidence is per-run from inspect(); constructor motion
+    // must not substitute for a run that produced none.
+    preview: { inspect: async () => ({ checks, observations: [{ route: "/", viewport: { width: 1440, height: 900 }, screenshot: "/tmp/x.png" }], motion: [ { viewport: "desktop", state: "not_applicable", pass: true, message: "static" }, { viewport: "mobile", state: "not_applicable", pass: true, message: "static" } ] }) },
+    checkers: { visual: createVisualReviewChecker({
     chat: async () => badVerdict, readScreenshot: async () => "data:image/png;base64,AAAA" }) },
   });
   const report = await adapter.run({ candidateId: "c1", candidateHash: "h1", qaPreviewId: "q1", checkProfile: "website" });

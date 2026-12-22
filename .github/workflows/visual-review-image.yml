@@ -13,6 +13,8 @@ on:
       - visual-review-service/**
       - src/visual-review.js
       - src/model-fallback.js
+      - src/hero-motion.js
+      - src/frame-diff.js
       - test/visual-review-service.test.js
       - test/visual-review.test.js
       - test/visual-rubric.test.js

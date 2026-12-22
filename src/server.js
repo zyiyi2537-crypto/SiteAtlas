@@ -1868,7 +1868,15 @@ if (import.meta.url === `file://${process.argv[1]}`) {
           headers: { "content-type": "application/json", authorization: `Bearer ${process.env.SITEPILOT_VISUAL_REVIEW_API_KEY}` },
           body: JSON.stringify({
             model: process.env.SITEPILOT_VISUAL_REVIEW_MODEL,
-            messages: [{ role: "user", content: [{ type: "text", text: prompt }, ...images.map((image) => ({ type: "image_url", image_url: { url: image.dataUri } }))] }],
+            // Label every image (route/viewport/kind) like the
+            // visual-review service: anonymous screenshots make the
+            // model guess which route a defect belongs to. Motion
+            // evidence arrives per QA run via QualityAdapter ->
+            // checker, so this wiring needs no static motion arg.
+            messages: [{ role: "user", content: [{ type: "text", text: prompt }, ...images.flatMap((image, index) => [
+              { type: "text", text: `Screenshot ${index + 1}: route=${image.route} viewport=${image.viewport} kind=${image.kind || "full-page"}` },
+              { type: "image_url", image_url: { url: image.dataUri } },
+            ])] }],
           }),
         });
         if (!response.ok) throw new Error(`visual review model HTTP ${response.status}`);
