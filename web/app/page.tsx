@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import {
+  Check,
   ChevronRight,
   Globe2,
   Layers,
@@ -100,20 +101,72 @@ const steps = [
     title: "上传公司材料",
     description:
       "准备公司介绍、产品资料和图片，告诉我们你的业务，以及希望展示的内容。",
+    items: ["公司介绍与业务说明", "产品资料与图片", "联系方式与目标客户"],
   },
   {
     number: "02",
     title: "AI 生成网站",
     description:
       "AI 根据材料规划栏目、整理文案、编排图文，生成可以完整预览的网站。",
+    items: ["按材料规划栏目结构", "从 13 种风格预设中选版式", "生成后可完整预览、逐页修改"],
   },
   {
     number: "03",
     title: "开通托管后发布",
     description:
       "逐页检查并修改内容和图片，由你确认后再发布。生成和预览不等于上线；首次公开发布前需开通托管服务，再正式发布。",
+    items: ["你确认内容后才发布", "发布后用 CMS 后台 + AI 助手维护", "访客询盘在后台查看跟进"],
   },
 ] as const;
+
+function StepVisual({ index }: { index: number }) {
+  if (index === 0) {
+    return (
+      <div aria-hidden="true" className="flex h-full flex-col justify-center gap-2 px-5">
+        {["公司介绍.pdf", "产品资料.docx", "产品图片 ×12"].map((name) => (
+          <div key={name} className="flex items-center gap-2.5 rounded-lg bg-white px-3 py-2 text-[12px] font-medium text-[#424245] shadow-[0_1px_2px_rgba(0,0,0,0.05)]">
+            <span className="size-1.5 shrink-0 rounded-full bg-[#0071e3]" />
+            {name}
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (index === 1) {
+    return (
+      <div aria-hidden="true" className="flex h-full items-center justify-center px-5">
+        <div className="w-full max-w-[220px] overflow-hidden rounded-lg bg-white shadow-[0_1px_3px_rgba(0,0,0,0.07)]">
+          <div className="flex gap-1 border-b border-[#1d1d1f]/[0.06] px-2.5 py-1.5">
+            <span className="size-1.5 rounded-full bg-[#d2d2d7]" />
+            <span className="size-1.5 rounded-full bg-[#d2d2d7]" />
+            <span className="size-1.5 rounded-full bg-[#d2d2d7]" />
+          </div>
+          <div className="space-y-1.5 px-3 py-2.5">
+            <div className="h-2 w-3/5 rounded bg-[#1d1d1f]/80" />
+            <div className="h-1.5 w-4/5 rounded bg-[#d2d2d7]" />
+            <div className="flex gap-1.5 pt-1">
+              <div className="h-7 flex-1 rounded bg-[#edf4fc]" />
+              <div className="h-7 flex-1 rounded bg-[#f5f5f7]" />
+              <div className="h-7 flex-1 rounded bg-[#f5f5f7]" />
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div aria-hidden="true" className="flex h-full flex-col items-center justify-center gap-2.5 px-5">
+      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#e8f5ee] px-3 py-1 text-[12px] font-semibold text-[#1e7a46]">
+        <Check className="size-3.5" strokeWidth={2.4} />
+        已确认 · 可发布
+      </span>
+      <div className="h-1.5 w-40 overflow-hidden rounded-full bg-[#e8e8ed]">
+        <div className="h-full w-full rounded-full bg-[#30b46c]" />
+      </div>
+      <span className="text-[12px] text-[#6e6e73]">CMS 后台随时更新内容</span>
+    </div>
+  );
+}
 
 const discoveryLinks = [
   {
@@ -456,7 +509,7 @@ function StyleDiscovery() {
 
 function Discovery() {
   return (
-    <div className="border-y border-[#1d1d1f]/[0.08] bg-white">
+    <div className="border-y border-[#1d1d1f]/[0.08]">
       <div
         className={cn(
           container,
@@ -477,20 +530,25 @@ function Process() {
       aria-labelledby="process-title"
       className={cn(
         container,
-        "py-20 md:landscape:py-28",
+        "py-16 md:landscape:py-20",
       )}
     >
       <SectionReveal
         range={[0, 0.55, 16]}
         className="mb-8 md:landscape:mb-11"
       >
-        <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-2">
-          <h2
-            id="process-title"
-            className={sectionTitle}
-          >
-            从材料到上线
-          </h2>
+        <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-3">
+          <div>
+            <h2
+              id="process-title"
+              className={sectionTitle}
+            >
+              从材料到上线
+            </h2>
+            <p className={cn(bodyText, "mt-3 max-w-[560px]")}>
+              三步走完：给材料、看预览、你确认后发布。每一步你都能检查和修改，不确认不上线。
+            </p>
+          </div>
 
           <MoreLink href="/process">
             了解完整流程
@@ -522,20 +580,38 @@ function Process() {
                     "flex h-full min-w-0 flex-col p-6 md:landscape:p-7 lg:landscape:p-8",
                   )}
                 >
-                  <span
-                    aria-hidden="true"
-                    className="text-[48px] font-semibold leading-none tracking-[-0.055em] text-[#1d1d1f]/[0.18] tabular-nums md:landscape:text-[60px]"
-                  >
-                    {step.number}
-                  </span>
+                  <div className="flex items-start justify-between gap-4">
+                    <span
+                      aria-hidden="true"
+                      className="text-[40px] font-semibold leading-none tracking-[-0.055em] text-[#1d1d1f]/[0.18] tabular-nums md:landscape:text-[48px]"
+                    >
+                      {step.number}
+                    </span>
+                    {index < steps.length - 1 && (
+                      <ChevronRight aria-hidden="true" className="mt-2 hidden size-5 text-[#c7c7cc] md:landscape:block" strokeWidth={2} />
+                    )}
+                  </div>
 
-                  <h3 className="mt-7 text-[22px] font-semibold leading-snug tracking-[-0.025em] text-[#1d1d1f] md:landscape:mt-9 md:landscape:text-[24px]">
+                  <div className="mt-5 h-[132px] shrink-0 overflow-hidden rounded-2xl bg-[#f5f5f7]">
+                    <StepVisual index={index} />
+                  </div>
+
+                  <h3 className="mt-6 text-[22px] font-semibold leading-snug tracking-[-0.025em] text-[#1d1d1f] md:landscape:text-[24px]">
                     {step.title}
                   </h3>
 
                   <p className={cn(bodyText, "mt-3")}>
                     {step.description}
                   </p>
+
+                  <ul className="mt-5 space-y-2.5 border-t border-[#1d1d1f]/[0.06] pt-5">
+                    {step.items.map((item) => (
+                      <li key={item} className="flex items-start gap-2.5 text-[14px] leading-relaxed text-[#424245]">
+                        <Check aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-[#0071e3]" strokeWidth={2.2} />
+                        {item}
+                      </li>
+                    ))}
+                  </ul>
                 </article>
               </SectionReveal>
             </li>
@@ -546,18 +622,21 @@ function Process() {
       <SectionReveal
         range={[0.38, 0.95, 12]}
         mobile={[0, 0.65, 12]}
-        className="mt-12 md:landscape:mt-16"
+        className="mt-10 md:landscape:mt-12"
       >
         <div className="flex flex-col items-center text-center">
           <a
             href="/console"
-            className={cn("sa-primary", focusRing)}
+            className={cn(
+              "inline-flex min-h-12 items-center justify-center rounded-full bg-[#1d1d1f] px-8 text-[16px] font-semibold text-white transition hover:bg-black",
+              focusRing,
+            )}
           >
             开始建站
           </a>
 
           <p className="mt-4 text-[13px] leading-relaxed text-[#6e6e73] sm:text-sm">
-            价格待定
+            价格待定 · 先注册生成预览，确认满意后再开通托管发布
           </p>
         </div>
       </SectionReveal>

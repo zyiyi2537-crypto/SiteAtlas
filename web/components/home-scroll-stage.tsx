@@ -665,6 +665,36 @@ function Hero({
           </a>
         </motion.div>
       </motion.div>
+
+      <motion.div
+        aria-hidden="true"
+        className="sa-mascot"
+        style={{ opacity: actionsOpacity }}
+      >
+        <svg viewBox="0 0 260 248" className="sa-mascot-svg">
+          <ellipse className="sa-mascot-shadow" cx="144" cy="236" rx="52" ry="9" fill="#1d1d1f" opacity="0.14" />
+          <g className="sa-mascot-body">
+            <ellipse cx="112" cy="222" rx="24" ry="9" fill="#1d1d1f" />
+            <ellipse cx="176" cy="222" rx="24" ry="9" fill="#1d1d1f" />
+            <path d="M92 152 Q64 160 54 146" stroke="#1d1d1f" strokeWidth="17" strokeLinecap="round" fill="none" />
+            <g className="sa-mascot-arm">
+              <path d="M194 138 Q226 118 232 84" stroke="#1d1d1f" strokeWidth="17" strokeLinecap="round" fill="none" />
+              <circle cx="234" cy="78" r="11" fill="#1d1d1f" />
+            </g>
+            <rect x="78" y="66" width="132" height="146" rx="38" fill="#1d1d1f" />
+            <g transform="rotate(-11 176 52)">
+              <rect x="132" y="18" width="88" height="66" rx="20" fill="#0071e3" />
+              <rect x="132" y="58" width="88" height="26" rx="13" fill="#005bb8" opacity="0.55" />
+            </g>
+            <circle cx="122" cy="136" r="7" fill="#ffffff" />
+            <circle cx="166" cy="136" r="7" fill="#ffffff" />
+            <path d="M132 156 Q144 167 156 156" stroke="#ffffff" strokeWidth="5.5" strokeLinecap="round" fill="none" />
+            <circle cx="104" cy="154" r="8" fill="#0071e3" opacity="0.35" />
+            <circle cx="184" cy="154" r="8" fill="#0071e3" opacity="0.35" />
+          </g>
+        </svg>
+        <span className="sa-mascot-name">衡小匠</span>
+      </motion.div>
     </div>
   );
 }
@@ -1349,6 +1379,66 @@ const STAGE_CSS = `
   min-width: 0;
   margin-inline: auto;
   transform-origin: center;
+}
+
+.sa-mascot {
+  position: absolute;
+  z-index: 9;
+  right: clamp(16px, 4.5vw, 72px);
+  bottom: 11svh;
+  width: clamp(76px, 8.5vw, 118px);
+  pointer-events: none;
+  text-align: center;
+}
+.sa-mascot-svg { display: block; width: 100%; height: auto; overflow: visible; }
+.sa-mascot-name {
+  display: inline-block;
+  margin-top: 2px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(255,255,255,.82);
+  color: #424245;
+  font-size: 12px;
+  font-weight: 550;
+  backdrop-filter: blur(8px);
+}
+.sa-mascot-body {
+  transform-origin: 144px 224px;
+  animation: sa-mascot-hop 1.6s cubic-bezier(.45,0,.55,1) infinite;
+}
+.sa-mascot-shadow {
+  transform-origin: 144px 236px;
+  animation: sa-mascot-shadow 1.6s cubic-bezier(.45,0,.55,1) infinite;
+}
+.sa-mascot-arm {
+  transform-origin: 196px 140px;
+  animation: sa-mascot-wave 4.8s ease-in-out infinite;
+}
+@keyframes sa-mascot-hop {
+  0%, 100% { transform: translateY(0) scale(1.04, .94); }
+  18% { transform: translateY(-4px) scale(.98, 1.02); }
+  45% { transform: translateY(-26px) scale(.99, 1.03) rotate(-2deg); }
+  62% { transform: translateY(-28px) scale(1, 1.02) rotate(2deg); }
+  82% { transform: translateY(0) scale(1.05, .93); }
+  92% { transform: translateY(-3px) scale(1, 1); }
+}
+@keyframes sa-mascot-shadow {
+  0%, 82%, 100% { transform: scaleX(1); opacity: .16; }
+  45%, 62% { transform: scaleX(.62); opacity: .07; }
+}
+@keyframes sa-mascot-wave {
+  0%, 62%, 100% { transform: rotate(0deg); }
+  70% { transform: rotate(-16deg); }
+  78% { transform: rotate(10deg); }
+  86% { transform: rotate(-14deg); }
+  94% { transform: rotate(6deg); }
+}
+@media (max-width: 767px) {
+  .sa-mascot { right: 10px; bottom: 8svh; width: 68px; }
+  .sa-mascot-name { font-size: 11px; padding: 1px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sa-mascot-body, .sa-mascot-shadow, .sa-mascot-arm { animation: none; }
 }
 
 .sa-eyebrow {
