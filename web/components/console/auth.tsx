@@ -20,6 +20,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { setCsrfToken } from "@/lib/api";
 import { errMsg, post, safeNextPath } from "@/lib/console";
+import { BrandMark } from "@/components/brand-logo";
 import { cn } from "@/lib/utils";
 
 type AuthScreenProps = {
@@ -567,12 +568,7 @@ export function AuthScreen({
               focusClass,
             )}
           >
-            <span
-              aria-hidden="true"
-              className="flex size-10 shrink-0 items-center justify-center rounded-[13px] bg-primary text-xl font-semibold text-white"
-            >
-              衡
-            </span>
+            <BrandMark className="size-10" />
 
             <span className="flex min-w-0 flex-col">
               <span className="text-base leading-5 font-semibold tracking-tight">

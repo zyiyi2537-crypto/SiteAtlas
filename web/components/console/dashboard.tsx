@@ -626,6 +626,19 @@ const getIndustryCount = (industry: StyleIndustryFilter) =>
           </p>
         </div>
 
+        {!projects.length ? (
+          /* 吉祥物衡小匠（打招呼）：空状态迎新 */
+          /* eslint-disable-next-line @next/next/no-img-element */
+          <img
+            src="/brand/mascot-welcome.svg"
+            alt=""
+            aria-hidden="true"
+            width={104}
+            height={96}
+            className="hidden w-[104px] shrink-0 select-none sm:block"
+          />
+        ) : null}
+
         {projects.length ? (
           <Button
             type="button"

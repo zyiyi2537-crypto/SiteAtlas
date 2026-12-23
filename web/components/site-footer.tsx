@@ -1,5 +1,7 @@
 import Link from "next/link";
 
+import { BrandMark } from "@/components/brand-logo";
+
 const container = "mx-auto w-full max-w-[1200px] px-5 sm:px-8 lg:px-10";
 
 const focusRing =
@@ -44,12 +46,7 @@ export function SiteFooter() {
               aria-label="衡图 SiteAtlas 首页"
               className={`inline-flex items-center gap-2.5 rounded-lg ${focusRing}`}
             >
-              <span
-                aria-hidden="true"
-                className="flex size-10 items-center justify-center rounded-[12px] bg-[#1d1d1f] text-lg font-semibold text-white"
-              >
-                衡
-              </span>
+              <BrandMark className="size-10" />
               <span className="flex flex-col">
                 <span className="text-lg font-semibold leading-tight tracking-tight">
                   衡图
@@ -60,9 +57,22 @@ export function SiteFooter() {
               </span>
             </Link>
 
-            <p className="mt-5 text-sm font-medium leading-6 text-[#1d1d1f]">
-              全自动托管建站：给材料，AI 建站，你确认上线。
-            </p>
+            <div className="mt-5 flex items-end gap-3">
+              <p className="text-sm font-medium leading-6 text-[#1d1d1f]">
+                全自动托管建站：给材料，AI 建站，你确认上线。
+              </p>
+              {/* 吉祥物衡小匠（抱页面） */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src="/brand/mascot-holding.svg"
+                alt=""
+                aria-hidden="true"
+                width={72}
+                height={66}
+                className="w-[72px] shrink-0 select-none"
+                loading="lazy"
+              />
+            </div>
             <p className="mt-2 text-sm leading-6 text-[#6e6e73]">
               为中小企业而建：AI 生成网站、CMS 后台与 AI 助手、托管与询盘一站完成。
             </p>

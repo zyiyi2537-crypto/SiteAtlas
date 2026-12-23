@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 240" role="img" aria-label="衡小匠">
+<ellipse cx="112" cy="222" rx="24" ry="9" fill="#1d1d1f"/><ellipse cx="176" cy="222" rx="24" ry="9" fill="#1d1d1f"/>
+<path d="M92 152 Q64 160 54 146" stroke="#1d1d1f" stroke-width="17" stroke-linecap="round" fill="none"/><path d="M192 146 Q210 132 214 120" stroke="#1d1d1f" stroke-width="17" stroke-linecap="round" fill="none"/>
+<rect x="78" y="66" width="132" height="146" rx="38" fill="#1d1d1f"/>
+<rect x="78" y="66" width="132" height="146" rx="38" fill="url(#sheen)"/>
+<defs><linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffffff" stop-opacity="0.14"/><stop offset="0.55" stop-color="#ffffff" stop-opacity="0"/></linearGradient></defs>
+<g transform="rotate(-11 176 52)"><rect x="132" y="18" width="88" height="66" rx="20" fill="#0071e3"/><rect x="132" y="58" width="88" height="26" rx="13" fill="#005bb8" opacity="0.55"/></g>
+<circle cx="122" cy="136" r="7" fill="#ffffff"/><circle cx="166" cy="136" r="7" fill="#ffffff"/>
+<path d="M132 156 Q144 167 156 156" stroke="#ffffff" stroke-width="5.5" stroke-linecap="round" fill="none"/>
+<circle cx="104" cy="154" r="8" fill="#0071e3" opacity="0.35"/><circle cx="184" cy="154" r="8" fill="#0071e3" opacity="0.35"/>
+<g><rect x="196" y="176" width="46" height="34" rx="9" fill="#1d1d1f"/><rect x="206" y="140" width="46" height="34" rx="9" fill="#0071e3" transform="rotate(-7 229 157)"/><rect x="198" y="104" width="40" height="30" rx="8" fill="#ffffff" stroke="#d9d9de" stroke-width="2" transform="rotate(5 218 119)"/></g></svg>

@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import { Menu, X } from "lucide-react"
 
+import { BrandLockup } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -134,21 +135,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
             "focus-visible:ring-offset-4 focus-visible:ring-offset-white"
           )}
         >
-          <span
-            aria-hidden="true"
-            className="grid size-9 place-items-center rounded-[0.7rem] bg-foreground text-lg leading-none font-semibold text-white"
-          >
-            衡
-          </span>
-
-          <span aria-hidden="true" className="flex flex-col gap-0.5">
-            <span className="text-[17px] leading-5 font-semibold tracking-[0.04em]">
-              衡图
-            </span>
-            <span className="text-[10px] leading-3 font-medium tracking-[0.16em] text-muted-foreground">
-              SITEATLAS
-            </span>
-          </span>
+          <BrandLockup />
         </a>
 
         <nav
