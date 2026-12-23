@@ -1544,7 +1544,7 @@ function mePayload(auth) {
   const org = db.orgs.find((o) => o.id === auth.user.orgId) || null;
   return {
     user: publicUser(auth.user),
-    organization: org ? { id: org.id, name: org.name, createdAt: org.createdAt } : null,
+    organization: org ? { id: org.id, name: org.name, createdAt: org.createdAt, accountType: org.accountType || "enterprise", siteType: org.siteType || "enterprise-site" } : null,
     order: entitlementView(auth.user.orgId),
     csrfToken: auth.session.csrfToken,
   };
@@ -4298,8 +4298,15 @@ async function handleAuth(req, res, action) {
   if (!isEmail(email)) throw new HttpError(400, "邮箱格式不正确");
 
   if (action === "register") {
-    const companyName = str(body.companyName, 200);
-    if (!companyName) throw new HttpError(400, "公司名称不能为空");
+    // 账户类型：个人 / 企业（旧客户端不传时按企业兼容）。
+    const accountType = body.accountType === "personal" ? "personal" : "enterprise";
+    // 建站类型：生成流程据此走不同导向（外贸站=多语言+询盘导向）。
+    const SITE_TYPES = ["enterprise-site", "foreign-trade", "personal-brand", "other"];
+    const siteType = SITE_TYPES.includes(body.siteType)
+      ? body.siteType
+      : accountType === "personal" ? "personal-brand" : "enterprise-site";
+    const companyName = str(body.companyName ?? body.displayName, 200);
+    if (!companyName) throw new HttpError(400, accountType === "personal" ? "姓名或品牌名不能为空" : "公司名称不能为空");
     if (password.length < 8) throw new HttpError(400, "密码至少 8 位");
     if (password.length > MAX_PASSWORD_LENGTH) throw new HttpError(400, `密码不能超过 ${MAX_PASSWORD_LENGTH} 位`);
     // Neutral wording: do not confirm whether the email is registered.
@@ -4310,10 +4317,11 @@ async function handleAuth(req, res, action) {
     // Impersonation guard: registrant declares authority to represent
     // the named organization; complaints can take the site down.
     if (body.identityDeclaration !== true && body.authorizedRepresentative !== true) {
-      throw new HttpError(400, "请声明您有权代表该组织建站（主体声明）");
+      throw new HttpError(400, accountType === "personal" ? "请声明您为本人或有权使用该品牌建站（主体声明）" : "请声明您有权代表该组织建站（主体声明）");
     }
     const org = { id: id("org"), name: companyName, ownerUserId: null, createdAt: nowIso(),
-      identityDeclaration: { declaredAt: nowIso(), byEmail: email, statement: "注册人声明有权代表该组织建站" } };
+      accountType, siteType,
+      identityDeclaration: { declaredAt: nowIso(), byEmail: email, statement: accountType === "personal" ? "注册人声明为本人或有权使用该品牌建站" : "注册人声明有权代表该组织建站" } };
     const user = { id: id("usr"), email, passwordHash: await hashPassword(password), orgId: org.id, role: "owner", createdAt: nowIso() };
     org.ownerUserId = user.id;
     db.orgs.push(org);
@@ -4493,8 +4501,12 @@ async function handleProjects(req, res, segments, url) {
       }
       const fields = validateProjectFields(body);
       if (slugTakenByOther(fields.slug)) throw new HttpError(409, "该站点地址已被占用，请换一个");
+      const orgForProject = db.orgs.find((o) => o.id === auth.user.orgId);
       const project = {
         id: id("prj"), orgId: auth.user.orgId, ...fields,
+        accountType: orgForProject?.accountType || "enterprise",
+        siteType: ["enterprise-site", "foreign-trade", "personal-brand", "other"].includes(body.siteType)
+          ? body.siteType : (orgForProject?.siteType || "enterprise-site"),
         materials: emptyMaterials(), assets: [], documents: [],
         status: "draft",
         review: { state: "none", comment: "", at: null, by: null },

@@ -68,7 +68,7 @@ const AUTH_COPY: Record<
   register: {
     eyebrow: "开始使用",
     title: "创建您的账户",
-    description: "创建账户，开始搭建企业官网。",
+    description: "创建账户，开始搭建您的网站。",
     submit: "创建账户",
     submitting: "正在创建…",
   },
@@ -154,6 +154,9 @@ export function AuthScreen({
 
   const [selectedMode, setSelectedMode] =
     useState<SwitchableMode>("login");
+  const [accountType, setAccountType] =
+    useState<"personal" | "enterprise">("enterprise");
+  const [siteType, setSiteType] = useState<string>("enterprise-site");
   const [emailValue, setEmailValue] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [feedback, setFeedback] = useState<Feedback>({
@@ -279,6 +282,8 @@ export function AuthScreen({
       const result = isRegister
         ? await post<AuthResult>("/api/auth/register", {
             companyName: String(data.get("companyName") ?? ""),
+            accountType,
+            siteType,
             email,
             password,
             identityDeclaration: data.get("identityDeclaration") === "on",
@@ -349,21 +354,90 @@ export function AuthScreen({
           className="flex min-w-0 flex-col gap-5"
         >
           {isRegister && (
-            <div className="min-w-0 space-y-2">
-              <label htmlFor="auth-company-name" className={labelClass}>
-                企业名称
-              </label>
-              <Input
-                id="auth-company-name"
-                name="companyName"
-                type="text"
-                autoComplete="organization"
-                required
-                disabled={submitting}
-                placeholder="例如：星海科技"
-                className={inputClass}
-              />
-            </div>
+            <>
+              <div className="min-w-0 space-y-2">
+                <span className={labelClass}>账户类型</span>
+                <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="账户类型">
+                  {([
+                    ["enterprise", "企业", "公司 / 组织建站"],
+                    ["personal", "个人", "个人品牌 / 工作室"],
+                  ] as const).map(([value, label, note]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={accountType === value}
+                      disabled={submitting}
+                      onClick={() => {
+                        setAccountType(value);
+                        setSiteType(value === "personal" ? "personal-brand" : "enterprise-site");
+                      }}
+                      className={cn(
+                        "rounded-xl border px-3.5 py-3 text-left transition-colors",
+                        accountType === value
+                          ? "border-primary bg-primary/5"
+                          : "border-border bg-white hover:border-primary/40",
+                        focusClass,
+                      )}
+                    >
+                      <span className="block text-sm font-semibold">{label}</span>
+                      <span className="mt-0.5 block text-xs text-muted-foreground">{note}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="min-w-0 space-y-2">
+                <label htmlFor="auth-company-name" className={labelClass}>
+                  {accountType === "personal" ? "姓名 / 品牌名" : "企业名称"}
+                </label>
+                <Input
+                  id="auth-company-name"
+                  name="companyName"
+                  type="text"
+                  autoComplete={accountType === "personal" ? "name" : "organization"}
+                  required
+                  disabled={submitting}
+                  placeholder={accountType === "personal" ? "例如：李明的摄影工作室" : "例如：星海科技"}
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="min-w-0 space-y-2">
+                <span className={labelClass}>想建什么站</span>
+                <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="建站类型">
+                  {([
+                    ["enterprise-site", "企业官网"],
+                    ["foreign-trade", "对外贸易站"],
+                    ["personal-brand", "个人品牌站"],
+                    ["other", "其他"],
+                  ] as const).map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={siteType === value}
+                      disabled={submitting}
+                      onClick={() => setSiteType(value)}
+                      className={cn(
+                        "rounded-full border px-3.5 py-2 text-sm font-medium transition-colors",
+                        siteType === value
+                          ? "border-primary bg-primary text-white"
+                          : "border-border bg-white hover:border-primary/40",
+                        focusClass,
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                {siteType === "foreign-trade" && (
+                  <p className="text-xs leading-5 text-muted-foreground">
+                    外贸站将按多语言 + 询盘导向生成，面向海外采购商。
+                  </p>
+                )}
+              </div>
+            </>
           )}
 
           {!isReset && (
@@ -481,7 +555,9 @@ export function AuthScreen({
                 htmlFor="auth-identity-declaration"
                 className="min-w-0 cursor-pointer text-sm leading-6 text-muted-foreground"
               >
-                我声明有权代表该组织建站，知悉冒充投诉可导致站点下架
+                {accountType === "personal"
+                  ? "我声明为本人或有权使用该品牌建站，知悉冒充投诉可导致站点下架"
+                  : "我声明有权代表该组织建站，知悉冒充投诉可导致站点下架"}
               </label>
             </div>
           )}
