@@ -4303,7 +4303,11 @@ async function handleAuth(req, res, action) {
     const accountType = body.accountType === "personal" ? "personal" : "enterprise";
     // 建站类型：生成流程据此走不同导向（外贸站=多语言+询盘导向）。
     const SITE_TYPES = ["enterprise-site", "foreign-trade", "personal-brand", "other"];
-    const siteType = SITE_TYPES.includes(body.siteType)
+    // 联动校验：企业账户不能建个人品牌站，个人账户不能建企业官网；冲突时修正为默认类型
+    const conflict =
+      (accountType === "enterprise" && body.siteType === "personal-brand") ||
+      (accountType === "personal" && body.siteType === "enterprise-site");
+    const siteType = SITE_TYPES.includes(body.siteType) && !conflict
       ? body.siteType
       : accountType === "personal" ? "personal-brand" : "enterprise-site";
     const companyName = str(body.companyName ?? body.displayName, 200);

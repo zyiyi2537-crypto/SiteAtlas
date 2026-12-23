@@ -369,7 +369,14 @@ export function AuthScreen({
                       disabled={submitting}
                       onClick={() => {
                         setAccountType(value);
-                        setSiteType(value === "personal" ? "personal-brand" : "enterprise-site");
+                        // 联动：外贸站/其他两种账户都可建，保留已选；冲突项自动修正为该账户的默认类型
+                        setSiteType((current) =>
+                          current === "foreign-trade" || current === "other"
+                            ? current
+                            : value === "personal"
+                              ? "personal-brand"
+                              : "enterprise-site",
+                        );
                       }}
                       className={cn(
                         "rounded-xl border px-3.5 py-3 text-left transition-colors",
@@ -397,7 +404,6 @@ export function AuthScreen({
                   autoComplete={accountType === "personal" ? "name" : "organization"}
                   required
                   disabled={submitting}
-                  placeholder={accountType === "personal" ? "例如：李明的摄影工作室" : "例如：星海科技"}
                   className={inputClass}
                 />
               </div>
@@ -405,12 +411,18 @@ export function AuthScreen({
               <div className="min-w-0 space-y-2">
                 <span className={labelClass}>想建什么站</span>
                 <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="建站类型">
-                  {([
-                    ["enterprise-site", "企业官网"],
-                    ["foreign-trade", "对外贸易站"],
-                    ["personal-brand", "个人品牌站"],
-                    ["other", "其他"],
-                  ] as const).map(([value, label]) => (
+                  {(accountType === "personal"
+                    ? ([
+                        ["personal-brand", "个人品牌站"],
+                        ["foreign-trade", "对外贸易站"],
+                        ["other", "其他"],
+                      ] as const)
+                    : ([
+                        ["enterprise-site", "企业官网"],
+                        ["foreign-trade", "对外贸易站"],
+                        ["other", "其他"],
+                      ] as const)
+                  ).map(([value, label]) => (
                     <button
                       key={value}
                       type="button"
@@ -463,7 +475,6 @@ export function AuthScreen({
                 aria-describedby={
                   feedback.field === "email" ? "auth-message" : undefined
                 }
-                placeholder="name@company.com"
                 className={inputClass}
               />
             </div>
@@ -505,9 +516,11 @@ export function AuthScreen({
                 aria-describedby={
                   feedback.field === "password" ? "auth-message" : undefined
                 }
-                placeholder="至少 8 位字符"
                 className={inputClass}
               />
+              {!isLogin && (
+                <p className="text-xs leading-5 text-muted-foreground">至少 8 位字符</p>
+              )}
             </div>
           )}
 
@@ -534,7 +547,6 @@ export function AuthScreen({
                     ? "auth-message"
                     : undefined
                 }
-                placeholder="请再次输入新密码"
                 className={inputClass}
               />
             </div>
