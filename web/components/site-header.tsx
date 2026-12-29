@@ -3,9 +3,11 @@
 import { useEffect, useId, useRef, useState } from "react"
 import { usePathname } from "next/navigation"
 import { Menu, X } from "lucide-react"
+import { motion, useReducedMotion } from "motion/react"
 
 import { BrandLockup } from "@/components/brand-logo"
 import { Button } from "@/components/ui/button"
+import { ShineBorder } from "@/components/ui/shine-border"
 import { cn } from "@/lib/utils"
 
 const navigation = [
@@ -33,6 +35,8 @@ export function SiteHeader({ variant }: { variant?: "home" } = {}) {
 
 function PublicSiteHeader({ pathname }: { pathname: string }) {
   const [menuOpen, setMenuOpen] = useState(false)
+  const [hoveredHref, setHoveredHref] = useState<string | null>(null)
+  const reduceMotion = useReducedMotion()
   const headerRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuId = useId()
@@ -90,38 +94,66 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
   }
 
   // 迁移期间保留原生链接，让 nginx 决定由新站还是旧站提供页面。
-  const navigationLinks = navigation.map(({ label, href }) => {
-    const active = pathname === href
+  // 桌面端指示器用 Motion layoutId 在 hover/active 间弹簧滑动（高阻尼近无回弹）；
+  // 移动端菜单保持静态底色，不做追逐动画。
+  function renderNavigationLinks(variant: "desktop" | "mobile") {
+    return navigation.map(({ label, href }) => {
+      const active = pathname === href
+      const highlighted =
+        variant === "desktop" && (hoveredHref ?? pathname) === href
 
-    return (
-      <a
-        key={href}
-        href={href}
-        aria-current={active ? "page" : undefined}
-        onClick={closeMenu}
-        className={cn(
-          "inline-flex min-h-11 items-center justify-center rounded-xl px-3",
-          "text-sm font-medium whitespace-nowrap transition-colors duration-200",
-          "outline-none focus-visible:ring-2 focus-visible:ring-primary",
-          "motion-reduce:transition-none",
-          "lg:min-h-9 lg:rounded-full lg:px-2.5 xl:px-3",
-          active
-            ? "bg-foreground/[0.06] text-foreground"
-            : "text-foreground/75 hover:bg-foreground/[0.045] hover:text-foreground"
-        )}
-      >
-        {label}
-      </a>
-    )
-  })
+      return (
+        <a
+          key={href}
+          href={href}
+          aria-current={active ? "page" : undefined}
+          onClick={closeMenu}
+          onMouseEnter={
+            variant === "desktop" ? () => setHoveredHref(href) : undefined
+          }
+          onFocus={
+            variant === "desktop" ? () => setHoveredHref(href) : undefined
+          }
+          className={cn(
+            "relative inline-flex min-h-11 items-center justify-center rounded-xl px-3",
+            "text-sm font-medium whitespace-nowrap transition-colors duration-200",
+            "outline-none focus-visible:ring-2 focus-visible:ring-primary",
+            "motion-reduce:transition-none",
+            "lg:min-h-9 lg:rounded-full lg:px-2.5 xl:px-3",
+            variant === "mobile" && active
+              ? "bg-foreground/[0.06] text-foreground"
+              : "text-foreground/75 hover:text-foreground",
+            active && "text-foreground"
+          )}
+        >
+          {highlighted && (
+            <motion.span
+              aria-hidden="true"
+              layoutId="site-nav-indicator"
+              className="absolute inset-0 rounded-full bg-foreground/[0.06]"
+              transition={
+                reduceMotion
+                  ? { duration: 0 }
+                  : { type: "spring", stiffness: 520, damping: 42, mass: 0.9 }
+              }
+            />
+          )}
+          <span className="relative">{label}</span>
+        </a>
+      )
+    })
+  }
 
   return (
     <header
       ref={headerRef}
       className={cn(
         "fixed inset-x-0 top-0 z-50 border-b border-[#141416]/[0.06]",
-        "bg-[rgba(246,246,244,0.92)] pt-[env(safe-area-inset-top)]",
-        "backdrop-blur-[20px] backdrop-saturate-[160%] supports-[backdrop-filter:blur(1px)]:bg-[rgba(246,246,244,0.92)]"
+        // 悬浮功能层玻璃：CSS backdrop 材质（通透+细边线），不用实验性折射库，
+        // 保证导航文字在所有浏览器可读一致；不支持 backdrop 时回退近实底。
+        "bg-[rgba(246,246,244,0.94)] pt-[env(safe-area-inset-top)]",
+        "shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]",
+        "supports-[backdrop-filter:blur(1px)]:bg-[rgba(245,245,247,0.72)] supports-[backdrop-filter:blur(1px)]:backdrop-blur-[20px] supports-[backdrop-filter:blur(1px)]:backdrop-saturate-[180%]"
       )}
     >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
@@ -141,8 +173,14 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
         <nav
           aria-label="官网主导航"
           className="hidden items-center gap-0.5 lg:flex xl:gap-1"
+          onMouseLeave={() => setHoveredHref(null)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget)) {
+              setHoveredHref(null)
+            }
+          }}
         >
-          {navigationLinks}
+          {renderNavigationLinks("desktop")}
         </nav>
 
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
@@ -157,15 +195,18 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
             </a>
           </Button>
 
-          <Button
-            asChild
-            size="sm"
-            className="h-10 rounded-full bg-[#141416] px-5 text-sm text-white shadow-none hover:bg-[#2c2c30] hover:brightness-100 active:bg-[#141416] active:brightness-100 sm:h-9 sm:px-5"
-          >
-            <a href={consoleHref} onClick={closeMenu}>
-              开始建站
-            </a>
-          </Button>
+          <span className="group relative inline-flex rounded-full">
+            <Button
+              asChild
+              size="sm"
+              className="h-10 rounded-full bg-[#141416] px-5 text-sm text-white shadow-none hover:bg-[#2c2c30] hover:brightness-100 active:bg-[#141416] active:brightness-100 sm:h-9 sm:px-5"
+            >
+              <a href={consoleHref} onClick={closeMenu}>
+                开始建站
+              </a>
+            </Button>
+            <ShineBorder borderWidth={1} />
+          </span>
 
           <Button
             ref={menuButtonRef}
@@ -201,7 +242,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
           )}
         >
           <div className="grid grid-cols-2 gap-x-2 gap-y-1 sm:grid-cols-4">
-            {navigationLinks}
+            {renderNavigationLinks("mobile")}
           </div>
 
           <div className="mt-3 border-t border-border/60 pt-3 sm:hidden">

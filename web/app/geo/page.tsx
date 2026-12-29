@@ -17,7 +17,6 @@ import {
   Smile,
 } from "lucide-react";
 
-import { SiteHeader } from "@/components/site-header";
 import { InView } from "@/components/motion-primitives/in-view";
 import { Badge } from "@/components/ui/badge";
 import { SiteFooter } from "../../components/site-footer";
@@ -591,7 +590,6 @@ function MetricGuide() {
 export default function GeoPage() {
   return (
     <div className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] antialiased selection:bg-[#0071e3]/15">
-      <SiteHeader />
 
       <main className="mx-auto max-w-[1200px] px-5 sm:px-8">
         <div className="pt-20 sm:pt-24 lg:pt-28">

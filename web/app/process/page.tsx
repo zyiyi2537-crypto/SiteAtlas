@@ -1,7 +1,6 @@
 import type { Metadata } from "next"
 import Link from "next/link"
 import type { ReactNode } from "react"
-import { SiteHeader } from "@/components/site-header"
 import { InView } from "@/components/motion-primitives/in-view"
 import { SiteFooter } from "../../components/site-footer";
 
@@ -402,7 +401,6 @@ function ClosingCTA() {
 export default function ProcessPage() {
   return (
     <div className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f]">
-      <SiteHeader />
 
       <main>
         <header

@@ -63,3 +63,33 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Magic UI ShineBorder (MIT, see components/ui/shine-border.tsx + SOURCES.md):
+   one restrained sweep on hover/focus only, never a permanent loop. */
+@keyframes sa-shine-sweep {
+  0% {
+    background-position: 0% 0%;
+    opacity: 0;
+  }
+  15% {
+    opacity: 1;
+  }
+  85% {
+    opacity: 1;
+  }
+  100% {
+    background-position: 100% 100%;
+    opacity: 0;
+  }
+}
+
+.sa-shine-border {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) and (hover: hover) {
+  .group:hover .sa-shine-border,
+  .group:focus-within .sa-shine-border {
+    animation: sa-shine-sweep 0.9s ease-out 1;
+  }
+}

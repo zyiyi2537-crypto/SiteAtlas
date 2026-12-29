@@ -22,3 +22,33 @@ The template package identifies itself as `Website template for Payload` and pro
 - Adopted ideas: durable tool intent, replay policy, checkpointed task graph, immutable entries, atomic commits and event streaming. See `docs/PI-ADOPTION.md`.
 
 - [GrapesJS](https://github.com/GrapesJS/grapesjs), npm `grapesjs@0.23.8`, BSD-3-Clause (license shipped in the package). Studio loads the local module on demand for its headless component model. No CDN, remote storage or telemetry; SitePilot owns the preview renderer and versioned patch format.
+
+## Official-site motion libraries (2026-12-29 candidate)
+
+Selected by the user from a public post listing 8 UI motion libraries; each
+repository and license was verified before use. Only the following entered
+the official site (`web/`), on candidate branch
+`feat/official-motion-libs-20261229`:
+
+- **Motion** (`motion` npm package, already a dependency) —
+  https://github.com/motiondivision/motion — MIT. Nav indicator and filter
+  chip springs (`layoutId`), gallery filter re-layout (`layout` +
+  `AnimatePresence`).
+- **NumberFlow** (`@number-flow/react@0.6.2`, new dependency) —
+  https://github.com/barvian/number-flow — MIT. Animated real counts only
+  (visible preset count, filtered component count on `/styles`); no invented
+  statistics. Respects `prefers-reduced-motion` by default.
+- **Magic UI ShineBorder** (single component adapted, not the whole library) —
+  https://github.com/magicuidesign/magicui/blob/main/apps/www/registry/magicui/shine-border.tsx
+  — MIT, Copyright (c) Magic UI. Local copy:
+  `web/components/ui/shine-border.tsx`, adapted to a single hover/focus sweep
+  on the header CTA instead of upstream's permanent loop.
+
+Reference-only, no code copied (standing decision 2026-12-20):
+React Bits and Animate UI are MIT + Commons Clause; generic micro-interaction
+ideas (spring sliding selection) were independently reimplemented with Motion.
+
+Not adopted: Liquid Glass React (MIT but experimental, refraction unsupported
+in Safari/Firefox; header glass uses CSS `backdrop-filter` instead so nav
+text stays readable everywhere), dnd kit and Bézier Easing (MIT, but the
+official site has no drag-sort or custom-easing need; Motion/CSS cover easing).

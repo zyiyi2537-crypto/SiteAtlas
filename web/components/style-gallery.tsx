@@ -1,6 +1,8 @@
 'use client';
 
 import { useId, useMemo, useState } from 'react';
+import NumberFlow from '@number-flow/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import {
   COMPONENT_GALLERY,
   galleryByStyle,
@@ -26,16 +28,45 @@ type GalleryKindOption = {
   count: number;
 };
 
+
+// 选中态弹簧滑动（Motion layoutId，高阻尼近无回弹，与顶栏导航同一动效语言）。
+// 通用微交互思路独立重写，未复制 React Bits / Animate UI 代码（Commons Clause，仅参考）。
+function ChipPill({ layoutId, reduceMotion }: { layoutId: string; reduceMotion: boolean | null }) {
+  return (
+    <motion.span
+      aria-hidden="true"
+      layoutId={layoutId}
+      className="absolute inset-0 rounded-full bg-[#1d1d1f]"
+      transition={
+        reduceMotion
+          ? { duration: 0 }
+          : { type: 'spring', stiffness: 520, damping: 42, mass: 0.9 }
+      }
+    />
+  );
+}
+
+const chipBase =
+  'relative inline-flex min-h-10 shrink-0 items-center justify-center rounded-full text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2';
+const chipIdle =
+  'border border-black/[0.1] bg-white text-[#1d1d1f] hover:border-black/20 hover:bg-[#fbfbfd]';
+const chipSelected = 'border border-transparent text-white';
+
 export function IndustryFilterChips({
   value,
   onChange,
   label,
+  animated = false,
 }: {
   value: string;
   onChange: (id: string) => void;
   label?: string;
+  /** 官网启用选中态弹簧滑动；控制台默认关闭，保持原样。 */
+  animated?: boolean;
 }) {
   const groupLabel = label ?? '行业筛选';
+  const pillId = useId();
+  const reduceMotion = useReducedMotion();
 
   return (
     <div className="w-full min-w-0">
@@ -57,14 +88,19 @@ export function IndustryFilterChips({
               aria-pressed={isSelected}
               onClick={() => onChange(industry.id)}
               className={[
-                'inline-flex min-h-10 shrink-0 items-center justify-center rounded-full px-4 text-sm font-medium transition-colors',
-                'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2',
+                chipBase,
+                'px-4',
                 isSelected
-                  ? 'bg-[#1d1d1f] text-white'
-                  : 'border border-black/[0.1] bg-white text-[#1d1d1f] hover:border-black/20 hover:bg-[#fbfbfd]',
+                  ? animated
+                    ? chipSelected
+                    : 'bg-[#1d1d1f] text-white'
+                  : chipIdle,
               ].join(' ')}
             >
-              {industry.label}
+              {animated && isSelected ? (
+                <ChipPill layoutId={pillId} reduceMotion={reduceMotion} />
+              ) : null}
+              <span className="relative">{industry.label}</span>
             </button>
           );
         })}
@@ -82,7 +118,7 @@ function PresetCard({ preset }: { preset: StylePreset }) {
   ];
 
   return (
-    <article className="group overflow-hidden rounded-[28px] border border-black/[0.065] bg-white shadow-[0_12px_40px_rgba(29,29,31,0.04)] transition-shadow hover:shadow-[0_16px_48px_rgba(29,29,31,0.07)]">
+    <article className="group h-full overflow-hidden rounded-[28px] border border-black/[0.065] bg-white shadow-[0_12px_40px_rgba(29,29,31,0.04)] transition-[box-shadow,transform] duration-300 hover:shadow-[0_16px_48px_rgba(29,29,31,0.07)] motion-safe:hover:-translate-y-1">
       <div className="m-2.5 overflow-hidden rounded-[22px] bg-[#f5f5f7]">
         {preview ? (
           <img
@@ -148,6 +184,8 @@ function GalleryStyleChips({
   onChange: (id: string) => void;
 }) {
   const total = COMPONENT_GALLERY.components.length;
+  const pillId = useId();
+  const reduceMotion = useReducedMotion();
 
   return (
     <div className="min-w-0 flex-1">
@@ -164,14 +202,15 @@ function GalleryStyleChips({
           aria-pressed={value === 'all'}
           onClick={() => onChange('all')}
           className={[
-            'inline-flex min-h-10 shrink-0 items-center justify-center rounded-full px-3.5 text-sm font-medium transition-colors',
-            'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2',
-            value === 'all'
-              ? 'bg-[#1d1d1f] text-white'
-              : 'border border-black/[0.1] bg-white text-[#1d1d1f] hover:border-black/20 hover:bg-[#fbfbfd]',
+            chipBase,
+            'px-3.5',
+            value === 'all' ? chipSelected : chipIdle,
           ].join(' ')}
         >
-          全部风格（{total}）
+          {value === 'all' ? (
+            <ChipPill layoutId={pillId} reduceMotion={reduceMotion} />
+          ) : null}
+          <span className="relative">全部风格（{total}）</span>
         </button>
 
         {COMPONENT_GALLERY.styles.map((style) => (
@@ -181,14 +220,17 @@ function GalleryStyleChips({
             aria-pressed={value === style.id}
             onClick={() => onChange(style.id)}
             className={[
-              'inline-flex min-h-10 shrink-0 items-center justify-center rounded-full px-3.5 text-sm font-medium transition-colors',
-              'focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2',
-              value === style.id
-                ? 'bg-[#1d1d1f] text-white'
-                : 'border border-black/[0.1] bg-white text-[#1d1d1f] hover:border-black/20 hover:bg-[#fbfbfd]',
+              chipBase,
+              'px-3.5',
+              value === style.id ? chipSelected : chipIdle,
             ].join(' ')}
           >
-            {styleLabel(style.id)}（{style.componentIds.length}）
+            {value === style.id ? (
+              <ChipPill layoutId={pillId} reduceMotion={reduceMotion} />
+            ) : null}
+            <span className="relative">
+              {styleLabel(style.id)}（{style.componentIds.length}）
+            </span>
           </button>
         ))}
       </div>
@@ -268,7 +310,7 @@ function ComponentCard({
   }
 
   return (
-    <article className="min-w-0 overflow-hidden rounded-[28px] border border-black/[0.065] bg-white shadow-[0_12px_40px_rgba(29,29,31,0.04)]">
+    <article className="h-full min-w-0 overflow-hidden rounded-[28px] border border-black/[0.065] bg-white shadow-[0_12px_40px_rgba(29,29,31,0.04)] transition-[box-shadow,transform] duration-300 hover:shadow-[0_16px_48px_rgba(29,29,31,0.07)] motion-safe:hover:-translate-y-1">
       <div className="relative mx-2.5 mt-2.5 overflow-hidden rounded-[22px] bg-[#f5f5f7]">
         <img
           src={item.preview}
@@ -312,6 +354,7 @@ function ComponentCard({
 }
 
 export function StylesExplorer() {
+  const reduceMotion = useReducedMotion();
   const [industryId, setIndustryId] = useState<string>('all');
   const [styleId, setStyleId] = useState<string>('all');
   const [kind, setKind] = useState<string>('all');
@@ -398,6 +441,7 @@ export function StylesExplorer() {
             value={industryId}
             onChange={handleIndustryChange}
             label="按行业筛选"
+            animated
           />
         </section>
         <section
@@ -417,17 +461,40 @@ export function StylesExplorer() {
               </h2>
             </div>
             <p className="text-sm text-[#6e6e73]">
-              当前显示 {presets.length} 个方向
+              当前显示{' '}
+              <NumberFlow
+                value={presets.length}
+                className="font-semibold text-[#1d1d1f] tabular-nums"
+              />{' '}
+              个方向
             </p>
           </div>
 
           <div className="mt-7">
             {presets.length > 0 ? (
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {presets.map((preset) => (
-                  <PresetCard key={preset.value} preset={preset} />
-                ))}
-              </div>
+              <motion.div
+                layout={!reduceMotion}
+                className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {presets.map((preset) => (
+                    <motion.div
+                      key={preset.value}
+                      layout={!reduceMotion}
+                      initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
+                      transition={{
+                        duration: reduceMotion ? 0 : 0.32,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      className="min-w-0"
+                    >
+                      <PresetCard preset={preset} />
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </motion.div>
             ) : (
               <div className="rounded-[28px] border border-black/[0.065] bg-white px-6 py-12 text-center shadow-[0_12px_40px_rgba(29,29,31,0.04)]">
                 <p className="font-medium text-[#1d1d1f]">
@@ -459,7 +526,12 @@ export function StylesExplorer() {
               aria-live="polite"
               className="mt-3 text-sm leading-6 text-[#6e6e73]"
             >
-              当前筛选下 {filteredComponents.length} 个，共 {totalComponents} 个
+              当前筛选下{' '}
+              <NumberFlow
+                value={filteredComponents.length}
+                className="font-semibold text-[#1d1d1f] tabular-nums"
+              />{' '}
+              个，共 {totalComponents} 个
             </p>
           </div>
 
@@ -489,11 +561,29 @@ export function StylesExplorer() {
 
           <div className="mt-7">
             {visibleComponents.length > 0 ? (
-              <div className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
-                {visibleComponents.map((item) => (
-                  <ComponentCard key={item.id} item={item} />
-                ))}
-              </div>
+              <motion.div
+                layout={!reduceMotion}
+                className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
+              >
+                <AnimatePresence mode="popLayout" initial={false}>
+                  {visibleComponents.map((item) => (
+                    <motion.div
+                      key={item.id}
+                      layout={!reduceMotion}
+                      initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
+                      transition={{
+                        duration: reduceMotion ? 0 : 0.32,
+                        ease: [0.22, 1, 0.36, 1],
+                      }}
+                      className="min-w-0"
+                    >
+                      <ComponentCard item={item} />
+                    </motion.div>
+                  ))}
+                </AnimatePresence>
+              </motion.div>
             ) : (
               <div className="rounded-[28px] border border-black/[0.065] bg-white px-6 py-12 text-center shadow-[0_12px_40px_rgba(29,29,31,0.04)]">
                 <p className="font-medium text-[#1d1d1f]">

@@ -1,6 +1,5 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
-import { SiteHeader } from '@/components/site-header'
 import { InView } from '@/components/motion-primitives/in-view'
 import { SiteFooter } from "../../components/site-footer";
 import { TailarkFaq } from '@/components/ui/tailark-faq'
@@ -56,7 +55,6 @@ export default function StylesPage() {
   return (
     <div className='min-h-screen bg-[#f5f5f7] text-[#1d1d1f] antialiased [color-scheme:light]'>
       <style>{`@media (prefers-reduced-motion: reduce), (scripting: none) { .sa-reveal > * { opacity: 1 !important; transform: none !important; filter: none !important; } }`}</style>
-      <SiteHeader />
       <main className={container}>
         <header className='mx-auto max-w-4xl pt-24 pb-12 text-center sm:pt-32 sm:pb-16 lg:pt-36'>
           <p className={eyebrow}>风格预设</p>

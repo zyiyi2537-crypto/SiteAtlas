@@ -2,7 +2,6 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import { ArrowDown, ArrowRight, Plus } from "lucide-react";
 
-import { SiteHeader } from "@/components/site-header";
 import { InView } from "@/components/motion-primitives/in-view";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -254,7 +253,6 @@ function ContactForm() {
 export default function FAQPage() {
   return (
     <div className="min-h-screen bg-[#f5f5f7] text-[#1d1d1f] antialiased selection:bg-[#0071e3]/15">
-      <SiteHeader />
 
       <main className="mx-auto max-w-[1200px] px-5 sm:px-8">
         <div className="grid items-start gap-12 pt-20 sm:gap-16 sm:pt-28 lg:grid-cols-[0.85fr_1.15fr] lg:gap-14 lg:pt-32 xl:gap-20">

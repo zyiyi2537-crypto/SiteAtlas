@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import { SiteHeader } from '@/components/site-header';
 import { InView } from '@/components/motion-primitives/in-view';
 import { Card } from '@/components/ui/card';
 import { SiteFooter } from "../../components/site-footer";
@@ -194,7 +193,6 @@ function DemoPreview() {
 export default function ComparePage() {
   return (
     <div className='min-h-screen bg-[#f5f5f7] text-[#1d1d1f] antialiased'>
-      <SiteHeader />
       <main className='mx-auto max-w-6xl px-5 pb-20 sm:px-8 sm:pb-28'>
         <header className='mx-auto max-w-4xl pt-24 pb-12 text-center sm:pt-32 sm:pb-16 lg:pt-36 lg:pb-20'>
           <p className={eyebrowClass}>对比</p>

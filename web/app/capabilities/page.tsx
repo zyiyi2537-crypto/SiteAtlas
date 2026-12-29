@@ -1,7 +1,6 @@
 import type { ReactNode } from 'react'
 import Link from 'next/link'
 import { Bot, Check, ChevronDown, Globe, Inbox, LayoutDashboard, Search, Sparkles } from 'lucide-react'
-import { SiteHeader } from '@/components/site-header'
 import { InView } from '@/components/motion-primitives/in-view'
 import { SiteFooter } from "../../components/site-footer";
 
@@ -333,7 +332,6 @@ export default function CapabilitiesPage() {
   return (
     <div className='min-h-screen bg-[#f5f5f7] text-[#1d1d1f] antialiased [color-scheme:light]'>
       <style>{`@media (prefers-reduced-motion: reduce), (scripting: none) { .sa-reveal > * { opacity: 1 !important; transform: none !important; filter: none !important; } }`}</style>
-      <SiteHeader />
       <main className={container}>
         <header className='mx-auto max-w-4xl pt-24 pb-14 text-center sm:pt-32 sm:pb-20 lg:pt-36'>
           <p className={eyebrow}>能力</p>
