@@ -36,10 +36,20 @@ export function SiteHeader({ variant }: { variant?: "home" } = {}) {
 function PublicSiteHeader({ pathname }: { pathname: string }) {
   const [menuOpen, setMenuOpen] = useState(false)
   const [hoveredHref, setHoveredHref] = useState<string | null>(null)
+  const [scrolled, setScrolled] = useState(false)
   const reduceMotion = useReducedMotion()
   const headerRef = useRef<HTMLElement>(null)
   const menuButtonRef = useRef<HTMLButtonElement>(null)
   const menuId = useId()
+
+  useEffect(() => {
+    function onScroll() {
+      setScrolled(window.scrollY > 24)
+    }
+    onScroll()
+    window.addEventListener("scroll", onScroll, { passive: true })
+    return () => window.removeEventListener("scroll", onScroll)
+  }, [])
 
   useEffect(() => {
     if (!menuOpen) {
@@ -94,7 +104,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
   }
 
   // 迁移期间保留原生链接，让 nginx 决定由新站还是旧站提供页面。
-  // 桌面端指示器用 Motion layoutId 在 hover/active 间弹簧滑动（高阻尼近无回弹）；
+  // 桌面端指示器用 Motion layoutId 在 hover/active 间弹簧滑动（轻微过冲回弹，简约不弹跳）；
   // 移动端菜单保持静态底色，不做追逐动画。
   function renderNavigationLinks(variant: "desktop" | "mobile") {
     return navigation.map(({ label, href }) => {
@@ -134,7 +144,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
               transition={
                 reduceMotion
                   ? { duration: 0 }
-                  : { type: "spring", stiffness: 520, damping: 42, mass: 0.9 }
+                  : { type: "spring", stiffness: 400, damping: 30, mass: 0.9 }
               }
             />
           )}
@@ -151,12 +161,13 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
         "fixed inset-x-0 top-0 z-50 border-b border-[#141416]/[0.06]",
         // 悬浮功能层玻璃：CSS backdrop 材质（通透+细边线），不用实验性折射库，
         // 保证导航文字在所有浏览器可读一致；不支持 backdrop 时回退近实底。
-        "bg-[rgba(246,246,244,0.94)] pt-[env(safe-area-inset-top)]",
-        "shadow-[inset_0_1px_0_rgba(255,255,255,0.65)]",
-        "supports-[backdrop-filter:blur(1px)]:bg-[rgba(245,245,247,0.72)] supports-[backdrop-filter:blur(1px)]:backdrop-blur-[20px] supports-[backdrop-filter:blur(1px)]:backdrop-saturate-[180%]"
+        "pt-[env(safe-area-inset-top)] transition-[background-color,box-shadow] duration-300 motion-reduce:transition-none",
+        scrolled
+          ? "bg-[rgba(246,246,244,0.97)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65),0_8px_32px_rgba(29,29,31,0.08)] supports-[backdrop-filter:blur(1px)]:bg-[rgba(245,245,247,0.86)] supports-[backdrop-filter:blur(1px)]:backdrop-blur-[24px] supports-[backdrop-filter:blur(1px)]:backdrop-saturate-[180%]"
+          : "bg-[rgba(246,246,244,0.94)] shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] supports-[backdrop-filter:blur(1px)]:bg-[rgba(245,245,247,0.72)] supports-[backdrop-filter:blur(1px)]:backdrop-blur-[20px] supports-[backdrop-filter:blur(1px)]:backdrop-saturate-[180%]"
       )}
     >
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+      <div className={cn("mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 transition-[height] duration-300 motion-reduce:transition-none sm:px-6 lg:px-8", scrolled ? "h-14" : "h-16")}>
         <a
           href="/"
           aria-label="衡图 SiteAtlas 首页"
@@ -195,7 +206,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
             </a>
           </Button>
 
-          <span className="group relative inline-flex rounded-full">
+          <span className="group relative inline-flex rounded-full transition-transform duration-300 ease-out motion-safe:hover:scale-[1.03] motion-safe:active:scale-[0.98]">
             <Button
               asChild
               size="sm"
@@ -205,7 +216,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
                 开始建站
               </a>
             </Button>
-            <ShineBorder borderWidth={1} />
+            <ShineBorder borderWidth={1.5} />
           </span>
 
           <Button

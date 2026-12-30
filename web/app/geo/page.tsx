@@ -287,13 +287,13 @@ function Reveal({
     >
       <InView
         variants={{
-          hidden: { opacity: 0, y: 18 },
+          hidden: { opacity: 0, y: 24 },
           visible: { opacity: 1, y: 0 },
         }}
         viewOptions={{ once: true, amount: 0.08 }}
         transition={{
-          duration: 0.55,
-          delay: order * 0.065,
+          duration: 0.65,
+          delay: order * 0.09,
           ease: "easeOut",
         }}
       >

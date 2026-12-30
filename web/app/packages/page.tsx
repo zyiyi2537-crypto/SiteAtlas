@@ -92,10 +92,10 @@ function Reveal({ children, order = 0 }: { children: ReactNode; order?: number }
     <InView
       viewOptions={{ once: true }}
       variants={{
-        hidden: { opacity: 0, y: 16 },
+        hidden: { opacity: 0, y: 24 },
         visible: { opacity: 1, y: 0 },
       }}
-      transition={{ duration: 0.5, delay: order * 0.08, ease: 'easeOut' }}
+      transition={{ duration: 0.65, delay: order * 0.09, ease: 'easeOut' }}
     >
       {children}
     </InView>

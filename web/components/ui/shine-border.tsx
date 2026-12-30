@@ -28,7 +28,7 @@ export function ShineBorder({
       style={{
         padding: borderWidth,
         backgroundImage: `radial-gradient(transparent,transparent, ${colors},transparent,transparent)`,
-        backgroundSize: "300% 300%",
+        backgroundSize: "240% 240%",
         backgroundPosition: "0% 0%",
         mask: "linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0)",
         maskComposite: "exclude",

@@ -134,12 +134,12 @@ function Reveal({
     <div className="h-full [&>*]:h-full motion-reduce:transform-none! motion-reduce:opacity-100! noscript:transform-none! noscript:opacity-100!">
       <InView
         variants={{
-          hidden: { opacity: 0, y: 18 },
+          hidden: { opacity: 0, y: 24 },
           visible: { opacity: 1, y: 0 },
         }}
         transition={{
-          duration: 0.55,
-          delay: (index % 3) * 0.08,
+          duration: 0.65,
+          delay: (index % 3) * 0.09,
           ease: "easeOut",
         }}
         viewOptions={{ once: true }}

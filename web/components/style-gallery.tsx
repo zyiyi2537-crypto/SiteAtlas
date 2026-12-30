@@ -29,7 +29,7 @@ type GalleryKindOption = {
 };
 
 
-// 选中态弹簧滑动（Motion layoutId，高阻尼近无回弹，与顶栏导航同一动效语言）。
+// 选中态弹簧滑动（Motion layoutId，轻微过冲回弹，与顶栏导航同一动效语言）。
 // 通用微交互思路独立重写，未复制 React Bits / Animate UI 代码（Commons Clause，仅参考）。
 function ChipPill({ layoutId, reduceMotion }: { layoutId: string; reduceMotion: boolean | null }) {
   return (
@@ -40,14 +40,14 @@ function ChipPill({ layoutId, reduceMotion }: { layoutId: string; reduceMotion: 
       transition={
         reduceMotion
           ? { duration: 0 }
-          : { type: 'spring', stiffness: 520, damping: 42, mass: 0.9 }
+          : { type: 'spring', stiffness: 400, damping: 30, mass: 0.9 }
       }
     />
   );
 }
 
 const chipBase =
-  'relative inline-flex min-h-10 shrink-0 items-center justify-center rounded-full text-sm font-medium transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2';
+  'relative inline-flex min-h-10 shrink-0 items-center justify-center rounded-full text-sm font-medium transition-[color,background-color,border-color,transform] duration-200 motion-safe:active:scale-[0.97] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2';
 const chipIdle =
   'border border-black/[0.1] bg-white text-[#1d1d1f] hover:border-black/20 hover:bg-[#fbfbfd]';
 const chipSelected = 'border border-transparent text-white';
@@ -118,7 +118,7 @@ function PresetCard({ preset }: { preset: StylePreset }) {
   ];
 
   return (
-    <article className="group h-full overflow-hidden rounded-[28px] border border-black/[0.065] bg-white shadow-[0_12px_40px_rgba(29,29,31,0.04)] transition-[box-shadow,transform] duration-300 hover:shadow-[0_16px_48px_rgba(29,29,31,0.07)] motion-safe:hover:-translate-y-1">
+    <article className="group h-full overflow-hidden rounded-[28px] border border-black/[0.065] bg-white shadow-[0_12px_40px_rgba(29,29,31,0.04)] transition-[box-shadow,transform,border-color] duration-400 ease-out hover:border-black/[0.12] hover:shadow-[0_24px_64px_rgba(29,29,31,0.12)] motion-safe:hover:-translate-y-1.5">
       <div className="m-2.5 overflow-hidden rounded-[22px] bg-[#f5f5f7]">
         {preview ? (
           <img
@@ -126,7 +126,7 @@ function PresetCard({ preset }: { preset: StylePreset }) {
             alt={`${preset.title}风格预览`}
             loading="lazy"
             decoding="async"
-            className="aspect-[4/3] w-full object-cover object-top transition-transform duration-500 motion-safe:group-hover:scale-[1.025]"
+            className="aspect-[4/3] w-full object-cover object-top transition-transform duration-700 ease-out motion-safe:group-hover:scale-[1.04]"
           />
         ) : (
           <div className="flex aspect-[4/3] items-center justify-center text-sm text-[#6e6e73]">
@@ -310,7 +310,7 @@ function ComponentCard({
   }
 
   return (
-    <article className="h-full min-w-0 overflow-hidden rounded-[28px] border border-black/[0.065] bg-white shadow-[0_12px_40px_rgba(29,29,31,0.04)] transition-[box-shadow,transform] duration-300 hover:shadow-[0_16px_48px_rgba(29,29,31,0.07)] motion-safe:hover:-translate-y-1">
+    <article className="group h-full min-w-0 overflow-hidden rounded-[28px] border border-black/[0.065] bg-white shadow-[0_12px_40px_rgba(29,29,31,0.04)] transition-[box-shadow,transform,border-color] duration-400 ease-out hover:border-black/[0.12] hover:shadow-[0_24px_64px_rgba(29,29,31,0.12)] motion-safe:hover:-translate-y-1.5">
       <div className="relative mx-2.5 mt-2.5 overflow-hidden rounded-[22px] bg-[#f5f5f7]">
         <img
           src={item.preview}
@@ -464,6 +464,8 @@ export function StylesExplorer() {
               当前显示{' '}
               <NumberFlow
                 value={presets.length}
+                transformTiming={{ duration: 650, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
+                spinTiming={{ duration: 650, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
                 className="font-semibold text-[#1d1d1f] tabular-nums"
               />{' '}
               个方向
@@ -477,15 +479,16 @@ export function StylesExplorer() {
                 className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
               >
                 <AnimatePresence mode="popLayout" initial={false}>
-                  {presets.map((preset) => (
+                  {presets.map((preset, index) => (
                     <motion.div
                       key={preset.value}
                       layout={!reduceMotion}
-                      initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
+                      initial={{ opacity: 0, y: reduceMotion ? 0 : 14, scale: reduceMotion ? 1 : 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: reduceMotion ? 0 : -8, scale: reduceMotion ? 1 : 0.97 }}
                       transition={{
-                        duration: reduceMotion ? 0 : 0.32,
+                        duration: reduceMotion ? 0 : 0.45,
+                        delay: reduceMotion ? 0 : Math.min(index, 8) * 0.035,
                         ease: [0.22, 1, 0.36, 1],
                       }}
                       className="min-w-0"
@@ -529,6 +532,8 @@ export function StylesExplorer() {
               当前筛选下{' '}
               <NumberFlow
                 value={filteredComponents.length}
+                transformTiming={{ duration: 650, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
+                spinTiming={{ duration: 650, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }}
                 className="font-semibold text-[#1d1d1f] tabular-nums"
               />{' '}
               个，共 {totalComponents} 个
@@ -566,15 +571,16 @@ export function StylesExplorer() {
                 className="grid min-w-0 grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3"
               >
                 <AnimatePresence mode="popLayout" initial={false}>
-                  {visibleComponents.map((item) => (
+                  {visibleComponents.map((item, index) => (
                     <motion.div
                       key={item.id}
                       layout={!reduceMotion}
-                      initial={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      exit={{ opacity: 0, scale: reduceMotion ? 1 : 0.98 }}
+                      initial={{ opacity: 0, y: reduceMotion ? 0 : 14, scale: reduceMotion ? 1 : 0.97 }}
+                      animate={{ opacity: 1, y: 0, scale: 1 }}
+                      exit={{ opacity: 0, y: reduceMotion ? 0 : -8, scale: reduceMotion ? 1 : 0.97 }}
                       transition={{
-                        duration: reduceMotion ? 0 : 0.32,
+                        duration: reduceMotion ? 0 : 0.45,
+                        delay: reduceMotion ? 0 : Math.min(index, 8) * 0.035,
                         ease: [0.22, 1, 0.36, 1],
                       }}
                       className="min-w-0"
@@ -603,7 +609,7 @@ export function StylesExplorer() {
                 onClick={() =>
                   setExpandedFilterKey(isExpanded ? '' : filterKey)
                 }
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-black/[0.1] bg-white px-5 text-sm font-medium text-[#1d1d1f] transition-colors hover:border-black/20 hover:bg-[#fbfbfd] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2"
+                className="inline-flex min-h-11 items-center justify-center rounded-full border border-black/[0.1] bg-white px-5 text-sm font-medium text-[#1d1d1f] transition-[color,background-color,border-color,transform] duration-200 hover:border-black/20 hover:bg-[#fbfbfd] motion-safe:active:scale-[0.98] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#0071e3] focus-visible:outline-offset-2"
               >
                 {isExpanded
                   ? '收起'
