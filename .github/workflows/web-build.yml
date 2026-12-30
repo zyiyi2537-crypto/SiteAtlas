@@ -1,13 +1,13 @@
 name: web-build
 
 # 服务器永不编译，静态导出和打包全部在 CI 完成。
-# 4B 由执行者在本地鉴权下载 GitHub artifact，解包后用 scp 上传压缩包和校验文件。
-# GitHub artifact 下载需要鉴权，服务器不存放 GitHub token。
+# 产物 tarball 同时打进 GHCR scratch 镜像（siteatlas-web:sha-<sha>），
+# 服务器经 ghcr.dockerproxy.net 拉取后解包部署，不存放 GitHub token，
+# 也不依赖本地 scp 上传（Tailscale 链路不稳时尤其重要）。
 on:
   push:
-    # 合并 main 后将触发分支改为 main，本批保留迁移分支。
     branches:
-      - feat/next-migration-20261220
+      - main
     paths:
       - 'web/**'
       - '.github/workflows/web-build.yml'
@@ -15,6 +15,7 @@ on:
 
 permissions:
   contents: read
+  packages: write
 
 # 仅构建产物，不部署生产；同一 ref 的新构建取消旧构建。
 concurrency:
@@ -114,3 +115,26 @@ jobs:
             siteatlas-web-${{ github.sha }}.tar.gz.sha256
           retention-days: 30
           if-no-files-found: error
+
+      - name: 登录 GHCR
+        if: github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: 产物打进 scratch 镜像并推送 GHCR
+        if: github.ref == 'refs/heads/main'
+        shell: bash
+        run: |
+          set -euo pipefail
+          archive="siteatlas-web-${{ github.sha }}.tar.gz"
+          mkdir -p artifact-image
+          cp "$archive" "${archive}.sha256" artifact-image/
+          printf 'FROM scratch\nCOPY %s /%s\nCOPY %s.sha256 /%s.sha256\n' \
+            "$archive" "$archive" "$archive" "$archive" > artifact-image/Dockerfile
+          docker build -t "ghcr.io/zyiyi2537-crypto/siteatlas-web:sha-${{ github.sha }}" \
+            -t "ghcr.io/zyiyi2537-crypto/siteatlas-web:latest" artifact-image
+          docker push "ghcr.io/zyiyi2537-crypto/siteatlas-web:sha-${{ github.sha }}"
+          docker push "ghcr.io/zyiyi2537-crypto/siteatlas-web:latest"
