@@ -121,7 +121,7 @@ jobs:
         uses: docker/login-action@v3
         with:
           registry: ghcr.io
-          username: ${{ github.actor }}
+          username: ${{ github.repository_owner }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: 产物打进 scratch 镜像并推送 GHCR
@@ -132,7 +132,7 @@ jobs:
           archive="siteatlas-web-${{ github.sha }}.tar.gz"
           mkdir -p artifact-image
           cp "$archive" "${archive}.sha256" artifact-image/
-          printf 'FROM scratch\nCOPY %s /%s\nCOPY %s.sha256 /%s.sha256\n' \
+          printf 'FROM scratch\nLABEL org.opencontainers.image.source=https://github.com/zyiyi2537-crypto/SiteAtlas\nCOPY %s /%s\nCOPY %s.sha256 /%s.sha256\n' \
             "$archive" "$archive" "$archive" "$archive" > artifact-image/Dockerfile
           docker build -t "ghcr.io/zyiyi2537-crypto/siteatlas-web:sha-${{ github.sha }}" \
             -t "ghcr.io/zyiyi2537-crypto/siteatlas-web:latest" artifact-image
