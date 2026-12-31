@@ -392,6 +392,220 @@ function ScrollDriver({
   );
 }
 
+/**
+ * 简约灰白色液态背景（候选）：手写 WebGL 片元着色器，域扭曲 fbm 噪声。
+ * 配色只在近白与浅灰之间起伏，无蓝色饱和、无深色块；alpha 随纹理变化，
+ * 让下层方块拼装视频与细网格仍可见。低分辨率 + 30fps 上限渲染，
+ * 滚出视口/页面不可见时暂停；reduced-motion 只画一帧静态纹理；
+ * WebGL 不可用时回退到 .sa-hero-veil 灰白渐变。
+ */
+function LiquidGrayWhite({ animated }: { animated: boolean }) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+
+    const gl = canvas.getContext("webgl", {
+      alpha: true,
+      antialias: false,
+      depth: false,
+      stencil: false,
+      powerPreference: "low-power",
+    }) as WebGLRenderingContext | null;
+
+    if (!gl) {
+      setFailed(true);
+      return;
+    }
+
+    const vertexSource = `
+      attribute vec2 a_pos;
+      void main() { gl_Position = vec4(a_pos, 0.0, 1.0); }
+    `;
+    const fragmentSource = `
+      precision mediump float;
+      uniform vec2 u_res;
+      uniform float u_time;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
+      }
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        vec2 u = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(hash(i), hash(i + vec2(1.0, 0.0)), u.x),
+          mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), u.x),
+          u.y
+        );
+      }
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.55;
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = p * 2.03 + vec2(17.3, 9.1);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec2 uv = gl_FragCoord.xy / u_res;
+        vec2 p = uv;
+        p.x *= u_res.x / u_res.y;
+        p *= 2.0;
+
+        float t = u_time * 0.045;
+        vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - t));
+        vec2 r = vec2(
+          fbm(p + 1.6 * q + vec2(1.7, 9.2) + 0.6 * t),
+          fbm(p + 1.6 * q + vec2(8.3, 2.8) - 0.5 * t)
+        );
+        float n = fbm(p + 1.8 * r);
+
+        // 灰白起伏：纯白到浅灰 #d8dce2，仅一丝冷灰。
+        // canvas 用 multiply 混合：白色区不影响下层，灰色区只压暗，
+        // 方块视频颜色不被洗白，纹理在近白底上看得见。
+        float shade = smoothstep(0.35, 0.95, n);
+        vec3 col = mix(vec3(1.0), vec3(0.847, 0.863, 0.886), shade);
+        // 液面等高线：纹理中段一线略深，强化液态流动的轮廓
+        float band = pow(max(0.0, 1.0 - abs(n - 0.52) * 3.2), 8.0);
+        col -= band * 0.035;
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    function compile(type: number, source: string) {
+      const shader = gl!.createShader(type);
+      if (!shader) return null;
+      gl!.shaderSource(shader, source);
+      gl!.compileShader(shader);
+      if (!gl!.getShaderParameter(shader, gl!.COMPILE_STATUS)) {
+        gl!.deleteShader(shader);
+        return null;
+      }
+      return shader;
+    }
+
+    const vs = compile(gl.VERTEX_SHADER, vertexSource);
+    const fs = compile(gl.FRAGMENT_SHADER, fragmentSource);
+    const program = gl.createProgram();
+    if (!vs || !fs || !program) {
+      setFailed(true);
+      return;
+    }
+    gl.attachShader(program, vs);
+    gl.attachShader(program, fs);
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      setFailed(true);
+      return;
+    }
+    gl.useProgram(program);
+
+    const buffer = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+    gl.bufferData(
+      gl.ARRAY_BUFFER,
+      new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+      gl.STATIC_DRAW,
+    );
+    const posLoc = gl.getAttribLocation(program, "a_pos");
+    gl.enableVertexAttribArray(posLoc);
+    gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+    const resLoc = gl.getUniformLocation(program, "u_res");
+    const timeLoc = gl.getUniformLocation(program, "u_time");
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let raf = 0;
+    let lastDraw = 0;
+    let visible = true;
+    const start = performance.now();
+
+    function resize() {
+      const rect = canvas!.getBoundingClientRect();
+      // 低分辨率渲染：DPR 上限 1.25 再乘 0.55，液态纹理不需要锐利像素
+      const scale = Math.min(window.devicePixelRatio || 1, 1.25) * 0.55;
+      const w = Math.max(2, Math.min(1100, Math.round(rect.width * scale)));
+      const h = Math.max(2, Math.min(1100, Math.round(rect.height * scale)));
+      if (canvas!.width !== w || canvas!.height !== h) {
+        canvas!.width = w;
+        canvas!.height = h;
+      }
+      gl!.viewport(0, 0, canvas!.width, canvas!.height);
+    }
+
+    function draw(now: number) {
+      resize();
+      gl!.uniform2f(resLoc, canvas!.width, canvas!.height);
+      // 静态帧取固定时刻，保证 reduced-motion 下纹理构图稳定好看
+      const t = reduced.matches || !animated ? 14.0 : (now - start) / 1000;
+      gl!.uniform1f(timeLoc, t);
+      gl!.clearColor(0, 0, 0, 0);
+      gl!.clear(gl!.COLOR_BUFFER_BIT);
+      gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
+    }
+
+    function loop(now: number) {
+      raf = requestAnimationFrame(loop);
+      if (!visible || document.hidden) return;
+      if (now - lastDraw < 1000 / 30) return; // 30fps 上限
+      lastDraw = now;
+      draw(now);
+    }
+
+    function startLoop() {
+      cancelAnimationFrame(raf);
+      if (reduced.matches || !animated) {
+        draw(performance.now());
+        return;
+      }
+      raf = requestAnimationFrame(loop);
+    }
+
+    const io = new IntersectionObserver(
+      (entries) => {
+        visible = entries[0]?.isIntersecting ?? true;
+      },
+      { threshold: 0 },
+    );
+    io.observe(canvas);
+    const onResize = () => {
+      if (reduced.matches || !animated) draw(performance.now());
+    };
+    window.addEventListener("resize", onResize);
+    reduced.addEventListener("change", startLoop);
+    startLoop();
+
+    return () => {
+      cancelAnimationFrame(raf);
+      io.disconnect();
+      window.removeEventListener("resize", onResize);
+      reduced.removeEventListener("change", startLoop);
+      gl.deleteBuffer(buffer);
+      gl.deleteProgram(program);
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+    };
+  }, [animated]);
+
+  if (failed) return <div className="sa-hero-veil" />;
+  return (
+    <canvas
+      ref={canvasRef}
+      aria-hidden="true"
+      className="sa-hero-liquid"
+    />
+  );
+}
+
 function HeroBackground({
   mode,
   progress,
@@ -519,8 +733,8 @@ function HeroBackground({
           )}
         </motion.div>
 
-        {/* 首屏唯一一处淡流动材质：视频之上、底部渐隐与细网格之下，不挡文案层 */}
-        <div className="sa-hero-veil" />
+        {/* 首屏简约灰白色液态背景：视频之上、底部渐隐与细网格之下，不挡文案层 */}
+        <LiquidGrayWhite animated={animated} />
         <div className="sa-film-mask" />
         <div className="sa-grid-lines" />
       </motion.div>
@@ -1338,15 +1552,27 @@ const STAGE_CSS = `
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* 首屏淡流动材质（Paper）：径向渐变自身柔边，不用大面积 filter blur；
-   动画只动 transform/opacity，mask 与细网格同法双写，底部由 film-mask 渐隐盖住 */
+/* 简约灰白色液态背景 canvas：mask 与细网格同法双写，底部由 film-mask 渐隐盖住 */
+.sa-hero-liquid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  mix-blend-mode: multiply;
+  -webkit-mask-image: radial-gradient(ellipse 105% 92% at 50% 40%, black 55%, transparent 92%);
+  mask-image: radial-gradient(ellipse 105% 92% at 50% 40%, black 55%, transparent 92%);
+}
+
+/* WebGL 不可用时的回退：灰白径向渐变，不用大面积 filter blur；
+   动画只动 transform/opacity，mask 双写 */
 .sa-hero-veil {
   position: absolute;
   inset: 0;
   pointer-events: none;
   background:
-    radial-gradient(60% 55% at 30% 35%, rgba(0, 113, 227, .10) 0%, rgba(0, 113, 227, 0) 60%),
-    radial-gradient(55% 50% at 72% 60%, rgba(140, 170, 255, .09) 0%, rgba(140, 170, 255, 0) 62%);
+    radial-gradient(60% 55% at 30% 35%, rgba(160, 166, 175, .16) 0%, rgba(160, 166, 175, 0) 60%),
+    radial-gradient(55% 50% at 72% 60%, rgba(190, 195, 202, .14) 0%, rgba(190, 195, 202, 0) 62%);
   -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 38%, black 30%, transparent 78%);
   mask-image: radial-gradient(ellipse 90% 80% at 50% 38%, black 30%, transparent 78%);
   opacity: .9;
