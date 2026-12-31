@@ -244,7 +244,7 @@ function MoreLink({
     <a
       href={href}
       className={cn(
-        "group inline-flex min-h-11 shrink-0 items-center gap-1 rounded-sm text-[15px] font-medium text-[#0071e3] hover:underline hover:underline-offset-4 sm:text-base",
+        "group sa-press inline-flex min-h-11 shrink-0 items-center gap-1 rounded-sm text-[15px] font-medium text-[#0071e3] hover:underline hover:underline-offset-4 sm:text-base",
         focusRing,
         className,
       )}
@@ -288,7 +288,8 @@ function Capabilities() {
         </div>
       </SectionReveal>
 
-      <div className="grid grid-cols-1 gap-5 md:landscape:grid-cols-3">
+      {/* Taste：横屏只加大行间距一处（不叠加首行 margin），移动端间距不变 */}
+      <div className="grid grid-cols-1 gap-x-5 gap-y-5 md:landscape:grid-cols-3 md:landscape:gap-y-7">
         {capabilities.map((capability, index) => {
           const Icon = capability.icon;
           const column = index % 3;
@@ -465,7 +466,7 @@ function StyleDiscovery() {
                   key={entry.href}
                   href={entry.href}
                   className={cn(
-                    "group flex items-center gap-4 rounded-sm py-5 sm:gap-5 sm:py-6",
+                    "group sa-press flex items-center gap-4 rounded-sm py-5 sm:gap-5 sm:py-6",
                     focusRing,
                   )}
                 >
@@ -483,7 +484,7 @@ function StyleDiscovery() {
                   </div>
 
                   <div className="min-w-0 flex-1">
-                    <h3 className="text-[17px] font-semibold leading-snug tracking-[-0.02em] text-[#1d1d1f] group-hover:text-[#0071e3]">
+                    <h3 className="text-[17px] font-semibold leading-snug tracking-[-0.02em] text-[#1d1d1f] transition-colors duration-200 group-hover:text-[#0071e3]">
                       {entry.title}
                     </h3>
 
@@ -513,7 +514,8 @@ function Discovery() {
       <div
         className={cn(
           container,
-          "grid grid-cols-1 gap-16 py-20 md:landscape:grid-cols-2 md:landscape:gap-16 md:landscape:py-28",
+          // Taste：横屏只加大列间距，纵向与移动端 gap-16 不变
+          "grid grid-cols-1 gap-x-16 gap-y-16 py-20 md:landscape:grid-cols-2 md:landscape:gap-x-20 md:landscape:py-28",
         )}
       >
         <GeoDiscovery />
@@ -628,7 +630,8 @@ function Process() {
           <a
             href="/console"
             className={cn(
-              "inline-flex min-h-12 items-center justify-center rounded-full bg-[#1d1d1f] px-8 text-[16px] font-semibold text-white transition hover:bg-black",
+              // 裸 transition（all）收紧为背景色+scale；Tailwind v4 的 scale 是独立属性，过渡里要写 scale
+              "inline-flex min-h-12 items-center justify-center rounded-full bg-[#1d1d1f] px-8 text-[16px] font-semibold text-white transition-[background-color,scale] duration-200 ease-out hover:bg-black motion-safe:active:scale-[0.97]",
               focusRing,
             )}
           >

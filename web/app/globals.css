@@ -116,3 +116,45 @@ body {
   main:not(#main-content) > header > *:nth-child(4) { animation-delay: 0.24s; }
   main:not(#main-content) > header > *:nth-child(5) { animation-delay: 0.32s; }
 }
+
+/* 通用按压反馈（候选版）：只动 transform，180ms ease-out；:active 不设 hover 门槛，
+   触摸端同样生效。只用于自身没有 transition 的元素；已有 transition 的元素在各自
+   文件里把 transform/scale 并入原声明，不挂此类，避免整段覆盖。 */
+.sa-press {
+  transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.sa-press:active {
+  transform: scale(0.97);
+}
+
+/* 现状 reduced-motion 只压时长、不取消 :active 终态，这里显式取消按压缩放 */
+@media (prefers-reduced-motion: reduce) {
+  .sa-press:active {
+    transform: none;
+  }
+}
+
+/* 移动端导航菜单展开入场：scale 0.95 + opacity，220ms ease-out（Emil 微交互）；
+   关闭仍由 hidden 即时隐藏，不做离场动画 */
+.sa-menu-open {
+  transform-origin: top center;
+  animation: sa-menu-in 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes sa-menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sa-menu-open {
+    animation: none;
+  }
+}
