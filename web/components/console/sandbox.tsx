@@ -115,6 +115,9 @@ export function SandboxPanel({
   const [resetting, setResetting] = useState(false);
   const [confirmReset, setConfirmReset] = useState(false);
   const [refreshKey, setRefreshKey] = useState(() => Date.now());
+  const [highlightSectionId, setHighlightSectionId] = useState<string | null>(null);
+  const previewCardRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const successTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -156,6 +159,18 @@ export function SandboxPanel({
     successTimer.current = setTimeout(() => setSuccess(null), 2600);
   };
 
+  // After a change, bring the preview to the user (on mobile it sits
+  // above the editors; on desktop it is sticky) and flash the section.
+  const revealPreview = (sectionId: string | null) => {
+    setHighlightSectionId(sectionId);
+    setRefreshKey((current) => current + 1);
+    if (typeof window !== "undefined" && window.innerWidth < 1280) {
+      requestAnimationFrame(() => {
+        previewCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+    }
+  };
+
   const adoptSandbox = (nextSandbox: SandboxView) => {
     setSandbox(nextSandbox);
     setExists(true);
@@ -183,6 +198,18 @@ export function SandboxPanel({
     key: keyof SandboxDraft,
     value: string,
   ) => {
+    // Live-sync the unsaved draft into the preview iframe so typing
+    // is visible on the front page before saving.
+    iframeRef.current?.contentWindow?.postMessage(
+      {
+        type: "sandbox-draft",
+        sectionId: section.id,
+        title: key === "title" ? value : drafts[section.id]?.title ?? section.title,
+        body: key === "body" ? value : drafts[section.id]?.body ?? section.body,
+        cta: key === "cta" ? value : drafts[section.id]?.cta ?? section.cta,
+      },
+      window.location.origin,
+    );
     setDrafts((current) => {
       const base = current[section.id] ?? {
         title: section.title,
@@ -233,8 +260,8 @@ export function SandboxPanel({
         },
       );
       adoptSandbox(result.sandbox);
-      setRefreshKey((current) => current + 1);
-      showSuccess("已保存");
+      revealPreview(section.id);
+      showSuccess("已保存，前台预览已更新");
     } catch (cause: unknown) {
       setError(errMsg(cause));
     } finally {
@@ -264,9 +291,9 @@ export function SandboxPanel({
         instruction,
       });
       adoptSandbox(result.sandbox);
-      setRefreshKey((current) => current + 1);
+      revealPreview(section.id);
       setInstructions((current) => ({ ...current, [section.id]: "" }));
-      showSuccess("AI 已改写本区块");
+      showSuccess("AI 已改写，前台预览已更新");
     } catch (cause: unknown) {
       setError(errMsg(cause));
     } finally {
@@ -287,8 +314,8 @@ export function SandboxPanel({
         stylePreset,
       });
       adoptSandbox(result.sandbox);
-      setRefreshKey((current) => current + 1);
-      showSuccess("风格已更新");
+      revealPreview("hero");
+      showSuccess("风格已更新，前台预览已换装");
     } catch (cause: unknown) {
       setError(errMsg(cause));
     } finally {
@@ -442,11 +469,17 @@ export function SandboxPanel({
             <CardContent className="space-y-4 px-5 pb-5 sm:px-6 sm:pb-6">
               <div className="grid gap-3 sm:grid-cols-3">
                 {[
-                  { label: "改一句标题", done: sandbox.tasks.editedTitle },
-                  { label: "换一个风格", done: sandbox.tasks.changedStyle },
-                  { label: "让 AI 改写一段", done: sandbox.tasks.aiRewritten },
+                  { label: "改一句标题", done: sandbox.tasks.editedTitle, target: "sandbox-editor-hero" },
+                  { label: "换一个风格", done: sandbox.tasks.changedStyle, target: "sandbox-style-picker" },
+                  { label: "让 AI 改写一段", done: sandbox.tasks.aiRewritten, target: "sandbox-editor-hero" },
                 ].map((task) => (
-                  <div
+                  <button
+                    type="button"
+                    onClick={() =>
+                      document
+                        .getElementById(task.target)
+                        ?.scrollIntoView({ behavior: "smooth", block: "start" })
+                    }
                     key={task.label}
                     className={`flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm ${
                       task.done
@@ -464,7 +497,7 @@ export function SandboxPanel({
                       {task.done ? <Check aria-hidden="true" className="size-3.5" /> : null}
                     </span>
                     <span className={task.done ? "line-through" : ""}>{task.label}</span>
-                  </div>
+                  </button>
                 ))}
               </div>
               {sandbox.tasks.allDone ? (
@@ -498,7 +531,8 @@ export function SandboxPanel({
 
                 return (
                   <Card
-                    className="rounded-3xl border-border bg-white"
+                    className="scroll-mt-24 rounded-3xl border-border bg-white"
+                    id={`sandbox-editor-${section.id}`}
                     key={section.id}
                   >
                     <CardHeader className="space-y-1 p-5 pb-3 sm:p-6 sm:pb-3">
@@ -628,7 +662,7 @@ export function SandboxPanel({
                 );
               })}
 
-              <Card className="rounded-3xl border-border bg-white">
+              <Card className="scroll-mt-24 rounded-3xl border-border bg-white" id="sandbox-style-picker">
                 <CardHeader className="p-5 pb-3 sm:p-6 sm:pb-3">
                   <CardTitle className="text-lg">挑选网站风格</CardTitle>
                   <CardDescription>点击风格后会立即更新私有预览。</CardDescription>
@@ -704,12 +738,12 @@ export function SandboxPanel({
               </Card>
             </div>
 
-            <div className="space-y-6 xl:sticky xl:top-6">
+            <div className="order-first space-y-6 xl:order-none xl:sticky xl:top-6" ref={previewCardRef}>
               <Card className="overflow-hidden rounded-3xl border-border bg-white">
                 <CardHeader className="flex flex-row items-center justify-between gap-3 p-5 sm:p-6">
                   <div className="space-y-1">
                     <CardTitle className="text-lg">私有预览</CardTitle>
-                    <CardDescription>仅你登录后可见</CardDescription>
+                    <CardDescription>前台实时预览 · 仅你登录后可见</CardDescription>
                   </div>
                   <Button
                     aria-label="刷新私有预览"
@@ -723,10 +757,14 @@ export function SandboxPanel({
                 <CardContent className="px-4 pb-4 sm:px-5 sm:pb-5">
                   <iframe
                     key={refreshKey}
+                    ref={iframeRef}
                     title="岚峰沙盒私有预览"
-                    src={`/api/sandbox/preview?v=${refreshKey}`}
-                    className="h-[720px] w-full rounded-2xl border border-border bg-white"
+                    src={`/api/sandbox/preview?v=${refreshKey}${highlightSectionId ? `&highlight=${encodeURIComponent(highlightSectionId)}` : ""}`}
+                    className="h-[560px] w-full rounded-2xl border border-border bg-white xl:h-[720px]"
                   />
+                  <p className="mt-3 text-xs leading-5 text-muted-foreground">
+                    这就是访客看到的前台样子。编辑时打字会实时同步到这里，保存、换风格、AI 改写后会自动定位并高亮变化的区块。
+                  </p>
                 </CardContent>
               </Card>
 

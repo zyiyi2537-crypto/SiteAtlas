@@ -8214,30 +8214,59 @@ async function handleSandbox(req, res, segments, url) {
     const project = requireSandbox(auth);
     const view = sandboxView(project);
     const colors = view.colors;
+    const highlight = url?.searchParams?.get("highlight") || "";
+    // Preset look beyond the 3 colors: radius / type / hero treatment
+    // so switching style is an obvious whole-site change, not a tint.
+    const PRESET_LOOK = {
+      modern:     { radius: 14, font: "sans", hero: "split" },
+      minimal:    { radius: 22, font: "sans", hero: "airy" },
+      industrial: { radius: 4,  font: "sans", hero: "block" },
+      classic:    { radius: 8,  font: "serif", hero: "center" },
+      retail:     { radius: 26, font: "sans", hero: "pop" },
+      tech:       { radius: 14, font: "sans", hero: "glow" },
+      corporate:  { radius: 6,  font: "sans", hero: "banner" },
+      clay:       { radius: 30, font: "serif", hero: "arch" },
+      catalog:    { radius: 2,  font: "sans", hero: "mono" },
+      nameplate:  { radius: 6,  font: "sans", hero: "sign" },
+      frost:      { radius: 24, font: "sans", hero: "glass" },
+      vista:      { radius: 16, font: "serif", hero: "scene" },
+      gallery:    { radius: 10, font: "serif", hero: "collage" },
+    };
+    const look = PRESET_LOOK[view.stylePreset] || PRESET_LOOK.classic;
+    const fontStack = look.font === "serif"
+      ? '"Songti SC", "STSong", "SimSun", serif'
+      : '-apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif';
+    const navHtml = view.sections
+      .map((section) => `<a href="#section-${esc(section.id)}">${esc(section.label || "")}</a>`)
+      .join("");
     const sectionsHtml = view.sections
-      .map(
-        (section) => `
-          <section class="section">
-            <div class="section-label">${esc(section.label || "")}</div>
-            <h2>${esc(section.title || "")}</h2>
-            <p>${esc(section.body || "")}</p>
-            ${
-              section.cta
-                ? `<span class="cta">${esc(section.cta)}</span>`
-                : ""
-            }
-            <div class="asset-placeholder" role="img" aria-label="${esc(
-              `共享只读素材引用：${section.assetRef || ""}`
-            )}">
-              <span>共享只读素材引用：${esc(section.assetRef || "")}</span>
-              <small>虚拟产品仅供浏览</small>
+      .map((section) => {
+        const isHero = section.kind === "hero";
+        const extra = section.kind === "products"
+          ? `<div class="chips"><span>家居用品 · 虚拟示例</span><span>五金工具 · 虚拟示例</span><span>日用百货 · 虚拟示例</span></div>`
+          : section.kind === "advantages"
+            ? `<ul class="points"><li>品类结构清晰</li><li>沟通路径明确</li><li>信息整理有序</li></ul>`
+            : "";
+        return `
+          <section class="section kind-${esc(section.kind)}${isHero ? " hero" : ""}${highlight === section.id ? " flash" : ""}"
+            id="section-${esc(section.id)}" data-section-id="${esc(section.id)}">
+            <div class="copy">
+              <div class="section-label">${esc(section.label || "")}</div>
+              <h2 data-field="title">${esc(section.title || "")}</h2>
+              <p data-field="body">${esc(section.body || "")}</p>
+              ${extra}
+              ${section.cta ? `<a class="cta" href="#section-contact" data-field="cta">${esc(section.cta)}</a>` : `<a class="cta ghost" href="#section-contact" data-field="cta" hidden></a>`}
             </div>
-          </section>`
-      )
+            <div class="visual" role="img" aria-label="${esc(`共享只读素材引用：${section.assetRef || ""}`)}">
+              <span class="visual-mark">${esc((section.label || "岚").slice(0, 2))}</span>
+              <small>共享只读素材 · 虚拟产品仅供浏览</small>
+            </div>
+          </section>`;
+      })
       .join("");
 
     const html = `<!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-preset="${esc(view.stylePreset)}" data-hero="${look.hero}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -8249,92 +8278,149 @@ async function handleSandbox(req, res, segments, url) {
       --primary: ${colors.primary};
       --surface: ${colors.surface};
       --text: ${colors.text};
+      --radius: ${look.radius}px;
+      --card: color-mix(in srgb, var(--surface) 92%, white);
+      --line: color-mix(in srgb, var(--text) 14%, transparent);
+      --muted: color-mix(in srgb, var(--text) 68%, var(--surface));
     }
     * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
     body {
-      margin: 0;
-      color: var(--text);
-      background: var(--surface);
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-      line-height: 1.7;
+      margin: 0; color: var(--text); background: var(--surface);
+      font-family: ${fontStack}; line-height: 1.7;
+      transition: background .35s ease, color .35s ease;
     }
-    .notice {
-      padding: 14px 20px;
-      color: #fff;
-      background: #7b2d24;
-      text-align: center;
-      font-weight: 700;
+    .notice { padding: 10px 16px; color: #fff; background: #7b2d24; text-align: center; font-weight: 700; font-size: .85rem; }
+    .topbar {
+      position: sticky; top: 0; z-index: 5;
+      display: flex; align-items: center; gap: 18px;
+      padding: 14px clamp(16px, 4vw, 40px);
+      background: color-mix(in srgb, var(--surface) 88%, transparent);
+      backdrop-filter: blur(12px); border-bottom: 1px solid var(--line);
     }
-    header, main, footer {
-      width: min(100% - 32px, 960px);
-      margin: 0 auto;
-    }
-    header { padding: 34px 0 20px; }
-    .brand { margin: 0; font-size: clamp(1.5rem, 4vw, 2rem); }
-    .fictional { margin: 4px 0 0; opacity: .75; }
-    main { padding-bottom: 36px; }
+    .brand { font-weight: 800; font-size: 1.05rem; white-space: nowrap; }
+    .brand em { font-style: normal; color: var(--primary); }
+    .topbar nav { display: flex; gap: 14px; overflow-x: auto; scrollbar-width: none; }
+    .topbar nav a { color: var(--muted); text-decoration: none; font-size: .85rem; white-space: nowrap; }
+    main { width: min(100% - 32px, 1040px); margin: 0 auto; padding: 18px 0 30px; }
     .section {
-      margin: 20px 0;
-      padding: clamp(20px, 5vw, 42px);
-      border: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
-      border-radius: 14px;
-      background: color-mix(in srgb, var(--surface) 94%, white);
+      display: grid; grid-template-columns: 1.15fr .85fr; gap: clamp(18px, 4vw, 44px);
+      align-items: center; margin: 18px 0; padding: clamp(22px, 5vw, 48px);
+      border: 1px solid var(--line); border-radius: var(--radius); background: var(--card);
+      scroll-margin-top: 76px; transition: background .35s ease, border-radius .35s ease;
     }
-    .section-label {
-      color: var(--primary);
-      font-size: .85rem;
-      font-weight: 700;
-      letter-spacing: .08em;
-    }
-    h2 { margin: 8px 0 12px; font-size: clamp(1.4rem, 4vw, 2.2rem); line-height: 1.3; }
-    p { margin: 0 0 18px; white-space: pre-wrap; }
+    .section:nth-of-type(even) { grid-template-columns: .85fr 1.15fr; }
+    .section:nth-of-type(even) .visual { order: -1; }
+    .section-label { color: var(--primary); font-size: .82rem; font-weight: 800; letter-spacing: .12em; }
+    h2 { margin: 8px 0 12px; font-size: clamp(1.45rem, 4.4vw, 2.3rem); line-height: 1.28; letter-spacing: -.01em; }
+    p { margin: 0 0 18px; color: var(--muted); white-space: pre-wrap; }
     .cta {
-      display: inline-block;
-      padding: 9px 16px;
-      border-radius: 6px;
-      color: #fff;
-      background: var(--primary);
-      font-weight: 700;
+      display: inline-block; padding: 11px 22px; border-radius: calc(var(--radius) + 8px);
+      color: #fff; background: var(--primary); font-weight: 700; text-decoration: none;
+      transition: transform .16s cubic-bezier(.22,1,.36,1), background .35s ease;
     }
-    .asset-placeholder {
-      display: grid;
-      min-height: 150px;
-      margin-top: 24px;
-      padding: 20px;
-      place-content: center;
-      gap: 8px;
-      border-radius: 10px;
-      color: #26364a;
-      background: linear-gradient(135deg, #d8e2ef, #f3dfcb 48%, #d5e5dc);
-      text-align: center;
-      overflow-wrap: anywhere;
+    .cta:active { transform: scale(.97); }
+    .cta.ghost { display: none; }
+    .visual {
+      display: grid; min-height: 210px; place-content: center; gap: 10px; text-align: center;
+      border-radius: var(--radius); color: #fff; padding: 20px;
+      background:
+        radial-gradient(120% 120% at 15% 10%, color-mix(in srgb, var(--primary) 55%, white), transparent 55%),
+        linear-gradient(140deg, var(--primary), color-mix(in srgb, var(--primary) 45%, var(--text)));
+      transition: background .35s ease, border-radius .35s ease;
     }
-    .asset-placeholder small { opacity: .8; }
-    footer { padding: 10px 0 30px; font-size: .9rem; opacity: .75; }
-    @media (max-width: 600px) {
-      header, main, footer { width: min(100% - 24px, 960px); }
-      .notice { padding: 12px; font-size: .9rem; }
-      .section { margin: 14px 0; }
-      .asset-placeholder { min-height: 120px; }
+    .visual-mark { font-size: 2.4rem; font-weight: 800; letter-spacing: .2em; text-indent: .2em; }
+    .visual small { opacity: .85; font-size: .78rem; }
+    .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+    .chips span { padding: 6px 12px; border: 1px solid var(--line); border-radius: 999px; font-size: .82rem; background: var(--surface); }
+    .points { margin: 0 0 18px; padding: 0; list-style: none; display: grid; gap: 8px; }
+    .points li::before { content: "✓ "; color: var(--primary); font-weight: 800; }
+    /* Hero treatments per preset family */
+    .hero { padding: clamp(30px, 7vw, 64px); }
+    .hero h2 { font-size: clamp(1.9rem, 6vw, 3.2rem); }
+    html[data-hero="banner"] .hero, html[data-hero="block"] .hero, html[data-hero="sign"] .hero {
+      background: linear-gradient(135deg, var(--primary), color-mix(in srgb, var(--primary) 55%, var(--text)));
+      color: #fff; border: none;
+    }
+    html[data-hero="banner"] .hero p, html[data-hero="block"] .hero p, html[data-hero="sign"] .hero p { color: rgba(255,255,255,.85); }
+    html[data-hero="banner"] .hero .section-label, html[data-hero="block"] .hero .section-label, html[data-hero="sign"] .hero .section-label { color: rgba(255,255,255,.8); }
+    html[data-hero="banner"] .hero .cta, html[data-hero="block"] .hero .cta, html[data-hero="sign"] .hero .cta { background: #fff; color: var(--primary); }
+    html[data-hero="center"] .hero, html[data-hero="airy"] .hero { text-align: center; grid-template-columns: 1fr; }
+    html[data-hero="center"] .hero .visual, html[data-hero="airy"] .hero .visual { min-height: 150px; }
+    html[data-hero="arch"] .visual { border-radius: 999px 999px var(--radius) var(--radius); }
+    html[data-hero="glass"] .section { background: color-mix(in srgb, white 55%, var(--surface)); backdrop-filter: blur(10px); }
+    html[data-hero="glow"] .hero { box-shadow: 0 0 60px color-mix(in srgb, var(--primary) 45%, transparent); }
+    html[data-hero="mono"] .visual { background: var(--text); }
+    html[data-hero="mono"] h2 { text-transform: none; letter-spacing: -.03em; }
+    html[data-hero="pop"] .cta { border-radius: 999px; }
+    html[data-hero="collage"] .section:nth-of-type(odd) .visual { transform: rotate(-1.2deg); }
+    html[data-hero="collage"] .section:nth-of-type(even) .visual { transform: rotate(1.2deg); }
+    .kind-contact { background: var(--primary); color: #fff; border: none; }
+    .kind-contact p { color: rgba(255,255,255,.88); }
+    .kind-contact .section-label { color: rgba(255,255,255,.8); }
+    .kind-contact .cta { background: #fff; color: var(--primary); }
+    .kind-contact .visual { background: rgba(255,255,255,.16); }
+    @keyframes flashRing {
+      0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--primary) 55%, transparent); }
+      100% { box-shadow: 0 0 0 18px transparent; }
+    }
+    .section.flash { animation: flashRing 1.1s ease-out 3; outline: 2px solid var(--primary); outline-offset: 3px; }
+    .section.live { outline: 2px dashed var(--primary); outline-offset: 3px; }
+    footer { width: min(100% - 32px, 1040px); margin: 0 auto; padding: 6px 0 34px; font-size: .88rem; color: var(--muted); }
+    @media (max-width: 680px) {
+      main { width: min(100% - 20px, 1040px); padding-top: 10px; }
+      .section, .section:nth-of-type(even) { grid-template-columns: 1fr; margin: 12px 0; }
+      .section:nth-of-type(even) .visual { order: 0; }
+      .visual { min-height: 140px; }
+      .topbar nav { display: none; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      html { scroll-behavior: auto; }
+      .section.flash { animation: none; }
+      .cta { transition: none; } .cta:active { transform: none; }
     }
   </style>
 </head>
 <body>
   <div class="notice">${esc(SANDBOX_NOTICE)}</div>
-  <header>
-    <h1 class="brand">岚峰外贸（虚构示例）</h1>
-    <p class="fictional">Lanfeng Trading (fictional demo) · 私有练习页面</p>
-  </header>
+  <div class="topbar">
+    <div class="brand">岚峰<em>外贸</em> <small>虚构示例</small></div>
+    <nav>${navHtml}</nav>
+  </div>
   <main>${sectionsHtml}</main>
   <footer>${esc(SANDBOX_NOTICE)}</footer>
+  <script>
+    // Live draft sync from the console editor (same-origin parent only):
+    // typing in the CMS updates this preview immediately, before save.
+    window.addEventListener("message", (event) => {
+      if (event.origin !== location.origin) return;
+      const data = event.data;
+      if (!data || data.type !== "sandbox-draft") return;
+      const section = document.querySelector('[data-section-id="' + CSS.escape(String(data.sectionId || "")) + '"]');
+      if (!section) return;
+      for (const field of ["title", "body", "cta"]) {
+        if (typeof data[field] !== "string") continue;
+        const el = section.querySelector('[data-field="' + field + '"]');
+        if (!el) continue;
+        el.textContent = data[field];
+        if (field === "cta") el.hidden = !data[field];
+      }
+      document.querySelectorAll(".section.live").forEach((el) => el.classList.remove("live"));
+      section.classList.add("live");
+    });
+    const flash = document.querySelector(".section.flash");
+    if (flash) flash.scrollIntoView({ block: "center" });
+  </script>
 </body>
 </html>`;
 
     res.setHeader("x-robots-tag", "noindex, nofollow");
     res.setHeader("cache-control", "private, no-store");
     // Same-origin console iframe only; overrides the api-kind CSP/XFO.
+    // script-src allows only this page's own inline live-sync listener;
+    // all user text is escaped before interpolation.
     res.setHeader("content-security-policy",
-      "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
+      "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:; frame-ancestors 'self'; base-uri 'none'; form-action 'none'");
     res.setHeader("x-frame-options", "SAMEORIGIN");
     return sendHtml(res, 200, html);
   }
