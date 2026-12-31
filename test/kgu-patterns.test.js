@@ -113,5 +113,8 @@ test("theme defines every new pattern hook, mobile bar and reduced motion", () =
     assert.ok(css.includes(hook), `theme includes ${hook}`);
   }
   // Brand stays token-derived: no hard-coded Lanfeng green in rules.
-  assert.equal((css.match(/#14532d/g) || []).length, 1, "primary hex appears only as the token value");
+  // The primary hex may repeat only in :root token/derived variables
+  // (primary-strong / primary-text bake the gated scale in).
+  const rootBlock = css.slice(0, css.indexOf("}"));
+  assert.equal((css.slice(rootBlock.length).match(/#14532d/g) || []).length, 0, "primary hex appears only in :root variables");
 });
