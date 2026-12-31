@@ -393,11 +393,15 @@ function ScrollDriver({
 }
 
 /**
- * 简约灰白色液态背景（候选）：手写 WebGL 片元着色器，域扭曲 fbm 噪声。
- * 配色只在近白与浅灰之间起伏，无蓝色饱和、无深色块；alpha 随纹理变化，
+ * 简约灰白色液态背景：手写 WebGL 片元着色器，域扭曲 fbm 噪声。
+ * 配色只在近白与浅灰之间起伏，无蓝色饱和、无深色块；multiply 混合
  * 让下层方块拼装视频与细网格仍可见。低分辨率 + 30fps 上限渲染，
  * 滚出视口/页面不可见时暂停；reduced-motion 只画一帧静态纹理；
  * WebGL 不可用时回退到 .sa-hero-veil 灰白渐变。
+ * 移动端（COMPACT_QUERY）浓度/速度/纹理尺度加强一档（用户真机反馈
+ * 手机上动态看不出、颜色淡）；桌面参数保持用户已认可的强一档不变。
+ * 滚动驱动：scroll 速度经阻尼平滑注入相位，下滑流得快、停下衰减回
+ * 基础慢速，上滑反向；reduced-motion 不响应滚动。
  */
 function LiquidGrayWhite({ animated }: { animated: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -428,6 +432,10 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       precision mediump float;
       uniform vec2 u_res;
       uniform float u_time;
+      uniform vec3 u_gray;
+      uniform float u_scale;
+      uniform float u_band;
+      uniform vec2 u_shade;
 
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -457,9 +465,10 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         vec2 uv = gl_FragCoord.xy / u_res;
         vec2 p = uv;
         p.x *= u_res.x / u_res.y;
-        p *= 2.0;
+        p *= u_scale;
 
-        float t = u_time * 0.045;
+        // u_time 已在 JS 侧按基础速度积分并叠加滚动相位
+        float t = u_time;
         vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - t));
         vec2 r = vec2(
           fbm(p + 1.6 * q + vec2(1.7, 9.2) + 0.6 * t),
@@ -467,14 +476,15 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         );
         float n = fbm(p + 1.8 * r);
 
-        // 灰白起伏：纯白到中浅灰 #bcc4cf，仅一丝冷灰（用户 2026-12-31 要求浓度强一档）。
+        // 灰白起伏：纯白到灰峰值 u_gray，仅一丝冷灰。桌面 #bcc4cf
+        // （用户已认可），移动端 #a8b2c0 再深一档。
         // canvas 用 multiply 混合：白色区不影响下层，灰色区只压暗，
         // 方块视频颜色不被洗白，纹理在近白底上看得见。
-        float shade = smoothstep(0.30, 0.90, n);
-        vec3 col = mix(vec3(1.0), vec3(0.737, 0.769, 0.812), shade);
+        float shade = smoothstep(u_shade.x, u_shade.y, n);
+        vec3 col = mix(vec3(1.0), u_gray, shade);
         // 液面等高线：纹理中段一线略深，强化液态流动的轮廓
         float band = pow(max(0.0, 1.0 - abs(n - 0.52) * 3.2), 8.0);
-        col -= band * 0.055;
+        col -= band * u_band;
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -520,14 +530,39 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
     gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
     const resLoc = gl.getUniformLocation(program, "u_res");
     const timeLoc = gl.getUniformLocation(program, "u_time");
+    const grayLoc = gl.getUniformLocation(program, "u_gray");
+    const scaleLoc = gl.getUniformLocation(program, "u_scale");
+    const bandLoc = gl.getUniformLocation(program, "u_band");
+    const shadeLoc = gl.getUniformLocation(program, "u_shade");
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const compact = window.matchMedia(COMPACT_QUERY);
+    // 桌面参数 = 用户已认可的强一档，不动；移动端加强一档
+    const DESKTOP = {
+      gray: [0.737, 0.769, 0.812], // #bcc4cf
+      speed: 0.045,
+      scale: 2.0,
+      band: 0.055,
+      shade: [0.3, 0.9],
+    };
+    const MOBILE = {
+      gray: [0.659, 0.698, 0.753], // #a8b2c0
+      speed: 0.08, // 约 1.8 倍
+      scale: 2.6, // 纹理略小，小屏看得出形态变化
+      band: 0.08,
+      shade: [0.26, 0.88],
+    };
     let raf = 0;
     let lastDraw = 0;
     let visible = true;
-    const start = performance.now();
+    // shader 时间在 JS 侧积分：基础速度 + 滚动相位，切换断点不跳变
+    let shaderTime = 0;
+    let flowPhase = 0;
+    let flowVel = 0; // 滚动注入的相位速度（相位/秒）
+    let lastScrollY = window.scrollY;
+    let lastFrame = performance.now();
 
     function resize() {
       const rect = canvas!.getBoundingClientRect();
@@ -544,10 +579,41 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
 
     function draw(now: number) {
       resize();
+      const params = compact.matches ? MOBILE : DESKTOP;
+      const dt = Math.min(0.1, Math.max(0, (now - lastFrame) / 1000));
+      lastFrame = now;
+      if (reduced.matches || !animated) {
+        // 静态帧取固定时刻（原 14s × 0.045），不响应滚动
+        shaderTime = 0.63;
+        flowPhase = 0;
+        flowVel = 0;
+        lastScrollY = window.scrollY;
+      } else {
+        // 滚动驱动：scroll 速度 → 相位速度，阻尼平滑。
+        // 增益 0.00022 相位/(px/s)：1000px/s 滑动 ≈ 0.22 相位/秒，
+        // 约基础速度的 3–5 倍；停下后以约 0.6s 时间常数衰减回慢速。
+        const scrollY = window.scrollY;
+        const instVel =
+          dt > 0 ? (scrollY - lastScrollY) / dt : 0;
+        lastScrollY = scrollY;
+        const target =
+          Math.max(-2500, Math.min(2500, instVel)) * 0.00022;
+        if (Math.abs(target) > Math.abs(flowVel)) {
+          // 加速跟手：快速 lerp
+          flowVel += (target - flowVel) * Math.min(1, dt * 12);
+        } else {
+          // 衰减平滑：指数衰减，tau≈0.6s
+          flowVel += (target - flowVel) * (1 - Math.exp(-dt / 0.6));
+        }
+        flowPhase += flowVel * dt;
+        shaderTime += dt * params.speed;
+      }
       gl!.uniform2f(resLoc, canvas!.width, canvas!.height);
-      // 静态帧取固定时刻，保证 reduced-motion 下纹理构图稳定好看
-      const t = reduced.matches || !animated ? 14.0 : (now - start) / 1000;
-      gl!.uniform1f(timeLoc, t);
+      gl!.uniform1f(timeLoc, shaderTime + flowPhase);
+      gl!.uniform3f(grayLoc, params.gray[0], params.gray[1], params.gray[2]);
+      gl!.uniform1f(scaleLoc, params.scale);
+      gl!.uniform1f(bandLoc, params.band);
+      gl!.uniform2f(shadeLoc, params.shade[0], params.shade[1]);
       gl!.clearColor(0, 0, 0, 0);
       gl!.clear(gl!.COLOR_BUFFER_BIT);
       gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
@@ -555,7 +621,13 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
 
     function loop(now: number) {
       raf = requestAnimationFrame(loop);
-      if (!visible || document.hidden) return;
+      if (!visible || document.hidden) {
+        // 暂停期间同步 scroll 基线，回来不跳变
+        lastScrollY = window.scrollY;
+        lastFrame = now;
+        flowVel = 0;
+        return;
+      }
       if (now - lastDraw < 1000 / 30) return; // 30fps 上限
       lastDraw = now;
       draw(now);
@@ -582,6 +654,7 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
     };
     window.addEventListener("resize", onResize);
     reduced.addEventListener("change", startLoop);
+    compact.addEventListener("change", onResize);
     startLoop();
 
     return () => {
@@ -589,6 +662,7 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       io.disconnect();
       window.removeEventListener("resize", onResize);
       reduced.removeEventListener("change", startLoop);
+      compact.removeEventListener("change", onResize);
       gl.deleteBuffer(buffer);
       gl.deleteProgram(program);
       gl.deleteShader(vs);
@@ -2664,6 +2738,8 @@ const STAGE_CSS = `
   .sa-hero-description {
     max-width: 350px;
     margin-top: 12px;
+    /* 移动端液态灰峰值加深到 #a8b2c0，副标题同步加深一档保对比度 */
+    color: #515154;
     font-size: 15px;
     line-height: 1.55;
   }
