@@ -394,10 +394,12 @@ function ScrollDriver({
 
 /**
  * 简约灰白色液态背景：手写 WebGL 片元着色器，域扭曲 fbm 噪声。
+ * 整页 fixed 背景层（z-index 最底，内容段与纯白卡在其上），下滑全程
+ * 可见；首屏视频边缘 mask 渐隐融入液态，细网格仍只在首屏。
  * 配色只在近白与浅灰之间起伏，无蓝色饱和、无深色块；multiply 混合
- * 让下层方块拼装视频与细网格仍可见。低分辨率 + 30fps 上限渲染，
- * 滚出视口/页面不可见时暂停；reduced-motion 只画一帧静态纹理；
- * WebGL 不可用时回退到 .sa-hero-veil 灰白渐变。
+ * 压在页面底色上。低分辨率 + 30fps 上限渲染，页面不可见时暂停；
+ * reduced-motion 只画一帧静态纹理；WebGL 不可用时回退灰白渐变。
+ * 浓度分段：首屏全浓度，滚过首屏后平滑降到 0.7，不干扰阅读。
  * 移动端（COMPACT_QUERY）浓度/速度/纹理尺度加强一档（用户真机反馈
  * 手机上动态看不出、颜色淡）；桌面参数保持用户已认可的强一档不变。
  * 滚动驱动：scroll 速度经阻尼平滑注入相位，下滑流得快、停下衰减回
@@ -436,6 +438,9 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       uniform float u_scale;
       uniform float u_band;
       uniform vec2 u_shade;
+      uniform float u_strength;
+      uniform vec4 u_frame;
+      uniform float u_frame_fade;
 
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -485,6 +490,14 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         // 液面等高线：纹理中段一线略深，强化液态流动的轮廓
         float band = pow(max(0.0, 1.0 - abs(n - 0.52) * 3.2), 8.0);
         col -= band * u_band;
+        // 整页浓度分段：首屏 1.0，首屏以下降到 0.7（JS 按 scrollY 平滑）
+        float strength = u_strength;
+        // 首屏视频帧是不透明矩形：帧内液态本就被盖住，帧外液态在
+        // 帧边缘平滑收至零，避免液态与帧底色之间出现硬边
+        vec2 fd = max(max(u_frame.xy - uv, uv - (u_frame.xy + u_frame.zw)), vec2(0.0));
+        float fdist = length(fd * vec2(u_res.x / u_res.y, 1.0));
+        strength *= mix(1.0, smoothstep(0.0, 0.09, fdist), u_frame_fade);
+        col = mix(vec3(1.0), col, strength);
 
         gl_FragColor = vec4(col, 1.0);
       }
@@ -534,6 +547,9 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
     const scaleLoc = gl.getUniformLocation(program, "u_scale");
     const bandLoc = gl.getUniformLocation(program, "u_band");
     const shadeLoc = gl.getUniformLocation(program, "u_shade");
+    const strengthLoc = gl.getUniformLocation(program, "u_strength");
+    const frameLoc = gl.getUniformLocation(program, "u_frame");
+    const frameFadeLoc = gl.getUniformLocation(program, "u_frame_fade");
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -556,7 +572,6 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
     };
     let raf = 0;
     let lastDraw = 0;
-    let visible = true;
     // shader 时间在 JS 侧积分：基础速度 + 滚动相位，切换断点不跳变
     let shaderTime = 0;
     let flowPhase = 0;
@@ -614,6 +629,42 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       gl!.uniform1f(scaleLoc, params.scale);
       gl!.uniform1f(bandLoc, params.band);
       gl!.uniform2f(shadeLoc, params.shade[0], params.shade[1]);
+      // 浓度分段：滚过约 0.55–1.35 屏时 1.0 → 0.7 平滑过渡
+      const vh = Math.max(1, window.innerHeight);
+      const fadeT = Math.min(
+        1,
+        Math.max(0, (window.scrollY / vh - 0.55) / 0.8),
+      );
+      const fade = fadeT * fadeT * (3 - 2 * fadeT);
+      gl!.uniform1f(strengthLoc, 1 - 0.3 * fade);
+      // 视频帧 contain 矩形（视口 uv 坐标，y 自下而上）；滚过首屏后
+      // 抑制渐退，整页液态恢复全浓度分段
+      const film = document.querySelector(".sa-film");
+      const video = film?.querySelector("video");
+      let frameFade = 0;
+      if (film) {
+        const rect = film.getBoundingClientRect();
+        const iw = video?.videoWidth || rect.width;
+        const ih = video?.videoHeight || rect.height;
+        const fit = Math.min(rect.width / iw, rect.height / ih);
+        const fw = iw * fit;
+        const fh = ih * fit;
+        const left = rect.left + (rect.width - fw) / 2;
+        const top = rect.top + (rect.height - fh) / 2;
+        gl!.uniform4f(
+          frameLoc,
+          left / window.innerWidth,
+          1 - (top + fh) / window.innerHeight,
+          fw / window.innerWidth,
+          fh / window.innerHeight,
+        );
+        const ft = Math.min(
+          1,
+          Math.max(0, (window.scrollY / vh - 0.3) / 0.5),
+        );
+        frameFade = 1 - ft * ft * (3 - 2 * ft);
+      }
+      gl!.uniform1f(frameFadeLoc, frameFade);
       gl!.clearColor(0, 0, 0, 0);
       gl!.clear(gl!.COLOR_BUFFER_BIT);
       gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
@@ -621,7 +672,7 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
 
     function loop(now: number) {
       raf = requestAnimationFrame(loop);
-      if (!visible || document.hidden) {
+      if (document.hidden) {
         // 暂停期间同步 scroll 基线，回来不跳变
         lastScrollY = window.scrollY;
         lastFrame = now;
@@ -642,13 +693,6 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       raf = requestAnimationFrame(loop);
     }
 
-    const io = new IntersectionObserver(
-      (entries) => {
-        visible = entries[0]?.isIntersecting ?? true;
-      },
-      { threshold: 0 },
-    );
-    io.observe(canvas);
     const onResize = () => {
       if (reduced.matches || !animated) draw(performance.now());
     };
@@ -659,7 +703,6 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
 
     return () => {
       cancelAnimationFrame(raf);
-      io.disconnect();
       window.removeEventListener("resize", onResize);
       reduced.removeEventListener("change", startLoop);
       compact.removeEventListener("change", onResize);
@@ -807,8 +850,6 @@ function HeroBackground({
           )}
         </motion.div>
 
-        {/* 首屏简约灰白色液态背景：视频之上、底部渐隐与细网格之下，不挡文案层 */}
-        <LiquidGrayWhite animated={animated} />
         <div className="sa-film-mask" />
         <div className="sa-grid-lines" />
       </motion.div>
@@ -1601,14 +1642,17 @@ const STAGE_CSS = `
   overflow: hidden;
   overflow: clip;
   pointer-events: none;
-  background: #f5f5f7;
+  background: transparent;
 }
 
 .sa-film {
   position: absolute;
   inset: 0;
   will-change: transform, opacity;
-  background-color: #f5f5f7;
+  background-color: transparent;
+  /* 视频/海报帧边缘渐隐，融入整页液态底，不露帧矩形边 */
+  -webkit-mask-image: radial-gradient(ellipse 105% 92% at 50% 40%, black 55%, transparent 92%);
+  mask-image: radial-gradient(ellipse 105% 92% at 50% 40%, black 55%, transparent 92%);
   background-image: url("/hero-poster.jpg");
   background-position: center;
   background-size: contain;
@@ -1626,29 +1670,42 @@ const STAGE_CSS = `
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* 简约灰白色液态背景 canvas：mask 与细网格同法双写，底部由 film-mask 渐隐盖住 */
+/* 简约灰白色液态背景 canvas：整页 fixed 最底层，下滑全程可见；
+   内容段抬到 z-index 1、collage z 30、导航 z 50，纯白卡不被染色 */
 .sa-hero-liquid {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  z-index: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
   mix-blend-mode: multiply;
-  -webkit-mask-image: radial-gradient(ellipse 105% 92% at 50% 40%, black 55%, transparent 92%);
-  mask-image: radial-gradient(ellipse 105% 92% at 50% 40%, black 55%, transparent 92%);
+}
+
+.sa-home > .sa-story,
+.sa-home > section[id],
+.sa-home > div:not(.sa-height-probe) {
+  position: relative;
+  z-index: 1;
+}
+
+/* 页脚与整页同底：液态透出（仅首页有 .sa-home） */
+body:has(.sa-home) footer {
+  position: relative;
+  z-index: 1;
+  background: transparent;
 }
 
 /* WebGL 不可用时的回退：灰白径向渐变，不用大面积 filter blur；
    动画只动 transform/opacity，mask 双写 */
 .sa-hero-veil {
-  position: absolute;
+  position: fixed;
   inset: 0;
+  z-index: 0;
   pointer-events: none;
   background:
     radial-gradient(60% 55% at 30% 35%, rgba(160, 166, 175, .16) 0%, rgba(160, 166, 175, 0) 60%),
     radial-gradient(55% 50% at 72% 60%, rgba(190, 195, 202, .14) 0%, rgba(190, 195, 202, 0) 62%);
-  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 38%, black 30%, transparent 78%);
-  mask-image: radial-gradient(ellipse 90% 80% at 50% 38%, black 30%, transparent 78%);
   opacity: .9;
   animation: sa-veil-drift 24s ease-in-out infinite alternate;
 }
@@ -1907,8 +1964,7 @@ const STAGE_CSS = `
   position: relative;
   z-index: 30;
   margin-top: -88svh;
-  background:
-    linear-gradient(180deg, rgba(246, 246, 244, 0) 0, rgba(246, 246, 244, .55) 120px, rgba(246, 246, 244, .92) 240px, #f6f6f4 340px);
+  background: transparent;
   color: #141416;
 }
 
@@ -1918,7 +1974,7 @@ const STAGE_CSS = `
 
 .sa-home[data-mode="static"] .sa-collage {
   margin-top: 0;
-  background: #f6f6f4;
+  background: transparent;
 }
 
 .sa-collage-inner {
@@ -2861,7 +2917,9 @@ const STAGE_CSS = `
 }
 
 @media print {
-  .sa-environment {
+  .sa-environment,
+  .sa-hero-liquid,
+  .sa-hero-veil {
     display: none;
   }
 
@@ -3066,6 +3124,9 @@ export function HomeScrollStage({
         data-live={live ? "true" : "false"}
       >
         <style>{STAGE_CSS}</style>
+
+        {/* 整页灰白液态背景：fixed 最底层，内容段/纯白卡在其上 */}
+        <LiquidGrayWhite animated={animated} />
 
         <div
           ref={heightProbeRef}
