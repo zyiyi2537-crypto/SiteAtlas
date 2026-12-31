@@ -467,14 +467,14 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         );
         float n = fbm(p + 1.8 * r);
 
-        // 灰白起伏：纯白到浅灰 #d8dce2，仅一丝冷灰。
+        // 灰白起伏：纯白到中浅灰 #bcc4cf，仅一丝冷灰（用户 2026-12-31 要求浓度强一档）。
         // canvas 用 multiply 混合：白色区不影响下层，灰色区只压暗，
         // 方块视频颜色不被洗白，纹理在近白底上看得见。
-        float shade = smoothstep(0.35, 0.95, n);
-        vec3 col = mix(vec3(1.0), vec3(0.847, 0.863, 0.886), shade);
+        float shade = smoothstep(0.30, 0.90, n);
+        vec3 col = mix(vec3(1.0), vec3(0.737, 0.769, 0.812), shade);
         // 液面等高线：纹理中段一线略深，强化液态流动的轮廓
         float band = pow(max(0.0, 1.0 - abs(n - 0.52) * 3.2), 8.0);
-        col -= band * 0.035;
+        col -= band * 0.055;
 
         gl_FragColor = vec4(col, 1.0);
       }
