@@ -519,6 +519,8 @@ function HeroBackground({
           )}
         </motion.div>
 
+        {/* 首屏唯一一处淡流动材质：视频之上、底部渐隐与细网格之下，不挡文案层 */}
+        <div className="sa-hero-veil" />
         <div className="sa-film-mask" />
         <div className="sa-grid-lines" />
       </motion.div>
@@ -1336,6 +1338,26 @@ const STAGE_CSS = `
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
+/* 首屏淡流动材质（Paper）：径向渐变自身柔边，不用大面积 filter blur；
+   动画只动 transform/opacity，mask 与细网格同法双写，底部由 film-mask 渐隐盖住 */
+.sa-hero-veil {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(60% 55% at 30% 35%, rgba(0, 113, 227, .10) 0%, rgba(0, 113, 227, 0) 60%),
+    radial-gradient(55% 50% at 72% 60%, rgba(140, 170, 255, .09) 0%, rgba(140, 170, 255, 0) 62%);
+  -webkit-mask-image: radial-gradient(ellipse 90% 80% at 50% 38%, black 30%, transparent 78%);
+  mask-image: radial-gradient(ellipse 90% 80% at 50% 38%, black 30%, transparent 78%);
+  opacity: .9;
+  animation: sa-veil-drift 24s ease-in-out infinite alternate;
+}
+
+@keyframes sa-veil-drift {
+  from { transform: translate3d(-1.5%, -1.5%, 0) scale(1.02); opacity: .86; }
+  to { transform: translate3d(1.5%, 1.5%, 0) scale(1.04); opacity: .96; }
+}
+
 .sa-film-mask {
   position: absolute;
   inset: 0;
@@ -1514,6 +1536,9 @@ const STAGE_CSS = `
   border-radius: 14px;
   background: #141416;
   color: #fff;
+  /* transition 写常态：按下与松手都有过渡；:active 不设 hover 门槛，触摸端同样生效 */
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1),
+    background-color 180ms cubic-bezier(.22, 1, .36, 1);
 }
 
 .sa-primary:hover {
@@ -1522,6 +1547,7 @@ const STAGE_CSS = `
 
 .sa-primary:active {
   background: #141416;
+  transform: scale(.97);
 }
 
 .sa-secondary {
@@ -1529,12 +1555,18 @@ const STAGE_CSS = `
   padding-inline: 8px;
   border-radius: 5px;
   color: #2b2926;
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1);
 }
 
 .sa-secondary:hover,
 .sa-packages:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.sa-secondary:active,
+.sa-packages:active {
+  transform: scale(.97);
 }
 
 .sa-points {
@@ -1567,6 +1599,7 @@ const STAGE_CSS = `
 
 .sa-packages {
   display: none;
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1);
 }
 
 /* 观星落卷：零倾斜 Bento，宣纸冷灰底 + 纯白卡 */
@@ -1727,6 +1760,12 @@ const STAGE_CSS = `
 .sa-window-shot {
   display: block;
   background: #fff;
+  /* 整图大面积链接不缩放（会露边），按压只微降 opacity */
+  transition: opacity 180ms cubic-bezier(.22, 1, .36, 1);
+}
+
+.sa-window-shot:active {
+  opacity: .92;
 }
 
 .sa-window-image {
@@ -1760,11 +1799,16 @@ const STAGE_CSS = `
   color: #141416;
   font-weight: 550;
   text-decoration: none;
+  transition: transform 180ms cubic-bezier(.22, 1, .36, 1);
 }
 
 .sa-window-link:hover {
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+
+.sa-window-link:active {
+  transform: scale(.97);
 }
 
 .sa-bento {
@@ -2121,11 +2165,17 @@ const STAGE_CSS = `
   font-weight: 550;
   line-height: 1.2;
   text-decoration: none;
-  transition: background-color 180ms cubic-bezier(.22, 1, .36, 1);
+  /* 已有 background-color 过渡与按压 transform 并入同一条声明，不互相覆盖 */
+  transition: background-color 180ms cubic-bezier(.22, 1, .36, 1),
+    transform 180ms cubic-bezier(.22, 1, .36, 1);
 }
 
 .sa-confirm-button:hover {
   background: #2c2c30;
+}
+
+.sa-confirm-button:active {
+  transform: scale(.97);
 }
 
 @media (max-width: 1023px) {
@@ -2490,6 +2540,22 @@ const STAGE_CSS = `
     transform: none !important;
   }
 
+  /* 上面只压时长不取消终态：按压缩放/材质漂移在 reduced-motion 下显式取消 */
+  .sa-home .sa-primary:active,
+  .sa-home .sa-secondary:active,
+  .sa-home .sa-packages:active,
+  .sa-home .sa-window-link:active,
+  .sa-home .sa-confirm-button:active {
+    transform: none;
+  }
+
+  .sa-home .sa-window-shot:active {
+    opacity: 1;
+  }
+
+  .sa-home .sa-hero-veil {
+    animation: none;
+  }
 }
 
 @media print {

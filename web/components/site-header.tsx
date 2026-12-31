@@ -126,7 +126,8 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
           }
           className={cn(
             "relative inline-flex min-h-11 items-center justify-center rounded-xl px-3",
-            "text-sm font-medium whitespace-nowrap transition-colors duration-200",
+            // 已有颜色过渡与按压 scale 并入同一条声明（Tailwind v4 scale 为独立属性）
+            "text-sm font-medium whitespace-nowrap transition-[color,scale] duration-200 ease-out motion-safe:active:scale-[0.97]",
             "outline-none focus-visible:ring-2 focus-visible:ring-primary",
             "motion-reduce:transition-none",
             "lg:min-h-9 lg:rounded-full lg:px-2.5 xl:px-3",
@@ -173,7 +174,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
           aria-label="衡图 SiteAtlas 首页"
           onClick={closeMenu}
           className={cn(
-            "inline-flex shrink-0 items-center gap-2.5 rounded-xl",
+            "sa-press inline-flex shrink-0 items-center gap-2.5 rounded-xl",
             "outline-none focus-visible:ring-2 focus-visible:ring-primary",
             "focus-visible:ring-offset-4 focus-visible:ring-offset-white"
           )}
@@ -199,14 +200,14 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
             asChild
             variant="ghost"
             size="sm"
-            className="hidden px-4 sm:inline-flex"
+            className="hidden px-4 transition-[color,background-color,border-color,box-shadow,filter,scale] motion-safe:active:scale-[0.97] sm:inline-flex"
           >
             <a href={consoleHref} onClick={closeMenu}>
               登录
             </a>
           </Button>
 
-          <span className="group relative inline-flex rounded-full transition-transform duration-300 ease-out motion-safe:hover:scale-[1.03] motion-safe:active:scale-[0.98]">
+          <span className="group relative inline-flex rounded-full transition-transform duration-200 ease-out motion-safe:hover:scale-[1.03] motion-safe:active:scale-[0.97]">
             <Button
               asChild
               size="sm"
@@ -228,7 +229,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
             aria-expanded={menuOpen}
             aria-controls={menuId}
             onClick={() => setMenuOpen((current) => !current)}
-            className="size-11 shrink-0 p-0 lg:hidden"
+            className="size-11 shrink-0 p-0 transition-[color,background-color,border-color,box-shadow,filter,scale] motion-safe:active:scale-[0.97] lg:hidden"
           >
             {menuOpen ? (
               <X aria-hidden="true" className="size-5" strokeWidth={1.8} />
@@ -243,7 +244,10 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
         id={menuId}
         aria-label="移动端官网导航"
         hidden={!menuOpen}
-        className="border-t border-border/60 lg:hidden"
+        className={cn(
+          "border-t border-border/60 lg:hidden",
+          menuOpen && "sa-menu-open"
+        )}
       >
         <div
           className={cn(
@@ -257,7 +261,7 @@ function PublicSiteHeader({ pathname }: { pathname: string }) {
           </div>
 
           <div className="mt-3 border-t border-border/60 pt-3 sm:hidden">
-            <Button asChild variant="outline" className="w-full">
+            <Button asChild variant="outline" className="w-full transition-[color,background-color,border-color,box-shadow,filter,scale] motion-safe:active:scale-[0.97]">
               <a href={consoleHref} onClick={closeMenu}>
                 登录
               </a>
