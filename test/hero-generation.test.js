@@ -192,3 +192,18 @@ test("hero lede from intro first sentence, never bare company name", async () =>
   const { pages } = await runDeliveryPipeline({ project: p, chat: null });
   assert.match(pages.home, /sp-hero-lede">衡力精机生产数控机床附件，服务机床整机厂与经销商。</);
 });
+
+test("no-photo home omits product preview (hero index covers it, no repeat)", async () => {
+  const noAssets = project({ assets: [] });
+  noAssets.materials.products.forEach((p) => { p.assetId = ""; });
+  const { pages } = await runDeliveryPipeline({ project: noAssets, chat: null });
+  assert.match(pages.home, /sp-hero-index/);
+  assert.doesNotMatch(pages.home, /class="sp-card sp-card-compact"/);
+  // Catalog page still carries the full product cards.
+  assert.match(pages.products, /精密虎钳/);
+});
+
+test("photo home keeps product preview cards", async () => {
+  const { pages } = await runDeliveryPipeline({ project: project(), chat: null });
+  assert.match(pages.home, /class="sp-card sp-card-compact"/);
+});

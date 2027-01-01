@@ -648,9 +648,16 @@ function planPages(project, evidence, index) {
       hasSelling
         ? section("home", "feature", sellingIds)
         : pendingSection("home", "sellingPending"),
-      hasProducts
-        ? section("home", "product-preview", [...productIds, ...assetAltIds])
-        : pendingSection("home", "productsPending"),
+      // No usable photo: the hero already renders the product-line
+      // index; a home product-preview below it repeats the same
+      // names/descriptions the catalog page carries verbatim —
+      // visual gate repetition 5-6, deliverable=false on prod
+      // 2027-01-01 despite overall 7-8. Omit the preview; hero
+      // index + catalog link cover navigation. With real imagery
+      // the preview cards earn their place.
+      ...(hasProducts && project.assets.some((a) => assetUsableAsPhoto(a, HERO_IMAGE_MIN_WIDTH))
+        ? [section("home", "product-preview", [...productIds, ...assetAltIds])]
+        : hasProducts ? [] : [pendingSection("home", "productsPending")]),
       ...(project.cms?.banners?.length ? [section("home", "cms-banners", ids(evidence.filter((r) => ["bannerTitle", "bannerSubtitle"].includes(r.role))))] : []),
       ...(project.cms?.articles?.length ? [section("home", "cms-articles", ids(evidence.filter((r) => ["articleTitle", "articleSummary", "articleBody", "articleColumn", "articleTag", "cmsColumn", "cmsTag"].includes(r.role))))] : []),
       section("home", "cta", []),
