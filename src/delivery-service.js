@@ -976,10 +976,15 @@ function verbatimCopy(project, plan, evidenceById) {
       source: "evidence-verbatim",
     };
   };
-  // No verbatim heroLede: excerpting intro/audience repeats that
-  // text on About (full intro + audience). The hero lede comes from
-  // an explicit admin heroIntro or validated model copy only; the
-  // renderer falls back to a neutral kicker, never a false Pending.
+  // Verbatim heroLede = intro's first sentence (≤80 chars). A bare
+  // company-name hero scored worse than the excerpt repetition
+  // (prod visual gate 2027-01-01); About carries the full intro.
+  const introText = String(m.company.intro || "").trim();
+  const firstSentence = introText.split(/[。！？.!?]/)[0].trim();
+  // Only when the excerpt is materially shorter than the full intro;
+  // a one-sentence intro would make lede == aboutIntro verbatim.
+  if (firstSentence && firstSentence.length <= 80
+    && firstSentence.length + 20 < introText.length) cite("heroLede", `${firstSentence}。`);
   cite("aboutIntro", m.company.intro);
   cite("audienceText", m.audience);
   // Citations must be evidence that actually supports the verbatim
@@ -1786,8 +1791,12 @@ ${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-
         const overlapsAbout = (text) => Boolean(text) && [aboutText, m.audience].some((other) => {
           if (!other) return false;
           const a = text.replace(/\s+/g, ""); const b = other.replace(/\s+/g, "");
-          if (a.length >= 8 && (b.includes(a) || a.includes(b))) return true;
-          return text.length >= 40 && other.length >= 40
+          // A short lede excerpting the intro is normal hero copy;
+          // dropping it left a bare company-name hero the visual
+          // gate flagged (prod 2027-01-01: "buyers must piece
+          // together capabilities"). Only long near-duplicates drop.
+          if (a.length > 80 && (b.includes(a) || a.includes(b))) return true;
+          return text.length > 80 && other.length >= 40
             && jaccard(bigramSet(text), bigramSet(other)) >= 0.82;
         });
         const heroCandidate = heroIntro || copy.heroLede?.text || "";

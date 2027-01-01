@@ -185,3 +185,10 @@ test("real-sized upload still leads the hero; unknown dims stay usable", async (
   const { pages } = await runDeliveryPipeline({ project: real, chat: null });
   assert.match(pages.home, /sp-hero-figure"><img src="assets\/vise\.jpg"/);
 });
+
+test("hero lede from intro first sentence, never bare company name", async () => {
+  const p = project();
+  p.materials.company.intro = "衡力精机生产数控机床附件，服务机床整机厂与经销商。车间完成加工与装配后整批发出，出厂前逐件检验并留存记录。";
+  const { pages } = await runDeliveryPipeline({ project: p, chat: null });
+  assert.match(pages.home, /sp-hero-lede">衡力精机生产数控机床附件，服务机床整机厂与经销商。</);
+});
