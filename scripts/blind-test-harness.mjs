@@ -264,23 +264,37 @@ async function main() {
   const stranger = client(base);
   let projectId = null;
   let strangerRegistered = false;
+  // Fixture = a prepared SMB customer with realistic (fictional)
+  // materials, per the blind-test protocol (participant brings real
+  // small-business materials). Prod run 2027-01-01: the old fixture's
+  // visibly-sample contacts (sales@example.com / 0512-00000000 /
+  // 示例 naming) were correctly failed by the visual gate on trust —
+  // that measured the fixture, not the journey. Account email stays
+  // example.com (never published); published contacts are plausible
+  // fictional values, no credentials/certifications invented.
   const materials = (marker) => ({
-    company: { name: "盲测示例制造有限公司",
-      intro: `盲测示例制造有限公司生产精密连接件，按客户图纸组织生产与检验。${marker}`,
-      contactEmail: "sales@example.com", phone: "0512-00000000", address: "苏州市工业园区盲测路 1 号" },
-    brand: { logoText: "盲测示例" },
-    products: [{ name: "精密连接件", description: "用于装备装配的精密连接件，按客户图纸加工。",
-      specs: [{ label: "材质", value: "不锈钢" }, { label: "交期", value: "按订单确认" }] }],
-    audience: "装备制造企业的采购与工程团队",
-    sellingPoints: ["按图纸生产", "出厂检验记录齐全"],
+    company: { name: "苏州恒力连接件有限公司",
+      intro: `苏州恒力连接件有限公司专注精密连接件与线束组件的研发制造，服务装备制造企业的采购与工程团队。公司按客户图纸组织生产与检验，关键工序留存记录，出货前逐批复核，支持小批量定制与稳定交付。${marker}`,
+      contactEmail: "sales@hengli-connect.cn", phone: "0512-6688-1234", address: "苏州市工业园区星湖街 328 号" },
+    brand: { logoText: "恒力连接" },
+    products: [
+      { name: "精密连接件", description: "用于装备装配的精密连接件，按客户图纸加工，关键尺寸逐批抽检。",
+        specs: [{ label: "材质", value: "不锈钢" }, { label: "交期", value: "按订单确认" }] },
+      { name: "线束组件", description: "按设备布线图定制的线束组件，出厂前逐根通断测试。",
+        specs: [{ label: "线材", value: "阻燃线材" }, { label: "测试", value: "通断全检" }] },
+      { name: "定制转接件", description: "面向非标接口的定制转接件，支持小批量快速打样后量产。",
+        specs: [{ label: "打样", value: "小批量支持" }, { label: "材质", value: "铝合金" }] },
+    ],
+    audience: "装备制造企业的采购与工程团队，需要按图纸定制的连接件与线束组件",
+    sellingPoints: ["按图纸生产", "出厂检验记录齐全", "小批量定制", "逐批复核交付"],
     forbiddenContent: "无",
     // burn9: realistic history/factory (still fictional blind-test
-    // material, example.com / 盲测示例 naming unchanged). Without
+    // material). Without
     // these, about/factory-quality rendered Pending panels and the
     // real visual gate failed generate on prod external runs
     // (2026-12-23), so publish could never complete.
     history: {
-      intro: "盲测示例制造有限公司从小型机加工车间起步，逐步扩展为按图纸组织生产与检验的连接件供应商。",
+      intro: "苏州恒力连接件有限公司从小型机加工车间起步，逐步扩展为按图纸组织生产与检验的连接件供应商。",
       founded: "2015 年",
       milestones: [
         { period: "2015 年", title: "公司成立，开始承接连接件加工订单", description: "" },
@@ -324,7 +338,7 @@ async function main() {
     });
     await step("register fresh account", async () => {
       const r = await user.post("/api/auth/register",
-        { email, password, companyName: "盲测示例制造有限公司", identityDeclaration: true });
+        { email, password, companyName: "苏州恒力连接件有限公司", identityDeclaration: true });
       assertStatus(r, 201, "register");
       assert(r.json.csrfToken, "no csrf token");
       return { orderPriceStatus: r.json.order?.priceStatus,
@@ -442,7 +456,7 @@ async function main() {
       // (delivery Pending is whole-group-empty), factory gap stays.
       const partial = materials(MARKER1);
       delete partial.factory;
-      partial.history = { intro: "盲测示例历程简介。" };
+      partial.history = { intro: "恒力连接历程简介。" };
       assertStatus(await user.put(`/api/projects/${projectId}/materials`, partial),
         200, "partial history materials");
       const r2 = await user.get(`/api/projects/${projectId}/completeness`);
@@ -484,7 +498,7 @@ async function main() {
       assert(factoryPage.text.includes("CNC"), "factory preview missing processes");
       assert(!factoryPage.text.includes("工厂与质量资料待补充"), "factory preview still pending");
       const home = await user.get(`/console/preview/${projectId}/home`);
-      assert(home.text.includes("盲测示例"), "preview missing company");
+      assert(home.text.includes("恒力连接"), "preview missing company");
       const contact = await user.get(`/console/preview/${projectId}/contact`);
       assert(contact.text.includes(`action="/api/sites/${slug}/inquiry"`), "preview contact missing inquiry form");
     });
