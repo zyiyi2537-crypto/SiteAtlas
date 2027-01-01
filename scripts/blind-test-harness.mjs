@@ -65,7 +65,10 @@ const password = `blind-${crypto.randomBytes(8).toString("hex")}`;
 // truncation into unsourced numbers and the copy validator (rightly)
 // rejects them — observed in the first harness run.
 const letters = runId.replace(/[0-9]/g, (d) => "abcdefghij"[Number(d)]).toUpperCase();
-const MARKER1 = `BLINDMARK${letters}`;
+// Marker reads as a product model series in the intro: prod run
+// 2027-01-01 visual gate failed trust on the conspicuous BLINDMARK
+// token — again fixture, not journey.
+const MARKER1 = `HL${letters}系列`;
 const MARKER2 = `盲测后台改版${letters}`;
 const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8Xw8AAwMCAO+ip1sAAAAASUVORK5CYII=";
 
@@ -274,7 +277,7 @@ async function main() {
   // fictional values, no credentials/certifications invented.
   const materials = (marker) => ({
     company: { name: "苏州恒力连接件有限公司",
-      intro: `苏州恒力连接件有限公司专注精密连接件与线束组件的研发制造，服务装备制造企业的采购与工程团队。公司按客户图纸组织生产与检验，关键工序留存记录，出货前逐批复核，支持小批量定制与稳定交付。${marker}`,
+      intro: `苏州恒力连接件有限公司专注精密连接件与线束组件的研发制造，服务装备制造企业的采购与工程团队。公司按客户图纸组织生产与检验，关键工序留存记录，出货前逐批复核，主打${marker}连接件，支持小批量定制与稳定交付。`,
       contactEmail: "sales@hengli-connect.cn", phone: "0512-6688-1234", address: "苏州市工业园区星湖街 328 号" },
     brand: { logoText: "恒力连接" },
     products: [
