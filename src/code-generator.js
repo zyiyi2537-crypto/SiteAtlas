@@ -395,6 +395,7 @@ img { max-width: 100%; display: block; }
 .sp-form label:not(.sp-consent):has(> input[required])::after, .sp-form label:not(.sp-consent):has(> textarea[required])::after { content: "${requiredTag}"; position: absolute; top: 2px; right: 0; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: var(--sp-amber); }
 .sp-form input, .sp-form textarea, .sp-form select { font: inherit; width: 100%; padding: 14px 16px; border: 1px solid var(--sp-line); border-radius: 14px; background: var(--sp-cream); color: var(--sp-text); transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease; }
 .sp-form input:focus, .sp-form textarea:focus, .sp-form select:focus { outline: none; border-color: var(--sp-primary); background: var(--sp-card); box-shadow: 0 0 0 4px color-mix(in srgb, var(--sp-primary) 12%, transparent); }
+.sp-form .sp-honeypot { position: absolute; left: -9999px; top: auto; width: 1px; height: 1px; overflow: hidden; }
 .sp-form .sp-consent { display: flex; align-items: flex-start; gap: 12px; font-weight: 500; cursor: pointer; }
 .sp-form .sp-consent input[type="checkbox"] { width: 20px; height: 20px; flex: 0 0 auto; margin-top: 3px; accent-color: var(--sp-primary); }
 .sp-required-tag { margin-left: auto; flex: 0 0 auto; font-size: 0.75rem; font-weight: 700; letter-spacing: 0.08em; color: var(--sp-amber); }
