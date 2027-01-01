@@ -808,7 +808,7 @@ function timingEq(a, b) {
 // token) is never persisted in the outbox: it is dispatched once and
 // scrubbed, or recorded blocked with the token omitted.
 async function sendMail({ to, subject, text, kind = "mail", dedupeKey = null,
-  orgId = null, projectId = null, sensitive = false }) {
+  orgId = null, projectId = null, sensitive = false, replyTo = null }) {
   if (!Array.isArray(db.notificationOutbox)) db.notificationOutbox = [];
   const channel = notificationChannelStatus(process.env);
   const key = dedupeKey || `${kind}:${id("msg")}`;
@@ -832,7 +832,7 @@ async function sendMail({ to, subject, text, kind = "mail", dedupeKey = null,
       channelState: channel.state, entryId: entry.id };
   }
   const { entry } = enqueueNotification(db.notificationOutbox, {
-    dedupeKey: key, orgId, projectId, kind, to, subject, text,
+    dedupeKey: key, orgId, projectId, kind, to, subject, text, replyTo,
   }, { idGen: () => id("ntf") });
   await persist(); // durable before dispatch (outbox discipline)
   const summary = await dispatchNotificationOutbox(db.notificationOutbox, {
@@ -7555,8 +7555,9 @@ async function handleSiteInquiry(req, res, slug) {
   if (owner) {
     notification = await sendMail({ to: owner.email, kind: "inquiry",
       dedupeKey: `inquiry:${lead.id}`, orgId: project.orgId, projectId: project.id,
+      replyTo: lead.email,
       subject: `【SiteAtlas】${project.name} 收到新询盘`,
-      text: `公司：${lead.company}\n联系人：${lead.contactPerson}\n邮箱：${lead.email}\n留言：${lead.message}\n查看：${PUBLIC_BASE}/console` })
+      text: `您的网站「${project.name}」收到一条新询盘，直接回复本邮件即可联系对方。\n\n公司：${lead.company || "未填"}\n联系人：${lead.contactPerson || "未填"}\n邮箱：${lead.email}\n国家/地区：${lead.countryRegion || "未填"}\n意向产品：${lead.productLine || "未填"}\n留言：${lead.message}\n\n在控制台查看全部询盘：${PUBLIC_BASE}/console` })
       .catch((error) => ({ delivered: false, status: "queued",
         channelState: notificationChannelStatus(process.env).state,
         error: String(error?.message || error).slice(0, 200) }));

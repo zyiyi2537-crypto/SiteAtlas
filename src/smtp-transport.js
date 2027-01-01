@@ -236,9 +236,11 @@ function makeMessage(entry, from, to) {
   const body = encodedBody.match(/.{1,76}/g)?.join('\r\n') ?? '';
   const domain = from.address.slice(from.address.lastIndexOf('@') + 1);
 
+  const replyTo = entry.replyTo ? parseMailbox(String(entry.replyTo)) : null;
   const headers = [
     `From: ${formatMailbox(from)}`,
     `To: ${formatMailbox(to)}`,
+    ...(replyTo ? [`Reply-To: ${formatMailbox(replyTo)}`] : []),
     `Subject: ${encodeHeaderText(entry.subject)}`,
     `Date: ${new Date().toUTCString()}`,
     `Message-ID: <${globalThis.crypto.randomUUID()}@${domain}>`,

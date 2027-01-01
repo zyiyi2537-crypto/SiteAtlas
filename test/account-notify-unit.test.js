@@ -94,6 +94,20 @@ test('enqueue is idempotent by dedupeKey and validates required fields', () => {
   );
 });
 
+test('replyTo is stored for plain addresses and dropped otherwise', () => {
+  const store = notificationStore();
+  const ok = enqueueNotification(store, {
+    dedupeKey: 'inquiry:1', kind: 'inquiry', to: 'owner@example.com',
+    subject: 's', text: 't', replyTo: 'lead@example.com',
+  });
+  assert.equal(ok.entry.replyTo, 'lead@example.com');
+  const bad = enqueueNotification(store, {
+    dedupeKey: 'inquiry:2', kind: 'inquiry', to: 'owner@example.com',
+    subject: 's', text: 't', replyTo: 'x@y.z\r\nBcc: evil@example.com',
+  });
+  assert.equal(bad.entry.replyTo, null);
+});
+
 test('unconfigured dispatch blocks due entries without sending or burning attempts', async () => {
   const store = notificationStore();
   const { entry } = enqueue(store);

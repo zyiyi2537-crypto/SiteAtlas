@@ -66,6 +66,21 @@ nginx 把 `/console`、`/api/`、`/sites/` 与 `/healthz` 反代到
 | `ADMIN_EMAILS` | 未配置 | 管理员邮箱白名单（逗号分隔）：组件反馈评审队列（`/api/admin/component-feedback`）与续费确认（`/api/admin/renewals/:orgId/confirm`）仅管理员可用；未配置时如实返回 403，不对客户开放 |
 | `CUSTOM_DOMAIN_TARGET` | `atcode.asia` | 自定义域名 CNAME 指向目标 |
 | `CUSTOM_DOMAIN_ROUTING_ENABLED` | 未配置 | `1` 表示自定义域名路由+HTTPS 证书已由运维开启，TXT 验证通过后状态才为「已开通」；否则如实停留在「已验证，待开通」 |
+| `SMTP_HOST` / `SMTP_FROM` | 未配置 | 邮件通道（询盘通知、密码重置）：两者齐备才启用 SMTP 发信；未配置时邮件进 outbox 如实标记未发送，绝不假装已发 |
+| `SMTP_PORT` / `SMTP_SECURE` | `587` / 未配置 | `465`+`SMTP_SECURE=true` 为隐式 TLS；默认 587 STARTTLS 必需；明文仅 `SMTP_ALLOW_PLAINTEXT=1` 显式允许 |
+| `SMTP_USER` / `SMTP_PASS` | 未配置 | SMTP 认证（阿里云邮件推送：用户名=发信地址，密码=控制台设置的 SMTP 密码）；仅经服务器 env-file 注入，绝不进仓库/日志 |
+| `NOTIFY_WEBHOOK_URL` | 未配置 | 通知 webhook（优先于 SMTP）；旧名 `MAIL_WEBHOOK_URL` 兼容 |
+
+邮件通道推荐阿里云邮件推送（DirectMail）：个人实名可开通、支持 SMTP，
+每主账户共 2000 封免费（每天最多免费 200 封），超出 2 元/千封。
+开通步骤：阿里云控制台开通邮件推送 → 新建发信域名（如 `mail.atcode.asia`）
+→ 按控制台给出的记录在 DNSPod 添加 TXT/SPF/DKIM/DMARC/MX/CNAME 并验证
+→ 创建发信地址（如 `noreply@mail.atcode.asia`）并设置 SMTP 密码与回信地址
+→ 服务器 env-file 写入 `SMTP_HOST=smtpdm.aliyun.com`、`SMTP_PORT=465`、
+`SMTP_SECURE=true`、`SMTP_USER=SMTP_FROM=发信地址`、`SMTP_PASS=SMTP 密码`
+→ 重启 console 后用密码重置/询盘各发一封验证送达。腾讯云 SES 自
+2026-03-02 起新开通的个人实名账号不再支持 SMTP 发信（仅 API/控制台），
+与现有 SMTP 链路不兼容，不推荐。
 
 ## 每站后台（共享多租户服务，非 Payload）
 

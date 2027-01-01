@@ -148,6 +148,7 @@ export function enqueueNotification(
     to,
     subject,
     text = '',
+    replyTo = null,
     payload = null,
   } = {},
   opts = {},
@@ -178,6 +179,13 @@ export function enqueueNotification(
     to,
     subject,
     text,
+    // Optional Reply-To (e.g. inquiry mail replies go to the lead).
+    // Stored only when it looks like a plain address; header safety
+    // is re-checked at SMTP message build time.
+    replyTo: typeof replyTo === 'string'
+      && /^[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]+$/.test(replyTo.trim())
+      ? replyTo.trim()
+      : null,
     payload,
     status: 'queued',
     attempts: 0,
@@ -342,6 +350,7 @@ export async function dispatchNotificationOutbox(
                 to: entry.to,
                 subject: entry.subject,
                 text: entry.text,
+                replyTo: entry.replyTo ?? null,
                 payload: entry.payload,
                 orgId: entry.orgId,
                 projectId: entry.projectId,
