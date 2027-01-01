@@ -1730,14 +1730,6 @@ ${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-
     phone: contactVisibility.phone !== false ? m.company.phone : "",
     address: contactVisibility.address !== false ? m.company.address : "",
   };
-  const contactLines = () => {
-    const lines = [];
-    if (visibleContact.email) lines.push(`<li>${esc(L.emailLabel)}${esc(L.labelColon)}<a href="mailto:${esc(visibleContact.email)}">${esc(visibleContact.email)}</a></li>`);
-    if (visibleContact.phone) lines.push(`<li>${esc(L.phone)}${esc(L.labelColon)}${esc(visibleContact.phone)}</li>`);
-    if (visibleContact.address) lines.push(`<li>${esc(L.address)}${esc(L.labelColon)}${esc(visibleContact.address)}</li>`);
-    return lines;
-  };
-
   // Inner-page structure from the composer: pagehead + anchor bar
   // over the page's own sections (2026-12-22). Anchor labels are the
   // sections' localized titles; Pending sections anchor to their
@@ -1775,7 +1767,7 @@ ${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-
     return `<nav class="sp-anchorbar" data-role="anchorbar" data-siteatlas-chrome="true" aria-label="${esc(L.anchorNavLabel)}"><div class="sp-anchorbar-inner">${structure.anchors.map((anchor) => `<a href="#${esc(anchor.id)}">${esc(anchor.label)}</a>`).join("")}</div></nav>`;
   };
   const factGrid = (facts) => (facts.length
-    ? `<div class="sp-fact-grid">${facts.map((fact) => `<div class="sp-fact"><span class="sp-fact-label">${esc(fact.label)}</span><span class="sp-fact-value">${esc(fact.value)}</span>${fact.note ? `<span class="sp-fact-note">${esc(fact.note)}</span>` : ""}</div>`).join("")}</div>`
+    ? `<div class="sp-fact-grid">${facts.map((fact) => `<div class="sp-fact"><span class="sp-fact-label">${esc(fact.label)}</span><span class="sp-fact-value">${fact.href ? `<a href="${esc(fact.href)}">${esc(fact.value)}</a>` : esc(fact.value)}</span>${fact.note ? `<span class="sp-fact-note">${esc(fact.note)}</span>` : ""}</div>`).join("")}</div>`
     : "");
   const ledgerTable = (caption, rows, headLabel = L.nameLabel) => (rows.length
     ? `<div class="sp-ledger-wrap"><table class="sp-ledger"><caption>${esc(caption)}</caption><thead><tr><th scope="col">${esc(headLabel)}</th><th scope="col">${esc(L.detailLabel)}</th></tr></thead><tbody>${rows.map((row) => `<tr><th scope="row">${esc(row.head)}</th><td>${row.title ? `<strong>${esc(row.title)}</strong>` : ""}${esc(row.body || "")}</td></tr>`).join("")}</tbody></table></div>`
@@ -1908,11 +1900,14 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.filter((a) => assetUsableAsPhoto(a, CARD_IMAGE_MIN_WIDTH)).map((a) => `<figure class="sp-media">${imgTag(a, { src: `${assetPrefixCore}assets/${a.fileName}`, alt: a.alt || companyName })}${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
       case "content-contact": {
         const facts = [
-          ...(visibleContact.email ? [{ label: L.emailLabel, value: visibleContact.email }] : []),
-          ...(visibleContact.phone ? [{ label: L.phone, value: visibleContact.phone }] : []),
+          ...(visibleContact.email ? [{ label: L.emailLabel, value: visibleContact.email, href: `mailto:${visibleContact.email}` }] : []),
+          ...(visibleContact.phone ? [{ label: L.phone, value: visibleContact.phone, href: `tel:${visibleContact.phone.replace(/[^+\d]/g, "")}` }] : []),
           ...(visibleContact.address ? [{ label: L.address, value: visibleContact.address }] : []),
         ];
-        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.contactDetails)}</h2><p>${esc(companyName)}</p></div>${factGrid(facts)}<ul class="sp-spec-list" style="margin-top:16px">${contactLines().join("")}</ul></section>`;
+        // Contact facts render ONCE (fact cards, mailto/tel linked).
+        // The old card-grid + identical bulleted list duplication was
+        // a visual-gate repetition finding on prod 2027-01-01.
+        return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.contactDetails)}</h2><p>${esc(companyName)}</p></div>${factGrid(facts)}</section>`;
       }
       case "contact-form":
         return `<section class="sp-section"${attrs}><div class="sp-form-card" id="contact"><h2 style="margin-bottom:20px">${esc(L.inquiryTitle)}</h2>${inquiryForm(project, L, language)}</div></section>`;

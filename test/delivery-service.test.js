@@ -436,3 +436,11 @@ test("home compact product card carries a one-line excerpt, not hero repeat", as
   assert.match(pages.home, /sp-card-excerpt/);
   assert.match(pages.home, /sp-card-compact \.sp-image-placeholder \{ aspect-ratio: 16 \/ 7; \}/);
 });
+
+test("contact page shows each contact channel once, linked", async () => {
+  const { pages } = await runDeliveryPipeline({ project: fullProject(), chat: null });
+  const contact = pages.contact;
+  assert.equal(contact.split("sales@acme.example").length - 1, 3); // fact href + text + footer
+  assert.match(contact, /href="mailto:sales@acme\.example"/);
+  assert.match(contact, /href="tel:\+8651255550100"/);
+});
