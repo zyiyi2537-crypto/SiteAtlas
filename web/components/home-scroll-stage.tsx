@@ -406,6 +406,9 @@ function ScrollDriver({
  * 手机上动态看不出、颜色淡）；桌面参数保持用户已认可的强一档不变。
  * 滚动驱动：scroll 速度经阻尼平滑注入相位，下滑流得快、停下衰减回
  * 基础慢速，上滑反向；reduced-motion 不响应滚动。
+ * 指针扰动：鼠标/触摸移动在指针附近搅动液面（涡旋+沿运动方向拖拽，
+ * 高斯衰减半径），移动越快扰动越强，停下平滑衰减；canvas 保持
+ * pointer-events none，reduced-motion 不响应（2027-01-01 用户要求）。
  */
 function LiquidGrayWhite({ animated }: { animated: boolean }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -441,6 +444,9 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       uniform float u_band;
       uniform vec2 u_shade;
       uniform float u_strength;
+      uniform vec2 u_pointer; // 指针位置（p 坐标系，与 p 同尺度）
+      uniform vec2 u_pointer_vel; // 指针速度（p 单位/秒，已平滑钳制）
+      uniform float u_pointer_strength; // 扰动包络 0..1
 
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -472,6 +478,21 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         p.x *= u_res.x / u_res.y;
         p *= u_scale;
 
+        // 指针搅动：指针附近的采样坐标被涡旋扭转 + 沿运动方向拖拽，
+        // 高斯衰减（半径约 0.55 个 p 单位 ≈ 屏高四分之一），像手指
+        // 划过水面；强度包络由 JS 按指针速度驱动，停下衰减。
+        float pointerFall = 0.0;
+        if (u_pointer_strength > 0.001) {
+          vec2 d = p - u_pointer;
+          float dist2 = dot(d, d);
+          pointerFall = exp(-dist2 / (2.0 * 0.55 * 0.55));
+          float ang = u_pointer_strength * pointerFall * 1.15;
+          float ca = cos(ang);
+          float sa = sin(ang);
+          p = u_pointer + mat2(ca, -sa, sa, ca) * d;
+          p -= u_pointer_vel * pointerFall * 0.055;
+        }
+
         // u_time 已在 JS 侧按基础速度积分并叠加滚动相位
         float t = u_time;
         vec2 q = vec2(fbm(p + vec2(0.0, t)), fbm(p + vec2(5.2, 1.3) - t));
@@ -490,6 +511,8 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         // 液面等高线：纹理中段一线略深，强化液态流动的轮廓
         float band = pow(max(0.0, 1.0 - abs(n - 0.52) * 3.2), 8.0);
         col -= band * u_band;
+        // 指针处轻微压暗，让搅动中心看得见但不抢文字
+        col -= pointerFall * u_pointer_strength * 0.035;
         // 整页浓度分段：首屏 1.0，首屏以下降到 0.7（JS 按 scrollY 平滑）
         float strength = u_strength;
         // 不做帧矩形抑制：canvas 抬到 hero 背景（视频帧）之上、
@@ -547,6 +570,12 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
     const bandLoc = gl.getUniformLocation(program, "u_band");
     const shadeLoc = gl.getUniformLocation(program, "u_shade");
     const strengthLoc = gl.getUniformLocation(program, "u_strength");
+    const pointerLoc = gl.getUniformLocation(program, "u_pointer");
+    const pointerVelLoc = gl.getUniformLocation(program, "u_pointer_vel");
+    const pointerStrengthLoc = gl.getUniformLocation(
+      program,
+      "u_pointer_strength",
+    );
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -575,6 +604,41 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
     let flowVel = 0; // 滚动注入的相位速度（相位/秒）
     let lastScrollY = window.scrollY;
     let lastFrame = performance.now();
+    // 指针扰动状态：位置/速度在 client px，draw 时换算到 p 坐标系。
+    // 位置平滑跟随（lerp），速度事件侧估算 + draw 侧衰减，
+    // 强度包络按速度攻击、停下以约 0.8s 时间常数衰减。
+    let pointerSeen = false;
+    let pointerX = -9999;
+    let pointerY = -9999;
+    let pointerTX = -9999;
+    let pointerTY = -9999;
+    let pointerVelX = 0; // px/s
+    let pointerVelY = 0;
+    let pointerStrength = 0;
+    let lastPointerT = 0;
+
+    function onPointerMove(event: PointerEvent) {
+      if (reduced.matches || !animated) return;
+      const now = event.timeStamp || performance.now();
+      if (!pointerSeen) {
+        pointerSeen = true;
+        pointerX = pointerTX = event.clientX;
+        pointerY = pointerTY = event.clientY;
+        lastPointerT = now;
+        return;
+      }
+      const dt = (now - lastPointerT) / 1000;
+      lastPointerT = now;
+      if (dt > 0.001 && dt < 0.5) {
+        const vx = (event.clientX - pointerTX) / dt;
+        const vy = (event.clientY - pointerTY) / dt;
+        // 速度平滑，避免单个事件抖动把扰动打满
+        pointerVelX += (vx - pointerVelX) * 0.45;
+        pointerVelY += (vy - pointerVelY) * 0.45;
+      }
+      pointerTX = event.clientX;
+      pointerTY = event.clientY;
+    }
 
     function resize() {
       const rect = canvas!.getBoundingClientRect();
@@ -599,6 +663,9 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         shaderTime = 0.63;
         flowPhase = 0;
         flowVel = 0;
+        pointerStrength = 0;
+        pointerVelX = 0;
+        pointerVelY = 0;
         lastScrollY = window.scrollY;
       } else {
         // 滚动驱动：scroll 速度 → 相位速度，阻尼平滑。
@@ -619,6 +686,27 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         }
         flowPhase += flowVel * dt;
         shaderTime += dt * params.speed;
+        // 指针扰动：位置平滑跟随，速度衰减，强度包络攻击快、释放慢。
+        // 1000px/s 移动 ≈ 满强度；停下后速度 tau≈0.35s、强度
+        // tau≈0.8s 衰减，液面平滑恢复，不跳变。
+        if (pointerSeen) {
+          const follow = Math.min(1, dt * 10);
+          pointerX += (pointerTX - pointerX) * follow;
+          pointerY += (pointerTY - pointerY) * follow;
+          const velDecay = Math.exp(-dt / 0.35);
+          pointerVelX *= velDecay;
+          pointerVelY *= velDecay;
+          const speed = Math.hypot(pointerVelX, pointerVelY);
+          const targetStrength = Math.min(1, speed / 1000);
+          if (targetStrength > pointerStrength) {
+            pointerStrength +=
+              (targetStrength - pointerStrength) * Math.min(1, dt * 10);
+          } else {
+            pointerStrength +=
+              (targetStrength - pointerStrength) *
+              (1 - Math.exp(-dt / 0.8));
+          }
+        }
       }
       gl!.uniform2f(resLoc, canvas!.width, canvas!.height);
       gl!.uniform1f(timeLoc, shaderTime + flowPhase);
@@ -634,6 +722,26 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       );
       const fade = fadeT * fadeT * (3 - 2 * fadeT);
       gl!.uniform1f(strengthLoc, 1 - 0.3 * fade);
+      // 指针换算到 p 坐标系：p = uv，x 乘宽高比，再乘 u_scale；
+      // gl_FragCoord 原点在左下，clientY 要翻转。
+      const aspect = canvas!.width / Math.max(1, canvas!.height);
+      const ih = Math.max(1, window.innerHeight);
+      const iw = Math.max(1, window.innerWidth);
+      gl!.uniform2f(
+        pointerLoc,
+        (pointerX / iw) * aspect * params.scale,
+        (1 - pointerY / ih) * params.scale,
+      );
+      // 速度 px/s → p 单位/s，钳制模长 2.5 防极端甩动撕裂纹理
+      let pvx = (pointerVelX / ih) * params.scale;
+      let pvy = (-pointerVelY / ih) * params.scale;
+      const pvMag = Math.hypot(pvx, pvy);
+      if (pvMag > 2.5) {
+        pvx *= 2.5 / pvMag;
+        pvy *= 2.5 / pvMag;
+      }
+      gl!.uniform2f(pointerVelLoc, pvx, pvy);
+      gl!.uniform1f(pointerStrengthLoc, pointerStrength);
       gl!.clearColor(0, 0, 0, 0);
       gl!.clear(gl!.COLOR_BUFFER_BIT);
       gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
@@ -646,6 +754,9 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         lastScrollY = window.scrollY;
         lastFrame = now;
         flowVel = 0;
+        pointerStrength = 0;
+        pointerVelX = 0;
+        pointerVelY = 0;
         return;
       }
       if (now - lastDraw < 1000 / 30) return; // 30fps 上限
@@ -666,6 +777,14 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       if (reduced.matches || !animated) draw(performance.now());
     };
     window.addEventListener("resize", onResize);
+    // passive 监听不阻塞滚动；触摸滑动同样触发 pointermove，
+    // 与滚动驱动叠加。canvas 本身 pointer-events none，不挡点击。
+    window.addEventListener("pointermove", onPointerMove, {
+      passive: true,
+    });
+    window.addEventListener("pointerdown", onPointerMove, {
+      passive: true,
+    });
     reduced.addEventListener("change", startLoop);
     compact.addEventListener("change", onResize);
     startLoop();
@@ -673,6 +792,8 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
     return () => {
       cancelAnimationFrame(raf);
       window.removeEventListener("resize", onResize);
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerdown", onPointerMove);
       reduced.removeEventListener("change", startLoop);
       compact.removeEventListener("change", onResize);
       gl.deleteBuffer(buffer);
