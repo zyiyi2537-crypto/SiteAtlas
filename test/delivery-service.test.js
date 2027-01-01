@@ -419,3 +419,14 @@ test("non-gallery presets render no gallery markup", async () => {
   const { pages } = await runDeliveryPipeline({ project: fullProject(), chat: null });
   assert.doesNotMatch(pages.home, /sp-gallery-/);
 });
+
+test("generated inquiry form carries the honeypot field the server drops on", async () => {
+  const { pages } = await runDeliveryPipeline({ project: fullProject(), chat: null });
+  const contact = pages.contact || Object.values(pages).join("\n");
+  // Server contract (console/server.mjs): a filled websiteUrl is a bot,
+  // silently dropped. The form must actually emit the trap field,
+  // visually hidden and out of the tab order / a11y tree.
+  assert.match(contact, /class="sp-honeypot" aria-hidden="true"/);
+  assert.match(contact, /<input type="text" name="websiteUrl" tabindex="-1" autocomplete="off">/);
+  assert.match(contact, /\.sp-form \.sp-honeypot \{ position: absolute; left: -9999px;/);
+});

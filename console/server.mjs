@@ -2346,7 +2346,17 @@ function completeness(project) {
   for (const product of m.products) {
     if (!product.description) gaps.push({ code: "product_description", label: `产品「${product.name || "未命名"}」缺介绍`, severity: "recommended" });
   }
-  check("product_images", "缺产品图片", project.assets.length > 0, "recommended");
+  // Known-tiny uploads (e.g. a 1px or thumbnail file) do not render
+  // as hero photography — generation falls back to the product-line
+  // panel. Say so before generating, with the fix, instead of
+  // counting the file as a usable product photo (prod blind run
+  // 2027-01-01: visual gate failed the stretched 1px hero).
+  const usablePhoto = project.assets.some((a) => !(a.width > 0) || a.width >= 480);
+  check("product_images",
+    project.assets.length > 0 && !usablePhoto
+      ? "产品图片太小，不会用于首页展示（请上传宽度 1200px 以上的实拍原图）"
+      : "缺产品图片（建议宽度 1200px 以上的实拍原图）",
+    usablePhoto, "recommended");
   check("audience", "缺目标客户说明", Boolean(m.audience), "recommended");
   check("selling_points", "缺卖点（建议 3–5 条）", m.sellingPoints.length > 0, "recommended");
   check("forbidden_content", "缺禁止内容说明（如无禁忌请填写「无」）", Boolean(m.forbiddenContent), "recommended");

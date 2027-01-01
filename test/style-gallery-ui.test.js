@@ -78,3 +78,24 @@ test('console surfaces use real preview images + industry filter + gallery', () 
   assert.match(styleGalleryUi, /示例数据/);
   assert.match(styleGalleryUi, /aria-pressed/);
 });
+
+test('preset colors: web gallery and console server agree (preview honesty)', () => {
+  const server = read('console/server.mjs');
+  const serverBlock = server.match(/const STYLE_PRESETS = \{([\s\S]*?)\n\};/)[1];
+  const serverPresets = new Map(
+    [...serverBlock.matchAll(/(\w+):\s*\{\s*primary: "([^"]+)", surface: "([^"]+)", text: "([^"]+)"/g)]
+      .map((m) => [m[1], { primary: m[2], surface: m[3], text: m[4] }]),
+  );
+  const webPresets = [...presets.matchAll(
+    /value: "([^"]+)"[\s\S]*?colors: \{\s*primary: "([^"]+)",\s*surface: "([^"]+)",\s*text: "([^"]+)",?\s*\}/g,
+  )].map((m) => [m[1], { primary: m[2], surface: m[3], text: m[4] }]);
+  assert.equal(webPresets.length, 13);
+  assert.equal(serverPresets.size, 13);
+  for (const [value, colors] of webPresets) {
+    const serverColors = serverPresets.get(value);
+    assert.ok(serverColors, `server missing preset ${value}`);
+    for (const key of ['primary', 'surface', 'text']) {
+      assert.equal(colors[key].toLowerCase(), serverColors[key].toLowerCase(), `${value}.${key}`);
+    }
+  }
+});
