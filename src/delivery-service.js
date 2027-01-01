@@ -1441,10 +1441,14 @@ function productMedia(project, product, L, assetPrefix = "") {
 function productCard(project, product, L, { full = false, compact = false, assetPrefix = "" } = {}) {
   if (compact) {
     // Home preview is a navigation surface, not a second catalogue:
-    // name + image + catalogue link only. Specs, descriptions and
-    // per-product Pending detail live once, on the products page —
-    // repeating them here was a scored cross-page repetition source.
-    return `<article class="sp-card sp-card-compact" data-reveal>${productMedia(project, product, L, assetPrefix)}<h3>${esc(product.name)}</h3><p><a class="sp-card-link" href="./products">${esc(L.viewCatalog)}</a></p></article>`;
+    // name + image + one-line excerpt + catalogue link. Full specs
+    // and Pending detail live once, on the products page. The excerpt
+    // matters: without it, a no-photo home repeats the hero
+    // product-line index verbatim (name + placeholder + same link),
+    // which the visual gate scored repetition 6 / deliverable=false
+    // on prod 2027-01-01 despite overall 8.
+    const excerpt = String(product.description || "").split(/[。！？.!?]/)[0].trim().slice(0, 60);
+    return `<article class="sp-card sp-card-compact" data-reveal>${productMedia(project, product, L, assetPrefix)}<h3>${esc(product.name)}</h3>${excerpt ? `<p class="sp-card-excerpt">${esc(excerpt)}。</p>` : ""}<p><a class="sp-card-link" href="./products">${esc(L.viewCatalog)}</a></p></article>`;
   }
   const missing = [];
   let description = "";

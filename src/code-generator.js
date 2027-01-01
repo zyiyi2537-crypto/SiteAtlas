@@ -281,6 +281,8 @@ img { max-width: 100%; display: block; }
 .sp-image-placeholder .sp-virtual-label { position: static; }
 .sp-card h3 { font-size: 1.3125rem; }
 .sp-card-body > p, .sp-card > p { margin-top: 8px; color: var(--sp-muted); font-size: 1rem; line-height: 1.65; }
+.sp-card-compact .sp-image-placeholder { aspect-ratio: 16 / 7; }
+.sp-card-excerpt { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .sp-card-link { margin-top: auto; padding-top: 22px; font-weight: 700; color: var(--sp-primary-text); text-decoration: none; display: inline-flex; align-items: center; gap: 7px; }
 .sp-card-link::after { content: "→"; transition: transform 0.2s var(--sp-ease); }
 .sp-card-link:hover::after { transform: translateX(3px); }

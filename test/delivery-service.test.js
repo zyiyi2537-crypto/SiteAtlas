@@ -430,3 +430,9 @@ test("generated inquiry form carries the honeypot field the server drops on", as
   assert.match(contact, /<input type="text" name="websiteUrl" tabindex="-1" autocomplete="off">/);
   assert.match(contact, /\.sp-form \.sp-honeypot \{ position: absolute; left: -9999px;/);
 });
+
+test("home compact product card carries a one-line excerpt, not hero repeat", async () => {
+  const { pages } = await runDeliveryPipeline({ project: fullProject(), chat: null });
+  assert.match(pages.home, /sp-card-excerpt/);
+  assert.match(pages.home, /sp-card-compact \.sp-image-placeholder \{ aspect-ratio: 16 \/ 7; \}/);
+});
