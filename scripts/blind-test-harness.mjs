@@ -548,7 +548,7 @@ async function main() {
         visualDetail: job.report?.visualReview?.detail || null,
         visualNote: job.report?.visualReview?.note || null,
       };
-      assert(job.state === "ready", `regenerate job state ${job.state}`);
+      assert(job.state === "ready", `regenerate job state ${job.state}: ${JSON.stringify(job.report?.visualReview?.note || job.error || job.message || "").slice(0, 500)}`);
       const proj = await user.get(`/api/projects/${projectId}`);
       assert(proj.json.project.materialsChangedSinceGeneration === false,
         "materials still flagged changed after regeneration");
@@ -583,7 +583,7 @@ async function main() {
       const started = await user.post(`/api/projects/${projectId}/generate`);
       assertStatus(started, 202, "regenerate start (non-draft change)");
       const job = await waitJob(user, started.json.job.id);
-      assert(job.state === "ready", `regenerate job state ${job.state}`);
+      assert(job.state === "ready", `regenerate job state ${job.state}: ${JSON.stringify(job.report?.visualReview?.note || job.error || job.message || "").slice(0, 500)}`);
       report.gateStates = {
         visualReview: job.report?.visualReview?.state,
         deliveryReview: job.report?.delivery?.review?.state,
@@ -726,7 +726,7 @@ async function main() {
       const started = await user.post(`/api/sites/${slug}/admin/generate`, {});
       assertStatus(started, 202, "admin generate");
       const job = await waitJob(user, started.json.job.id);
-      assert(job.state === "ready", `admin job ${job.state}`);
+      assert(job.state === "ready", `admin job ${job.state}: ${JSON.stringify(job.report?.visualReview?.note || job.error || job.message || "").slice(0, 500)}`);
       assertStatus(await user.post(`/api/sites/${slug}/admin/confirm`, {}), 200, "admin confirm");
       assertStatus(await user.post(`/api/sites/${slug}/admin/publish`, {}), 200, "admin publish");
       const live = await anon.get(`/sites/${slug}/`);
