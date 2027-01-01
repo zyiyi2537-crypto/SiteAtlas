@@ -394,8 +394,10 @@ function ScrollDriver({
 
 /**
  * 简约灰白色液态背景：手写 WebGL 片元着色器，域扭曲 fbm 噪声。
- * 整页 fixed 背景层（z-index 最底，内容段与纯白卡在其上），下滑全程
- * 可见；首屏视频边缘 mask 渐隐融入液态，细网格仍只在首屏。
+ * 整页 fixed 背景层（z-index 1：hero 背景/视频帧之上、文案 z10 与
+ * 内容段/纯白卡/导航之下，multiply 混合），下滑全程
+ * 可见；液态乘在视频帧近白底色上，首屏中间与两侧连成一片，
+ * 细网格仍只在首屏。
  * 配色只在近白与浅灰之间起伏，无蓝色饱和、无深色块；multiply 混合
  * 压在页面底色上。低分辨率 + 30fps 上限渲染，页面不可见时暂停；
  * reduced-motion 只画一帧静态纹理；WebGL 不可用时回退灰白渐变。
@@ -439,8 +441,6 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       uniform float u_band;
       uniform vec2 u_shade;
       uniform float u_strength;
-      uniform vec4 u_frame;
-      uniform float u_frame_fade;
 
       float hash(vec2 p) {
         return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453);
@@ -492,11 +492,10 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
         col -= band * u_band;
         // 整页浓度分段：首屏 1.0，首屏以下降到 0.7（JS 按 scrollY 平滑）
         float strength = u_strength;
-        // 首屏视频帧是不透明矩形：帧内液态本就被盖住，帧外液态在
-        // 帧边缘平滑收至零，避免液态与帧底色之间出现硬边
-        vec2 fd = max(max(u_frame.xy - uv, uv - (u_frame.xy + u_frame.zw)), vec2(0.0));
-        float fdist = length(fd * vec2(u_res.x / u_res.y, 1.0));
-        strength *= mix(1.0, smoothstep(0.0, 0.09, fdist), u_frame_fade);
+        // 不做帧矩形抑制：canvas 抬到 hero 背景（视频帧）之上、
+        // 文案之下 multiply，帧内近白底色乘出液态，中间与两侧连成
+        // 一片；帧外同浓度，无硬边（2027-01-01 用户反馈桌面首屏
+        // 只有两侧有液态）。
         col = mix(vec3(1.0), col, strength);
 
         gl_FragColor = vec4(col, 1.0);
@@ -548,8 +547,6 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
     const bandLoc = gl.getUniformLocation(program, "u_band");
     const shadeLoc = gl.getUniformLocation(program, "u_shade");
     const strengthLoc = gl.getUniformLocation(program, "u_strength");
-    const frameLoc = gl.getUniformLocation(program, "u_frame");
-    const frameFadeLoc = gl.getUniformLocation(program, "u_frame_fade");
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -637,34 +634,6 @@ function LiquidGrayWhite({ animated }: { animated: boolean }) {
       );
       const fade = fadeT * fadeT * (3 - 2 * fadeT);
       gl!.uniform1f(strengthLoc, 1 - 0.3 * fade);
-      // 视频帧 contain 矩形（视口 uv 坐标，y 自下而上）；滚过首屏后
-      // 抑制渐退，整页液态恢复全浓度分段
-      const film = document.querySelector(".sa-film");
-      const video = film?.querySelector("video");
-      let frameFade = 0;
-      if (film) {
-        const rect = film.getBoundingClientRect();
-        const iw = video?.videoWidth || rect.width;
-        const ih = video?.videoHeight || rect.height;
-        const fit = Math.min(rect.width / iw, rect.height / ih);
-        const fw = iw * fit;
-        const fh = ih * fit;
-        const left = rect.left + (rect.width - fw) / 2;
-        const top = rect.top + (rect.height - fh) / 2;
-        gl!.uniform4f(
-          frameLoc,
-          left / window.innerWidth,
-          1 - (top + fh) / window.innerHeight,
-          fw / window.innerWidth,
-          fh / window.innerHeight,
-        );
-        const ft = Math.min(
-          1,
-          Math.max(0, (window.scrollY / vh - 0.3) / 0.5),
-        );
-        frameFade = 1 - ft * ft * (3 - 2 * ft);
-      }
-      gl!.uniform1f(frameFadeLoc, frameFade);
       gl!.clearColor(0, 0, 0, 0);
       gl!.clear(gl!.COLOR_BUFFER_BIT);
       gl!.drawArrays(gl!.TRIANGLE_STRIP, 0, 4);
@@ -1612,7 +1581,8 @@ const STAGE_CSS = `
 .sa-screen {
   position: relative;
   width: 100%;
-  isolation: isolate;
+  /* 不设 isolation：液态 canvas（fixed z1）要能排在 hero 背景 z0 与
+     文案 z10 之间，隔离会把文案困在 screen 的层叠上下文里 */
   overflow: hidden;
   overflow: clip;
   container-type: inline-size;
@@ -1670,21 +1640,25 @@ const STAGE_CSS = `
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2'/%3E%3C/filter%3E%3Crect width='160' height='160' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* 简约灰白色液态背景 canvas：整页 fixed 最底层，下滑全程可见；
-   内容段抬到 z-index 1、collage z 30、导航 z 50，纯白卡不被染色 */
+/* 简约灰白色液态背景 canvas：整页 fixed，z-index 1 排在 hero 背景
+   （.sa-environment z0，含不透明视频帧）之上、文案 z10/吉祥物 z9
+   之下，multiply 让液态透过帧的近白底色，首屏中间与两侧连成一片；
+   内容段同为 z1 但 DOM 在 canvas 之后故排在其上，collage z30、
+   导航 z50，纯白卡与导航不被染色 */
 .sa-hero-liquid {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: 1;
   width: 100%;
   height: 100%;
   pointer-events: none;
   mix-blend-mode: multiply;
 }
 
-.sa-home > .sa-story,
+/* sa-story 不抬 z-index：其内部 hero 背景 z0 < 液态 canvas z1 <
+   文案 z10 的层序要能在同一层叠上下文里成立 */
 .sa-home > section[id],
-.sa-home > div:not(.sa-height-probe) {
+.sa-home > div:not(.sa-height-probe):not(.sa-hero-veil) {
   position: relative;
   z-index: 1;
 }
@@ -1701,7 +1675,7 @@ body:has(.sa-home) footer {
 .sa-hero-veil {
   position: fixed;
   inset: 0;
-  z-index: 0;
+  z-index: 1;
   pointer-events: none;
   background:
     radial-gradient(60% 55% at 30% 35%, rgba(160, 166, 175, .16) 0%, rgba(160, 166, 175, 0) 60%),
@@ -3125,7 +3099,7 @@ export function HomeScrollStage({
       >
         <style>{STAGE_CSS}</style>
 
-        {/* 整页灰白液态背景：fixed 最底层，内容段/纯白卡在其上 */}
+        {/* 整页灰白液态背景：fixed z1，hero 背景之上、文案与内容段之下 */}
         <LiquidGrayWhite animated={animated} />
 
         <div
