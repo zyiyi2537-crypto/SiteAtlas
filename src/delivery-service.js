@@ -1401,9 +1401,26 @@ function imgTag(asset, { src, alt, lcp = false }) {
   return `<img src="${esc(src)}" alt="${esc(alt)}"${dims}${priority}>`;
 }
 
+// Image-quality floor for rendered imagery (prod blind run
+// 2027-01-01: a 1px upload stretched across the hero read as an
+// indistinct gradient panel and the visual gate failed the whole
+// generation, trust 4/hero 4). Known-tiny assets never render as
+// photography: hero falls back to the product-line index, product
+// cards to the honest photo-pending placeholder. Unknown dimensions
+// (legacy assets) stay usable — absence of metadata is not evidence
+// of a bad image.
+export const HERO_IMAGE_MIN_WIDTH = 480;
+export const CARD_IMAGE_MIN_WIDTH = 240;
+export function assetUsableAsPhoto(asset, minWidth) {
+  if (!asset) return false;
+  if (!(asset.width > 0)) return true;
+  return asset.width >= minWidth;
+}
+
 function productMedia(project, product, L, assetPrefix = "") {
-  const asset = project.assets.find((a) => a.id && a.id === product.assetId)
+  const found = project.assets.find((a) => a.id && a.id === product.assetId)
     || (product.imageAlt ? project.assets.find((a) => a.alt && a.alt === product.imageAlt) : null);
+  const asset = assetUsableAsPhoto(found, CARD_IMAGE_MIN_WIDTH) ? found : null;
   // Effective provenance: explicit product kind wins, then the asset's
   // own kind. Virtual imagery (asset or placeholder) always carries
   // the visible label; a real replacement removes it.
@@ -1473,6 +1490,7 @@ ${field("productLine", f.productLine)}
 function galleryHero({ project, heroTitle, companyName, heroText, attrs, L, assetPrefix = "" }) {
   const assets = (Array.isArray(project.assets) ? project.assets : [])
     .filter((asset) => asset && typeof asset.fileName === "string" && asset.fileName.trim())
+    .filter((asset) => assetUsableAsPhoto(asset, CARD_IMAGE_MIN_WIDTH))
     .slice(0, 5);
 
   const title = heroTitle || companyName || "";
@@ -1663,7 +1681,8 @@ ${bilingual ? ".sp-lang-switch { font-weight: 700; text-decoration: none; white-
   // sp-hero-panel class stays for preset layout rules.
   const heroPanel = () => {
     const assets = (Array.isArray(project.assets) ? project.assets : [])
-      .filter((asset) => asset && typeof asset.fileName === "string" && asset.fileName.trim());
+      .filter((asset) => asset && typeof asset.fileName === "string" && asset.fileName.trim())
+      .filter((asset) => assetUsableAsPhoto(asset, HERO_IMAGE_MIN_WIDTH));
     const productFor = (asset) => m.products.find((prod) => prod.assetId && prod.assetId === asset.id);
     if (assets.length) {
       const [main, second] = assets;
@@ -1866,7 +1885,7 @@ ${heroPanel()}
         return `<section class="sp-section"${attrs}><div class="sp-section-head" data-reveal><h2>${esc(L.specsTitle)}</h2></div>${ledgerTable(L.specsTitle, rows.map((row) => ({ head: `${row.product} · ${row.label}`, body: row.value })))}</section>`;
       }
       case "media":
-        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.map((a) => `<figure class="sp-media">${imgTag(a, { src: `${assetPrefixCore}assets/${a.fileName}`, alt: a.alt || companyName })}${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
+        return `<section class="sp-section"${attrs}><div class="sp-grid" data-reveal-group>${project.assets.filter((a) => assetUsableAsPhoto(a, CARD_IMAGE_MIN_WIDTH)).map((a) => `<figure class="sp-media">${imgTag(a, { src: `${assetPrefixCore}assets/${a.fileName}`, alt: a.alt || companyName })}${a.kind === "virtual" ? `<span class="sp-virtual-label">${esc(L.virtualLabel)}</span>` : ""}</figure>`).join("")}</div></section>`;
       case "content-contact": {
         const facts = [
           ...(visibleContact.email ? [{ label: L.emailLabel, value: visibleContact.email }] : []),

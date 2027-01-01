@@ -163,3 +163,25 @@ test("hero long-copy and sparse-card CSS guards are in base theme", () => {
   assert.match(css, /\.sp-counter-label \{[^}]*overflow-wrap: anywhere; \}/);
   assert.doesNotMatch(css, /\.sp-counter-label \{[^}]*line-clamp/);
 });
+
+test("known-tiny upload never stretches across the hero (prod blind 2027-01-01)", async () => {
+  const tiny = project({
+    assets: [{ id: "asset_1", fileName: "widget.png", alt: "精密虎钳", kind: "real", width: 1, height: 1 }],
+  });
+  const { pages } = await runDeliveryPipeline({ project: tiny, chat: null });
+  // Hero falls back to the designed product-line index, no 1px figure.
+  assert.match(pages.home, /sp-hero-index/);
+  assert.doesNotMatch(pages.home, /class="sp-hero-figure"/);
+  assert.doesNotMatch(pages.home, /assets\/widget\.png/);
+  // Product card shows the honest photo-pending placeholder instead.
+  assert.match(pages.products, /sp-image-placeholder/);
+  assert.doesNotMatch(pages.products, /assets\/widget\.png/);
+});
+
+test("real-sized upload still leads the hero; unknown dims stay usable", async () => {
+  const real = project({
+    assets: [{ id: "asset_1", fileName: "vise.jpg", alt: "精密虎钳产品图", kind: "real", width: 1600, height: 1200 }],
+  });
+  const { pages } = await runDeliveryPipeline({ project: real, chat: null });
+  assert.match(pages.home, /sp-hero-figure"><img src="assets\/vise\.jpg"/);
+});

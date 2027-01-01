@@ -176,8 +176,9 @@ test("P1: domain/export/report/renewal/admin-feedback over HTTP", async (t) => {
 test("P1 mobile materials: collapsible sections + sticky progress DOM", () => {
   const app = fs.readFileSync(path.join(repoRoot, "console/public/app.js"), "utf8");
   const css = fs.readFileSync(path.join(repoRoot, "console/public/styles.css"), "utf8");
-  // Five collapsible sections (company/audience/products/brand/assets).
-  assert.equal((app.match(/<details class="card mat-section"/g) || []).length, 5);
+  // Eight collapsible sections (company/audience/history/factory/
+  // products/brand/assets/documents).
+  assert.equal((app.match(/<details class="card mat-section"/g) || []).length, 8);
   assert.match(app, /materials-progress/);
   assert.match(app, /matchMedia\("\(max-width: 640px\)"\)/); // mobile auto-collapse
   assert.match(app, /removeAttribute\("open"\)/);
